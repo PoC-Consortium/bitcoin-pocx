@@ -770,8 +770,8 @@ Burada n = plot başına atama sayısı (tipik olarak küçük, < 10)
 
 ### Test Kapsama Alanları
 
-- Birim testleri: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Entegrasyon testleri: `scripts/assignments/` ve `scripts/mining/` altındaki regtest kabuk betikleri
+- Birim testleri: `src/pocx/test/pocx_*_tests.cpp`
+- Entegrasyon testleri: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensüs Kuralları
 

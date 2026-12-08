@@ -59,7 +59,7 @@ cmake --build build -j$(nproc)
 
 ```
 bitcoin-pocx/                           # Main integration repository
-├── bitcoin/                            # Bitcoin Core v30.0 + PoCX (submodule)
+├── bitcoin/                            # Bitcoin Core v31.3 + PoCX (submodule)
 │   └── src/pocx/                      # PoCX implementation
 ├── pocx/                               # PoCX core framework (submodule, read-only)
 ├── docs/                               # Complete technical documentation
@@ -71,7 +71,7 @@ bitcoin-pocx/                           # Main integration repository
 
 ### Submodule Repositories
 
-- **bitcoin/** → [PoC-Consortium/bitcoin](https://github.com/PoC-Consortium/bitcoin) - Bitcoin Core v30.0 with PoCX integration
+- **bitcoin/** → [PoC-Consortium/bitcoin](https://github.com/PoC-Consortium/bitcoin) - Bitcoin Core v31.3 with PoCX integration (branch `pocx-31.x`)
 - **pocx/** → [PoC-Consortium/pocx](https://github.com/PoC-Consortium/pocx) - PoCX core framework (read-only reference)
 
 ---
@@ -123,8 +123,9 @@ cd bitcoin-pocx/bitcoin
 cmake -B build -DENABLE_POCX=ON
 cmake --build build -j$(nproc)
 
-# Run tests
-./build/src/test/test_bitcoin
+# Run tests (see bitcoin/test/pocx/README.md)
+ctest --test-dir build
+./build/test/functional/test_runner.py
 ```
 
 ### Windows Cross-Compilation
@@ -151,7 +152,7 @@ cmake --build build-win --target deploy -j$(nproc)
 
 ### Developer Resources
 
-- **[CLAUDE.md](CLAUDE.md)** - Development guidelines
+- **[PoCX tests](bitcoin/test/pocx/README.md)** - How the unit, functional and fuzz tests are organised
 - **[Documentation](docs/index.md)** - Complete technical reference
 - **[Bitcoin Core docs](bitcoin/doc/)** - Upstream Bitcoin Core documentation
 
@@ -159,7 +160,7 @@ cmake --build build-win --target deploy -j$(nproc)
 
 ## Project Information
 
-**Bitcoin Core Base**: v30.0
+**Bitcoin Core Base**: v31.3
 **PoCX Framework**: [github.com/PoC-Consortium/pocx](https://github.com/PoC-Consortium/pocx)
 **Integration Repository**: [github.com/PoC-Consortium/bitcoin-pocx](https://github.com/PoC-Consortium/bitcoin-pocx)
 

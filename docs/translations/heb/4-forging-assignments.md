@@ -770,8 +770,8 @@ src/
 
 ### אזורי כיסוי בדיקות
 
-- בדיקות יחידה: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- בדיקות אינטגרציה: סקריפטי shell של regtest תחת `scripts/assignments/` ו-`scripts/mining/`
+- בדיקות יחידה: `src/pocx/test/pocx_*_tests.cpp`
+- בדיקות אינטגרציה: `test/pocx/functional/feature_pocx_*.py`
 
 ## כללי קונצנזוס
 

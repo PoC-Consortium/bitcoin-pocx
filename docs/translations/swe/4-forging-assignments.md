@@ -770,8 +770,8 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 ### Testtäckningsområden
 
-- Enhetstester: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integrationstester: regtest-skalskript under `scripts/assignments/` och `scripts/mining/`
+- Enhetstester: `src/pocx/test/pocx_*_tests.cpp`
+- Integrationstester: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensusregler
 

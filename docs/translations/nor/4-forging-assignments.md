@@ -770,8 +770,8 @@ Der n = antall tildelinger for et plot (typisk lite, < 10)
 
 ### Testdekningsområder
 
-- Enhetstester: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integrasjonstester: regtest-skallskript under `scripts/assignments/` og `scripts/mining/`
+- Enhetstester: `src/pocx/test/pocx_*_tests.cpp`
+- Integrasjonstester: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensusregler
 

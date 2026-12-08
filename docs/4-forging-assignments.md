@@ -767,8 +767,8 @@ Where n = number of assignments for a plot (typically small, < 10)
 
 ### Test Coverage Areas
 
-- Unit tests: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integration tests: regtest shell scripts under `scripts/assignments/` and `scripts/mining/`
+- Unit tests: `src/pocx/test/pocx_*_tests.cpp`
+- Integration tests: `test/pocx/functional/feature_pocx_*.py`
 
 ## Consensus Rules
 

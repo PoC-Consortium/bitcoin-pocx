@@ -770,8 +770,8 @@ Kus n = ülesannete arv graafiku kohta (tavaliselt väike, < 10)
 
 ### Testi katvuse valdkonnad
 
-- Ühikutestid: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integratsioonitestid: regtest shell-skriptid kataloogides `scripts/assignments/` ja `scripts/mining/`
+- Ühikutestid: `src/pocx/test/pocx_*_tests.cpp`
+- Integratsioonitestid: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensusreeglid
 

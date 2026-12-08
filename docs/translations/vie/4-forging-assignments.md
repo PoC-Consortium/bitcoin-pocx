@@ -770,8 +770,8 @@ Trong đó n = số ủy quyền cho một plot (thường nhỏ, < 10)
 
 ### Các Vùng Coverage Test
 
-- Unit test: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integration test: các script shell regtest trong `scripts/assignments/` và `scripts/mining/`
+- Unit test: `src/pocx/test/pocx_*_tests.cpp`
+- Integration test: `test/pocx/functional/feature_pocx_*.py`
 
 ## Quy tắc Đồng thuận
 

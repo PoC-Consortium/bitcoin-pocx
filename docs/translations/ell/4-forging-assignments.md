@@ -770,8 +770,8 @@ src/
 
 ### Περιοχές Κάλυψης Δοκιμών
 
-- Unit tests: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integration tests: regtest shell scripts στα `scripts/assignments/` και `scripts/mining/`
+- Unit tests: `src/pocx/test/pocx_*_tests.cpp`
+- Integration tests: `test/pocx/functional/feature_pocx_*.py`
 
 ## Κανόνες Συναίνεσης
 

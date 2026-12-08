@@ -770,8 +770,8 @@ Missä n = plotin delegointien määrä (tyypillisesti pieni, < 10)
 
 ### Testien kattavuusalueet
 
-- Yksikkötestit: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integraatiotestit: regtest-skriptit hakemistoissa `scripts/assignments/` ja `scripts/mining/`
+- Yksikkötestit: `src/pocx/test/pocx_*_tests.cpp`
+- Integraatiotestit: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensussäännöt
 

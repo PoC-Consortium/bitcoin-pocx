@@ -770,8 +770,8 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 ### Area Cakupan Pengujian
 
-- Unit test: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integration test: skrip shell regtest di bawah `scripts/assignments/` dan `scripts/mining/`
+- Unit test: `src/pocx/test/pocx_*_tests.cpp`
+- Integration test: `test/pocx/functional/feature_pocx_*.py`
 
 ## Aturan Konsensus
 

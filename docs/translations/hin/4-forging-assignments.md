@@ -770,8 +770,8 @@ src/
 
 ### परीक्षण कवरेज क्षेत्र
 
-- यूनिट परीक्षण: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- एकीकरण परीक्षण: `scripts/assignments/` और `scripts/mining/` के अंतर्गत regtest shell स्क्रिप्ट
+- यूनिट परीक्षण: `src/pocx/test/pocx_*_tests.cpp`
+- एकीकरण परीक्षण: `test/pocx/functional/feature_pocx_*.py`
 
 ## सहमति नियम
 

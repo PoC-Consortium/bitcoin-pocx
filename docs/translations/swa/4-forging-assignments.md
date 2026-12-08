@@ -770,8 +770,8 @@ Ambapo n = idadi ya ugawaji kwa plot (kawaida ndogo, < 10)
 
 ### Maeneo ya Majaribio
 
-- Majaribio ya kitengo: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Majaribio ya muungano: skripti za shell za regtest chini ya `scripts/assignments/` na `scripts/mining/`
+- Majaribio ya kitengo: `src/pocx/test/pocx_*_tests.cpp`
+- Majaribio ya muungano: `test/pocx/functional/feature_pocx_*.py`
 
 ## Sheria za Makubaliano
 

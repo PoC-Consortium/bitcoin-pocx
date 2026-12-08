@@ -770,8 +770,8 @@ src/
 
 ### 测试覆盖领域
 
-- 单元测试：`src/test/pocx_tests.cpp`、`src/test/pocx_simd_tests.cpp`
-- 集成测试：`scripts/assignments/` 和 `scripts/mining/` 下的 regtest shell 脚本
+- 单元测试：`src/pocx/test/pocx_*_tests.cpp`
+- 集成测试：`test/pocx/functional/feature_pocx_*.py`
 
 ## 共识规则
 

@@ -770,8 +770,8 @@ src/
 
 ### Области покрытия тестами
 
-- Модульные тесты: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Интеграционные тесты: regtest shell-скрипты в `scripts/assignments/` и `scripts/mining/`
+- Модульные тесты: `src/pocx/test/pocx_*_tests.cpp`
+- Интеграционные тесты: `test/pocx/functional/feature_pocx_*.py`
 
 ## Правила консенсуса
 

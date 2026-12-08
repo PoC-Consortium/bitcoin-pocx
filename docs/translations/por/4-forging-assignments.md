@@ -770,8 +770,8 @@ Onde n = número de atribuições para um plot (tipicamente pequeno, < 10)
 
 ### Áreas de Cobertura de Testes
 
-- Testes unitários: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Testes de integração: scripts shell de regtest em `scripts/assignments/` e `scripts/mining/`
+- Testes unitários: `src/pocx/test/pocx_*_tests.cpp`
+- Testes de integração: `test/pocx/functional/feature_pocx_*.py`
 
 ## Regras de Consenso
 

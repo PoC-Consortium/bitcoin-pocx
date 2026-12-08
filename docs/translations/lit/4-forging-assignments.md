@@ -770,8 +770,8 @@ Kur n = priskyrimų skaičius grafikui (paprastai mažas, < 10)
 
 ### Testų aprėpties sritys
 
-- Vienetiniai testai: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integraciniai testai: regtest apvalkalo skriptai kataloguose `scripts/assignments/` ir `scripts/mining/`
+- Vienetiniai testai: `src/pocx/test/pocx_*_tests.cpp`
+- Integraciniai testai: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensuso taisyklės
 

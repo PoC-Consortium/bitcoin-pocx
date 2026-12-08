@@ -770,8 +770,8 @@ src/
 
 ### 테스트 커버리지 영역
 
-- 단위 테스트: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- 통합 테스트: `scripts/assignments/` 및 `scripts/mining/` 아래의 regtest 셸 스크립트
+- 단위 테스트: `src/pocx/test/pocx_*_tests.cpp`
+- 통합 테스트: `test/pocx/functional/feature_pocx_*.py`
 
 ## 합의 규칙
 

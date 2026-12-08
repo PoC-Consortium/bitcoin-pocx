@@ -770,8 +770,8 @@ src/
 
 ### مجالات تغطية الاختبار
 
-- اختبارات الوحدة: `src/test/pocx_tests.cpp`، `src/test/pocx_simd_tests.cpp`
-- اختبارات التكامل: سكريبتات shell الخاصة بـ regtest ضمن `scripts/assignments/` و `scripts/mining/`
+- اختبارات الوحدة: `src/pocx/test/pocx_*_tests.cpp`
+- اختبارات التكامل: `test/pocx/functional/feature_pocx_*.py`
 
 ## قواعد الإجماع
 

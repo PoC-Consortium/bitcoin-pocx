@@ -770,8 +770,8 @@ Dove n = numero di assegnazioni per un plot (tipicamente piccolo, < 10)
 
 ### Aree di copertura dei test
 
-- Test unitari: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Test di integrazione: script shell regtest sotto `scripts/assignments/` e `scripts/mining/`
+- Test unitari: `src/pocx/test/pocx_*_tests.cpp`
+- Test di integrazione: `test/pocx/functional/feature_pocx_*.py`
 
 ## Regole di consenso
 

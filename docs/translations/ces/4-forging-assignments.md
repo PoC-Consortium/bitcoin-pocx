@@ -770,8 +770,8 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 ### Oblasti pokrytí testy
 
-- Unit testy: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integrační testy: regtest shell skripty v `scripts/assignments/` a `scripts/mining/`
+- Unit testy: `src/pocx/test/pocx_*_tests.cpp`
+- Integrační testy: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensuální pravidla
 

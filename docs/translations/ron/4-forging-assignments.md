@@ -770,8 +770,8 @@ Unde n = numărul de atribuiri pentru un plot (de obicei mic, < 10)
 
 ### Arii de acoperire teste
 
-- Teste unitare: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Teste de integrare: scripturi shell de regtest în `scripts/assignments/` și `scripts/mining/`
+- Teste unitare: `src/pocx/test/pocx_*_tests.cpp`
+- Teste de integrare: `test/pocx/functional/feature_pocx_*.py`
 
 ## Reguli de consens
 

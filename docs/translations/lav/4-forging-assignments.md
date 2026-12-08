@@ -770,8 +770,8 @@ Kur n = piešķīrumu skaits plotfailam (parasti mazs, < 10)
 
 ### Testa pārklājuma jomas
 
-- Vienību testi: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integrācijas testi: regtest čaulas skripti zem `scripts/assignments/` un `scripts/mining/`
+- Vienību testi: `src/pocx/test/pocx_*_tests.cpp`
+- Integrācijas testi: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensa noteikumi
 

@@ -770,8 +770,8 @@ Gdzie n = liczba przydziałów dla plotu (typowo mała, < 10)
 
 ### Obszary pokrycia testami
 
-- Testy jednostkowe: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Testy integracyjne: skrypty powłoki regtest w `scripts/assignments/` i `scripts/mining/`
+- Testy jednostkowe: `src/pocx/test/pocx_*_tests.cpp`
+- Testy integracyjne: `test/pocx/functional/feature_pocx_*.py`
 
 ## Reguły konsensusu
 

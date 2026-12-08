@@ -770,8 +770,8 @@ nはプロットの割り当て数（通常小さい、< 10）
 
 ### テストカバレッジ領域
 
-- ユニットテスト: `src/test/pocx_tests.cpp`、`src/test/pocx_simd_tests.cpp`
-- 統合テスト: `scripts/assignments/` および `scripts/mining/` 配下のregtestシェルスクリプト
+- ユニットテスト: `src/pocx/test/pocx_*_tests.cpp`
+- 統合テスト: `test/pocx/functional/feature_pocx_*.py`
 
 ## コンセンサスルール
 

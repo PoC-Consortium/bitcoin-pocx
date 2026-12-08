@@ -770,8 +770,8 @@ src/
 
 ### Области на тестово покритие
 
-- Unit тестове: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Интеграционни тестове: regtest shell скриптове в `scripts/assignments/` и `scripts/mining/`
+- Unit тестове: `src/pocx/test/pocx_*_tests.cpp`
+- Интеграционни тестове: `test/pocx/functional/feature_pocx_*.py`
 
 ## Консенсусни правила
 

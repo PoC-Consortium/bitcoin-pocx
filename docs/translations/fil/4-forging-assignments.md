@@ -770,8 +770,8 @@ Kung saan n = bilang ng mga assignment para sa isang plot (karaniwang maliit, < 
 
 ### Mga Lugar na Saklaw ng Test
 
-- Mga unit test: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Mga integration test: regtest shell script sa ilalim ng `scripts/assignments/` at `scripts/mining/`
+- Mga unit test: `src/pocx/test/pocx_*_tests.cpp`
+- Mga integration test: `test/pocx/functional/feature_pocx_*.py`
 
 ## Mga Patakaran ng Consensus
 

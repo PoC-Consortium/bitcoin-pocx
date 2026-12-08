@@ -770,8 +770,8 @@ Ahol n = megbízások száma plotonként (jellemzően kicsi, < 10)
 
 ### Teszt Lefedettségi Területek
 
-- Egységtesztek: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integrációs tesztek: regtest shell szkriptek a `scripts/assignments/` és `scripts/mining/` alatt
+- Egységtesztek: `src/pocx/test/pocx_*_tests.cpp`
+- Integrációs tesztek: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konszenzus Szabályok
 

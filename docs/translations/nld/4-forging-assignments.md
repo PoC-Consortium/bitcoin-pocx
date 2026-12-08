@@ -770,8 +770,8 @@ Waarbij n = aantal toewijzingen voor een plot (doorgaans klein, < 10)
 
 ### Testdekkingsgebieden
 
-- Unit-tests: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integratietests: regtest-shellscripts onder `scripts/assignments/` en `scripts/mining/`
+- Unit-tests: `src/pocx/test/pocx_*_tests.cpp`
+- Integratietests: `test/pocx/functional/feature_pocx_*.py`
 
 ## Consensusregels
 

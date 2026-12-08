@@ -770,8 +770,8 @@ Donde n = número de asignaciones para una parcela (típicamente pequeño, < 10)
 
 ### Áreas de cobertura de pruebas
 
-- Pruebas unitarias: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Pruebas de integración: scripts shell de regtest en `scripts/assignments/` y `scripts/mining/`
+- Pruebas unitarias: `src/pocx/test/pocx_*_tests.cpp`
+- Pruebas de integración: `test/pocx/functional/feature_pocx_*.py`
 
 ## Reglas de consenso
 

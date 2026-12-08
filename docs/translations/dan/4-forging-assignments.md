@@ -770,8 +770,8 @@ Hvor n = antal assignments for et plot (typisk lille, < 10)
 
 ### Testdaekningsomrader
 
-- Unit tests: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integrationstests: regtest shell-scripts under `scripts/assignments/` og `scripts/mining/`
+- Unit tests: `src/pocx/test/pocx_*_tests.cpp`
+- Integrationstests: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensusregler
 

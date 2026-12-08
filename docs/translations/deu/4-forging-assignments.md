@@ -762,8 +762,8 @@ Implementiert: OP_RETURN-Parsing und Validierung, Eigentumsverifikation, Connect
 
 ### Testabdeckungsbereiche
 
-- Unit-Tests: `src/test/pocx_tests.cpp`, `src/test/pocx_simd_tests.cpp`
-- Integrationstests: Regtest-Shell-Skripte unter `scripts/assignments/` und `scripts/mining/`
+- Unit-Tests: `src/pocx/test/pocx_*_tests.cpp`
+- Integrationstests: `test/pocx/functional/feature_pocx_*.py`
 
 ## Konsensregeln
 
