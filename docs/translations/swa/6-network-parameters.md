@@ -345,7 +345,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Toleo la Itifaki
 
-**Msingi**: Itifaki ya Bitcoin Core v30.2
+**Msingi**: Itifaki ya Bitcoin Core v31.3
 - **Toleo la Itifaki**: Limerithi kutoka Bitcoin Core
 - **Bits za Huduma**: Huduma za kawaida za Bitcoin
 - **Aina za Ujumbe**: Ujumbe wa kawaida wa P2P wa Bitcoin

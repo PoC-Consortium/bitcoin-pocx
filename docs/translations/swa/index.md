@@ -1,7 +1,7 @@
 # Nyaraka za Kiufundi za Bitcoin-PoCX
 
 **Toleo**: 1.0
-**Msingi wa Bitcoin Core**: v30.2
+**Msingi wa Bitcoin Core**: v31.3
 **Hali**: Mainnet Inafanya Kazi (tangu 3 Mei 2026)
 **Imesasishwa Mwisho**: 2025-12-25
 

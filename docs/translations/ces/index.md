@@ -1,7 +1,7 @@
 # Technická dokumentace Bitcoin-PoCX
 
 **Verze**: 1.0
-**Základ Bitcoin Core**: v30.2
+**Základ Bitcoin Core**: v31.3
 **Stav**: Mainnet aktivní (od 3. května 2026)
 **Poslední aktualizace**: 2025-12-25
 

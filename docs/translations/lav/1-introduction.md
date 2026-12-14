@@ -42,7 +42,7 @@ Jaudas pierādījums (PoC — Proof of Capacity) ir konsensa mehānisms, kurā k
 
 ```
 bitcoin-pocx/
-├── bitcoin/             # Bitcoin Core v30.2 + PoCX integrācija
+├── bitcoin/             # Bitcoin Core v31.3 + PoCX integrācija
 │   └── src/pocx/        # PoCX implementācija
 └── docs/                # Šī dokumentācija
 ```

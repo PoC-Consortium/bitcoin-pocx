@@ -345,7 +345,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Protokollaversio
 
-**Pohja**: Bitcoin Core v30.2 -protokolla
+**Pohja**: Bitcoin Core v31.3 -protokolla
 - **Protokollaversio**: Peritty Bitcoin Coresta
 - **Palvelubitit**: Vakio Bitcoin-palvelut
 - **Viestitypit**: Vakio Bitcoin P2P -viestit

@@ -345,7 +345,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Protokoll Verzió
 
-**Alap**: Bitcoin Core v30.2 protokoll
+**Alap**: Bitcoin Core v31.3 protokoll
 - **Protokoll Verzió**: Bitcoin Core-ból örökölt
 - **Szolgáltatás Bitek**: Szabványos Bitcoin szolgáltatások
 - **Üzenet Típusok**: Szabványos Bitcoin P2P üzenetek

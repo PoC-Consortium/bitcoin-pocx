@@ -42,7 +42,7 @@ Mahtutõestus (Proof of Capacity, PoC) on konsensusmehhanism, kus kaevandamisvõ
 
 ```
 bitcoin-pocx/
-├── bitcoin/             # Bitcoin Core v30.2 + PoCX integratsioon
+├── bitcoin/             # Bitcoin Core v31.3 + PoCX integratsioon
 │   └── src/pocx/        # PoCX implementatsioon
 └── docs/                # See dokumentatsioon
 ```

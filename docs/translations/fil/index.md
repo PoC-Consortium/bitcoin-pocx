@@ -1,7 +1,7 @@
 # Teknikal na Dokumentasyon ng Bitcoin-PoCX
 
 **Bersyon**: 1.0
-**Base ng Bitcoin Core**: v30.2
+**Base ng Bitcoin Core**: v31.3
 **Katayuan**: Live na ang Mainnet (mula 3 Mayo 2026)
 **Huling Pagbabago**: 2025-12-25
 

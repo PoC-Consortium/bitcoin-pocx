@@ -1,7 +1,7 @@
 # Documentazione Tecnica di Bitcoin-PoCX
 
 **Versione**: 1.0
-**Base Bitcoin Core**: v30.2
+**Base Bitcoin Core**: v31.3
 **Stato**: Mainnet Attiva (dal 3 maggio 2026)
 **Ultimo aggiornamento**: 25-12-2025
 

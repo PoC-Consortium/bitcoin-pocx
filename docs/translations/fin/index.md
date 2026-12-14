@@ -1,7 +1,7 @@
 # Bitcoin-PoCX Tekninen dokumentaatio
 
 **Versio**: 1.0
-**Bitcoin Core -pohja**: v30.2
+**Bitcoin Core -pohja**: v31.3
 **Tila**: Pääverkko käytössä (3. toukokuuta 2026 alkaen)
 **Päivitetty viimeksi**: 25.12.2025
 

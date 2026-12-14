@@ -345,7 +345,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Версія протоколу
 
-**База**: Протокол Bitcoin Core v30.2
+**База**: Протокол Bitcoin Core v31.3
 - **Версія протоколу**: Успадкована від Bitcoin Core
 - **Service Bits**: Стандартні сервіси Bitcoin
 - **Типи повідомлень**: Стандартні P2P повідомлення Bitcoin

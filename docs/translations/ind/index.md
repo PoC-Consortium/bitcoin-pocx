@@ -1,7 +1,7 @@
 # Dokumentasi Teknis Bitcoin-PoCX
 
 **Versi**: 1.0
-**Basis Bitcoin Core**: v30.2
+**Basis Bitcoin Core**: v31.3
 **Status**: Mainnet Aktif (sejak 3 Mei 2026)
 **Terakhir Diperbarui**: 2025-12-25
 

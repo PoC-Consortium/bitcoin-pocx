@@ -42,7 +42,7 @@ Proof of Capacity (PoC) là một cơ chế đồng thuận trong đó năng l�
 
 ```
 bitcoin-pocx/
-├── bitcoin/             # Bitcoin Core v30.2 + Tích hợp PoCX
+├── bitcoin/             # Bitcoin Core v31.3 + Tích hợp PoCX
 │   └── src/pocx/        # Triển khai PoCX
 └── docs/                # Tài liệu này
 ```

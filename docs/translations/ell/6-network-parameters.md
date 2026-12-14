@@ -345,7 +345,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Έκδοση Πρωτοκόλλου
 
-**Βάση**: Πρωτόκολλο Bitcoin Core v30.2
+**Βάση**: Πρωτόκολλο Bitcoin Core v31.3
 - **Έκδοση Πρωτοκόλλου**: Κληρονομημένη από Bitcoin Core
 - **Service Bits**: Τυπικές υπηρεσίες Bitcoin
 - **Τύποι Μηνυμάτων**: Τυπικά μηνύματα P2P Bitcoin

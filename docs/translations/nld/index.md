@@ -1,7 +1,7 @@
 # Bitcoin-PoCX Technische Documentatie
 
 **Versie**: 1.0
-**Bitcoin Core Basis**: v30.2
+**Bitcoin Core Basis**: v31.3
 **Status**: Mainnet live (sinds 3 mei 2026)
 **Laatst bijgewerkt**: 25-12-2025
 

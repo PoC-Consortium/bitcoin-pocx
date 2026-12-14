@@ -1,7 +1,7 @@
 # Bitcoin-PoCX tehniskā dokumentācija
 
 **Versija**: 1.0
-**Bitcoin Core bāze**: v30.2
+**Bitcoin Core bāze**: v31.3
 **Statuss**: Mainnet darbojas (kopš 2026. gada 3. maija)
 **Pēdējais atjauninājums**: 2025-12-25
 

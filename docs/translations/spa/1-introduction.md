@@ -42,7 +42,7 @@ La Prueba de Capacidad (PoC) es un mecanismo de consenso donde el poder de miner
 
 ```
 bitcoin-pocx/
-├── bitcoin/             # Bitcoin Core v30.2 + integración PoCX
+├── bitcoin/             # Bitcoin Core v31.3 + integración PoCX
 │   └── src/pocx/        # Implementación PoCX
 └── docs/                # Esta documentación
 ```

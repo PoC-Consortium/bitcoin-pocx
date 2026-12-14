@@ -1,7 +1,7 @@
 # Tài liệu Kỹ thuật Bitcoin-PoCX
 
 **Phiên bản**: 1.0
-**Nền tảng Bitcoin Core**: v30.2
+**Nền tảng Bitcoin Core**: v31.3
 **Trạng thái**: Mainnet đã hoạt động (từ 3 tháng 5 năm 2026)
 **Cập nhật lần cuối**: 25-12-2025
 

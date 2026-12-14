@@ -42,7 +42,7 @@ Proof of Capacity (PoC) este un mecanism de consens în care puterea de minerit 
 
 ```
 bitcoin-pocx/
-├── bitcoin/             # Bitcoin Core v30.2 + integrare PoCX
+├── bitcoin/             # Bitcoin Core v31.3 + integrare PoCX
 │   └── src/pocx/        # Implementare PoCX
 └── docs/                # Această documentație
 ```

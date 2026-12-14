@@ -1,7 +1,7 @@
 # Bitcoin-PoCX techninė dokumentacija
 
 **Versija**: 1.0
-**Bitcoin Core pagrindas**: v30.2
+**Bitcoin Core pagrindas**: v31.3
 **Būsena**: Pagrindinis tinklas veikia (nuo 2026 m. gegužės 3 d.)
 **Paskutinis atnaujinimas**: 2025-12-25
 

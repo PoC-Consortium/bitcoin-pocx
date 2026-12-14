@@ -1,7 +1,7 @@
 # Bitcoin-PoCX tehniline dokumentatsioon
 
 **Versioon**: 1.0
-**Bitcoin Core baas**: v30.2
+**Bitcoin Core baas**: v31.3
 **Staatus**: Põhivõrk töötab (alates 3. maist 2026)
 **Viimati uuendatud**: 2025-12-25
 

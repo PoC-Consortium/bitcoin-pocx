@@ -42,7 +42,7 @@
 
 ```
 bitcoin-pocx/
-├── bitcoin/             # Bitcoin Core v30.2 + ενσωμάτωση PoCX
+├── bitcoin/             # Bitcoin Core v31.3 + ενσωμάτωση PoCX
 │   └── src/pocx/        # Υλοποίηση PoCX
 └── docs/                # Αυτή η τεκμηρίωση
 ```

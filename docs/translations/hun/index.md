@@ -1,7 +1,7 @@
 # Bitcoin-PoCX Műszaki Dokumentáció
 
 **Verzió**: 1.0
-**Bitcoin Core Alapverzió**: v30.2
+**Bitcoin Core Alapverzió**: v31.3
 **Állapot**: Mainnet Élő (2026. május 3. óta)
 **Utolsó Frissítés**: 2025-12-25
 

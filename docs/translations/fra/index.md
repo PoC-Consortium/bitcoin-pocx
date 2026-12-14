@@ -1,7 +1,7 @@
 # Documentation technique Bitcoin-PoCX
 
 **Version** : 1.0
-**Base Bitcoin Core** : v30.2
+**Base Bitcoin Core** : v31.3
 **Statut** : Réseau principal en service (depuis le 3 mai 2026)
 **Dernière mise à jour** : 25-12-2025
 

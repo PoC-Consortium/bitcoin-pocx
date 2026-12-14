@@ -1,7 +1,7 @@
 # Bitcoin-PoCX Teknik Dokümantasyonu
 
 **Sürüm**: 1.0
-**Bitcoin Core Temeli**: v30.2
+**Bitcoin Core Temeli**: v31.3
 **Durum**: Ana Ağ Yayında (3 Mayıs 2026'dan beri)
 **Son Güncelleme**: 2025-12-25
 
