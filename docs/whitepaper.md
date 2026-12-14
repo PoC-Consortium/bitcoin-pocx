@@ -263,7 +263,7 @@ Forging assignments allow plot owners to delegate block-forging authority withou
 
 In pool mining, plot owners can authorize a pool to forge blocks on their behalf. The pool assembles blocks and distributes rewards, but it never gains custody over the plots themselves. Delegation is reversible once the assignment is active, and plot owners remain free to leave a pool or change configurations without replotting.
 
-Assignments also support a clean separation between cold and hot keys. The private key controlling the plot can remain offline, while a separate forging key—stored on an online machine—produces blocks. A compromise of the forging key therefore compromises only forging authority, not ownership. The plot remains safe and the assignment can be revoked, closing the security gap immediately.
+Assignments also support a clean separation between cold and hot keys. The private key controlling the plot can remain offline, while a separate forging key—stored on an online machine—produces blocks. A compromise of the forging key therefore compromises only forging authority, not ownership. The plot remains safe and the assignment can be revoked, which ends the forging key's authority once the revocation delay has passed.
 
 Forging assignments thus provide operational flexibility while maintaining the principle that control over stored capacity must never be transferred to intermediaries.
 
