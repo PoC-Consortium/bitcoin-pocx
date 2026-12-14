@@ -142,9 +142,9 @@ When another miner publishes a block at the same height you're mining:
 1. **Detection**: Your node identifies same-height competition
 2. **Validation**: Extracts and validates the competing block's quality
 3. **Comparison**: Checks if your quality is better
-4. **Response**: If better, forges your block immediately
+4. **Response**: If better, rejects the competing block locally (non-punishing `pocx-defensive-forge`) and forges your block immediately
 
-**Result:** The network receives both blocks and picks the one with better quality through standard fork resolution.
+**Result:** The rest of the network receives both blocks and picks the one with better quality through standard fork resolution.
 
 ### How It Works
 
@@ -157,9 +157,11 @@ Time 150s: Miner B (clock +10s) forges with quality 1000
 Time 150s: Your node receives Miner B's block
            → Detects: same height, quality 1000
            → You have: quality 800 (better!)
-           → Action: Forge immediately with correct timestamp (150s)
+           → Action: Reject Miner B's block locally, forge immediately
+           → Block timestamp is advanced by the remaining deadline so the
+             deadline check passes (must stay within the 15s tolerance)
 
-Time 152s: Network validates both blocks
+Time 152s: Other nodes validate both blocks
            → Both valid (within 15s tolerance)
            → Quality 800 wins (lower = better)
            → Your block becomes chain tip
@@ -215,7 +217,7 @@ Your mining height 100, competitor publishes block 99
 **Resource Usage:** Minimal
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Reuses existing validation infrastructure
-- Single lock acquisition
+- Two short mutex acquisitions
 
 **Compatibility:** Full
 - No consensus rule changes
@@ -365,7 +367,7 @@ A node **>15s behind** is catastrophic:
 - PoCX deliberately avoids relying on network-internal time sources
 - System clock is more trustworthy than peer consensus
 - Operators should synchronize using NTP or equivalent external time source
-- Nodes monitor their own drift and emit warnings if local clock diverges from recent block timestamps
+- Nodes monitor their own drift and emit warnings if local clock diverges by more than 10 seconds from the median time offset reported by outbound peers (warning only, the clock is never adjusted)
 
 ---
 
@@ -376,7 +378,7 @@ A node **>15s behind** is catastrophic:
 - Future tolerance constant: `src/chain.h`
 - Warning threshold: `src/node/timeoffsets.h`
 - Time offset monitoring: `src/node/timeoffsets.cpp`
-- Defensive forging: `src/pocx/mining/scheduler.cpp`
+- Defensive forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Related Documentation**:
 - Time Bending algorithm: [Chapter 3: Consensus and Mining](3-consensus-and-mining.md#time-bending-calculation)

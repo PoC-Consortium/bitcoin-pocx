@@ -75,32 +75,32 @@ Once you stop trying to run real plot code on toy inputs, the whole design colla
 
 **`POWER_60` became `POWER_58`.** This is the largest base-target calibration where `genesis_base_target × max_timespan` still fits in uint64 through the difficulty adjustment at 120-second spacing and a 24-block rolling window. No `arith_uint256` surgery needed. A `static_assert` guards the invariant so future knob changes trip at build time instead of runtime.
 
-**Target spacing back to 120 seconds.** Speedup now comes from mocktime, not shrunk parameters. `ForgeRegtestBlock` advances mocktime to each block's computed deadline before stamping `block.nTime`, so `generatetoaddress N` returns in milliseconds while the chain believes N × 120s have passed. No wall-clock sleep, no per-test mocktime nudges.
+**Target spacing back to 120 seconds.** Speedup now comes from mocktime, not shrunk parameters. With mocktime enabled (`-mocktime` or `setmocktime`, which the test framework sets on every regtest node), `ForgeRegtestBlock` advances mocktime to each block's computed deadline before stamping `block.nTime`, so `generatetoaddress N` returns in milliseconds while the chain believes N × 120s have passed. Without mocktime the RPC returns a "block not yet forgeable" error instead of waiting. No wall-clock sleep, no per-test mocktime nudges.
 
-**A hardcoded regtest private key.** Public, vanity-generated (`rpocx1qregtest...`), baked into the source as a `constexpr std::array<uint8_t, 32>`. Regtest has no value and no adversary; public-by-design is correct. A new primitive `SignPoCXBlockWithKey(block, privkey_bytes)` signs directly from raw bytes — no wallet, no `ScriptPubKeyMan`, no descriptor lookup. The existing wallet-signing path is untouched — it still serves the real scheduler used by external miners — but the hot path no longer needs it.
+**A hardcoded regtest private key.** Public, vanity-generated (`rpocx1qregtest...`), baked into the source as a `const std::array<uint8_t, 32>`. Regtest has no value and no adversary; public-by-design is correct. A new primitive `SignPoCXBlockWithKey(block, privkey_bytes)` signs directly from raw bytes — no wallet, no `ScriptPubKeyMan`, no descriptor lookup. The existing wallet-signing path is untouched — it still serves the real scheduler used by external miners — but the hot path no longer needs it.
 
 **Forging identity decoupled from coinbase recipient.** The old path derived the account from the coinbase script. The new path hardcodes the account and leaves the coinbase alone. You can `generatetoaddress` to any script — bech32, OP_TRUE, a descriptor — and the chain records "forged by the regtest account, paid to your address." That single change removes the wallet dependency *and* unblocks `generateblock` with custom transactions.
 
 **A triple-locked validation fast path.** In `CheckBlockHeader`, a guarded branch runs before the normal `ValidateProofOfCapacity()`:
 
 ```cpp
-if (Params().GetChainType() == ChainType::REGTEST &&
+if (consensusParams.fPoCXAllowSyntheticRegtestProof &&
     pocx::regtest::IsRegtestHotPathProof(block.pocxProof)) {
     // Recompute the synthetic quality and compare.
 }
 ```
 
-It only fires when *all three* of `chain == regtest`, `account_id == kRegtestForgingAccountId`, and `seed == zeros` hold. Anything else falls through to the real validator. Mainnet is physically unreachable: the chain-type check short-circuits the whole branch everywhere but regtest.
+It only fires when *all three* of `fPoCXAllowSyntheticRegtestProof` (a consensus parameter set only in the regtest chain parameters), `account_id == kRegtestForgingAccountId`, and `seed == zeros` hold. Anything else falls through to the real validator. Mainnet is physically unreachable: the parameter check short-circuits the whole branch everywhere but regtest.
 
 Two nasty details showed up along the way, neither visible until the rest was working.
 
 **The wallet birthday problem.** Our first version of `ForgeRegtestBlock` stamped `block.nTime = prev.nTime + poc_time` unconditionally. If `prev.nTime` was still near genesis (2011) and mocktime was set to now (2024), blocks were stamped with 2011 timestamps while mocktime stayed frozen at 2024. Validators didn't mind — blocks far in the past are fine. Wallets did mind. Their birthday-based scan filter rejects any block with `nTime` older than the wallet, and 2011 predated every wallet in the test. Coinbases existed on-chain, balances stayed at zero. Fix: `block.nTime = max(prev + poc_time, mocktime)`, and advance mocktime with the chain. This is what stock Bitcoin Core's miner does anyway. Wallets started seeing their coinbases.
 
-**The multinode time race.** Node1 mines, Node2 observes. Node1's hot path advances its own mocktime with every block — but mocktime is a process-local global. Node2 has no idea. By the time Node2 receives a block over p2p and runs the future-block rule, the block's `nTime` is 120 seconds ahead of Node2's stale mocktime. PoCX's `MAX_FUTURE_BLOCK_TIME` is 15 seconds, not Bitcoin's 2 hours — PoC timing is consensus-critical and the tight window doesn't forgive. Reject. You can't win this race by catching up after each block; propagation has already happened. The solution was to stop playing: park Node2's mocktime a year into the future. Every propagated block's `nTime` stays far below Node2's view of *now*, so the future check never fires. Node1 still uses wall-clock mocktime. The two nodes no longer coordinate time at all, and the test harness just works.
+**The multinode time race.** Node1 mines, Node2 observes. Node1's hot path advances its own mocktime with every block — but mocktime is a process-local global. Node2 has no idea. By the time Node2 receives a block over p2p and runs the future-block rule, the block's `nTime` is 120 seconds ahead of Node2's stale mocktime. PoCX's `MAX_FUTURE_BLOCK_TIME` is 15 seconds, not Bitcoin's 2 hours — PoC timing is consensus-critical and the tight window doesn't forgive. Reject. You can't win this race by catching up after each block; propagation has already happened. The solution was to stop playing: the test framework starts every regtest node at a common far-future mocktime (at least 2000000000), and where peers must stay inside the 15-second window it generates one block at a time and advances all nodes' clocks together. No test coordinates time by hand, and the test harness just works.
 
 ## Win
 
-100 blocks in ~180 ms. 1000 blocks in ~1.9 s. `TestChain100Setup` runs instantly. `generateblock` with custom transactions works for the first time. No wallet needed to mine. The DoS stale-tip test is back to its upstream 4-second offset.
+100 blocks in ~180 ms. 1000 blocks in ~1.9 s. `TestChain100Setup` runs instantly. `generateblock` with custom transactions works for the first time. No wallet needed to mine. The DoS stale-tip test no longer needs the 661-second hack; its adapted copy advances past the larger of three block intervals and ten minutes.
 
 Every test script lost its 50-line bootstrap. The template-cache shell system is deleted, not patched. The first-run-three-minutes problem is gone. The five hand-rolled fake-proof sites collapsed into one.
 

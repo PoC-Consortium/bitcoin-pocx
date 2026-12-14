@@ -34,7 +34,7 @@ cd bitcoin-pocx/bitcoin
 ### Build with PoCX
 
 ```bash
-cmake -B build -DENABLE_POCX=ON
+cmake -B build -DBUILD_GUI=ON
 cmake --build build -j$(nproc)
 ```
 
@@ -44,11 +44,8 @@ cmake --build build -j$(nproc)
 # Node only
 ./build/bin/bitcoind
 
-# With mining server enabled
-./build/bin/bitcoind -miningserver
-
-# Qt wallet
-./build/bin/bitcoin-qt -server -miningserver
+# Qt wallet (with RPC server for external miners)
+./build/bin/bitcoin-qt -server
 ```
 
 **Build Requirements**: Standard Bitcoin Core dependencies ([see Bitcoin Core docs](bitcoin/doc/build-unix.md))
@@ -101,7 +98,7 @@ Bitcoin-PoCX integrates Proof of Capacity consensus into Bitcoin Core as a compl
 Bitcoin-PoCX uses external mining tools that connect via RPC:
 
 1. **Generate plot files** using `pocx_plotter` ([reference implementation](https://github.com/PoC-Consortium/pocx/tree/master/pocx_plotter))
-2. **Run Bitcoin-PoCX node** with `-miningserver` flag
+2. **Run Bitcoin-PoCX node** (mining RPCs are always available; use `-server` with `bitcoin-qt`)
 3. **Connect miner** using `pocx_miner` ([reference implementation](https://github.com/PoC-Consortium/pocx/tree/master/pocx_miner))
 
 See [Chapter 3: Consensus and Mining](docs/3-consensus-and-mining.md) and [Chapter 7: RPC Reference](docs/7-rpc-reference.md) for complete details.
@@ -118,7 +115,7 @@ git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 
 # Build Bitcoin Core with PoCX
 cd bitcoin-pocx/bitcoin
-cmake -B build -DENABLE_POCX=ON
+cmake -B build -DBUILD_GUI=ON
 cmake --build build -j$(nproc)
 
 # Run tests (see bitcoin/test/pocx/README.md)

@@ -42,7 +42,7 @@ Proof of Capacity (PoC) is a consensus mechanism where mining power is proportio
 
 ```
 bitcoin-pocx/
-├── bitcoin/             # Bitcoin Core v30.2 + PoCX integration
+├── bitcoin/             # Bitcoin Core v31.3 + PoCX integration
 │   └── src/pocx/        # PoCX implementation
 └── docs/                # This documentation
 ```
@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Same as Bitcoin Core**:
 - **CPU**: Modern x86_64 processor
 - **Memory**: 4-8 GB RAM
-- **Storage**: New chain, currently empty (can grow ~5× faster than Bitcoin due to 2-minute blocks and assignment database)
+- **Storage**: New chain, still small (can grow ~5× faster than Bitcoin due to 2-minute blocks and assignment database)
 - **Network**: Stable internet connection
 - **Clock**: NTP synchronization recommended for optimal operation
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (-DBUILD_GUI=ON is needed for bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

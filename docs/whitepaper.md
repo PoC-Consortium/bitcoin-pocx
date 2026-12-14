@@ -209,17 +209,17 @@ The proof embeds all consensus-relevant information needed by validators to reco
 
 ### 4.2 Generation Signature Chain
 
-The generation signature provides the unpredictability required for secure Proof of Capacity mining. Each block derives its generation signature from the previous block's signature and signer, ensuring that miners cannot anticipate future challenges or precompute advantageous plot regions:
+The generation signature provides the unpredictability required for secure Proof of Capacity mining. Each block derives its generation signature from the previous block's generation signature and plot account, ensuring that miners cannot anticipate future challenges or precompute advantageous plot regions:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner's public key. This produces a sequence of cryptographically strong, miner-dependent entropy values. Because a miner's account ID is unknown until the previous block is published, no participant can predict future scoop selections. This prevents selective precomputation or strategic plotting and ensures that every block introduces genuinely fresh mining work.
+Where `account_id` is the plot account recorded in the previous block's proof—the 20-byte HASH160 of the plot owner's public key, independent of any forging assignment. This produces a sequence of cryptographically strong, miner-dependent entropy values. Because a miner's account ID is unknown until the previous block is published, no participant can predict future scoop selections. This prevents selective precomputation or strategic plotting and ensures that every block introduces genuinely fresh mining work.
 
 ### 4.3 Forging Process
 
 Mining in PoCX consists of transforming stored data into a proof driven entirely by the generation signature. Although the process is deterministic, the unpredictability of the signature ensures that miners cannot prepare in advance and must repeatedly access their stored plots.
 
-**Challenge Derivation (Scoop Selection):** The miner hashes the current generation signature with the block height to obtain a scoop index in the range 0–4095. This index determines which 64-byte segment of each stored nonce participates in the proof. Because the generation signature depends on the previous block's signer, scoop selection becomes known only at the moment of block publication.
+**Challenge Derivation (Scoop Selection):** The miner hashes the current generation signature with the block height to obtain a scoop index in the range 0–4095. This index determines which 64-byte segment of each stored nonce participates in the proof. Because the generation signature depends on the previous block's plot account, scoop selection becomes known only at the moment of block publication.
 
 **Proof Evaluation (Quality Calculation):** For each nonce in a plot, the miner retrieves the selected scoop and hashes it together with the generation signature to obtain a quality—a 64-bit value whose magnitude determines the miner's competitiveness. Lower quality corresponds to a better proof.
 
@@ -245,13 +245,13 @@ PoCX regulates block production using the base target, an inverse difficulty mea
 
 Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times. This frequent adjustment is necessary because storage capacity can be added or removed quickly—unlike Bitcoin's hashpower, which changes more slowly.
 
-The adjustment follows two guiding constraints: **Graduality**—per-block changes are bounded (±20% maximum) to avoid oscillations or manipulation; **Hardening**—the base target cannot exceed its genesis value, preventing the network from ever lowering difficulty below the original security assumptions.
+The adjustment follows two guiding constraints: **Graduality**—the measured timespan is limited to between half and twice its target, and per-block changes are bounded (±20% maximum) to avoid oscillations or manipulation; **Hardening**—the base target cannot exceed its genesis value, preventing the network from ever lowering difficulty below the original security assumptions.
 
 ### 4.6 Block Validity
 
 A block in PoCX is valid when it presents a verifiable storage-derived proof consistent with the consensus state. Validators independently recompute the scoop selection, derive the expected quality from the submitted nonce and plot metadata, apply the Time Bending transformation, and confirm that the miner was eligible to forge the block at the declared time.
 
-Specifically, a valid block requires: the deadline has elapsed since the parent block; the submitted quality matches the computed quality for the proof; the scaling level meets the network minimum; the generation signature matches the expected value; the base target matches the expected value; the block signature comes from the effective signer; and the coinbase pays to the effective signer's address.
+Specifically, a valid block requires: the deadline has elapsed since the parent block; the submitted quality matches the computed quality for the proof; the scaling level lies within the accepted range (the network minimum or one level above); the generation signature matches the expected value; the base target matches the expected value; and the block signature comes from the effective signer. The coinbase destination is not part of these rules: by default the forging node pays a single output to the effective signer, and a pool may instead specify a payout split whose remainder goes to the effective signer.
 
 ---
 
@@ -261,7 +261,7 @@ Specifically, a valid block requires: the deadline has elapsed since the parent 
 
 Forging assignments allow plot owners to delegate block-forging authority without ever relinquishing ownership of their plots. This mechanism enables pool mining and cold-storage setups while preserving the security guarantees of PoCX.
 
-In pool mining, plot owners can authorize a pool to forge blocks on their behalf. The pool assembles blocks and distributes rewards, but it never gains custody over the plots themselves. Delegation is reversible at any time, and plot owners remain free to leave a pool or change configurations without replotting.
+In pool mining, plot owners can authorize a pool to forge blocks on their behalf. The pool assembles blocks and distributes rewards, but it never gains custody over the plots themselves. Delegation is reversible once the assignment is active, and plot owners remain free to leave a pool or change configurations without replotting.
 
 Assignments also support a clean separation between cold and hot keys. The private key controlling the plot can remain offline, while a separate forging key—stored on an online machine—produces blocks. A compromise of the forging key therefore compromises only forging authority, not ownership. The plot remains safe and the assignment can be revoked, closing the security gap immediately.
 
@@ -279,11 +279,11 @@ The assignment state is maintained in a consensus-layer structure parallel to th
 
 ### 5.3 Validation Rules
 
-For every block, validators determine the effective signer—the address that must sign the block and receive the coinbase reward. This signer depends solely on the assignment state at the block's height.
+For every block, validators determine the effective signer—the address that must sign the block and that receives the coinbase reward by default. This signer depends solely on the assignment state at the block's height.
 
 If no assignment exists or the assignment has not yet completed its activation phase, the plot owner remains the effective signer. Once an assignment becomes active, the assigned forging address must sign. During revocation, the forging address continues to sign until the revocation delay expires. Only then does authority return to the plot owner.
 
-Validators enforce that the block signature is produced by the effective signer, that the coinbase pays to the same address, and that all transitions follow the prescribed activation and revocation delays. Only the plot owner can create or revoke assignments; forging keys cannot modify or extend their own permissions.
+Validators enforce that the block signature is produced by the effective signer and that all transitions follow the prescribed activation and revocation delays. The coinbase destination is not consensus-enforced: by default the forging node pays a single output to the effective signer, and an optional payout split may list further outputs, with any remainder going to the effective signer. Only the plot owner can create or revoke assignments; forging keys cannot modify or extend their own permissions.
 
 Forging assignments therefore introduce flexible delegation without introducing trust. Ownership of the underlying capacity always remains cryptographically anchored to the plot owner, while forging authority can be delegated, rotated, or revoked as operational needs evolve.
 
@@ -310,7 +310,7 @@ The multiplier column is expressed relative to the unhardened **POC2** baseline.
 
 Miners may optionally prepare plots exceeding the current minimum by one level, allowing them to plan ahead and avoid immediate upgrades when the network transitions to the next epoch. This optional step does not confer additional advantage in terms of block probability—it merely allows a smoother operational transition.
 
-Blocks containing proofs below the minimum scaling level for their height are considered invalid. Validators check the declared scaling level in the proof against the current network requirement during consensus validation, ensuring that all participating miners meet the evolving security expectations.
+Blocks containing proofs below the minimum scaling level for their height, or more than one level above it, are considered invalid. Validators check the declared scaling level in the proof against the current network requirement during consensus validation, ensuring that all participating miners meet the evolving security expectations.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX separates consensus-critical operations from the resource-intensive tasks o
 
 ### 7.1 Mining RPC Interface
 
-Miners interact with the node through a minimal set of RPC calls. The get_mining_info RPC provides the current block height, generation signature, base target, target deadline, and the acceptable range of plot scaling levels. Using this information, miners compute candidate nonces. The submit_nonce RPC allows miners to submit a proposed solution, including the plot identifier, nonce index, scaling level, and miner account. The node evaluates the submission and responds with the computed deadline if the proof is valid.
+Miners interact with the node through a minimal set of RPC calls. The get_mining_info RPC provides the current block height, generation signature, base target, target quality, the hash of the current chain tip, and the acceptable range of plot scaling levels. Using this information, miners compute candidate nonces. The submit_nonce RPC allows miners to submit a proposed solution, including the plot identifier, nonce index, scaling level, and miner account. The node evaluates the submission and responds with the computed quality and time-bended deadline if the proof is valid.
 
 ### 7.2 Forging Scheduler
 
-The node maintains a forging scheduler, which tracks incoming submissions and retains only the best solution for each block height. Submitted nonces are queued with built-in protections against submission flooding or denial-of-service attacks. The scheduler waits until the calculated deadline expires or a superior solution arrives, at which point it assembles a block, signs it using the effective forging key, and publishes it to the network.
+The node maintains a forging scheduler, which tracks incoming submissions and retains only the best solution for the current chain tip. Submitted nonces are queued with built-in protections against submission flooding or denial-of-service attacks. The scheduler waits until the calculated deadline expires or a superior solution arrives, at which point it assembles a block, signs it using the effective forging key, and publishes it to the network.
 
 ### 7.3 Defensive Forging
 
@@ -356,7 +356,7 @@ Finally, capacity attacks are far harder to rent than hashpower attacks. GPU com
 
 Timing plays a more critical role in Proof of Capacity than in Proof of Work. In PoW, timestamps primarily influence difficulty adjustment; in PoC, they determine whether a miner's deadline has elapsed and thus whether a block is eligible for forging. Deadlines are measured relative to the parent block's timestamp, but a node's local clock is used to judge whether an incoming block lies too far in the future. For this reason PoCX enforces a tight timestamp tolerance: blocks may not deviate more than 15 seconds from the node's local clock (compared to Bitcoin's 2-hour window). This limit works in both directions—blocks too far in the future are rejected, and nodes with slow clocks may incorrectly reject valid incoming blocks.
 
-Nodes should therefore synchronize their clocks using NTP or an equivalent time source. PoCX deliberately avoids relying on network-internal time sources to prevent attackers from manipulating perceived network time. Nodes monitor their own drift and emit warnings if the local clock begins to diverge from recent block timestamps.
+Nodes should therefore synchronize their clocks using NTP or an equivalent time source. PoCX deliberately avoids relying on network-internal time sources to prevent attackers from manipulating perceived network time. Nodes monitor their own drift and emit a warning if the local clock differs by more than 10 seconds from the median of their peers' clocks; this comparison is advisory only and never adjusts the time used for validation.
 
 Clock acceleration—running a fast local clock to forge slightly earlier—provides only marginal benefit. Within the allowed tolerance, defensive forging (Section 7.3) ensures that a miner with a better solution will immediately publish upon seeing an inferior early block. A fast clock only helps a miner publish an already-winning solution a few seconds earlier; it cannot convert an inferior proof into a winning one.
 

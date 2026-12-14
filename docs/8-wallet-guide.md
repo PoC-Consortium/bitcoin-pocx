@@ -70,11 +70,11 @@ Bitcoin-PoCX uses **BTCX** currency unit (not BTC):
 | Unit | Satoshis | Display |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI Settings**: Preferences → Display → Unit
+**GUI Settings**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -112,7 +112,7 @@ Bitcoin-PoCX uses **BTCX** currency unit (not BTC):
    - Mainnet/Testnet: 30 blocks (~1 hour)
    - Regtest: 4 blocks (~8 minutes at 120s spacing)
 
-**Transaction Fee**: Default 10× `minRelayFee` (customizable)
+**Transaction Fee**: Fixed at 10× `minRelayFee` in the GUI; the `create_assignment` / `revoke_assignment` RPCs accept an optional `fee_rate`
 
 **Transaction Structure**:
 - Input: UTXO from plot address (proves ownership)
@@ -151,7 +151,7 @@ Bitcoin-PoCX uses **BTCX** currency unit (not BTC):
 
 **Purpose**: Query current assignment state for any plot address.
 
-**Requirements**: None (read-only, no wallet needed)
+**Requirements**: Loaded wallet (read-only, no private keys or unlock needed). Without a wallet use `bitcoin-cli get_assignment`.
 
 **Steps**:
 1. Select "Check Assignment Status" mode
@@ -186,18 +186,18 @@ Activated at height: 12030
 ```
 REVOKING - Revocation pending
 Forging Address: pocx1qforger... (still active)
-Assignment created at height: 12000
+Assignment created: 12000, activated: 12030
 Revoked at height: 12300
-Revocation effective at height: 13020 (50 blocks remaining)
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Red - REVOKED**
 ```
 REVOKED - Assignment revoked
 Previously assigned to: pocx1qforger...
-Assignment created at height: 12000
+Assignment created: 12000, activated: 12030
 Revoked at height: 12300
-Revocation effective at height: 13020
+Revocation effective: 13020
 ```
 
 ---
@@ -215,10 +215,9 @@ Revocation effective at height: 13020
 
 **Details** (when clicked):
 - Transaction ID
-- Plot address
-- Forging address (parsed from OP_RETURN)
-- Created at height
-- Activation height
+- Assignment plot address
+- Assignment forging address (parsed from OP_RETURN)
+- Assignment activation height ("Pending confirmation" until confirmed)
 - Transaction fee
 - Timestamp
 
@@ -233,8 +232,7 @@ Revocation effective at height: 13020
 
 **Details** (when clicked):
 - Transaction ID
-- Plot address
-- Revoked at height
+- Revocation plot address
 - Revocation effective height
 - Transaction fee
 - Timestamp
@@ -244,7 +242,7 @@ Revocation effective at height: 13020
 **Available Filters**:
 - "All" (default, includes assignments/revocations)
 - Date range
-- Amount range
+- Minimum amount
 - Search by address
 - Search by transaction ID
 - Search by label (if address labeled)
@@ -272,9 +270,9 @@ Revocation effective at height: 13020
 - 20-byte key hash
 
 **NOT Supported**:
-- P2PKH (legacy, starting with "1")
-- P2SH (wrapped SegWit, starting with "3")
-- P2TR (Taproot, starting with "bc1p")
+- P2PKH (legacy, starting with "b" on mainnet)
+- P2SH (wrapped SegWit, starting with "d" on mainnet)
+- P2TR (Taproot, starting with "pocx1p")
 
 **Rationale**: PoCX block signatures require specific witness v0 format for proof validation.
 
@@ -300,7 +298,7 @@ Revocation effective at height: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Wallet locked" (from RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (from RPC)
 
 ---
 
@@ -400,7 +398,7 @@ server=1
 
 **Cause**: Wallet imported address without private key
 **Solution**:
-- Import private key via `importprivkey` RPC
+- Import private key via `importdescriptors` RPC (e.g. a `wpkh(<WIF>)` descriptor)
 - Or use different plot address owned by wallet
 
 #### "Cannot create assignment: plot is in ... state"
@@ -411,21 +409,21 @@ server=1
 2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
 3. Create new assignment
 
-#### "Address format not supported"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Cause**: Address not P2WPKH bech32
 **Solution**:
 - Use addresses starting with "pocx1q" (mainnet) or "tpocx1q" (testnet)
 - Generate new address if needed: `getnewaddress "" "bech32"`
 
-#### "Transaction fee too low"
+#### "min relay fee not met"
 
 **Cause**: Network mempool congestion or fee too low for relay
 **Solution**:
 - Increase fee rate parameter
 - Wait for mempool clearance
 
-#### "Assignment not yet active"
+#### "ASSIGNING - Assignment pending activation"
 
 **Cause**: Activation delay not yet elapsed
 **Solution**:
@@ -450,7 +448,7 @@ server=1
 2. **Verify Address Ownership**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Check: "iswatchonly": false, "ismine": true
+   # Check: "ismine": true, "solvable": true
    ```
 
 3. **Check Assignment Status**:
@@ -481,9 +479,8 @@ server=1
 - Only plot owner can create/revoke assignments
 
 **Backup**:
-- Backup wallet regularly (`dumpwallet` or `backupwallet`)
+- Backup wallet regularly (`backupwallet`)
 - Store wallet.dat in secure location
-- Record recovery phrases if using HD wallet
 
 ### Forging Address Delegation
 
