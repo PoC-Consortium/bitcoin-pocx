@@ -44,7 +44,6 @@ Proof of Capacity (PoC) एक सहमति तंत्र है जहा�
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX एकीकरण
 │   └── src/pocx/        # PoCX कार्यान्वयन
-├── pocx/                # PoCX core framework (सबमॉड्यूल, केवल-पढ़ने योग्य)
 └── docs/                # यह दस्तावेज़ीकरण
 ```
 

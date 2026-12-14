@@ -44,7 +44,6 @@ Bitcoin-PoCX는 **차세대 용량 증명(Proof of Capacity neXt generation, PoC
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX 통합
 │   └── src/pocx/        # PoCX 구현
-├── pocx/                # PoCX 코어 프레임워크 (서브모듈, 읽기 전용)
 └── docs/                # 이 문서
 ```
 

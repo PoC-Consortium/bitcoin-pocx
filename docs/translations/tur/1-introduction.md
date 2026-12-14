@@ -44,7 +44,6 @@ Kapasite Kanıtı (PoC), madencilik gücünün hesaplama gücü yerine **disk al
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX entegrasyonu
 │   └── src/pocx/        # PoCX uygulaması
-├── pocx/                # PoCX çekirdek çatısı (alt modül, salt okunur)
 └── docs/                # Bu dokümantasyon
 ```
 

@@ -44,7 +44,6 @@ Bitcoin-PoCX هو تكامل مع Bitcoin Core يضيف دعم إجماع **ال
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + تكامل PoCX
 │   └── src/pocx/        # تنفيذ PoCX
-├── pocx/                # إطار عمل PoCX الأساسي (وحدة فرعية، للقراءة فقط)
 └── docs/                # هذا التوثيق
 ```
 

@@ -44,7 +44,6 @@ Proof of Capacity (PoC) је механизам консензуса где је
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX интеграција
 │   └── src/pocx/        # PoCX имплементација
-├── pocx/                # PoCX core framework (подмодул, само за читање)
 └── docs/                # Ова документација
 ```
 

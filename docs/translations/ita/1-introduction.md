@@ -44,7 +44,6 @@ Il Proof of Capacity (PoC) è un meccanismo di consenso in cui la potenza di min
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + integrazione PoCX
 │   └── src/pocx/        # Implementazione PoCX
-├── pocx/                # Framework core PoCX (sottomodulo, sola lettura)
 └── docs/                # Questa documentazione
 ```
 

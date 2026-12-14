@@ -44,7 +44,6 @@ La preuve de capacité (PoC) est un mécanisme de consensus où la puissance de 
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + intégration PoCX
 │   └── src/pocx/        # Implémentation PoCX
-├── pocx/                # Framework PoCX core (sous-module, lecture seule)
 └── docs/                # Cette documentation
 ```
 

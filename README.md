@@ -61,7 +61,6 @@ cmake --build build -j$(nproc)
 bitcoin-pocx/                           # Main integration repository
 ├── bitcoin/                            # Bitcoin Core v31.3 + PoCX (submodule)
 │   └── src/pocx/                      # PoCX implementation
-├── pocx/                               # PoCX core framework (submodule, read-only)
 ├── docs/                               # Complete technical documentation
 │   ├── index.md                       # Documentation hub
 │   ├── whitepaper.md                  # Academic whitepaper
@@ -69,10 +68,9 @@ bitcoin-pocx/                           # Main integration repository
 └── README.md                           # This file
 ```
 
-### Submodule Repositories
+### Submodule Repository
 
 - **bitcoin/** → [PoC-Consortium/bitcoin](https://github.com/PoC-Consortium/bitcoin) - Bitcoin Core v31.3 with PoCX integration (branch `pocx-31.x`)
-- **pocx/** → [PoC-Consortium/pocx](https://github.com/PoC-Consortium/pocx) - PoCX core framework (read-only reference)
 
 ---
 

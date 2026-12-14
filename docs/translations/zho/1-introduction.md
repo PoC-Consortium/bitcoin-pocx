@@ -44,7 +44,6 @@ Bitcoin-PoCX 是一个 Bitcoin Core 集成项目，添加了**新一代容量证
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX 集成
 │   └── src/pocx/        # PoCX 实现
-├── pocx/                # PoCX 核心框架（子模块，只读）
 └── docs/                # 本文档
 ```
 

@@ -44,7 +44,6 @@ A Proof of Capacity (PoC) egy konszenzus mechanizmus, ahol a bányászati teljes
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX integráció
 │   └── src/pocx/        # PoCX implementáció
-├── pocx/                # PoCX keretrendszer (almodul, csak olvasható)
 └── docs/                # Ez a dokumentáció
 ```
 

@@ -44,7 +44,6 @@
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + ενσωμάτωση PoCX
 │   └── src/pocx/        # Υλοποίηση PoCX
-├── pocx/                # Πλαίσιο πυρήνα PoCX (submodule, μόνο ανάγνωση)
 └── docs/                # Αυτή η τεκμηρίωση
 ```
 

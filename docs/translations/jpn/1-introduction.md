@@ -44,7 +44,6 @@ Bitcoin-PoCXは、**次世代容量証明（Proof of Capacity neXt generation、
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX統合
 │   └── src/pocx/        # PoCX実装
-├── pocx/                # PoCXコアフレームワーク（サブモジュール、読み取り専用）
 └── docs/                # 本文書
 ```
 

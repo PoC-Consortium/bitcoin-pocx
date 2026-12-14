@@ -44,7 +44,6 @@ Proof of Capacity (PoC) to mechanizm konsensusu, w którym moc wydobywcza jest p
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + integracja PoCX
 │   └── src/pocx/        # Implementacja PoCX
-├── pocx/                # Framework core PoCX (submoduł, tylko do odczytu)
 └── docs/                # Ta dokumentacja
 ```
 

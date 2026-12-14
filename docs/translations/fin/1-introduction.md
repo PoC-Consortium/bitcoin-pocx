@@ -44,7 +44,6 @@ Proof of Capacity (PoC) on konsensusmekanismi, jossa louhintateho on verrannolli
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX-integraatio
 │   └── src/pocx/        # PoCX-toteutus
-├── pocx/                # PoCX-ydinkehys (alimoduuli, vain luku)
 └── docs/                # Tämä dokumentaatio
 ```
 

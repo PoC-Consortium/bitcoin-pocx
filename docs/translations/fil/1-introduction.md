@@ -44,7 +44,6 @@ Ang Proof of Capacity (PoC) ay isang mekanismo ng consensus kung saan ang kapang
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + PoCX integration
 │   └── src/pocx/        # PoCX implementation
-├── pocx/                # PoCX core framework (submodule, read-only)
 └── docs/                # Ang dokumentasyong ito
 ```
 

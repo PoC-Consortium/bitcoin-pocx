@@ -44,7 +44,6 @@ Proof of Capacity (PoC) ni utaratibu wa makubaliano ambapo nguvu ya uchimbaji in
 bitcoin-pocx/
 ├── bitcoin/             # Bitcoin Core v30.2 + muungano wa PoCX
 │   └── src/pocx/        # Utekelezaji wa PoCX
-├── pocx/                # Mfumo wa msingi wa PoCX (moduli ndogo, kusoma pekee)
 └── docs/                # Nyaraka hizi
 ```
 
