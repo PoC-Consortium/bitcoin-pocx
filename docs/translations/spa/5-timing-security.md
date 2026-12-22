@@ -142,9 +142,9 @@ Cuando otro minero publica un bloque a la misma altura que usted está minando:
 1. **Detección**: Su nodo identifica competencia a la misma altura
 2. **Validación**: Extrae y valida la calidad del bloque competidor
 3. **Comparación**: Verifica si su calidad es mejor
-4. **Respuesta**: Si es mejor, forja su bloque inmediatamente
+4. **Respuesta**: Si es mejor, rechaza localmente el bloque competidor (`pocx-defensive-forge`, sin penalización) y forja su bloque inmediatamente
 
-**Resultado:** La red recibe ambos bloques y elige el de mejor calidad a través de la resolución estándar de bifurcaciones.
+**Resultado:** El resto de la red recibe ambos bloques y elige el de mejor calidad a través de la resolución estándar de bifurcaciones.
 
 ### Cómo funciona
 
@@ -157,9 +157,11 @@ Tiempo 150s: Minero B (reloj +10s) forja con calidad 1000
 Tiempo 150s: Su nodo recibe el bloque del Minero B
            → Detecta: misma altura, calidad 1000
            → Usted tiene: calidad 800 (¡mejor!)
-           → Acción: Forjar inmediatamente con marca de tiempo correcta (150s)
+           → Acción: Rechazar localmente el bloque del Minero B, forjar inmediatamente
+           → La marca de tiempo del bloque se adelanta en el plazo restante para que
+             la comprobación del plazo se supere (debe permanecer dentro de la tolerancia de 15s)
 
-Tiempo 152s: La red valida ambos bloques
+Tiempo 152s: Los demás nodos validan ambos bloques
            → Ambos válidos (dentro de tolerancia de 15s)
            → Calidad 800 gana (menor = mejor)
            → Su bloque se convierte en punta de cadena
@@ -215,7 +217,7 @@ Su altura de minería 100, competidor publica bloque 99
 **Uso de recursos:** Mínimo
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Reutiliza infraestructura de validación existente
-- Adquisición de bloqueo única
+- Dos adquisiciones breves de mutex
 
 **Compatibilidad:** Completa
 - Sin cambios de reglas de consenso
@@ -365,7 +367,7 @@ Un nodo **>15s atrasado** es catastrófico:
 - PoCX evita deliberadamente depender de fuentes de tiempo internas de la red
 - El reloj del sistema es más confiable que el consenso de pares
 - Los operadores deben sincronizar usando NTP o fuente de tiempo externa equivalente
-- Los nodos monitorean su propia deriva y emiten advertencias si el reloj local diverge de las marcas de tiempo de bloques recientes
+- Los nodos monitorean su propia deriva y emiten advertencias si el reloj local diverge más de 10 segundos de la mediana del desfase temporal informado por los pares salientes (solo advertencia, el reloj nunca se ajusta)
 
 ---
 
@@ -376,7 +378,7 @@ Un nodo **>15s atrasado** es catastrófico:
 - Constante de tolerancia futura: `src/chain.h`
 - Umbral de advertencia: `src/node/timeoffsets.h`
 - Monitoreo de desfase temporal: `src/node/timeoffsets.cpp`
-- Forjado defensivo: `src/pocx/mining/scheduler.cpp`
+- Forjado defensivo: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentación relacionada**:
 - Algoritmo de flexión temporal: [Capítulo 3: Consenso y minería](3-consensus-and-mining.md#cálculo-de-flexión-temporal)

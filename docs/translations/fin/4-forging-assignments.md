@@ -26,9 +26,9 @@ Tämä dokumentti kuvaa **toteutetun** PoCX forging-delegointijärjestelmän, jo
 
 ```
 Syötteet:
-  [0]: Mikä tahansa plotin omistajan hallitsema UTXO (todistaa omistajuuden + maksaa kulut)
-       On oltava allekirjoitettu plotin omistajan yksityisellä avaimella
-  [1+]: Valinnaiset lisäsyötteet kulujen kattamiseen
+  Vähintään yhden syötteen on kulutettava plotin osoitteen P2WPKH-tuloste,
+  allekirjoitettuna pelkällä SIGHASH_ALL:lla (todistaa omistajuuden + maksaa kulut).
+  Lompakko sijoittaa tämän syötteen ensimmäiseksi; lisäsyötteet voivat kattaa kuluja.
 
 Tulosteet:
   [0]: OP_RETURN (POCX-merkki + plotin osoite + forging-osoite)
@@ -45,9 +45,9 @@ Tulosteet:
 
 ```
 Syötteet:
-  [0]: Mikä tahansa plotin omistajan hallitsema UTXO (todistaa omistajuuden + maksaa kulut)
-       On oltava allekirjoitettu plotin omistajan yksityisellä avaimella
-  [1+]: Valinnaiset lisäsyötteet kulujen kattamiseen
+  Vähintään yhden syötteen on kulutettava plotin osoitteen P2WPKH-tuloste,
+  allekirjoitettuna pelkällä SIGHASH_ALL:lla (todistaa omistajuuden + maksaa kulut).
+  Lompakko sijoittaa tämän syötteen ensimmäiseksi; lisäsyötteet voivat kattaa kuluja.
 
 Tulosteet:
   [0]: OP_RETURN (XCOP-merkki + plotin osoite)
@@ -71,7 +71,7 @@ Tulosteet:
 
 - Vakio Bitcoin-transaktioita (ei protokollamuutoksia)
 - OP_RETURN-tulosteet ovat todistetusti kuluttamattomia (ei koskaan lisätä UTXO-joukkoon)
-- Plotin omistajuus todistetaan allekirjoituksella syötteessä[0] plotin osoitteesta
+- Plotin omistajuus todistetaan SIGHASH_ALL-allekirjoituksella missä tahansa syötteessä, joka kuluttaa plotin osoitteesta
 - Edullinen (~200 tavua, tyypillisesti <0.0001 BTC maksu)
 - Lompakko valitsee automaattisesti suurimman UTXO:n plotin osoitteesta omistajuuden todistamiseen
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C'-etuliite: COutPoint → Coin
 │
 └─ Delegointitila (PoCX-lisäykset)
-   └─ 'A'-etuliite: (plot_address, assignment_txid) → ForgingAssignment
+   └─ 'A'-etuliite: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Täysi historia: kaikki delegoinnit per plotti ajan myötä
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Tarkista plotin tila (on oltava UNASSIGNED tai REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Enintään yksi delegointi per plotti per lohko
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Luo uusi delegointi
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Enintään yksi peruutus per plotti per lohko, eikä yhtään
+            // plotille, joka delegoitiin samassa lohkossa
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Tallenna vanha tila kumoamista varten
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Tarkista että vähintään yksi syöte on plotin omistajan allekirjoittama
+    // Tarkista että vähintään yksi syöte on plotin omistajan allekirjoittama pelkällä SIGHASH_ALL:lla
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH-todistaja on <signature> <pubkey>; allekirjoituksen viimeinen
+            // tavu on tiivistetyyppi. Skriptivalidointi tarkistaa itse allekirjoituksen.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Vain pelkkä `SIGHASH_ALL` valtuuttaa merkin: `NONE` ja `SINGLE` eivät sitoudu OP_RETURN-tulosteeseen, ja `ALL|ANYONECANPAY` on suljettu pois tarkoituksella tiukempana sääntönä.
 
 **Toteutus:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Delegoinneilla ja peruutuksilla on konfiguroitavat aktivointiviiveet reorg-hyök
 
 ```cpp
 // Konsensusparametrit (konfiguroitavissa verkkokohtaisesti)
-// Esimerkki: 30 lohkoa = ~1 tunti 2 minuutin lohkoajalla
-consensus.nForgingAssignmentDelay;   // Delegoinnin aktivointiviive
-consensus.nForgingRevocationDelay;   // Peruutuksen aktivointiviive
+// Mainnet/testnet-arvot (2 minuutin lohkoaika); regtest käyttää arvoja 4 ja 8
+consensus.nForgingAssignmentDelay = 30;    // Delegoinnin aktivointiviive (~1 tunti)
+consensus.nForgingRevocationDelay = 720;   // Peruutuksen aktivointiviive (~1 päivä)
 ```
 
 **Tilasiirtymät:**
@@ -288,17 +306,25 @@ Suoritetaan `src/validation.cpp`-tiedostossa täydellä ketjun tilan ja mempooli
 
 #### Delegoinnin validointi
 
-1. **Plotin omistajuus:** Transaktion on oltava plotin omistajan allekirjoittama
+1. **Plotin omistajuus:** Transaktion on oltava plotin omistajan allekirjoittama (pelkkä SIGHASH_ALL)
 2. **Plotin tila:** Plotin on oltava UNASSIGNED (0) tai REVOKED (4) -tilassa
-3. **Mempoolin konfliktit:** Ei muuta delegointia tälle plotille mempoolissa (ensimmäinen nähdään voittaa)
+3. **Mempoolin konfliktit:** Ei muuta delegointia tälle plotille mempoolissa (`assignment-conflict`), ellei tämä transaktio korvaa sitä RBF:llä
 
 #### Peruutuksen validointi
 
-1. **Plotin omistajuus:** Transaktion on oltava plotin omistajan allekirjoittama
+1. **Plotin omistajuus:** Transaktion on oltava plotin omistajan allekirjoittama (pelkkä SIGHASH_ALL)
 2. **Aktiivinen delegointi:** Plotin on oltava vain ASSIGNED (2) -tilassa
-3. **Mempoolin konfliktit:** Ei muuta peruutusta tälle plotille mempoolissa
+3. **Mempoolin konfliktit:** Ei muuta peruutusta tälle plotille mempoolissa (`revocation-conflict`), ellei tämä transaktio korvaa sitä RBF:llä
+
+Lompakon rakentamat delegointi- ja peruutustransaktiot signaloivat RBF:ää, joten jumiin jääneen transaktion maksua voi korottaa. Paketit tarkistetaan samalla tavalla: kaksi saman paketin transaktiota ei saa kohdistua samaan plottiin (`package-assignment-conflict`).
 
 **Toteutus:** `src/validation.cpp:PreChecks()`
+
+### Mempoolista poistaminen
+
+Kun lohko on liitetty tai reorg on valmistunut, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` poistaa mempoolista delegointi- ja peruutustransaktiot, joita plotin tila ei enää salli seuraavalla korkeudella (esimerkiksi toinen delegointi plotille, joka juuri delegoitiin lohkossa).
+
+**Toteutus:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Validointivirta
 
@@ -363,50 +389,25 @@ Lohkon validointi pysyy konsensuksen kannalta määräävänä.
 Kun `view.Flush()` kutsutaan lohkon liittämisen aikana:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Kirjoita kolikkomuutokset pohjalle
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Kirjoita delegointimuutokset atomisesti
-    if (fOk && !dirtyPlots.empty()) {
-        // Kerää muuttuneet delegoinnit
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Kirjoita tietokantaan
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Kerää kaikkien muuttuneiden plottien delegointirivit
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Yksi kutsu välittää kolikot, delegointikirjoitukset ja poistomerkinnät pohjanäkymälle
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite heittää poikkeuksen epäonnistuessaan, joten tähän päästään vain, jos kirjoitus vahvistettiin
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Tietokannan eräkirjoitus
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Yksi LevelDB-erä
-
-    // 1. Merkitse siirtymätila
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Kirjoita kaikki kolikkomuutokset
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Merkitse yhdenmukainen tila
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMINEN COMMIT
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Delegoinnit kirjoitetaan erikseen mutta samassa tietokantakontekstissa
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Merkitse siirtymätila
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Kirjoita kaikki kolikkomuutokset (suuret flushit jaetaan useaan erään)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Lisää delegointimuutokset viimeiseen erään
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Merkitse yhdenmukainen tila
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (heittää poikkeuksen epäonnistuessaan)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // joukko rivien (plot, height, txid) avaimia
+{
+    // Kirjoita historiarivit ja ohita rivit, jotka ollaan poistamassa
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Poista poistomerkityt rivit; jokainen poistomerkintä nimeää fyysisen rivinsä
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Toteutus:** `src/txdb.cpp:BatchWriteAssignments()`
+**Toteutus:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Atomiisuustakuut
 
-**Mikä on atomista:**
-- Kaikki lohkon kolikkomuutokset kirjoitetaan atomisesti
-- Kaikki lohkon delegointimuutokset kirjoitetaan atomisesti
-- Tietokanta pysyy yhdenmukaisena kaatumisten yli
-
-**Nykyinen rajoitus:**
-- Kolikot ja delegoinnit kirjoitetaan **erillisillä** LevelDB-eräoperaatioilla
-- Molemmat operaatiot tapahtuvat `view.Flush()`-kutsun aikana, mutta eivät yhdellä atomisella kirjoituksella
-- Käytännössä: Molemmat erät valmistuvat nopeasti peräkkäin ennen levyn fsync-operaatiota
-- Riski on minimaalinen: Molemmat pitäisi toistaa samasta lohkosta kaatumisen palautuksen aikana
-
-**Huomautus:** Tämä poikkeaa alkuperäisestä arkkitehtuurisuunnitelmasta, joka vaati yhden yhtenäisen erän. Nykyinen toteutus käyttää kahta erää mutta ylläpitää yhdenmukaisuuden Bitcoin Coren olemassa olevien kaatumispalautusmekanismien kautta (DB_HEAD_BLOCKS-merkki).
+- Delegointien kirjoitukset ja poistot menevät viimeiseen kolikkoerään ja vahvistetaan atomisesti `DB_BEST_BLOCK`-merkin kanssa
+- Kolikoita ja delegointeja ei koskaan kirjoiteta erillisissä operaatioissa
+- Jos flush keskeytyy, Bitcoin Coren `DB_HEAD_BLOCKS`-kaatumispalautus toistaa kyseiset lohkot ja rakentaa sekä kolikot että delegoinnit uudelleen lohkodatasta (`ApplyAssignmentEffectsForReplay` tiedostossa `src/pocx/assignments/replay.cpp`)
 
 ## Reorg-käsittely
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Delegointivälimuistit
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plotti → odottavat delegointirivit
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Seuraa muutettuja plotteja
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Seuraa poistoja
-    mutable size_t cachedAssignmentsUsage{0};  // Muistiseuranta
+    mutable DeletedAssignmentsSet deletedAssignments;      // Poistomerkinnät (tombstone): flushissa poistettavat rivit (plot, height, txid)
+    mutable size_t cachedAssignmentsUsage{0};              // Muistiseuranta
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Peru saman fyysisen rivin poistomerkintä (tx louhittu uudelleen samalla korkeudella)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Poista rivi pendingAssignments-rakenteesta, jos se on siellä
+        // 2. Merkitse jokainen flushattu rivi, jolla on tämä txid, poistettavaksi fyysisen avaimensa perusteella
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Kirjaa varoitus lokiin, jos delegointia ei löytynyt kummastakaan paikasta
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Korvaa tämän txid:n olemassa oleva odottava rivi paikallaan (säilyttää yhden
+        // rivin per plotti ja txid); lisää loppuun vain, jos sellaista ei ole
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Palauttaa plotin osoitteen nykyisen delegointitilan:
+Palauttaa plotin osoitteen vahvistetun delegointitilan nykyisessä kärjessä tai valinnaisella korkeudella `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Palauttaa plotin osoitteen nykyisen delegointitilan:
 }
 ```
 
+- Peruutettu delegointi ilmoittaa lisäksi kentät `revocation_txid`, `revocation_height` ja `revocation_effective_height`
+- Plotti, jolla ei ole delegointia, palauttaa `has_assignment: false`, `state: "UNASSIGNED"` ja tyhjän `forging_address`-kentän
+- Kun `height` jätetään pois ja mempoolissa on plotille vahvistamaton delegointi tai peruutus, vastaukseen lisätään `pending`-objekti: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` vain delegoinneille). Kaikki muut kentät pysyvät vahvistettuna näkymänä.
+
 **Toteutus:** `src/pocx/rpc/assignments.cpp`
 
 ### Lompakkokomennot (vaatii lompakon)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Luo delegointitransaktion:
 - Valitsee automaattisesti suurimman UTXO:n plotin osoitteesta omistajuuden todistamiseksi
-- Rakentaa transaktion OP_RETURN + vaihtorahatulosteella
+- Rakentaa transaktion OP_RETURN + vaihtorahatulosteella (vaihtoraha jätetään pois, jos se olisi pölyä)
 - Allekirjoittaa plotin omistajan avaimella
 - Lähettää verkkoon
+
+Palauttaa kentät `txid`, `hex`, `plot_address` ja `forging_address`. Valinnainen `fee_rate` annetaan yksikössä BTCX/kvB.
 
 **Toteutus:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Luo peruutustransaktion:
 - Valitsee automaattisesti suurimman UTXO:n plotin osoitteesta omistajuuden todistamiseksi
-- Rakentaa transaktion OP_RETURN + vaihtorahatulosteella
+- Rakentaa transaktion OP_RETURN + vaihtorahatulosteella (vaihtoraha jätetään pois, jos se olisi pölyä)
 - Allekirjoittaa plotin omistajan avaimella
 - Lähettää verkkoon
 
+Palauttaa kentät `txid`, `hex` ja `plot_address`.
+
 **Toteutus:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Hylätyt transaktiot
+
+Jos paikallinen mempool ei hyväksy transaktiota (esimerkiksi `plot-not-available-for-assignment`, `cannot-revoke-inactive` tai mempool-konflikti), molemmat komennot epäonnistuvat virheellä `RPC_TRANSACTION_REJECTED` ja lompakko hylkää transaktion (abandon), jolloin sen syötteet ovat jälleen käytettävissä eikä sitä lähetetä myöhemmin uudelleen. Asetuksella `-walletbroadcast=0` transaktio vain kirjataan lompakkoon eikä tarkistusta tehdä.
 
 ### Lompakon transaktion luonti
 
@@ -653,18 +660,18 @@ Lompakon transaktion luontiprosessi:
 
 ```cpp
 1. Jäsennä ja validoi osoitteet (on oltava P2WPKH bech32)
-2. Etsi suurin UTXO plotin osoitteesta (todistaa omistajuuden)
-3. Luo väliaikainen transaktio valetuloksella
-4. Allekirjoita transaktio (saa tarkan koon todistajadatalla)
-5. Korvaa valetuloste OP_RETURNilla
-6. Säädä maksut suhteellisesti kokomuutoksen perusteella
-7. Allekirjoita lopullinen transaktio uudelleen
-8. Lähetä verkkoon
+2. Rakenna OP_RETURN-tuloste
+3. Selvitä maksutaso; vain vahvistettuja kolikoita käytetään
+4. Aloita plotin osoitteen suurimmasta UTXO:sta (todistaa omistajuuden)
+5. Lisää muita plotin syötteitä ja sen jälkeen muita lompakon syötteitä, kunnes maksu on katettu
+6. Lisää vaihtorahatuloste tai jätä vaihtoraha pois, jos se olisi pölyä
+7. Allekirjoita kerran SIGHASH_ALL:lla
+8. RPC vahvistaa (commit) ja lähettää transaktion
 ```
 
 **Keskeinen oivallus:** Lompakon on kulutettava plotin osoitteesta omistajuuden todistamiseksi, joten se pakottaa automaattisesti kolikon valinnan kyseisestä osoitteesta.
 
-**Toteutus:** `src/pocx/assignments/transactions.cpp`
+**Toteutus:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Tiedostorakenne
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Delegointivaikutusten uudelleenjärjestely/toisto
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg-polku)
     │   ├── transactions.h         # Lompakon transaktion luonti-API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment lompakkofunktiot
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Solmun RPC-komennot (ei lompakkoa)
@@ -731,19 +738,6 @@ Missä n = plotin delegointien määrä (tyypillisesti pieni, < 10)
 
 ## Nykyiset rajoitukset ja tuleva työ
 
-### Atomiisuusrajoitus
-
-**Nykyinen:** Kolikot ja delegoinnit kirjoitetaan erillisissä LevelDB-erissä `view.Flush()`-kutsun aikana
-
-**Vaikutus:** Teoreettinen epäyhdenmukaisuusriski jos kaatuminen tapahtuu erien välillä
-
-**Lievennys:**
-- Molemmat erät valmistuvat nopeasti ennen fsync-operaatiota
-- Bitcoin Coren kaatumispalautus käyttää DB_HEAD_BLOCKS-merkkiä
-- Käytännössä: Ei koskaan havaittu testauksessa
-
-**Tuleva parannus:** Yhdistäminen yhdeksi LevelDB-eräoperaatioksi
-
 ### Delegointihistorian leikkaus
 
 **Nykyinen:** Kaikki delegoinnit tallennetaan loputtomiin
@@ -777,22 +771,23 @@ Missä n = plotin delegointien määrä (tyypillisesti pieni, < 10)
 
 ### Delegoinnin luontisäännöt
 
-1. **Omistajuus:** Transaktion on oltava plotin omistajan allekirjoittama
+1. **Omistajuus:** Transaktion on oltava plotin omistajan allekirjoittama (P2WPKH-syöte plotin osoitteesta, pelkkä SIGHASH_ALL)
 2. **Tila:** Plotin on oltava UNASSIGNED- tai REVOKED-tilassa
 3. **Muoto:** Kelvollinen OP_RETURN POCX-merkillä + 2x 20-tavuinen osoite
-4. **Uniikkius:** Yksi aktiivinen delegointi per plotti kerrallaan
+4. **Uniikkius:** Yksi aktiivinen delegointi per plotti kerrallaan, ja enintään yksi delegointi per plotti per lohko
 
 ### Peruutussäännöt
 
-1. **Omistajuus:** Transaktion on oltava plotin omistajan allekirjoittama
-2. **Olemassaolo:** Delegoinnin on oltava olemassa eikä jo peruutettu
+1. **Omistajuus:** Transaktion on oltava plotin omistajan allekirjoittama (P2WPKH-syöte plotin osoitteesta, pelkkä SIGHASH_ALL)
+2. **Tila:** Plotin on oltava ASSIGNED-tilassa (ei ASSIGNING, REVOKING tai REVOKED)
 3. **Muoto:** Kelvollinen OP_RETURN XCOP-merkillä + 20-tavuinen osoite
+4. **Uniikkius:** Enintään yksi peruutus per plotti per lohko, eikä yhtään plotille, joka delegoitiin samassa lohkossa
 
 ### Aktivointisäännöt
 
 - **Delegoinnin aktivointi:** `assignment_height + nForgingAssignmentDelay`
 - **Peruutuksen aktivointi:** `revocation_height + nForgingRevocationDelay`
-- **Viiveet:** Konfiguroitavissa verkkokohtaisesti (esim. 30 lohkoa = ~1 tunti 2 minuutin lohkoajalla)
+- **Viiveet:** Konfiguroitavissa verkkokohtaisesti (mainnet/testnet: 30 lohkoa ≈ 1 tunti delegoinneille, 720 lohkoa ≈ 1 päivä peruutuksille; regtest: 4 ja 8)
 
 ### Lohkon validointi
 

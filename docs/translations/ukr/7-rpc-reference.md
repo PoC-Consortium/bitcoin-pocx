@@ -21,28 +21,9 @@
 
 ## Конфігурація
 
-### Режим сервера майнінгу
+### RPC майнінгу
 
-**Прапорець**: ``
-
-**Призначення**: Вмикає RPC-доступ для зовнішніх майнерів для виклику специфічних для майнінгу RPC
-
-**Вимоги**:
-- Потрібен для функціонування `submit_nonce`
-- Потрібен для видимості діалогу призначення кування в Qt гаманці
-
-**Використання**:
-```bash
-# Командний рядок
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Міркування безпеки**:
-- Без додаткової автентифікації окрім стандартних облікових даних RPC
-- RPC майнінгу обмежені за частотою ємністю черги
-- Стандартна автентифікація RPC все ще потрібна
+`get_mining_info` завжди доступний при компіляції з `ENABLE_POCX=ON`; `submit_nonce` додатково потребує збірки з підтримкою гаманця (`ENABLE_WALLET`). Потрібна стандартна автентифікація RPC. RPC майнінгу обмежені за частотою ємністю черги.
 
 **Реалізація**: `src/pocx/rpc/mining.cpp`
 
@@ -63,17 +44,26 @@
 **Повертані значення**:
 ```json
 {
+  "blocks": 12344,                           // числове, поточна висота блоку
+  "currentblockweight": 4000,                // числове, опціонально (останній зібраний блок)
+  "currentblocktx": 0,                       // числове, опціонально (останній зібраний блок)
+  "pooledtx": 3,                             // числове, транзакції mempool
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // назва мережі
+  "signet_challenge": "5121...",             // hex, лише signet
   "generation_signature": "abc123...",       // hex, 64 символи
   "base_target": 36650387592,                // числове
   "height": 12345,                           // числове, висота наступного блоку
   "block_hash": "def456...",                 // hex, попередній блок
   "target_quality": 18446744073709551615,    // uint64_max (усі рішення приймаються)
   "minimum_compression_level": 1,            // числове
-  "target_compression_level": 2              // числове
+  "target_compression_level": 2,             // числове
+  "warnings": []                             // масив рядків (попередження мережі та блокчейну)
 }
 ```
 
 **Опис полів**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Загальні поля вузла, як у `getmininginfo` Bitcoin Core
 - `generation_signature`: Детермінована ентропія майнінгу для цієї висоти блоку
 - `base_target`: Поточна складність (вище = легше)
 - `height`: Висота блоку, на яку повинні орієнтуватися майнери
@@ -83,7 +73,7 @@
 - `target_compression_level`: Рекомендоване стиснення для оптимального майнінгу
 
 **Коди помилок**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Вузол ще синхронізується
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Вузол імпортує або переіндексовує блоки (не виникає під час звичайної синхронізації з мережею)
 
 **Приклад**:
 ```bash
@@ -107,11 +97,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (рівно 40 hex символів = 20 байтів; адреса не приймається)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (рівно 40 hex символів = 20 байтів; адреса не приймається)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (масив, опціонально) - Розподіл виплат пулу `[{"address": "...", "amount_sat": n}, ...]`; залишок (нерозподілена винагорода плюс усі комісії) іде ефективному підписанту. Якщо не вказано = один вихід ефективному підписанту
 
 **Повертані значення** (успіх):
 ```json
@@ -141,9 +132,10 @@ bitcoin-cli get_mining_info
    - Блок буде створено автоматично в forge_time
 
 **Коди помилок** (кидаються як `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Невалідний формат (account_id, seed) або невідповідність висоти (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Невідповідність сигнатури генерації або провал валідації доказу
-- `RPC_INVALID_ADDRESS_OR_KEY`: Немає приватного ключа для ефективного підписанта
+- `RPC_INVALID_PARAMETER`: Невалідний формат (account_id, seed), невідповідність висоти (`"Invalid height: expected X, got Y"`), рівень стиснення поза межами [мінімум, ціль] або некоректний запис `coinbase_outputs`
+- `RPC_VERIFY_REJECTED`: Невідповідність хешу блоку, невідповідність сигнатури генерації, невідповідність базової цілі або провал валідації доказу
+- `RPC_INVALID_ADDRESS_OR_KEY`: Немає приватного ключа для ефективного підписанта або невалідна адреса в `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` поза допустимим діапазоном у `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Гаманець, що містить ключ ефективного підписанта, заблокований (розблокуйте за допомогою `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Черга подань заповнена
 - `RPC_INTERNAL_ERROR`: Не вдалося ініціалізувати планувальник PoCX
@@ -155,6 +147,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Приклад**:
 ```bash
@@ -200,7 +194,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -214,7 +209,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -235,6 +231,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Повертані значення** (очікувана операція в mempool, додається до будь-якого з наведених вище):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` з'являється лише тоді, коли `height` не вказано і mempool містить непідтверджене призначення або скасування для плоту. `type` — це `"assignment"` або `"revocation"`; `forging_address` присутній лише для призначення. Усі інші поля залишаються підтвердженим поданням.
 
 **Стани призначень**:
 - `UNASSIGNED`: Призначення не існує
@@ -299,8 +313,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Коди помилок**:
 - `RPC_WALLET_NOT_FOUND`: Гаманець недоступний
 - `RPC_WALLET_UNLOCK_NEEDED`: Гаманець зашифрований та заблокований
-- `RPC_WALLET_ERROR`: Створення транзакції не вдалося
-- `RPC_INVALID_ADDRESS_OR_KEY`: Невалідний формат адреси
+- `RPC_WALLET_ERROR`: Створення транзакції не вдалося (адреса не P2WPKH, немає coins на адресі плоту, недостатньо коштів, оцінка комісії, підписання)
+- `RPC_TRANSACTION_REJECTED`: Локальний mempool відхилив транзакцію (напр., `plot-not-available-for-assignment`, `assignment-conflict`); гаманець відмовляється від неї (abandon), тож coin плоту знову можна витрачати
+
+З `-walletbroadcast=0` транзакція лише записується в гаманці, не подається, і перевірка mempool не виконується.
 
 **Приклад**:
 ```bash
@@ -345,7 +361,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Вихід: Решта повертається до гаманця
 
 **Ефект**:
-- Стан переходить у REVOKING негайно
+- Стан переходить у REVOKING, щойно скасування підтверджено (до того `get_assignment` повідомляє про нього як про `pending`)
 - Адреса кування все ще може кувати під час періоду затримки
 - Стає REVOKED після `nForgingRevocationDelay` блоків
 - Власник плоту може кувати після завершення скасування
@@ -354,7 +370,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Коди помилок**:
 - `RPC_WALLET_NOT_FOUND`: Гаманець недоступний
 - `RPC_WALLET_UNLOCK_NEEDED`: Гаманець зашифрований та заблокований
-- `RPC_WALLET_ERROR`: Створення транзакції не вдалося
+- `RPC_WALLET_ERROR`: Створення транзакції не вдалося (адреса не P2WPKH, немає coins на адресі плоту, недостатньо коштів, оцінка комісії, підписання)
+- `RPC_TRANSACTION_REJECTED`: Локальний mempool відхилив транзакцію (напр., `cannot-revoke-inactive`, `revocation-conflict`); гаманець відмовляється від неї (abandon), тож coin плоту знову можна витрачати
+
+З `-walletbroadcast=0` транзакція лише записується в гаманці, не подається, і перевірка mempool не виконується.
 
 **Приклад**:
 ```bash
@@ -363,7 +382,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Примітки**:
-- Ідемпотентна: можна скасувати навіть якщо немає активного призначення
+- Скасувати можна лише плот у стані ASSIGNED; у будь-якому іншому стані виклик завершується помилкою `RPC_TRANSACTION_REJECTED`, а від транзакції гаманець відмовляється
 - Не можна скасувати скасування після подання
 
 **Реалізація**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -395,7 +414,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **Додані поля PoCX**:
-- `time_since_last_block` (числове) - Секунди з попереднього блоку (замінює mediantime)
+- `time_since_last_block` (числове) - Секунди з попереднього блоку (додано поряд із mediantime)
 - `poc_time` (числове) - Time-bended час кування в секундах
 - `base_target` (числове) - Базова ціль складності PoCX
 - `generation_signature` (рядок hex) - Сигнатура генерації
@@ -406,11 +425,11 @@ bitcoin-cli getdifficulty
   - `compression` (числове) - Використаний рівень масштабування
   - `quality` (числове) - Заявлене значення якості
 - `pubkey` (рядок hex) - Публічний ключ підписанта блоку (33 байти)
-- `signer_address` (рядок) - Адреса підписанта блоку
+- `signer_address` (рядок, опціонально) - Адреса підписанта блоку (присутня лише якщо pubkey валідний)
 - `signature` (рядок hex) - Підпис блоку (65 байтів)
 
 **Видалені поля PoCX**:
-- `mediantime` - Видалено (замінено на time_since_last_block)
+- `nonce`, `bits`, `target` - Видалено (специфічні для PoW; `mediantime` збережено)
 
 **Приклад**:
 ```bash
@@ -445,7 +464,7 @@ bitcoin-cli getblock <blockhash> 2  # verbose з деталями tx
 - `difficulty` - Використовує обчислення PoCX (на основі ємності)
 
 **Видалені поля PoCX**:
-- `mediantime` - Видалено
+- `bits`, `target` - Видалено (специфічні для PoW; `mediantime` збережено)
 
 **Приклад**:
 ```bash
@@ -453,6 +472,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Реалізація**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**Додані поля PoCX** (для кожного chainstate):
+- `base_target` (числове) - Базова ціль складності PoCX
+- `generation_signature` (рядок hex) - Сигнатура генерації PoCX
+
+**Видалені поля PoCX**:
+- `bits`, `target` - Видалено (специфічні для PoW)
+
+**Реалізація**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**Додані поля PoCX**:
+- `pocx_type` (рядок, опціонально) - `assignment` або `revocation`, якщо транзакція містить маркер PoCX OP_RETURN; інакше відсутнє
+
+**Реалізація**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -493,7 +534,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **Альтернатива**: Використовуйте `get_mining_info` (специфічний для PoCX)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Статус**: Доступні як приховані команди (`generatetoaddress`, `generatetodescriptor`, `generateblock` працюють у regtest для тестування; `generate` — заглушка, яка завжди повертає `RPC_METHOD_NOT_FOUND`, як у Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

@@ -209,17 +209,17 @@ Kanıt, doğrulayıcıların zorluğu yeniden hesaplaması, seçilen scoop'u do�
 
 ### 4.2 Üretim İmzası Zinciri
 
-Üretim imzası, güvenli Kapasite Kanıtı madenciliği için gereken tahmin edilemezliği sağlar. Her blok, üretim imzasını önceki bloğun imzasından ve imzalayanından türetir, madencilerin gelecek zorlukları önceden tahmin etmesini veya avantajlı plot bölgelerini önceden hesaplamasını engeller:
+Üretim imzası, güvenli Kapasite Kanıtı madenciliği için gereken tahmin edilemezliği sağlar. Her blok, üretim imzasını önceki bloğun üretim imzasından ve plot hesabından türetir, madencilerin gelecek zorlukları önceden tahmin etmesini veya avantajlı plot bölgelerini önceden hesaplamasını engeller:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Bu, kriptografik olarak güçlü, madenciye bağlı entropi değerleri dizisi üretir. Bir madencinin account IDı önceki blok yayınlanana kadar bilinmediğinden, hiçbir katılımcı gelecek scoop seçimlerini tahmin edemez. Bu, seçici ön hesaplamayı veya stratejik plot oluşturmayı önler ve her bloğun gerçekten taze madencilik işi sunmasını sağlar.
+Burada `account_id`, önceki bloğun kanıtında kayıtlı plot hesabıdır - plot sahibinin açık anahtarının 20 baytlık HASH160'ı; herhangi bir dövme atamasından bağımsızdır. Bu, kriptografik olarak güçlü, madenciye bağlı entropi değerleri dizisi üretir. Bir madencinin account IDı önceki blok yayınlanana kadar bilinmediğinden, hiçbir katılımcı gelecek scoop seçimlerini tahmin edemez. Bu, seçici ön hesaplamayı veya stratejik plot oluşturmayı önler ve her bloğun gerçekten taze madencilik işi sunmasını sağlar.
 
 ### 4.3 Dövme Süreci
 
 PoCX'te madencilik, depolanan verileri tamamen üretim imzası tarafından yönlendirilen bir kanıta dönüştürmekten oluşur. Süreç deterministik olsa da, imzanın tahmin edilemezliği madencilerin önceden hazırlanamayacağını ve depolanan plot'larına tekrar tekrar erişmesi gerektiğini sağlar.
 
-**Zorluk Türetme (Scoop Seçimi):** Madenci, 0-4095 aralığında bir scoop indeksi elde etmek için mevcut üretim imzasını blok yüksekliğiyle hash'ler. Bu indeks, depolanan her nonce'un hangi 64 baytlık segmentinin kanıta katılacağını belirler. Üretim imzası önceki bloğun imzalayanına bağlı olduğundan, scoop seçimi yalnızca blok yayını anında bilinir hale gelir.
+**Zorluk Türetme (Scoop Seçimi):** Madenci, 0-4095 aralığında bir scoop indeksi elde etmek için mevcut üretim imzasını blok yüksekliğiyle hash'ler. Bu indeks, depolanan her nonce'un hangi 64 baytlık segmentinin kanıta katılacağını belirler. Üretim imzası önceki bloğun plot hesabına bağlı olduğundan, scoop seçimi yalnızca blok yayını anında bilinir hale gelir.
 
 **Kanıt Değerlendirmesi (Kalite Hesaplaması):** Bir plot'taki her nonce için, madenci seçilen scoop'u alır ve bir kalite elde etmek için üretim imzasıyla hash'ler - büyüklüğü madencinin rekabetçiliğini belirleyen 64 bitlik değer. Düşük kalite daha iyi kanıta karşılık gelir.
 
@@ -245,13 +245,13 @@ PoCX, blok üretimini ters zorluk ölçüsü olan temel hedef kullanarak düzenl
 
 Zorluk, son bloklar arasındaki ölçülen süreyi hedef aralıkla karşılaştırarak her blokta ayarlanır. Bu sık ayarlama gereklidir çünkü depolama kapasitesi hızla eklenebilir veya kaldırılabilir - Bitcoin'in hash gücünün aksine, daha yavaş değişir.
 
-Ayarlama iki yol gösterici kısıtlamayı takip eder: **Kademlilik** - blok başına değişiklikler salınımları veya manipülasyonu önlemek için sınırlandırılmıştır (maksimum ±%20); **Sertleştirme** - temel hedef genesis değerini asla aşamaz, ağın zorluğu orijinal güvenlik varsayımlarının altına düşürmesini önler.
+Ayarlama iki yol gösterici kısıtlamayı takip eder: **Kademlilik** - ölçülen zaman aralığı hedefinin yarısı ile iki katı arasında sınırlandırılır ve blok başına değişiklikler salınımları veya manipülasyonu önlemek için sınırlandırılmıştır (maksimum ±%20); **Sertleştirme** - temel hedef genesis değerini asla aşamaz, ağın zorluğu orijinal güvenlik varsayımlarının altına düşürmesini önler.
 
 ### 4.6 Blok Geçerliliği
 
 PoCX'te bir blok, konsensüs durumuyla tutarlı doğrulanabilir depolama türetilmiş kanıt sunduğunda geçerlidir. Doğrulayıcılar bağımsız olarak scoop seçimini yeniden hesaplar, gönderilen nonce ve plot metadatasından beklenen kaliteyi türetir, Zaman Bükme dönüşümünü uygular ve madencinin beyan edilen zamanda bloğu dövmeye uygun olduğunu onaylar.
 
-Özellikle, geçerli bir blok şunları gerektirir: son tarih ana bloktan bu yana geçmiş olmalı; gönderilen kalite kanıt için hesaplanan kaliteyle eşleşmeli; ölçeklendirme seviyesi ağ minimumunu karşılamalı; üretim imzası beklenen değerle eşleşmeli; temel hedef beklenen değerle eşleşmeli; blok imzası etkin imzalayandan gelmeli; ve coinbase etkin imzalayanın adresine ödeme yapmalı.
+Özellikle, geçerli bir blok şunları gerektirir: son tarih ana bloktan bu yana geçmiş olmalı; gönderilen kalite kanıt için hesaplanan kaliteyle eşleşmeli; ölçeklendirme seviyesi kabul edilen aralıkta olmalı (ağ minimumu veya bir seviye üstü); üretim imzası beklenen değerle eşleşmeli; temel hedef beklenen değerle eşleşmeli; ve blok imzası etkin imzalayandan gelmeli. Coinbase hedefi bu kuralların parçası değildir: varsayılan olarak döven düğüm etkin imzalayana tek bir çıktı öder; bir havuz ise bunun yerine, kalanı etkin imzalayana giden bir ödeme paylaşımı belirtebilir.
 
 ---
 
@@ -261,9 +261,9 @@ PoCX'te bir blok, konsensüs durumuyla tutarlı doğrulanabilir depolama türeti
 
 Dövme atamaları, plot sahiplerinin plot'larının sahipliğini asla bırakmadan blok dövme yetkisini devretmelerine olanak tanır. Bu mekanizma, PoCX'in güvenlik garantilerini korurken havuz madenciliği ve soğuk depolama kurulumlarını mümkün kılar.
 
-Havuz madenciliğinde, plot sahipleri havuzun kendi adlarına blok dövmesine yetki verebilir. Havuz blokları birleştirir ve ödülleri dağıtır, ancak plot'ların kendisi üzerinde asla velayet kazanmaz. Devir herhangi bir zamanda geri alınabilir ve plot sahipleri yeniden plot oluşturmadan havuzdan ayrılmakta veya yapılandırmaları değiştirmekte özgürdür.
+Havuz madenciliğinde, plot sahipleri havuzun kendi adlarına blok dövmesine yetki verebilir. Havuz blokları birleştirir ve ödülleri dağıtır, ancak plot'ların kendisi üzerinde asla velayet kazanmaz. Devir, atama aktif olduktan sonra geri alınabilir ve plot sahipleri yeniden plot oluşturmadan havuzdan ayrılmakta veya yapılandırmaları değiştirmekte özgürdür.
 
-Atamalar ayrıca soğuk ve sıcak anahtarlar arasında temiz bir ayrımı destekler. Plot'u kontrol eden özel anahtar çevrimdışı kalabilirken, ayrı bir dövme anahtarı - çevrimiçi bir makinede depolanan - blok üretir. Dövme anahtarının ele geçirilmesi bu nedenle yalnızca dövme yetkisini tehlikeye atar, sahipliği değil. Plot güvende kalır ve atama iptal edilebilir, güvenlik açığı hemen kapatılır.
+Atamalar ayrıca soğuk ve sıcak anahtarlar arasında temiz bir ayrımı destekler. Plot'u kontrol eden özel anahtar çevrimdışı kalabilirken, ayrı bir dövme anahtarı - çevrimiçi bir makinede depolanan - blok üretir. Dövme anahtarının ele geçirilmesi bu nedenle yalnızca dövme yetkisini tehlikeye atar, sahipliği değil. Plot güvende kalır ve atama iptal edilebilir; bu, iptal gecikmesi geçtikten sonra dövme anahtarının yetkisini sona erdirir.
 
 Dövme atamaları böylece, depolanan kapasite üzerindeki kontrolün asla aracılara devredilmemesi ilkesini korurken operasyonel esneklik sağlar.
 
@@ -279,11 +279,11 @@ Atama durumu, UTXO kümesine paralel bir konsensüs katmanı yapısında tutulur
 
 ### 5.3 Doğrulama Kuralları
 
-Her blok için, doğrulayıcılar etkin imzalayanı belirler - bloğu imzalaması ve coinbase ödülünü alması gereken adres. Bu imzalayan yalnızca blok yüksekliğindeki atama durumuna bağlıdır.
+Her blok için, doğrulayıcılar etkin imzalayanı belirler - bloğu imzalaması gereken ve varsayılan olarak coinbase ödülünü alan adres. Bu imzalayan yalnızca blok yüksekliğindeki atama durumuna bağlıdır.
 
 Atama yoksa veya atama henüz aktivasyon aşamasını tamamlamamışsa, plot sahibi etkin imzalayan olarak kalır. Atama aktif hale geldiğinde, atanmış dövme adresi imzalamalıdır. İptal sırasında, dövme adresi iptal gecikmesi sona erene kadar imzalamaya devam eder. Ancak o zaman yetki plot sahibine döner.
 
-Doğrulayıcılar, blok imzasının etkin imzalayandan üretildiğini, coinbase'in aynı adrese ödeme yaptığını ve tüm geçişlerin öngörülen aktivasyon ve iptal gecikmelerini takip ettiğini zorlar. Yalnızca plot sahibi atama oluşturabilir veya iptal edebilir; dövme anahtarları kendi izinlerini değiştiremez veya genişletemez.
+Doğrulayıcılar, blok imzasının etkin imzalayandan üretildiğini ve tüm geçişlerin öngörülen aktivasyon ve iptal gecikmelerini takip ettiğini zorlar. Coinbase hedefi konsensüs tarafından zorunlu kılınmaz: varsayılan olarak döven düğüm etkin imzalayana tek bir çıktı öder ve isteğe bağlı bir ödeme paylaşımı başka çıktılar listeleyebilir; kalan tutar etkin imzalayana gider. Yalnızca plot sahibi atama oluşturabilir veya iptal edebilir; dövme anahtarları kendi izinlerini değiştiremez veya genişletemez.
 
 Dövme atamaları böylece güven gerektirmeden esnek devir sunar. Temel kapasitenin sahipliği her zaman kriptografik olarak plot sahibine bağlı kalırken, dövme yetkisi operasyonel ihtiyaçlar geliştikçe devredilir, döndürülür veya iptal edilir.
 
@@ -310,7 +310,7 @@ Program, ağın ekonomik teşvikleriyle, özellikle blok ödülü yarılanmalar�
 
 Madenciler isteğe bağlı olarak mevcut minimumun bir seviye üstünde plot'lar hazırlayabilir, bu da önceden planlamalarına ve ağ bir sonraki döneme geçtiğinde anında yükseltmelerden kaçınmalarına olanak tanır. Bu isteğe bağlı adım, blok olasılığı açısından ek avantaj sağlamaz - yalnızca daha düzgün bir operasyonel geçişe izin verir.
 
-Yükseklikleri için minimum ölçeklendirme seviyesinin altında kanıt içeren bloklar geçersiz kabul edilir. Doğrulayıcılar, konsensüs doğrulaması sırasında kanıttaki beyan edilen ölçeklendirme seviyesini mevcut ağ gereksinimine göre kontrol eder, tüm katılımcı madencilerin gelişen güvenlik beklentilerini karşılamasını sağlar.
+Yükseklikleri için minimum ölçeklendirme seviyesinin altında veya bu seviyenin birden fazla seviye üstünde kanıt içeren bloklar geçersiz kabul edilir. Doğrulayıcılar, konsensüs doğrulaması sırasında kanıttaki beyan edilen ölçeklendirme seviyesini mevcut ağ gereksinimine göre kontrol eder, tüm katılımcı madencilerin gelişen güvenlik beklentilerini karşılamasını sağlar.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX, konsensüs kritik işlemleri madenciliğin kaynak yoğun görevlerinden ay
 
 ### 7.1 Madencilik RPC Arayüzü
 
-Madenciler, düğümle minimum RPC çağrıları kümesi aracılığıyla etkileşime girer. get_mining_info RPC'si mevcut blok yüksekliğini, üretim imzasını, temel hedefi, hedef son tarihi ve kabul edilebilir plot ölçeklendirme seviyelerini sağlar. Bu bilgileri kullanarak, madenciler aday nonce'ları hesaplar. submit_nonce RPC'si, madencilerin plot tanımlayıcısı, nonce indeksi, ölçeklendirme seviyesi ve madenci hesabı dahil önerilen bir çözüm göndermelerine olanak tanır. Düğüm, gönderimi değerlendirir ve kanıt geçerliyse hesaplanan son tarihle yanıt verir.
+Madenciler, düğümle minimum RPC çağrıları kümesi aracılığıyla etkileşime girer. get_mining_info RPC'si mevcut blok yüksekliğini, üretim imzasını, temel hedefi, hedef kaliteyi, mevcut zincir ucunun hash'ini ve kabul edilebilir plot ölçeklendirme seviyeleri aralığını sağlar. Bu bilgileri kullanarak, madenciler aday nonce'ları hesaplar. submit_nonce RPC'si, madencilerin plot tanımlayıcısı, nonce indeksi, ölçeklendirme seviyesi ve madenci hesabı dahil önerilen bir çözüm göndermelerine olanak tanır. Düğüm, gönderimi değerlendirir ve kanıt geçerliyse hesaplanan kalite ve zaman bükülmüş son tarihle yanıt verir.
 
 ### 7.2 Dövme Zamanlayıcısı
 
-Düğüm, gelen gönderimleri izleyen ve her blok yüksekliği için yalnızca en iyi çözümü tutan bir dövme zamanlayıcısı tutar. Gönderilen nonce'lar, gönderim taşması veya hizmet reddi saldırılarına karşı yerleşik korumalarla kuyruğa alınır. Zamanlayıcı, hesaplanan son tarih sona erene veya daha üstün bir çözüm gelene kadar bekler, bu noktada bir blok birleştirir, etkin dövme anahtarıyla imzalar ve ağa yayınlar.
+Düğüm, gelen gönderimleri izleyen ve mevcut zincir ucu için yalnızca en iyi çözümü tutan bir dövme zamanlayıcısı tutar. Gönderilen nonce'lar, gönderim taşması veya hizmet reddi saldırılarına karşı yerleşik korumalarla kuyruğa alınır. Zamanlayıcı, hesaplanan son tarih sona erene veya daha üstün bir çözüm gelene kadar bekler, bu noktada bir blok birleştirir, etkin dövme anahtarıyla imzalar ve ağa yayınlar.
 
 ### 7.3 Savunmacı Dövme
 
@@ -356,7 +356,7 @@ Son olarak, kapasite saldırıları kiralamak hash gücü saldırılarından ço
 
 Zamanlama, Kapasite Kanıtında İş Kanıtından daha kritik bir rol oynar. PoW'da, zaman damgaları esas olarak zorluk ayarlamasını etkiler; PoC'da, bir madencinin son tarihinin geçip geçmediğini ve dolayısıyla bir bloğun dövmeye uygun olup olmadığını belirler. Son tarihler ana bloğun zaman damgasına göre ölçülür, ancak gelen bir bloğun çok uzak gelecekte olup olmadığına karar vermek için düğümün yerel saati kullanılır. Bu nedenle PoCX sıkı bir zaman damgası toleransı uygular: bloklar düğümün yerel saatinden 15 saniyeden fazla sapmamalıdır (Bitcoin'in 2 saatlik penceresine kıyasla). Bu sınır her iki yönde de çalışır - çok uzak gelecekteki bloklar reddedilir ve yavaş saatlere sahip düğümler geçerli gelen blokları yanlış şekilde reddedebilir.
 
-Düğümler bu nedenle saatlerini NTP veya eşdeğer bir zaman kaynağı kullanarak senkronize etmelidir. PoCX, saldırganların algılanan ağ zamanını manipüle etmesini önlemek için kasıtlı olarak ağ içi zaman kaynaklarına güvenmekten kaçınır. Düğümler kendi sapmalarını izler ve yerel saat son blok zaman damgalarından sapmaya başlarsa uyarı verir.
+Düğümler bu nedenle saatlerini NTP veya eşdeğer bir zaman kaynağı kullanarak senkronize etmelidir. PoCX, saldırganların algılanan ağ zamanını manipüle etmesini önlemek için kasıtlı olarak ağ içi zaman kaynaklarına güvenmekten kaçınır. Düğümler kendi sapmalarını izler ve yerel saat, eşlerinin saatlerinin medyanından 10 saniyeden fazla farklıysa uyarı verir; bu karşılaştırma yalnızca bilgilendirme amaçlıdır ve doğrulama için kullanılan zamanı asla ayarlamaz.
 
 Saat hızlandırma - biraz daha erken dövmek için hızlı yerel saat çalıştırma - yalnızca marjinal fayda sağlar. İzin verilen tolerans dahilinde, savunmacı dövme (Bölüm 7.3), daha iyi çözüme sahip bir madencinin düşük erken bloğu gördüğünde hemen yayınlamasını sağlar. Hızlı saat, bir madencinin zaten kazanan çözümü yalnızca birkaç saniye erken yayınlamasına yardımcı olur; düşük bir kanıtı kazanana dönüştüremez.
 

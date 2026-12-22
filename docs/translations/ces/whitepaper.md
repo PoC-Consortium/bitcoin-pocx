@@ -209,17 +209,17 @@ Důkaz vkládá všechny informace relevantní pro konsenzus potřebné validát
 
 ### 4.2 Řetězec generačních podpisů
 
-Generační podpis poskytuje nepředvídatelnost vyžadovanou pro bezpečnou těžbu Proof of Capacity. Každý blok odvozuje svůj generační podpis z podpisu a podpisujícího předchozího bloku, čímž zajišťuje, že těžaři nemohou předvídat budoucí výzvy nebo předpočítávat výhodné oblasti plotů:
+Generační podpis poskytuje nepředvídatelnost vyžadovanou pro bezpečnou těžbu Proof of Capacity. Každý blok odvozuje svůj generační podpis z generačního podpisu a účtu plotu předchozího bloku, čímž zajišťuje, že těžaři nemohou předvídat budoucí výzvy nebo předpočítávat výhodné oblasti plotů:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Toto produkuje sekvenci kryptograficky silných, na těžaři závislých hodnot entropie. Protože veřejný klíč těžaře je neznámý, dokud není publikován předchozí blok, žádný účastník nemůže předpovídat budoucí výběry scoopů. Toto zabraňuje selektivnímu předpočítání nebo strategickému plottování a zajišťuje, že každý blok zavádí skutečně čerstvou těžební práci.
+Kde `account_id` je účet plotu zaznamenaný v důkazu předchozího bloku — 20bajtový HASH160 veřejného klíče vlastníka plotu, nezávislý na jakémkoliv forging přiřazení. Toto produkuje sekvenci kryptograficky silných, na těžaři závislých hodnot entropie. Protože veřejný klíč těžaře je neznámý, dokud není publikován předchozí blok, žádný účastník nemůže předpovídat budoucí výběry scoopů. Toto zabraňuje selektivnímu předpočítání nebo strategickému plottování a zajišťuje, že každý blok zavádí skutečně čerstvou těžební práci.
 
 ### 4.3 Proces forgingu
 
 Těžba v PoCX spočívá v transformaci uložených dat na důkaz řízený výhradně generačním podpisem. Ačkoliv je proces deterministický, nepředvídatelnost podpisu zajišťuje, že těžaři se nemohou připravit předem a musí opakovaně přistupovat ke svým uloženým plotům.
 
-**Odvození výzvy (výběr scoopu):** Těžař hashuje aktuální generační podpis s výškou bloku pro získání indexu scoopu v rozsahu 0–4095. Tento index určuje, který 64bajtový segment každé uložené nonce participuje na důkazu. Protože generační podpis závisí na podpisujícím předchozího bloku, výběr scoopu se stává známým pouze v okamžiku publikace bloku.
+**Odvození výzvy (výběr scoopu):** Těžař hashuje aktuální generační podpis s výškou bloku pro získání indexu scoopu v rozsahu 0–4095. Tento index určuje, který 64bajtový segment každé uložené nonce participuje na důkazu. Protože generační podpis závisí na účtu plotu předchozího bloku, výběr scoopu se stává známým pouze v okamžiku publikace bloku.
 
 **Vyhodnocení důkazu (výpočet kvality):** Pro každou nonce v plotu těžař načte vybraný scoop a hashuje ho společně s generačním podpisem pro získání kvality — 64bitové hodnoty, jejíž velikost určuje konkurenceschopnost těžaře. Nižší kvalita odpovídá lepšímu důkazu.
 
@@ -245,13 +245,13 @@ PoCX reguluje produkci bloků pomocí base target, inverzní míry obtížnosti.
 
 Obtížnost se upravuje každý blok pomocí měřeného času mezi nedávnými bloky v porovnání s cílovým intervalem. Tato častá úprava je nezbytná, protože úložná kapacita může být přidána nebo odebrána rychle — na rozdíl od hashpower Bitcoinu, který se mění pomaleji.
 
-Úprava sleduje dvě vodící omezení: **Gradualita** — změny per-blok jsou omezeny (max ±20%) pro zabránění oscilacím nebo manipulaci; **Zpevnění** — base target nemůže překročit svou genesis hodnotu, zabraňujíc síti kdy snížit obtížnost pod původní bezpečnostní předpoklady.
+Úprava sleduje dvě vodící omezení: **Gradualita** — naměřený časový rozsah je omezen na polovinu až dvojnásobek cílové hodnoty a změny per-blok jsou omezeny (max ±20%) pro zabránění oscilacím nebo manipulaci; **Zpevnění** — base target nemůže překročit svou genesis hodnotu, zabraňujíc síti kdy snížit obtížnost pod původní bezpečnostní předpoklady.
 
 ### 4.6 Platnost bloku
 
 Blok v PoCX je platný, když prezentuje verifikovatelný důkaz odvozený z úložiště konzistentní s konsensuálním stavem. Validátoři nezávisle přepočítávají výběr scoopu, odvozují očekávanou kvalitu z odeslané nonce a metadat plotu, aplikují transformaci Time Bending a potvrzují, že těžař byl oprávněn vytvořit blok v deklarovaném čase.
 
-Konkrétně platný blok vyžaduje: deadline uplynul od rodičovského bloku; odeslaná kvalita odpovídá vypočítané kvalitě pro důkaz; úroveň škálování splňuje síťové minimum; generační podpis odpovídá očekávané hodnotě; base target odpovídá očekávané hodnotě; podpis bloku pochází od efektivního podpisujícího; a coinbase platí na adresu efektivního podpisujícího.
+Konkrétně platný blok vyžaduje: deadline uplynul od rodičovského bloku; odeslaná kvalita odpovídá vypočítané kvalitě pro důkaz; úroveň škálování leží v přijímaném rozsahu (síťové minimum nebo o jednu úroveň výše); generační podpis odpovídá očekávané hodnotě; base target odpovídá očekávané hodnotě; a podpis bloku pochází od efektivního podpisujícího. Cíl coinbase není součástí těchto pravidel: ve výchozím nastavení forging uzel vyplácí jediný výstup efektivnímu podpisujícímu a pool může místo toho určit rozdělení výplaty, jehož zbytek jde efektivnímu podpisujícímu.
 
 ---
 
@@ -261,9 +261,9 @@ Konkrétně platný blok vyžaduje: deadline uplynul od rodičovského bloku; od
 
 Forging přiřazení umožňují vlastníkům plotů delegovat autoritu vytváření bloků bez vzdání se vlastnictví jejich plotů. Tento mechanismus umožňuje poolovou těžbu a nastavení studeného úložiště při zachování bezpečnostních garancí PoCX.
 
-U poolové těžby mohou vlastníci plotů autorizovat pool k vytváření bloků jejich jménem. Pool sestavuje bloky a distribuuje odměny, ale nikdy nezíská custody nad samotnými ploty. Delegace je kdykoli reverzibilní a vlastníci plotů zůstávají svobodní opustit pool nebo změnit konfigurace bez přeplottování.
+U poolové těžby mohou vlastníci plotů autorizovat pool k vytváření bloků jejich jménem. Pool sestavuje bloky a distribuuje odměny, ale nikdy nezíská custody nad samotnými ploty. Delegace je reverzibilní, jakmile je přiřazení aktivní, a vlastníci plotů zůstávají svobodní opustit pool nebo změnit konfigurace bez přeplottování.
 
-Přiřazení také podporují čisté oddělení mezi studenými a horkými klíči. Privátní klíč kontrolující plot může zůstat offline, zatímco oddělený forging klíč — uložený na online stroji — produkuje bloky. Kompromitace forging klíče proto kompromituje pouze forging autoritu, ne vlastnictví. Plot zůstává bezpečný a přiřazení může být revokováno, čímž se okamžitě uzavře bezpečnostní mezera.
+Přiřazení také podporují čisté oddělení mezi studenými a horkými klíči. Privátní klíč kontrolující plot může zůstat offline, zatímco oddělený forging klíč — uložený na online stroji — produkuje bloky. Kompromitace forging klíče proto kompromituje pouze forging autoritu, ne vlastnictví. Plot zůstává bezpečný a přiřazení může být revokováno, čímž autorita forging klíče skončí po uplynutí revokačního zpoždění.
 
 Forging přiřazení tak poskytují provozní flexibilitu při udržování principu, že kontrola nad uloženou kapacitou nesmí být nikdy převedena na zprostředkovatele.
 
@@ -279,11 +279,11 @@ Stav přiřazení je udržován ve struktuře konsensuální vrstvy paralelní k
 
 ### 5.3 Pravidla validace
 
-Pro každý blok validátoři určují efektivního podpisujícího — adresu, která musí podepsat blok a přijmout odměnu coinbase. Tento podpisující závisí výhradně na stavu přiřazení při výšce bloku.
+Pro každý blok validátoři určují efektivního podpisujícího — adresu, která musí podepsat blok a která ve výchozím nastavení přijímá odměnu coinbase. Tento podpisující závisí výhradně na stavu přiřazení při výšce bloku.
 
 Pokud přiřazení neexistuje nebo přiřazení ještě nedokončilo svou aktivační fázi, vlastník plotu zůstává efektivním podpisujícím. Jakmile se přiřazení stane aktivním, přiřazená forging adresa musí podepisovat. Během revokace forging adresa nadále podepisuje, dokud nevyprší zpoždění revokace. Teprve poté se autorita vrací vlastníkovi plotu.
 
-Validátoři vynucují, že podpis bloku je produkován efektivním podpisujícím, že coinbase platí na stejnou adresu a že všechny přechody sledují předepsaná aktivační a revokační zpoždění. Pouze vlastník plotu může vytvářet nebo revokovat přiřazení; forging klíče nemohou modifikovat nebo rozšiřovat svá vlastní oprávnění.
+Validátoři vynucují, že podpis bloku je produkován efektivním podpisujícím a že všechny přechody sledují předepsaná aktivační a revokační zpoždění. Cíl coinbase není vynucován konsenzem: ve výchozím nastavení forging uzel vyplácí jediný výstup efektivnímu podpisujícímu a volitelné rozdělení výplaty může uvést další výstupy, přičemž případný zbytek jde efektivnímu podpisujícímu. Pouze vlastník plotu může vytvářet nebo revokovat přiřazení; forging klíče nemohou modifikovat nebo rozšiřovat svá vlastní oprávnění.
 
 Forging přiřazení proto zavádějí flexibilní delegaci bez zavedení důvěry. Vlastnictví základní kapacity zůstává vždy kryptograficky ukotveno u vlastníka plotu, zatímco forging autorita může být delegována, rotována nebo revokována podle vývoje provozních potřeb.
 
@@ -310,7 +310,7 @@ Sloupec s násobitelem je vyjádřen relativně k nezpevněnému základnímu fo
 
 Těžaři mohou volitelně připravit ploty překračující aktuální minimum o jednu úroveň, což jim umožňuje plánovat dopředu a vyhnout se okamžitým upgradům, když síť přejde na další epochu. Tento volitelný krok neposkytuje žádnou další výhodu z hlediska pravděpodobnosti bloku — pouze umožňuje hladší provozní přechod.
 
-Bloky obsahující důkazy pod minimální úrovní škálování pro jejich výšku jsou považovány za neplatné. Validátoři kontrolují deklarovanou úroveň škálování v důkazu oproti aktuálnímu síťovému požadavku během validace konsenzu, zajišťujíc, že všichni participující těžaři splňují vyvíjející se bezpečnostní očekávání.
+Bloky obsahující důkazy pod minimální úrovní škálování pro jejich výšku nebo více než jednu úroveň nad ní jsou považovány za neplatné. Validátoři kontrolují deklarovanou úroveň škálování v důkazu oproti aktuálnímu síťovému požadavku během validace konsenzu, zajišťujíc, že všichni participující těžaři splňují vyvíjející se bezpečnostní očekávání.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX odděluje operace kritické pro konsenzus od zdrojově náročných úloh t
 
 ### 7.1 Těžební RPC rozhraní
 
-Těžaři interagují s uzlem prostřednictvím minimální sady RPC volání. RPC get_mining_info poskytuje aktuální výšku bloku, generační podpis, base target, cílový deadline a přijatelný rozsah úrovní škálování plotů. S použitím těchto informací těžaři počítají kandidátní nonces. RPC submit_nonce umožňuje těžařům odeslat navrhované řešení, včetně identifikátoru plotu, indexu nonce, úrovně škálování a účtu těžaře. Uzel vyhodnotí odesílání a odpoví s vypočítaným deadline, pokud je důkaz platný.
+Těžaři interagují s uzlem prostřednictvím minimální sady RPC volání. RPC get_mining_info poskytuje aktuální výšku bloku, generační podpis, base target, cílovou kvalitu, hash aktuálního tipu řetězce a přijatelný rozsah úrovní škálování plotů. S použitím těchto informací těžaři počítají kandidátní nonces. RPC submit_nonce umožňuje těžařům odeslat navrhované řešení, včetně identifikátoru plotu, indexu nonce, úrovně škálování a účtu těžaře. Uzel vyhodnotí odesílání a odpoví s vypočítanou kvalitou a time-bended deadline, pokud je důkaz platný.
 
 ### 7.2 Plánovač forgingu
 
-Uzel udržuje plánovač forgingu, který sleduje příchozí odesílání a uchovává pouze nejlepší řešení pro každou výšku bloku. Odeslané nonces jsou zařazeny do fronty s vestavěnými ochrannými mechanismy proti zahlcení odesíláním nebo útokům typu denial-of-service. Plánovač čeká, dokud vypočítaný deadline nevyprší nebo nepřijde lepší řešení, načež sestaví blok, podepíše ho efektivním forging klíčem a publikuje ho do sítě.
+Uzel udržuje plánovač forgingu, který sleduje příchozí odesílání a uchovává pouze nejlepší řešení pro aktuální tip řetězce. Odeslané nonces jsou zařazeny do fronty s vestavěnými ochrannými mechanismy proti zahlcení odesíláním nebo útokům typu denial-of-service. Plánovač čeká, dokud vypočítaný deadline nevyprší nebo nepřijde lepší řešení, načež sestaví blok, podepíše ho efektivním forging klíčem a publikuje ho do sítě.
 
 ### 7.3 Obranný forging
 
@@ -356,7 +356,7 @@ Konečně, útoky na kapacitu jsou mnohem těžší pronajmout než útoky na ha
 
 Časování hraje kritičtější roli v Proof of Capacity než v Proof of Work. V PoW časové značky primárně ovlivňují úpravu obtížnosti; v PoC určují, zda deadline těžaře uplynul a tedy zda je blok způsobilý k forgingu. Deadliny jsou měřeny relativně k časové značce rodičovského bloku, ale lokální hodiny uzlu jsou použity k posouzení, zda příchozí blok leží příliš daleko v budoucnosti. Z tohoto důvodu PoCX vynucuje těsnou toleranci časových značek: bloky se nesmí odchýlit o více než 15 sekund od lokálních hodin uzlu (v porovnání s 2hodinovým oknem Bitcoinu). Tento limit funguje oběma směry — bloky příliš daleko v budoucnosti jsou odmítnuty a uzly s pomalými hodinami mohou nesprávně odmítnout platné příchozí bloky.
 
-Uzly by proto měly synchronizovat své hodiny pomocí NTP nebo ekvivalentního zdroje času. PoCX záměrně se vyhýbá spoléhání na vnitrosíťové zdroje času, aby zabránil útočníkům v manipulaci vnímaného síťového času. Uzly monitorují svůj vlastní drift a vydávají varování, pokud se lokální hodiny začnou odchylovat od nedávných časových značek bloků.
+Uzly by proto měly synchronizovat své hodiny pomocí NTP nebo ekvivalentního zdroje času. PoCX záměrně se vyhýbá spoléhání na vnitrosíťové zdroje času, aby zabránil útočníkům v manipulaci vnímaného síťového času. Uzly monitorují svůj vlastní drift a vydávají varování, pokud se lokální hodiny liší o více než 10 sekund od mediánu hodin jejich peerů; toto porovnání je pouze informativní a nikdy neupravuje čas používaný pro validaci.
 
 Zrychlení hodin — provoz rychlých lokálních hodin pro dřívější forging — poskytuje pouze marginální výhodu. V rámci povolené tolerance obranný forging (sekce 7.3) zajišťuje, že těžař s lepším řešením okamžitě publikuje po viděním horšího předčasného bloku. Rychlé hodiny pomáhají těžaři pouze publikovat již vítězné řešení o několik sekund dříve; nemohou převést horší důkaz na vítězný.
 

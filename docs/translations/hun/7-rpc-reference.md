@@ -23,7 +23,7 @@ Teljes referencia a Bitcoin-PoCX RPC parancsokhoz, beleértve a bányászati RPC
 
 ### Mining RPCs
 
-Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+A `get_mining_info` mindig elérhető, ha a fordítás `ENABLE_POCX=ON` beállítással történt; a `submit_nonce` ezen felül tárca-támogatással fordított buildet igényel (`ENABLE_WALLET`). Szabványos RPC hitelesítés szükséges. A bányászati RPC-ket a sor kapacitása korlátozza.
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -39,17 +39,26 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 **Visszatérési Értékek**:
 ```json
 {
+  "blocks": 12344,                           // numerikus, aktuális blokk magasság
+  "currentblockweight": 4000,                // numerikus, opcionális (utoljára összeállított blokk)
+  "currentblocktx": 0,                       // numerikus, opcionális (utoljára összeállított blokk)
+  "pooledtx": 3,                             // numerikus, mempool tranzakciók
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // hálózat neve
+  "signet_challenge": "5121...",             // hex, csak signet
   "generation_signature": "abc123...",       // hex, 64 karakter
   "base_target": 36650387592,                // numerikus
   "height": 12345,                           // numerikus, következő blokk magasság
   "block_hash": "def456...",                 // hex, előző blokk
   "target_quality": 18446744073709551615,    // uint64_max (minden megoldás elfogadott)
   "minimum_compression_level": 1,            // numerikus
-  "target_compression_level": 2              // numerikus
+  "target_compression_level": 2,             // numerikus
+  "warnings": []                             // stringek tömbje (hálózati és blokklánc figyelmeztetések)
 }
 ```
 
 **Mező Leírások**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Általános csomópont mezők, mint a Bitcoin Core `getmininginfo` hívásában
 - `generation_signature`: Determinisztikus bányászati entrópia ehhez a blokk magassághoz
 - `base_target`: Aktuális nehézség (magasabb = könnyebb)
 - `height`: Blokk magasság, amit a bányászoknak célozniuk kell
@@ -59,7 +68,7 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 - `target_compression_level`: Ajánlott tömörítés optimális bányászathoz
 
 **Hibakódok**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Csomópont még szinkronizál
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: A csomópont blokkokat importál vagy újraindexel (normál hálózati szinkronizálás közben nem lép fel)
 
 **Példa**:
 ```bash
@@ -82,11 +91,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (pontosan 40 hex karakter = 20 bájt; cím nem fogadható el)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (pontosan 40 hex karakter = 20 bájt; cím nem fogadható el)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (tömb, opcionális) - Pool kifizetési felosztás `[{"address": "...", "amount_sat": n}, ...]`; a maradék (a ki nem osztott jutalom plusz az összes díj) az effektív aláírónak megy. Elhagyva = egyetlen kimenet az effektív aláírónak
 
 **Visszatérési Értékek** (sikeres):
 ```json
@@ -116,9 +126,10 @@ Nincs `accepted` mező. Elutasításkor az RPC **nem** ad vissza JSON objektumot
    - Blokk automatikusan létrehozva a kovácsolási időben
 
 **Hibakódok** (`JSONRPCError`-ként dobva):
-- `RPC_INVALID_PARAMETER`: Érvénytelen formátum (account_id, seed) vagy magasság eltérés (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Generációs aláírás eltérés vagy bizonyíték validáció sikertelen
-- `RPC_INVALID_ADDRESS_OR_KEY`: Nincs privát kulcs az effektív aláíróhoz
+- `RPC_INVALID_PARAMETER`: Érvénytelen formátum (account_id, seed), magasság eltérés (`"Invalid height: expected X, got Y"`), a [minimum, cél] tartományon kívüli tömörítési szint vagy hibás formátumú `coinbase_outputs` bejegyzés
+- `RPC_VERIFY_REJECTED`: Blokk hash eltérés, generációs aláírás eltérés, alap célérték eltérés vagy bizonyíték validáció sikertelen
+- `RPC_INVALID_ADDRESS_OR_KEY`: Nincs privát kulcs az effektív aláíróhoz, vagy érvénytelen cím a `coinbase_outputs`-ban
+- `RPC_TYPE_ERROR`: Tartományon kívüli `amount_sat` a `coinbase_outputs`-ban
 - `RPC_WALLET_UNLOCK_NEEDED`: Az effektív aláíró kulcsát tartó tárca zárolva van (oldd fel a `walletpassphrase`-szel)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Beküldési sor megtelt
 - `RPC_INTERNAL_ERROR`: PoCX ütemező inicializálása sikertelen
@@ -130,6 +141,8 @@ Nincs `accepted` mező. Elutasításkor az RPC **nem** ad vissza JSON objektumot
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Példa**:
 ```bash
@@ -174,7 +187,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -188,7 +202,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -209,6 +224,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Visszatérési Értékek** (függőben lévő művelet a mempool-ban, a fentiek bármelyikéhez hozzáadva):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+A `pending` csak akkor jelenik meg, ha nincs `height` megadva, és a mempool-ban megerősítetlen megbízás vagy visszavonás van a plothoz. A `type` értéke `"assignment"` vagy `"revocation"`; a `forging_address` csak megbízásnál van jelen. Minden más mező továbbra is a megerősített állapotot mutatja.
 
 **Megbízás Állapotok**:
 - `UNASSIGNED`: Nincs megbízás
@@ -272,8 +305,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Hibakódok**:
 - `RPC_WALLET_NOT_FOUND`: Nincs elérhető tárca
 - `RPC_WALLET_UNLOCK_NEEDED`: Tárca titkosítva és zárolva
-- `RPC_WALLET_ERROR`: Tranzakció létrehozás sikertelen
-- `RPC_INVALID_ADDRESS_OR_KEY`: Érvénytelen cím formátum
+- `RPC_WALLET_ERROR`: Tranzakció létrehozás sikertelen (nem P2WPKH cím, nincs érme a plot címen, elégtelen fedezet, díjbecslés, aláírás)
+- `RPC_TRANSACTION_REJECTED`: A helyi mempool elutasította a tranzakciót (pl. `plot-not-available-for-assignment`, `assignment-conflict`); a tárca elveti (abandon), így a plot érme újra elkölthető
+
+`-walletbroadcast=0` esetén a tranzakció csak a tárcában kerül rögzítésre, beküldésre nem, és nem történik mempool ellenőrzés.
 
 **Példa**:
 ```bash
@@ -317,7 +352,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Kimenet: Visszajáró visszaadva a tárcának
 
 **Hatás**:
-- Állapot azonnal REVOKING-ra változik
+- Állapot REVOKING-ra változik, amint a visszavonás megerősítést kap (addig a `get_assignment` `pending`-ként jelzi)
 - Kovácsolási cím továbbra is kovácsolhat a késleltetési időszakban
 - REVOKED lesz `nForgingRevocationDelay` blokk után
 - Plot tulajdonos kovácsolhat a visszavonás hatályossá válása után
@@ -326,7 +361,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Hibakódok**:
 - `RPC_WALLET_NOT_FOUND`: Nincs elérhető tárca
 - `RPC_WALLET_UNLOCK_NEEDED`: Tárca titkosítva és zárolva
-- `RPC_WALLET_ERROR`: Tranzakció létrehozás sikertelen
+- `RPC_WALLET_ERROR`: Tranzakció létrehozás sikertelen (nem P2WPKH cím, nincs érme a plot címen, elégtelen fedezet, díjbecslés, aláírás)
+- `RPC_TRANSACTION_REJECTED`: A helyi mempool elutasította a tranzakciót (pl. `cannot-revoke-inactive`, `revocation-conflict`); a tárca elveti (abandon), így a plot érme újra elkölthető
+
+`-walletbroadcast=0` esetén a tranzakció csak a tárcában kerül rögzítésre, beküldésre nem, és nem történik mempool ellenőrzés.
 
 **Példa**:
 ```bash
@@ -335,7 +373,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Megjegyzések**:
-- Idempotens: visszavonható aktív megbízás nélkül is
+- Csak ASSIGNED állapotú plot vonható vissza; minden más állapotban a hívás `RPC_TRANSACTION_REJECTED` hibával meghiúsul, és a tranzakció elvetésre kerül
 - Nem lehet törölni a visszavonást beküldés után
 
 **Implementáció**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -367,7 +405,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX Hozzáadott Mezők**:
-- `time_since_last_block` (numerikus) - Másodpercek az előző blokk óta (helyettesíti a mediantime-ot)
+- `time_since_last_block` (numerikus) - Másodpercek az előző blokk óta (a mediantime mellett hozzáadva)
 - `poc_time` (numerikus) - Time-bended kovácsolási idő másodpercben
 - `base_target` (numerikus) - PoCX nehézség alap célérték
 - `generation_signature` (string hex) - Generációs aláírás
@@ -378,11 +416,11 @@ bitcoin-cli getdifficulty
   - `compression` (numerikus) - Használt skálázási szint
   - `quality` (numerikus) - Igényelt minőség érték
 - `pubkey` (string hex) - Blokk aláíró publikus kulcsa (33 bájt)
-- `signer_address` (string) - Blokk aláíró címe
+- `signer_address` (string, opcionális) - Blokk aláíró címe (csak akkor van jelen, ha a pubkey érvényes)
 - `signature` (string hex) - Blokk aláírás (65 bájt)
 
 **PoCX Eltávolított Mezők**:
-- `mediantime` - Eltávolítva (helyettesítve time_since_last_block-kal)
+- `nonce`, `bits`, `target` - Eltávolítva (PoW-specifikus; a `mediantime` megmarad)
 
 **Példa**:
 ```bash
@@ -417,7 +455,7 @@ bitcoin-cli getblock <blokkhash> 2  # bőbeszédű tx részletekkel
 - `difficulty` - PoCX számítást használ (kapacitás-alapú)
 
 **PoCX Eltávolított Mezők**:
-- `mediantime` - Eltávolítva
+- `bits`, `target` - Eltávolítva (PoW-specifikus; a `mediantime` megmarad)
 
 **Példa**:
 ```bash
@@ -425,6 +463,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Implementáció**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX Hozzáadott Mezők** (chainstate-enként):
+- `base_target` (numerikus) - PoCX nehézség alap célérték
+- `generation_signature` (string hex) - PoCX generációs aláírás
+
+**PoCX Eltávolított Mezők**:
+- `bits`, `target` - Eltávolítva (PoW-specifikus)
+
+**Implementáció**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX Hozzáadott Mezők**:
+- `pocx_type` (string, opcionális) - `assignment` vagy `revocation`, ha a tranzakció PoCX OP_RETURN jelölőt hordoz; egyébként hiányzik
+
+**Implementáció**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -465,7 +525,7 @@ A következő PoW-specifikus RPC-k **letiltottak** PoCX módban:
 - **Alternatíva**: Használja a `get_mining_info`-t (PoCX-specifikus)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Állapot**: Rejtett parancsként elérhető (a `generatetoaddress`, `generatetodescriptor`, `generateblock` regteszten tesztelési célra működik; a `generate` csonk, amely mindig `RPC_METHOD_NOT_FOUND`-ot ad vissza, mint a Bitcoin Core-ban)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

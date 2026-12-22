@@ -71,11 +71,11 @@ Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
 | Unitate | Satoshi | Afișare |
 |---------|---------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Setări GUI**: Preferințe → Afișare → Unitate
+**Setări GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
    - Mainnet/Testnet: 30 blocuri (~1 oră)
    - Regtest: 4 blocuri (~8 minute la spațiere de 120s)
 
-**Taxa de tranzacție**: Implicit 10× `minRelayFee` (personalizabilă)
+**Taxa de tranzacție**: Fixată la 10× `minRelayFee` în GUI; RPC-urile `create_assignment` / `revoke_assignment` acceptă un `fee_rate` opțional
 
 **Structura tranzacției**:
 - Intrare: UTXO de la adresa plot (demonstrează proprietatea)
@@ -153,7 +153,7 @@ Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
 
 **Scop**: Interogați starea curentă a atribuirii pentru orice adresă de plot.
 
-**Cerințe**: Niciunul (doar citire, fără portofel necesar)
+**Cerințe**: Portofel încărcat (doar citire, nu sunt necesare chei private sau deblocare). Fără portofel folosiți `bitcoin-cli get_assignment`.
 
 **Pași**:
 1. Selectați modul „Verifică stare atribuire"
@@ -188,18 +188,18 @@ Activată la înălțimea: 12030
 ```
 ÎN REVOCARE - Revocare în așteptare
 Adresă forjare: pocx1qforger... (încă activă)
-Atribuire creată la înălțimea: 12000
+Atribuire creată: 12000, activată: 12030
 Revocată la înălțimea: 12300
-Revocare efectivă la înălțimea: 13020 (50 blocuri rămase)
+Revocarea devine efectivă la: 13020 (50 blocuri rămase)
 ```
 
 **Roșu - REVOKED**
 ```
 REVOCATĂ - Atribuire revocată
 Anterior atribuită lui: pocx1qforger...
-Atribuire creată la înălțimea: 12000
+Atribuire creată: 12000, activată: 12030
 Revocată la înălțimea: 12300
-Revocare efectivă la înălțimea: 13020
+Revocare efectivă: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Revocare efectivă la înălțimea: 13020
 
 **Detalii** (la clic):
 - ID tranzacție
-- Adresă plot
-- Adresă forjare (parsată din OP_RETURN)
-- Creată la înălțime
-- Înălțime activare
+- Adresa plot a atribuirii
+- Adresa de forjare a atribuirii (parsată din OP_RETURN)
+- Înălțimea de activare a atribuirii („Pending confirmation" până la confirmare)
 - Taxa tranzacției
 - Timestamp
 
@@ -235,8 +234,7 @@ Revocare efectivă la înălțimea: 13020
 
 **Detalii** (la clic):
 - ID tranzacție
-- Adresă plot
-- Revocată la înălțime
+- Adresa plot a revocării
 - Înălțime efectivă revocare
 - Taxa tranzacției
 - Timestamp
@@ -246,7 +244,7 @@ Revocare efectivă la înălțimea: 13020
 **Filtre disponibile**:
 - „Toate" (implicit, include atribuiri/revocări)
 - Interval de date
-- Interval de sume
+- Sumă minimă
 - Căutare după adresă
 - Căutare după ID tranzacție
 - Căutare după etichetă (dacă adresa are etichetă)
@@ -274,9 +272,9 @@ Revocare efectivă la înălțimea: 13020
 - Hash de cheie de 20 octeți
 
 **NU sunt suportate**:
-- P2PKH (legacy, începând cu „1")
-- P2SH (SegWit wrapped, începând cu „3")
-- P2TR (Taproot, începând cu „bc1p")
+- P2PKH (legacy, începând cu „b" pe mainnet)
+- P2SH (SegWit wrapped, începând cu „d" pe mainnet)
+- P2TR (Taproot, începând cu „pocx1p")
 
 **Rațiune**: Semnăturile blocurilor PoCX necesită format specific witness v0 pentru validarea dovezii.
 
@@ -292,7 +290,7 @@ Revocare efectivă la înălțimea: 13020
 - „Fără monede disponibile la adresa plot. Nu se poate demonstra proprietatea."
 - „Nu se pot crea tranzacții cu portofel doar-vizualizare"
 - „Portofel indisponibil"
-- „Portofel blocat" (de la RPC)
+- „Error: Please enter the wallet passphrase with walletpassphrase first." (de la RPC)
 
 ---
 
@@ -392,7 +390,7 @@ server=1
 
 **Cauză**: Portofelul nu deține adresa
 **Soluție**:
-- Importați cheia privată prin RPC `importprivkey`
+- Importați cheia privată prin RPC `importdescriptors` (ex. un descriptor `wpkh(<WIF>)`)
 - Sau folosiți altă adresă plot deținută de portofel
 
 #### „Atribuire existentă pentru acest plot"
@@ -403,21 +401,21 @@ server=1
 2. Așteptați întârzierea de revocare (720 blocuri testnet)
 3. Creați atribuire nouă
 
-#### „Format de adresă nesuportat"
+#### „Adresa plot trebuie să fie P2WPKH (bech32)" / „Adresa de forjare trebuie să fie P2WPKH (bech32)"
 
 **Cauză**: Adresa nu este P2WPKH bech32
 **Soluție**:
 - Folosiți adrese începând cu „pocx1q" (mainnet) sau „tpocx1q" (testnet)
 - Generați adresă nouă dacă este necesar: `getnewaddress "" "bech32"`
 
-#### „Taxa de tranzacție prea mică"
+#### „min relay fee not met"
 
 **Cauză**: Congestie mempool sau taxă prea mică pentru relay
 **Soluție**:
 - Creșteți parametrul ratei taxei
 - Așteptați să se elibereze mempool-ul
 
-#### „Atribuire nu este încă activă"
+#### „ÎN ATRIBUIRE - Atribuire în așteptarea activării"
 
 **Cauză**: Întârzierea de activare nu s-a scurs încă
 **Soluție**:
@@ -452,7 +450,7 @@ server=1
 2. **Verificați proprietatea adresei**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Verificați: "iswatchonly": false, "ismine": true
+   # Verificați: "ismine": true, "solvable": true
    ```
 
 3. **Verificați starea atribuirii**:
@@ -483,9 +481,8 @@ server=1
 - Doar proprietarul plot-ului poate crea/revoca atribuiri
 
 **Backup**:
-- Faceți backup regulat la portofel (`dumpwallet` sau `backupwallet`)
+- Faceți backup regulat la portofel (`backupwallet`)
 - Stocați wallet.dat într-o locație sigură
-- Înregistrați frazele de recuperare dacă folosiți portofel HD
 
 ### Delegarea adresei de forjare
 

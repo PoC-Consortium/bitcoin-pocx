@@ -26,9 +26,9 @@ Bu belge, OP_RETURN tabanlı mimari kullanan **uygulanmış** PoCX dövme atama 
 
 ```
 Girişler:
-  [0]: Plot sahibi tarafından kontrol edilen herhangi bir UTXO (sahipliği kanıtlar + ücretleri öder)
-       Plot sahibinin özel anahtarıyla imzalanmalıdır
-  [1+]: Ücret karşılama için isteğe bağlı ek girişler
+  En az bir giriş, plot adresine ait bir P2WPKH çıktısını harcamalı ve
+  düz SIGHASH_ALL ile imzalanmış olmalıdır (sahipliği kanıtlar + ücretleri öder).
+  Cüzdan bu girişi ilk sıraya koyar; ek girişler ücretleri karşılayabilir.
 
 Çıktılar:
   [0]: OP_RETURN (POCX işareti + plot adresi + dövme adresi)
@@ -45,9 +45,9 @@ Girişler:
 
 ```
 Girişler:
-  [0]: Plot sahibi tarafından kontrol edilen herhangi bir UTXO (sahipliği kanıtlar + ücretleri öder)
-       Plot sahibinin özel anahtarıyla imzalanmalıdır
-  [1+]: Ücret karşılama için isteğe bağlı ek girişler
+  En az bir giriş, plot adresine ait bir P2WPKH çıktısını harcamalı ve
+  düz SIGHASH_ALL ile imzalanmış olmalıdır (sahipliği kanıtlar + ücretleri öder).
+  Cüzdan bu girişi ilk sıraya koyar; ek girişler ücretleri karşılayabilir.
 
 Çıktılar:
   [0]: OP_RETURN (XCOP işareti + plot adresi)
@@ -71,7 +71,7 @@ Girişler:
 
 - Standart Bitcoin işlemleri (protokol değişikliği yok)
 - OP_RETURN çıktıları kanıtlanabilir şekilde harcanamaz (asla UTXO kümesine eklenmez)
-- Plot sahipliği, plot adresinden gelen input[0] üzerindeki imza ile kanıtlanır
+- Plot sahipliği, plot adresinden harcama yapan herhangi bir giriş üzerindeki SIGHASH_ALL imzası ile kanıtlanır
 - Düşük maliyet (~200 bayt, tipik olarak <0.0001 BTC ücret)
 - Cüzdan, sahipliği kanıtlamak için plot adresinden en büyük UTXO'yu otomatik olarak seçer
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' öneki: COutPoint → Coin
 │
 └─ Atama Durumu (PoCX eklemeleri)
-   └─ 'A' öneki: (plot_address, assignment_txid) → ForgingAssignment
+   └─ 'A' öneki: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Tam geçmiş: plot başına zaman içindeki tüm atamalar
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Plot durumunu kontrol et (UNASSIGNED veya REVOKED olmalı)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Blok başına plot başına en fazla bir atama
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Yeni atama oluştur
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Blok başına plot başına en fazla bir iptal; aynı blokta
+            // atanan bir plot için iptal olamaz
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Geri alma için eski durumu depola
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // En az bir girişin plot sahibi tarafından imzalandığını kontrol et
+    // En az bir girişin plot sahibi tarafından düz SIGHASH_ALL ile imzalandığını kontrol et
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH tanığı <signature> <pubkey> biçimindedir; imzanın son
+            // baytı hash türüdür. İmzanın kendisini betik doğrulaması kontrol eder.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+İşareti yalnızca düz `SIGHASH_ALL` yetkilendirir: `NONE` ve `SINGLE`, OP_RETURN çıktısını taahhüt altına almaz; `ALL|ANYONECANPAY` ise bilinçli olarak daha katı bir kural gereği hariç tutulmuştur.
 
 **Uygulama:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Atamalar ve iptaller, yeniden düzenleme saldırılarını önlemek için yapıl
 
 ```cpp
 // Konsensüs parametreleri (ağ başına yapılandırılabilir)
-// Örnek: 30 blok = 2 dakikalık blok süresiyle ~1 saat
-consensus.nForgingAssignmentDelay;   // Atama aktivasyon gecikmesi
-consensus.nForgingRevocationDelay;   // İptal aktivasyon gecikmesi
+// Mainnet/testnet değerleri (2 dakikalık blok süresi); regtest 4 ve 8 kullanır
+consensus.nForgingAssignmentDelay = 30;    // Atama aktivasyon gecikmesi (~1 saat)
+consensus.nForgingRevocationDelay = 720;   // İptal aktivasyon gecikmesi (~1 gün)
 ```
 
 **Durum Geçişleri:**
@@ -288,17 +306,25 @@ Tam zincir durumu ve mempool erişimiyle `src/validation.cpp`'de gerçekleştiri
 
 #### Atama Doğrulaması
 
-1. **Plot Sahipliği:** İşlem plot sahibi tarafından imzalanmış olmalı
+1. **Plot Sahipliği:** İşlem plot sahibi tarafından imzalanmış olmalı (düz SIGHASH_ALL)
 2. **Plot Durumu:** Plot UNASSIGNED (0) veya REVOKED (4) olmalı
-3. **Mempool Çakışmaları:** Bu plot için mempool'da başka atama yok (ilk gören kazanır)
+3. **Mempool Çakışmaları:** Bu plot için mempool'da başka atama yok (`assignment-conflict`); bu işlemin onu RBF ile değiştirmesi durumu hariç
 
 #### İptal Doğrulaması
 
-1. **Plot Sahipliği:** İşlem plot sahibi tarafından imzalanmış olmalı
+1. **Plot Sahipliği:** İşlem plot sahibi tarafından imzalanmış olmalı (düz SIGHASH_ALL)
 2. **Aktif Atama:** Plot yalnızca ASSIGNED (2) durumunda olmalı
-3. **Mempool Çakışmaları:** Bu plot için mempool'da başka iptal yok
+3. **Mempool Çakışmaları:** Bu plot için mempool'da başka iptal yok (`revocation-conflict`); bu işlemin onu RBF ile değiştirmesi durumu hariç
+
+Cüzdanın oluşturduğu atama ve iptal işlemleri RBF sinyali verir; böylece takılı kalan bir işlemin ücreti artırılabilir. Paketler de aynı şekilde kontrol edilir: tek bir paketteki iki işlem aynı plot'u hedefleyemez (`package-assignment-conflict`).
 
 **Uygulama:** `src/validation.cpp:PreChecks()`
+
+### Mempool'dan Çıkarma
+
+Bir blok bağlandıktan veya bir yeniden düzenleme tamamlandıktan sonra `Chainstate::RemoveInvalidAssignmentTxsFromMempool()`, plot durumunun sonraki yükseklikte artık izin vermediği atama ve iptal işlemlerini mempool'dan çıkarır (örneğin, blokta az önce atanmış bir plot için ikinci bir atama).
+
+**Uygulama:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Doğrulama Akışı
 
@@ -363,50 +389,25 @@ Blok doğrulaması konsensüs için yetkili olmaya devam eder.
 Blok bağlantısı sırasında `view.Flush()` çağrıldığında:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Coin değişikliklerini tabana yaz
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Atama değişikliklerini atomik olarak yaz
-    if (fOk && !dirtyPlots.empty()) {
-        // Kirli atamaları topla
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Veritabanına yaz
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Tüm kirli plot'ların atama satırlarını topla
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Tek bir çağrı coinleri, atama yazımlarını ve silme işaretlerini taban görünüme aktarır
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite hata durumunda istisna fırlatır; buraya ulaşılması yazımın işlendiği anlamına gelir
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Veritabanı Toplu Yazımı
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Tek LevelDB toplu işlemi
-
-    // 1. Geçiş durumunu işaretle
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Tüm coin değişikliklerini yaz
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Tutarlı durumu işaretle
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMİK İŞLEME
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Atamalar ayrı olarak ancak aynı veritabanı işlem bağlamında yazılır
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Geçiş durumunu işaretle
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Tüm coin değişikliklerini yaz (büyük temizlemeler birkaç toplu işleme bölünür)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Atama değişikliklerini son toplu işleme ekle
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Tutarlı durumu işaretle
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. İŞLEME (hata durumunda istisna fırlatır)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // (plot, height, txid) satır anahtarları kümesi
+{
+    // Geçmiş satırlarını yaz; silinmek üzere olan satırları atla
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Silme işaretli satırları sil; her silme işareti kendi fiziksel satırını adlandırır
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Uygulama:** `src/txdb.cpp:BatchWriteAssignments()`
+**Uygulama:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Atomiklik Garantileri
 
-✅ **Atomik olan:**
-- Bir bloktaki tüm coin değişiklikleri atomik olarak yazılır
-- Bir bloktaki tüm atama değişiklikleri atomik olarak yazılır
-- Veritabanı çökmeler arasında tutarlı kalır
-
-⚠️ **Mevcut sınırlama:**
-- Coinler ve atamalar `view.Flush()` sırasında **ayrı** LevelDB toplu işlemlerinde yazılır
-- Her iki işlem de `view.Flush()` sırasında gerçekleşir, ancak tek bir atomik yazımda değil
-- Pratikte: Her iki toplu işlem de disk fsync'inden önce hızlı bir şekilde tamamlanır
-- Risk minimumdur: Her ikisinin de çökme kurtarması sırasında aynı bloktan yeniden oynatılması gerekir
-
-**Not:** Bu, tek bir birleşik toplu işlem gerektiren orijinal mimari planından farklıdır. Mevcut uygulama iki toplu işlem kullanır ancak Bitcoin Core'un mevcut çökme kurtarma mekanizmaları (DB_HEAD_BLOCKS işareti) aracılığıyla tutarlılığı korur.
+- Atama yazımları ve silmeleri son coin toplu işlemine girer ve `DB_BEST_BLOCK` işaretiyle birlikte atomik olarak işlenir
+- Coinler ve atamalar asla ayrı işlemlerde yazılmaz
+- Bir temizleme yarıda kesilirse, Bitcoin Core'un `DB_HEAD_BLOCKS` çökme kurtarması etkilenen blokları yeniden oynatır ve hem coinleri hem de atamaları blok verisinden yeniden oluşturur (`src/pocx/assignments/replay.cpp` içindeki `ApplyAssignmentEffectsForReplay`)
 
 ## Yeniden Düzenleme Yönetimi
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Atama önbellekleri
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → bekleyen atama satırları
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Değiştirilen plot'ları izle
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Silmeleri izle
-    mutable size_t cachedAssignmentsUsage{0};  // Bellek izleme
+    mutable DeletedAssignmentsSet deletedAssignments;      // Silme işaretleri: temizlemede silinecek (plot, height, txid) satırları
+    mutable size_t cachedAssignmentsUsage{0};              // Bellek izleme
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Aynı fiziksel satır için silme işaretini iptal et (tx aynı yükseklikte yeniden bloğa alındı)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Satır pendingAssignments içinde varsa çıkar
+        // 2. Bu txid'ye sahip, diske yazılmış her satırı fiziksel anahtarıyla silme için işaretle
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Atama iki yerde de bulunamadıysa uyarı günlüğü yaz
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Bu txid için mevcut bekleyen satırı yerinde değiştir (plot ve txid
+        // başına tek satır kalır); yalnızca hiç yoksa sona ekle
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Bir plot adresi için mevcut atama durumunu döndürür:
+Bir plot adresi için, mevcut uçtaki veya isteğe bağlı `height` yüksekliğindeki onaylanmış atama durumunu döndürür:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Bir plot adresi için mevcut atama durumunu döndürür:
 }
 ```
 
+- İptal edilmiş bir atama ayrıca `revocation_txid`, `revocation_height` ve `revocation_effective_height` alanlarını bildirir
+- Ataması olmayan bir plot `has_assignment: false`, `state: "UNASSIGNED"` ve boş bir `forging_address` döndürür
+- `height` verilmediğinde ve mempool'da plot için onaylanmamış bir atama veya iptal bulunduğunda bir `pending` nesnesi eklenir: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` yalnızca atamalar için). Diğer tüm alanlar onaylanmış görünümü yansıtmaya devam eder.
+
 **Uygulama:** `src/pocx/rpc/assignments.cpp`
 
 ### Cüzdan Komutları (Cüzdan Gerekli)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Bir atama işlemi oluşturur:
 - Sahipliği kanıtlamak için plot adresinden en büyük UTXO'yu otomatik seçer
-- OP_RETURN + para üstü çıktısı ile işlem oluşturur
+- OP_RETURN + para üstü çıktısı ile işlem oluşturur (para üstü toz olacaksa çıktı eklenmez)
 - Plot sahibinin anahtarıyla imzalar
 - Ağa yayınlar
+
+`txid`, `hex`, `plot_address` ve `forging_address` döndürür. İsteğe bağlı `fee_rate` BTCX/kvB cinsindendir.
 
 **Uygulama:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Bir iptal işlemi oluşturur:
 - Sahipliği kanıtlamak için plot adresinden en büyük UTXO'yu otomatik seçer
-- OP_RETURN + para üstü çıktısı ile işlem oluşturur
+- OP_RETURN + para üstü çıktısı ile işlem oluşturur (para üstü toz olacaksa çıktı eklenmez)
 - Plot sahibinin anahtarıyla imzalar
 - Ağa yayınlar
 
+`txid`, `hex` ve `plot_address` döndürür.
+
 **Uygulama:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Reddedilen İşlemler
+
+Yerel mempool işlemi kabul etmezse (örneğin `plot-not-available-for-assignment`, `cannot-revoke-inactive` veya bir mempool çakışması), her iki komut da `RPC_TRANSACTION_REJECTED` ile başarısız olur ve cüzdan işlemi terk eder; böylece girişleri yeniden harcanabilir hale gelir ve işlem daha sonra yeniden gönderilmez. `-walletbroadcast=0` ile işlem yalnızca cüzdana kaydedilir ve hiçbir kontrol yapılmaz.
 
 ### Cüzdan İşlem Oluşturma
 
@@ -653,18 +660,18 @@ Cüzdan işlem oluşturma süreci:
 
 ```cpp
 1. Adresleri ayrıştır ve doğrula (P2WPKH bech32 olmalı)
-2. Plot adresinden en büyük UTXO'yu bul (sahipliği kanıtlar)
-3. Sahte çıktı ile geçici işlem oluştur
-4. İşlemi imzala (tanık verileriyle doğru boyutu al)
-5. Sahte çıktıyı OP_RETURN ile değiştir
-6. Boyut değişikliğine göre ücretleri orantılı olarak ayarla
-7. Son işlemi yeniden imzala
-8. Ağa yayınla
+2. OP_RETURN çıktısını oluştur
+3. Ücret oranını belirle; yalnızca onaylanmış coinler kullanılır
+4. Plot adresindeki en büyük UTXO ile başla (sahipliği kanıtlar)
+5. Ücret karşılanana kadar önce diğer plot girişlerini, sonra diğer cüzdan girişlerini ekle
+6. Para üstü çıktısı ekle; para üstü toz olacaksa para üstü çıktısı olmadan devam et
+7. SIGHASH_ALL ile bir kez imzala
+8. RPC işlemi işler ve yayınlar
 ```
 
 **Temel içgörü:** Cüzdan, sahipliği kanıtlamak için plot adresinden harcama yapmalıdır, bu nedenle otomatik olarak o adresten coin seçimini zorlar.
 
-**Uygulama:** `src/pocx/assignments/transactions.cpp`
+**Uygulama:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Dosya Yapısı
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Atama etkilerinin reorg/yeniden oynatımı
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg yolu)
     │   ├── transactions.h         # Cüzdan işlem oluşturma API'si
-    │   └── transactions.cpp       # create_assignment, revoke_assignment cüzdan işlevleri
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Düğüm RPC komutları (cüzdan yok)
@@ -731,19 +738,6 @@ Burada n = plot başına atama sayısı (tipik olarak küçük, < 10)
 
 ## Mevcut Sınırlamalar ve Gelecek Çalışmalar
 
-### Atomiklik Sınırlaması
-
-**Mevcut:** Coinler ve atamalar `view.Flush()` sırasında ayrı LevelDB toplu işlemlerinde yazılır
-
-**Etki:** Toplu işlemler arasında çökme olursa teorik tutarsızlık riski
-
-**Azaltma:**
-- Her iki toplu işlem de fsync'ten önce hızla tamamlanır
-- Bitcoin Core'un çökme kurtarması DB_HEAD_BLOCKS işaretini kullanır
-- Pratikte: Testlerde hiç gözlenmedi
-
-**Gelecek iyileştirme:** Tek LevelDB toplu işleminde birleştir
-
 ### Atama Geçmişi Budaması
 
 **Mevcut:** Tüm atamalar süresiz olarak depolanır
@@ -777,22 +771,23 @@ Burada n = plot başına atama sayısı (tipik olarak küçük, < 10)
 
 ### Atama Oluşturma Kuralları
 
-1. **Sahiplik:** İşlem plot sahibi tarafından imzalanmış olmalı
+1. **Sahiplik:** İşlem plot sahibi tarafından imzalanmış olmalı (plot adresinden gelen P2WPKH girişi, düz SIGHASH_ALL)
 2. **Durum:** Plot UNASSIGNED veya REVOKED durumunda olmalı
 3. **Format:** POCX işareti + 2x 20 baytlık adres içeren geçerli OP_RETURN
-4. **Benzersizlik:** Aynı anda plot başına bir aktif atama
+4. **Benzersizlik:** Aynı anda plot başına bir aktif atama ve blok başına plot başına en fazla bir atama
 
 ### İptal Kuralları
 
-1. **Sahiplik:** İşlem plot sahibi tarafından imzalanmış olmalı
-2. **Varlık:** Atama mevcut olmalı ve henüz iptal edilmemiş olmalı
+1. **Sahiplik:** İşlem plot sahibi tarafından imzalanmış olmalı (plot adresinden gelen P2WPKH girişi, düz SIGHASH_ALL)
+2. **Durum:** Plot ASSIGNED durumunda olmalı (ASSIGNING, REVOKING veya REVOKED değil)
 3. **Format:** XCOP işareti + 20 baytlık adres içeren geçerli OP_RETURN
+4. **Benzersizlik:** Blok başına plot başına en fazla bir iptal; aynı blokta atanan bir plot için iptal olamaz
 
 ### Aktivasyon Kuralları
 
 - **Atama aktivasyonu:** `assignment_height + nForgingAssignmentDelay`
 - **İptal aktivasyonu:** `revocation_height + nForgingRevocationDelay`
-- **Gecikmeler:** Ağ başına yapılandırılabilir (örn., 30 blok = 2 dakikalık blok süresiyle ~1 saat)
+- **Gecikmeler:** Ağ başına yapılandırılabilir (mainnet/testnet: atamalar için 30 blok ≈ 1 saat, iptaller için 720 blok ≈ 1 gün; regtest: 4 ve 8)
 
 ### Blok Doğrulaması
 

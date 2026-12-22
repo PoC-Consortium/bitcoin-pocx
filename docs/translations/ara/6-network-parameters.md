@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **بادئة Bech32**: `pocx`
 
 **بادئات العناوين** (Base58):
-- PUBKEY_ADDRESS: `85` (العناوين تبدأ بـ 'P')
-- SCRIPT_ADDRESS: `90` (العناوين تبدأ بـ 'R')
+- PUBKEY_ADDRESS: `85` (العناوين تبدأ بـ 'b')
+- SCRIPT_ADDRESS: `90` (العناوين تبدأ بـ 'd')
 - SECRET_KEY: `128`
 
 **توقيت الكتل**:
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **بدون تعيين**: Coinbase يدفع لعنوان الرسم (proof.account_id)
 - **مع تعيين**: Coinbase يدفع لعنوان الصياغة (المُوقّع الفعال)
 
-**صيغة المخرج**: P2WPKH فقط
-- Coinbase يجب أن يدفع لعنوان bech32 SegWit v0
-- يُولّد من المفتاح العام للمُوقّع الفعال
+**صيغة المخرج**: P2WPKH افتراضياً
+- الافتراضي: مخرج P2WPKH واحد (bech32 SegWit v0) للمُوقّع الفعال
+- تقسيم `coinbase_outputs` اختياري (راجع `submit_nonce`): تُدفع المخرجات المُدرجة أولاً، ويذهب الباقي للمُوقّع الفعال
+- غير مفروض بالإجماع: التحقق من الكتلة لا يفحص وجهة coinbase
 
 **حل التعيين**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **قواعد التحقق**:
 - الإثباتات المُرسلة يجب أن يكون مستوى مقياسها ≥ الحد الأدنى
-- الإثباتات بمقياس > المستهدف مقبولة لكن غير فعالة
+- الإثباتات بمقياس > المستهدف: مرفوضة (`bad-pocx-compression`)؛ النطاق المقبول هو [الأدنى، المستهدف]
 - الإثباتات تحت الحد الأدنى: مرفوضة (PoW غير كافٍ)
 
 **استرجاع الحدود**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### نقاط التحقق
 
-**نقطة تحقق التكوين**: دائماً الكتلة 0
+**نقاط التحقق**: لا توجد (أساس Bitcoin Core v31 لا يملك آلية نقاط تحقق)
 
-**نقاط تحقق إضافية**: لا شيء مُكوّن حالياً
-
-**المستقبل**: ستُضاف نقاط تحقق مع تقدم mainnet
+**الحد الأدنى لعمل السلسلة / Assume-Valid**: `nMinimumChainWork` و`defaultAssumeValid` غير مضبوطين حالياً (صفر) على mainnet و testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### المجلد الافتراضي
 
-**الموقع**: `.bitcoin/` (نفس Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**الموقع**: `.bitcoin-pocx/` (منفصل عن Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (يُستخدم `%APPDATA%\Bitcoin-PocX\` إذا كان موجوداً مسبقاً)
 
 ### محتويات المجلد
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # بيانات الكتل
 │   ├── blk*.dat        # ملفات الكتل
 │   ├── rev*.dat        # بيانات التراجع

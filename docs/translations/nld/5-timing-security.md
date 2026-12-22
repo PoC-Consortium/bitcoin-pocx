@@ -142,9 +142,9 @@ Wanneer een andere miner een blok publiceert op dezelfde hoogte als u mint:
 1. **Detectie**: Uw node identificeert competitie op dezelfde hoogte
 2. **Validatie**: Extraheert en valideert de kwaliteit van het concurrerende blok
 3. **Vergelijking**: Controleert of uw kwaliteit beter is
-4. **Respons**: Indien beter, forgt uw blok onmiddellijk
+4. **Respons**: Indien beter, weigert het concurrerende blok lokaal (niet-bestraffende `pocx-defensive-forge`) en forgt uw blok onmiddellijk
 
-**Resultaat:** Het netwerk ontvangt beide blokken en kiest degene met betere kwaliteit via standaard fork-resolutie.
+**Resultaat:** De rest van het netwerk ontvangt beide blokken en kiest degene met betere kwaliteit via standaard fork-resolutie.
 
 ### Hoe het werkt
 
@@ -157,9 +157,11 @@ Tijd 150s: Miner B (klok +10s) forgt met kwaliteit 1000
 Tijd 150s: Uw node ontvangt blok van Miner B
            -> Detecteert: zelfde hoogte, kwaliteit 1000
            -> U hebt: kwaliteit 800 (beter!)
-           -> Actie: Forge onmiddellijk met correcte tijdstempel (150s)
+           -> Actie: Weiger blok van Miner B lokaal, forge onmiddellijk
+           -> Bloktijdstempel wordt met de resterende deadline vooruitgezet zodat
+             de deadlinecontrole slaagt (moet binnen de 15s tolerantie blijven)
 
-Tijd 152s: Netwerk valideert beide blokken
+Tijd 152s: Andere nodes valideren beide blokken
            -> Beide geldig (binnen 15s tolerantie)
            -> Kwaliteit 800 wint (lager = beter)
            -> Uw blok wordt ketentip
@@ -215,7 +217,7 @@ Uw mininghoogte 100, concurrent publiceert blok 99
 **Resourcegebruik:** Minimaal
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Hergebruikt bestaande validatie-infrastructuur
-- Enkele lock-acquisitie
+- Twee korte mutex-acquisities
 
 **Compatibiliteit:** Volledig
 - Geen consensusregelwijzigingen
@@ -365,7 +367,7 @@ Een node **>15s achter** is catastrofaal:
 - PoCX vermijdt opzettelijk vertrouwen op netwerk-interne tijdbronnen
 - Systeemklok is betrouwbaarder dan peerconsensus
 - Operators moeten synchroniseren met NTP of equivalente externe tijdbron
-- Nodes monitoren hun eigen verschuiving en geven waarschuwingen als lokale klok afwijkt van recente bloktijdstempels
+- Nodes monitoren hun eigen verschuiving en geven waarschuwingen als lokale klok meer dan 10 seconden afwijkt van de mediane tijdsverschuiving die uitgaande peers rapporteren (alleen een waarschuwing, de klok wordt nooit aangepast)
 
 ---
 
@@ -376,7 +378,7 @@ Een node **>15s achter** is catastrofaal:
 - Toekomsttolerantieconstante: `src/chain.h`
 - Waarschuwingsdrempel: `src/node/timeoffsets.h`
 - Tijdsverschuivingsmonitoring: `src/node/timeoffsets.cpp`
-- Defensief forgen: `src/pocx/mining/scheduler.cpp`
+- Defensief forgen: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Gerelateerde documentatie**:
 - Time Bending-algoritme: [Hoofdstuk 3: Consensus en mining](3-consensus-and-mining.md#time-bending-berekening)

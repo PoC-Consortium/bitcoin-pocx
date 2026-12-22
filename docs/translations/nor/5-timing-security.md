@@ -142,9 +142,9 @@ Når en annen miner publiserer en blokk på samme høyde du miner:
 1. **Deteksjon**: Noden din identifiserer samme-høyde-konkurranse
 2. **Validering**: Trekker ut og validerer den konkurrerende blokkens kvalitet
 3. **Sammenligning**: Sjekker om kvaliteten din er bedre
-4. **Respons**: Hvis bedre, forger blokken din umiddelbart
+4. **Respons**: Hvis bedre, avviser den konkurrerende blokken lokalt (ikke-straffende `pocx-defensive-forge`) og forger blokken din umiddelbart
 
-**Resultat:** Nettverket mottar begge blokker og velger den med bedre kvalitet gjennom standard gaffeloppløsning.
+**Resultat:** Resten av nettverket mottar begge blokker og velger den med bedre kvalitet gjennom standard gaffeloppløsning.
 
 ### Hvordan det fungerer
 
@@ -157,9 +157,11 @@ Tid 150s: Miner B (klokke +10s) forger med kvalitet 1000
 Tid 150s: Noden din mottar Miner Bs blokk
           → Oppdager: samme høyde, kvalitet 1000
           → Du har: kvalitet 800 (bedre!)
-          → Handling: Forg umiddelbart med korrekt tidsstempel (150s)
+          → Handling: Avvis Miner Bs blokk lokalt, forg umiddelbart
+          → Blokktidsstempelet flyttes frem med gjenværende deadline slik at
+            deadline-sjekken består (må holde seg innenfor 15s-toleransen)
 
-Tid 152s: Nettverk validerer begge blokker
+Tid 152s: Andre noder validerer begge blokker
           → Begge gyldige (innenfor 15s toleranse)
           → Kvalitet 800 vinner (lavere = bedre)
           → Blokken din blir kjedetipp
@@ -215,7 +217,7 @@ Din mininghøyde 100, konkurrent publiserer blokk 99
 **Ressursbruk:** Minimal
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Gjenbruker eksisterende valideringsinfrastruktur
-- Enkelt låsanskaffelse
+- To korte mutex-anskaffelser
 
 **Kompatibilitet:** Full
 - Ingen konsensusregelendringer
@@ -365,7 +367,7 @@ En node **>15s bak** er katastrofalt:
 - PoCX unngår bevisst å stole på nettverks-interne tidskilder
 - Systemklokke er mer pålitelig enn peer-konsensus
 - Operatører bør synkronisere ved bruk av NTP eller tilsvarende ekstern tidskilde
-- Noder overvåker sitt eget avvik og sender advarsler hvis lokal klokke avviker fra nylige blokktidsstempler
+- Noder overvåker sitt eget avvik og sender advarsler hvis lokal klokke avviker med mer enn 10 sekunder fra median-tidsavviket rapportert av utgående peers (kun advarsel, klokken justeres aldri)
 
 ---
 
@@ -376,7 +378,7 @@ En node **>15s bak** er katastrofalt:
 - Fremtidstoleransekonstant: `src/chain.h`
 - Advarselsterskel: `src/node/timeoffsets.h`
 - Tidsavvikovervåking: `src/node/timeoffsets.cpp`
-- Defensiv forging: `src/pocx/mining/scheduler.cpp`
+- Defensiv forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Relatert dokumentasjon**:
 - Time Bending-algoritme: [Kapittel 3: Konsensus og mining](3-consensus-and-mining.md#time-bending-beregning)

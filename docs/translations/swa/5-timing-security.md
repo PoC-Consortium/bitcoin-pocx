@@ -142,9 +142,9 @@ Mchimbaji mwingine anapochapisha bloku kwa urefu sawa unaochimba:
 1. **Kugundua**: Nodi yako inagundua ushindani wa urefu sawa
 2. **Uthibitishaji**: Inatoa na kuthibitisha ubora wa bloku inayoshindana
 3. **Ulinganisho**: Inaangalia ikiwa ubora wako ni bora zaidi
-4. **Majibu**: Ikiwa ni bora zaidi, inaunda bloku yako mara moja
+4. **Majibu**: Ikiwa ni bora zaidi, inakataa bloku inayoshindana ndani ya nodi yako (`pocx-defensive-forge`, bila adhabu kwa mwenzake) na kuunda bloku yako mara moja
 
-**Matokeo:** Mtandao unapokea bloku zote mbili na kuchagua ile yenye ubora bora kupitia utatuzi wa kawaida wa fork.
+**Matokeo:** Sehemu iliyobaki ya mtandao inapokea bloku zote mbili na kuchagua ile yenye ubora bora kupitia utatuzi wa kawaida wa fork.
 
 ### Jinsi Inavyofanya Kazi
 
@@ -157,9 +157,11 @@ Muda 150s: Mchimbaji B (saa +10s) anaunda na ubora 1000
 Muda 150s: Nodi yako inapokea bloku ya Mchimbaji B
            → Inagundua: urefu sawa, ubora 1000
            → Una: ubora 800 (bora zaidi!)
-           → Hatua: Unda mara moja na muda sahihi (150s)
+           → Hatua: Kataa bloku ya Mchimbaji B ndani ya nodi yako, unda mara moja
+           → Muda wa bloku unasogezwa mbele kwa tarehe ya mwisho iliyobaki ili
+             ukaguzi wa tarehe ya mwisho upite (lazima ubaki ndani ya uvumilivu wa 15s)
 
-Muda 152s: Mtandao unathibitisha bloku zote mbili
+Muda 152s: Nodi nyingine zinathibitisha bloku zote mbili
            → Zote halali (ndani ya uvumilivu wa 15s)
            → Ubora 800 unashinda (chini = bora zaidi)
            → Bloku yako inakuwa ncha ya mtandao
@@ -215,7 +217,7 @@ Urefu wako wa uchimbaji 100, mshindani anachapisha bloku 99
 **Matumizi ya Rasilimali:** Ndogo
 - ~mistari 20 ya mantiki ya msingi
 - Inatumia tena miundombinu iliyopo ya uthibitishaji
-- Kupata kufuli moja
+- Upataji miwili mifupi ya mutex
 
 **Utangamano:** Kamili
 - Hakuna mabadiliko ya sheria za makubaliano
@@ -365,7 +367,7 @@ Nodi **>15s nyuma** ni maafa:
 - PoCX inazuia kwa makusudi kutegemea vyanzo vya muda vya ndani ya mtandao
 - Saa ya mfumo inaweza kuaminika zaidi kuliko makubaliano ya wenzake
 - Waendeshaji wanapaswa kusawazisha kwa kutumia NTP au chanzo sawa cha muda wa nje
-- Nodi zinafuatilia mkengeuko wao wenyewe na kutoa maonyo ikiwa saa ya ndani inatofautiana na muda wa bloku za hivi karibuni
+- Nodi zinafuatilia mkengeuko wao wenyewe na kutoa maonyo ikiwa saa ya ndani inatofautiana kwa zaidi ya sekunde 10 na wastani wa kati (median) wa tofauti ya muda inayoripotiwa na wenzake wa outbound (onyo pekee, saa hairekebishwi kamwe)
 
 ---
 
@@ -376,7 +378,7 @@ Nodi **>15s nyuma** ni maafa:
 - Kiwango cha uvumilivu wa baadaye: `src/chain.h`
 - Kizingiti cha onyo: `src/node/timeoffsets.h`
 - Ufuatiliaji wa mkengeuko wa muda: `src/node/timeoffsets.cpp`
-- Kuunda kwa kujilinda: `src/pocx/mining/scheduler.cpp`
+- Kuunda kwa kujilinda: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Nyaraka Zinazohusiana**:
 - Algorithm ya Kupinda Muda: [Sura ya 3: Makubaliano na Uchimbaji](3-consensus-and-mining.md#hesabu-ya-kupinda-muda)

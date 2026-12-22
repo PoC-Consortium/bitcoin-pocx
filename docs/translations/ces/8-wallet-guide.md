@@ -71,11 +71,11 @@ Bitcoin-PoCX používá měnovou jednotku **BTCX** (ne BTC):
 | Jednotka | Satoshi | Zobrazení |
 |----------|---------|-----------|
 | **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1000,00 mBTCX |
-| **µBTCX** | 100 | 1000000,00 µBTCX |
+| **mBTCX** | 100000 | 1 000,00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1 000 000,00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Nastavení GUI**: Předvolby → Zobrazení → Jednotka
+**Nastavení GUI**: Nastavení → Možnosti… → Zobrazení → Jednotka pro zobrazení částek (macOS: Předvolby)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX používá měnovou jednotku **BTCX** (ne BTC):
    - Mainnet/Testnet: 30 bloků (~1 hodina)
    - Regtest: 4 bloky (~8 minut při rozestupu 120s)
 
-**Transakční poplatek**: Výchozí 10× `minRelayFee` (přizpůsobitelný)
+**Transakční poplatek**: V GUI pevně 10× `minRelayFee`; RPC `create_assignment` / `revoke_assignment` přijímají volitelný parametr `fee_rate`
 
 **Struktura transakce**:
 - Vstup: UTXO z adresy plotu (prokazuje vlastnictví)
@@ -153,7 +153,7 @@ Bitcoin-PoCX používá měnovou jednotku **BTCX** (ne BTC):
 
 **Účel**: Dotaz na aktuální stav přiřazení pro libovolnou adresu plotu.
 
-**Požadavky**: Žádné (pouze pro čtení, peněženka není potřeba)
+**Požadavky**: Načtená peněženka (pouze pro čtení, privátní klíče ani odemčení nejsou potřeba). Bez peněženky použijte `bitcoin-cli get_assignment`.
 
 **Kroky**:
 1. Vyberte režim "Zkontrolovat stav přiřazení"
@@ -188,18 +188,18 @@ Aktivováno ve výšce: 12030
 ```
 REVOKUJE SE - Revokace čeká
 Forging adresa: pocx1qforger... (stále aktivní)
-Přiřazení vytvořeno ve výšce: 12000
+Přiřazení vytvořeno: 12000, aktivováno: 12030
 Revokováno ve výšce: 12300
-Revokace účinná ve výšce: 13020 (zbývá 50 bloků)
+Revokace nabude účinnosti ve výšce: 13020 (zbývá 50 bloků)
 ```
 
 **Červená - REVOKED**
 ```
 REVOKOVÁNO - Přiřazení revokováno
 Dříve přiřazeno na: pocx1qforger...
-Přiřazení vytvořeno ve výšce: 12000
+Přiřazení vytvořeno: 12000, aktivováno: 12030
 Revokováno ve výšce: 12300
-Revokace účinná ve výšce: 13020
+Revokace účinná: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Revokace účinná ve výšce: 13020
 
 **Detaily** (po kliknutí):
 - ID transakce
-- Adresa plotu
-- Forging adresa (parsována z OP_RETURN)
-- Vytvořeno ve výšce
-- Výška aktivace
+- Adresa plotu přiřazení
+- Forging adresa přiřazení (parsována z OP_RETURN)
+- Výška aktivace přiřazení ("Čeká na potvrzení", dokud není potvrzeno)
 - Transakční poplatek
 - Časové razítko
 
@@ -235,8 +234,7 @@ Revokace účinná ve výšce: 13020
 
 **Detaily** (po kliknutí):
 - ID transakce
-- Adresa plotu
-- Revokováno ve výšce
+- Adresa plotu revokace
 - Výška účinnosti revokace
 - Transakční poplatek
 - Časové razítko
@@ -246,7 +244,7 @@ Revokace účinná ve výšce: 13020
 **Dostupné filtry**:
 - "Vše" (výchozí, zahrnuje přiřazení/revokace)
 - Rozsah dat
-- Rozsah částek
+- Minimální částka
 - Hledání podle adresy
 - Hledání podle ID transakce
 - Hledání podle štítku (pokud je adresa označena)
@@ -274,9 +272,9 @@ Revokace účinná ve výšce: 13020
 - 20bajtový hash klíče
 
 **NEPODPOROVÁNO**:
-- P2PKH (legacy, začínající na "1")
-- P2SH (zabalený SegWit, začínající na "3")
-- P2TR (Taproot, začínající na "bc1p")
+- P2PKH (legacy, na mainnetu začínající na "b")
+- P2SH (zabalený SegWit, na mainnetu začínající na "d")
+- P2TR (Taproot, začínající na "pocx1p")
 
 **Zdůvodnění**: Podpisy bloků PoCX vyžadují specifický formát witness v0 pro validaci důkazu.
 
@@ -302,7 +300,7 @@ Revokace účinná ve výšce: 13020
 - "Na adrese plotu nejsou žádné coiny. Nelze prokázat vlastnictví."
 - "Nelze vytvářet transakce s watch-only peněženkou"
 - "Peněženka není dostupná"
-- "Peněženka uzamčena" (z RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (z RPC)
 
 ---
 
@@ -402,7 +400,7 @@ server=1
 
 **Příčina**: Peněženka nevlastní adresu
 **Řešení**:
-- Importujte privátní klíč přes `importprivkey` RPC
+- Importujte privátní klíč přes RPC `importdescriptors` (např. deskriptor `wpkh(<WIF>)`)
 - Nebo použijte jinou adresu plotu vlastněnou peněženkou
 
 #### "Pro tento plot již existuje přiřazení"
@@ -413,21 +411,21 @@ server=1
 2. Čekejte na zpoždění revokace (720 bloků testnet)
 3. Vytvořte nové přiřazení
 
-#### "Formát adresy není podporován"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Příčina**: Adresa není P2WPKH bech32
 **Řešení**:
 - Použijte adresy začínající na "pocx1q" (mainnet) nebo "tpocx1q" (testnet)
 - V případě potřeby vygenerujte novou adresu: `getnewaddress "" "bech32"`
 
-#### "Transakční poplatek je příliš nízký"
+#### "min relay fee not met"
 
 **Příčina**: Zatížení mempoolu sítě nebo poplatek příliš nízký pro přenos
 **Řešení**:
 - Zvyšte parametr sazby poplatku
 - Čekejte na vyčištění mempoolu
 
-#### "Přiřazení ještě není aktivní"
+#### "PŘIŘAZUJE SE - Přiřazení čeká na aktivaci"
 
 **Příčina**: Zpoždění aktivace ještě neuplynulo
 **Řešení**:
@@ -462,7 +460,7 @@ server=1
 2. **Ověřte vlastnictví adresy**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Zkontrolujte: "iswatchonly": false, "ismine": true
+   # Zkontrolujte: "ismine": true, "solvable": true
    ```
 
 3. **Zkontrolujte stav přiřazení**:
@@ -493,9 +491,8 @@ server=1
 - Pouze vlastník plotu může vytvářet/revokovat přiřazení
 
 **Záloha**:
-- Pravidelně zálohujte peněženku (`dumpwallet` nebo `backupwallet`)
+- Pravidelně zálohujte peněženku (`backupwallet`)
 - Ukládejte wallet.dat na bezpečném místě
-- Zaznamenejte obnovovací fráze, pokud používáte HD peněženku
 
 ### Delegování forging adresy
 

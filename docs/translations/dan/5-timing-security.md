@@ -142,9 +142,9 @@ Nar en anden miner offentliggor en blok pa samme hojde, du miner:
 1. **Detektion**: Din node identificerer samme-hojde-konkurrence
 2. **Validering**: Udtraekker og validerer den konkurrerende bloks kvalitet
 3. **Sammenligning**: Kontrollerer om din kvalitet er bedre
-4. **Respons**: Hvis bedre, forger din blok ojeblikkelig
+4. **Respons**: Hvis bedre, afviser den konkurrerende blok lokalt (ikke-straffende `pocx-defensive-forge`) og forger din blok ojeblikkelig
 
-**Resultat:** Netvaerket modtager begge blokke og vaelger den med bedre kvalitet gennem standard forkoplosning.
+**Resultat:** Resten af netvaerket modtager begge blokke og vaelger den med bedre kvalitet gennem standard forkoplosning.
 
 ### Hvordan det fungerer
 
@@ -157,9 +157,11 @@ Tid 150s: Miner B (ur +10s) forger med kvalitet 1000
 Tid 150s: Din node modtager Miner B's blok
           -> Detekterer: samme hojde, kvalitet 1000
           -> Du har: kvalitet 800 (bedre!)
-          -> Handling: Forg ojeblikkelig med korrekt tidsstempel (150s)
+          -> Handling: Afvis Miner B's blok lokalt, forg ojeblikkelig
+          -> Bloktidsstemplet rykkes frem med den resterende deadline, sa
+             deadline-kontrollen bestas (skal holde sig inden for 15s-tolerancen)
 
-Tid 152s: Netvaerk validerer begge blokke
+Tid 152s: Andre noder validerer begge blokke
           -> Begge gyldige (inden for 15s tolerance)
           -> Kvalitet 800 vinder (lavere = bedre)
           -> Din blok bliver kaede-tip
@@ -215,7 +217,7 @@ Din mininghojde 100, konkurrent offentliggor blok 99
 **Ressourceforbrug:** Minimalt
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Genbruger eksisterende valideringsinfrastruktur
-- Enkelt lasanskaffelse
+- To korte mutex-anskaffelser
 
 **Kompatibilitet:** Fuld
 - Ingen konsensusregelaendringer
@@ -365,7 +367,7 @@ En node **>15s bagud** er katastrofal:
 - PoCX undgar bevidst at stole pa netvaerksinterne tidskilder
 - Systemur er mere trovaerdigt end peer-konsensus
 - Operatorer bor synkronisere ved hjaelp af NTP eller tilsvarende ekstern tidskilde
-- Noder overvager deres egen drift og udsender advarsler, hvis lokalt ur afviger fra nylige bloktidsstempler
+- Noder overvager deres egen drift og udsender advarsler, hvis lokalt ur afviger mere end 10 sekunder fra den mediane tidsforskydning rapporteret af udgaende peers (kun advarsel, uret justeres aldrig)
 
 ---
 
@@ -376,7 +378,7 @@ En node **>15s bagud** er katastrofal:
 - Fremtidstolerancekonstant: `src/chain.h`
 - Advarselsgraensevaerdi: `src/node/timeoffsets.h`
 - Tidsforskydningsovervagning: `src/node/timeoffsets.cpp`
-- Defensiv forging: `src/pocx/mining/scheduler.cpp`
+- Defensiv forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Relateret dokumentation**:
 - Time Bending-algoritme: [Kapitel 3: Konsensus og mining](3-consensus-and-mining.md#time-bending-beregning)

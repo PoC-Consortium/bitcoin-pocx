@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Bitcoin Coreと同じ**:
 - **CPU**: 最新のx86_64プロセッサ
 - **メモリ**: 4-8 GB RAM
-- **ストレージ**: 新しいチェーン、現在は空（2分ブロックと割り当てデータベースにより、Bitcoinの約4倍速く成長可能）
+- **ストレージ**: 新しいチェーン、まだ小さい（2分ブロックと割り当てデータベースにより、Bitcoinの約5倍速く成長可能）
 - **ネットワーク**: 安定したインターネット接続
 - **クロック**: 最適な運用のためにNTP同期を推奨
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# ビルド（bitcoin-qtには-DBUILD_GUI=ONが必要）
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

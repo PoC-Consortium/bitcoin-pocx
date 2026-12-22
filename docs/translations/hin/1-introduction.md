@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Bitcoin Core के समान**:
 - **CPU**: आधुनिक x86_64 प्रोसेसर
 - **मेमोरी**: 4-8 GB RAM
-- **स्टोरेज**: नई चेन, वर्तमान में खाली (2-मिनट ब्लॉक और असाइनमेंट डेटाबेस के कारण Bitcoin से ~5× तेज़ बढ़ सकती है)
+- **स्टोरेज**: नई चेन, अभी भी छोटी (2-मिनट ब्लॉक और असाइनमेंट डेटाबेस के कारण Bitcoin से ~5× तेज़ बढ़ सकती है)
 - **नेटवर्क**: स्थिर इंटरनेट कनेक्शन
 - **क्लॉक**: इष्टतम संचालन के लिए NTP सिंक्रनाइज़ेशन अनुशंसित
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (bitcoin-qt के लिए -DBUILD_GUI=ON आवश्यक है)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

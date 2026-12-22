@@ -104,7 +104,7 @@ Base target je inverzí obtížnosti - vyšší hodnoty znamenají jednodušší
 - Používá klouzavý průměr nedávných base targets
 - Omezeno pro prevenci extrémních výkyvů obtížnosti
 
-**Implementace:** `src/consensus/params.h`, logika úpravy obtížnosti při vytváření bloků
+**Implementace:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (vypočítáno v `src/node/blockstorage.cpp` při vytvoření záznamu indexu bloku a uloženo v cache jako `CBlockIndex::nNextBaseTarget`); velikost okna v `src/consensus/params.h`
 
 ### Úrovně škálování
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Udržuje bezpečnostní marži mezi náklady na vytvoření plotu a vyhledávání
 - Maximální úroveň škálování: 255
 
-**Implementace:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Implementace:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Zobrazena jsou pouze pole specifická pro PoCX. Odpověď obsahuje také standardní pole `getmininginfo`: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` a volitelně `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Implementace:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Poznámky:**
-- Žádné zámky držené během generování odpovědi
-- Získání kontextu zpracovává `cs_main` interně
-- `block_hash` zahrnuto pro referenci, ale nepoužívá se při validaci
+- `cs_main` je držen po celou dobu volání
+- `target_quality` je vždy maximum uint64 (nepoužívá se)
+- `block_hash` je hash tipu; musí být zopakován v `submit_nonce` a slouží jako indikátor zastarání
 
 ### 2. Externí těžba
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Formát plot souboru:**
 - Založeno na formátu POC2 (Burstcoin)
 - Vylepšeno o bezpečnostní opravy a vylepšení škálovatelnosti
-- Viz atribuce v `CLAUDE.md`
 
 **Implementace mineru:** Externí (např. založeno na Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parametry:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (volitelné)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (volitelné)
 ```
+
+- `raw_quality` je pouze informativní: uzel kvalitu přepočítá a odeslanou hodnotu nepoužívá
+- `coinbase_outputs` je volitelné rozdělení výplaty poolu, pole položek `{address, amount_sat}`
+
+**Výsledek:** `{ "raw_quality": ..., "poc_time": ... }` (vypočítaná kvalita a Time Bended čas forgu v sekundách)
 
 **Tok validace (optimalizované pořadí):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Kontrola výšky
 if (height != context.height) reject;
 
+// Kontrola hashe bloku
+if (block_hash != context.block_hash) reject;
+
 // Kontrola generačního podpisu
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### Krok 4: Ověření peněženky
 ```cpp
 // Určit efektivního podpisujícího (s ohledem na přiřazení)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Zkontrolovat, zda má uzel privátní klíč pro efektivního podpisujícího
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Zkontrolovat v každé načtené peněžence privátní klíč efektivního podpisujícího
+// haveAccountKey() vrací Available, Locked nebo Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Podpora přiřazení:** Vlastník plotu může přiřadit práva na forging jiné adrese. Peněženka musí mít klíč pro efektivního podpisujícího, ne nutně vlastníka plotu.
+**Podpora přiřazení:** Vlastník plotu může přiřadit práva na forging jiné adrese. Peněženka musí mít klíč pro efektivního podpisujícího, ne nutně vlastníka plotu. Stačí jedna peněženka s dostupným klíčem; zamčená peněženka se hlásí zvlášť, aby ji provozovatel mohl odemknout.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Algoritmus:**
 1. Dekódovat generační podpis z hex
 2. Vypočítat nejlepší kvalitu v rozsahu komprese pomocí algoritmů optimalizovaných pro SIMD
-3. Validovat, že kvalita splňuje požadavky obtížnosti
+3. Vypočítat surový deadline = quality / base_target (bez kontroly prahu)
 4. Vrátit surovou hodnotu kvality
 
 **Implementace:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // volitelné rozdělení výplaty poolu (prázdné = jediný výstup)
 );
 ```
 
 **Design založený na frontě:**
-- Odeslání vždy uspěje (přidáno do fronty)
+- Odeslání přidáno do fronty (odmítnuto, pokud je fronta plná — `MAX_QUEUE_SIZE` = 1000, chyba `"Submission queue is full, please try again later"`)
 - RPC vrací okamžitě
 - Pracovní vlákno zpracovává asynchronně
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Architektura:**
 - Jedno perzistentní pracovní vlákno
 - FIFO fronta odesílání
-- Stav forgingu bez zámků (pouze pracovní vlákno)
-- Žádné vnořené zámky (prevence deadlocků)
+- Stav forgingu chráněn mutexem `m_forging_mutex` (zapisuje jej pracovní vlákno, čte jej callback obranného forgingu volaný z validace)
+- `cs_main` se zamyká jen krátce, nikdy není držen během čekání
 
 **Hlavní smyčka pracovního vlákna:**
 ```cpp
 while (!shutdown) {
-    // 1. Zkontrolovat zda jsou ve frontě odesílání
+    // 1. Požadavek na obranný forging (nejvyšší priorita)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Zkontrolovat zda jsou ve frontě odesílání
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Čekat na deadline nebo nové odesílání
+    // 3. Čekat na deadline nebo nové odesílání
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // probudí se nejméně každých 30 sekund
     }
 }
 ```
+
+**Obranný forging:** Když dorazí konkurenční blok pro stejný tip, validace zavolá `TryDefensiveForge()` prostřednictvím registrovaného callbacku. Pokud má lokální řešení lepší (nižší) kvalitu, pracovní vlákno provede forging okamžitě, místo aby čekalo na svůj deadline, a příchozí blok je odmítnut s `"pocx-defensive-forge"`. Viz [Kapitola 5: Časová synchronizace a bezpečnost](5-timing-security.md#mechanismus-obranného-forgingu).
 
 **Logika ProcessSubmission:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Nesoulad generačního podpisu → zahodit
    - Změna hashe tip bloku (reorg) → reset stavu forgingu
 
-3. Porovnání kvality:
-   - Pokud quality >= current_best → zahodit
-
-4. Vypočítat Time Bended deadline:
+3. Vypočítat Time Bended deadline:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Porovnání kvality (nižší = lepší):
+   - Pokud quality >= current_best pro stejný tip → zahodit
 
 5. Aktualizovat stav forgingu:
    - Zrušit existující forging (pokud nalezeno lepší)
-   - Uložit: account_id, seed, nonce, quality, deadline
+   - Uložit: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Vypočítat: forge_time = block_time + deadline_seconds
    - Uložit hash tipu pro detekci reorgu
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Získat aktuální kontext: GetNewBlockContext(*chainman)
 
-2. Validace výšky:
-   if (forging_height != current_height) {
+2. Validace hashe tipu (pokrývá výšku, gen_sig i reorgy):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Validace generačního podpisu:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Hraniční případ base target:
+3. Hraniční případ base target:
    if (forging_base_target != current_base_target) {
        // Přepočítat deadline s novým base target
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Čekat znovu
    }
 
-5. Vše platné → ForgeBlock()
+4. Vše platné → ForgeBlock()
 ```
 
 **Proces ForgeBlock:**
 
 ```cpp
 1. Určit efektivního podpisujícího (podpora přiřazení):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Vytvořit coinbase skript:
    coinbase_script = P2WPKH(effective_signer);  // Platí efektivnímu podpisujícímu
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Vytvořit šablonu bloku:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Přidat PoCX důkaz:
+4. Volitelné rozdělení výplaty poolu:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // zbytek efektivnímu podpisujícímu
+
+5. Přidat PoCX důkaz:
    block.pocxProof.account_id = plot_address;    // Původní adresa plotu
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Přepočítat merkle root:
+6. Přepočítat merkle root:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Podepsat blok:
+7. Pouze obranný forging: posunout nTime vpřed na původní deadline (před podepsáním)
+
+8. Podepsat blok (wallet->signPoCXBlock):
    // Použít klíč efektivního podpisujícího (může být jiný než vlastník plotu)
+   block.vchPubKey = effective_signer_pubkey;    // nastavit jako první, hash bloku jej zahrnuje
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Odeslat do řetězce:
+9. Odeslat do řetězce:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Zpracování výsledku:
+10. Zpracování výsledku:
    if (accepted) {
        log_success();
        reset_forging_state();  // Připraven na další blok
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Implementace:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Implementace:**
+- Orchestrace: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Kroky 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Podepisování: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Klíčová designová rozhodnutí:**
-- Coinbase platí efektivnímu podpisujícímu (respektuje přiřazení)
+- Coinbase ve výchozím nastavení platí efektivnímu podpisujícímu (jeden výstup, respektuje přiřazení); volitelné rozdělení `coinbase_outputs` vyplatí uvedené výstupy a zbytek pošle efektivnímu podpisujícímu. Cíl coinbase není vynucován konsenzem
 - Důkaz obsahuje původní adresu plotu (pro validaci)
 - Podpis od klíče efektivního podpisujícího (důkaz vlastnictví)
 - Vytvoření šablony automaticky zahrnuje transakce z mempoolu
@@ -449,33 +480,25 @@ Když je blok přijat ze sítě nebo odeslán lokálně, prochází validací v 
 **Validace bez kontextu:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX validace (když je definováno ENABLE_POCX):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Základní validace podpisu (zatím bez podpory přiřazení)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX validace (když je definováno ENABLE_POCX, nastaveno fCheckPOW a výška > 0):**
 
-**Základní validace podpisu:**
-1. Zkontrolovat přítomnost polí pubkey a signature
-2. Validovat velikost pubkey (33 bajtů komprimovaný)
-3. Validovat velikost podpisu (65 bajtů kompaktní)
-4. Obnovit pubkey z podpisu: `pubkey.RecoverCompact(hash, signature)`
-5. Ověřit, že obnovený pubkey odpovídá uloženému pubkey
+1. **Validace podpisu**: Ověřit podpis bloku pomocí `VerifyPoCXBlockCompactSignature()` (chyba: `"bad-pocx-sig"`)
+2. **Kontrola rozsahu komprese**: Ověřit, že `compression` leží v mezích z `GetPoCXCompressionBounds()` (chyba: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Úplná validace PoC důkazu pomocí `ValidateProofOfCapacity()` (chyba: `"bad-pocx-proof"`)
+4. **Shoda kvality**: Odeslaná kvalita musí odpovídat vypočítané kvalitě (chyba: `"bad-pocx-quality-mismatch"`)
 
-**Implementace:** `src/validation.cpp:CheckBlockHeader()`
-**Logika podpisu:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+Kroky 3 a 4 se přeskočí, když je nastaveno `skip_pocx_proof`, tj. důkaz hlavičky již byl validován (dávková validace během synchronizace hlaviček, `src/pocx/consensus/batch_validation.cpp`). Na regtestu je místo nich přijímán deterministický syntetický důkaz (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**Implementace:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Fáze 2: Validace bloku (CheckBlock)
 
@@ -500,8 +523,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +534,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Krok 4: Časové razítko není příliš daleko v budoucnosti (MAX_FUTURE_BLOCK_TIME = 15 sekund)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Krok 5: Časové razítko se nevrací zpět
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Krok 6: Ověřit časování deadline (time-bended deadline <= uplynulý čas)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Krok 7: Obranný forging (není pravidlem platnosti, peer není penalizován)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +561,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Limit budoucnosti:** Časové razítko nejvýše 15 sekund před lokálními hodinami
+5. **Monotónní čas:** Časové razítko není dřívější než u předchozího bloku
+6. **Časování deadline:** Time-bended deadline musí být ≤ uplynulý čas
+7. **Obranný forging:** Blok je odmítnut, pokud má lokální forger lepší řešení pro stejný tip (viz [Kapitola 5](5-timing-security.md#mechanismus-obranného-forgingu))
 
 **Implementace:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +576,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Rozšířená validace podpisu s podporou přiřazení
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +587,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Rozšířená validace podpisu:**
 1. Provést základní validaci podpisu
 2. Extrahovat account ID z obnoveného pubkey
-3. Získat efektivního podpisujícího pro adresu plotu: `GetEffectiveSigner(plot_address, height, view)`
+3. Získat efektivního podpisujícího pro adresu plotu: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Ověřit, že pubkey účet odpovídá efektivnímu podpisujícímu
 
 **Logika přiřazení:**
 ```cpp
+// Čistá funkce: volající zjistí přiřazení pomocí
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) a předá jej
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Vrátit přiřazeného podpisujícího
     }
@@ -645,16 +687,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Prokazuje vlastnictví adresy plotu
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // jeden 44bajtový push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Pravidla validace:**
-1. Vstup musí být podepsán vlastníkem plotu (prokazuje vlastnictví)
+1. Vstup musí být podepsán vlastníkem plotu (prokazuje vlastnictví): P2WPKH vstup z adresy plotu podepsaný prostým SIGHASH_ALL
 2. OP_RETURN obsahuje platná data přiřazení
 3. Plot musí být UNASSIGNED nebo REVOKED
-4. Žádná duplicitní čekající přiřazení v mempoolu
+4. Žádná duplicitní čekající přiřazení v mempoolu a nejvýše jedno přiřazení na plot v bloku
 5. Zaplacen minimální transakční poplatek
 
 **Aktivace:**
@@ -671,10 +713,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Prokazuje vlastnictví adresy plotu
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // jeden 24bajtový push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Pravidla validace:**
+1. Stejný důkaz vlastnictví jako u přiřazení
+2. Plot musí být ASSIGNED (chyba: `"cannot-revoke-inactive"`); přiřazení, které je ještě ve zpoždění aktivace, nelze revokovat
+3. Nejvýše jedna revokace na plot v bloku, a to ne ve stejném bloku jako přiřazení pro tento plot
 
 **Efekt:**
 - Okamžitý přechod stavu na REVOKED
@@ -686,11 +733,11 @@ Transaction {
 **Určení efektivního podpisujícího:**
 ```cpp
 // Ve validaci submit_nonce
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Ve forgingu bloku
-coinbase_script = P2WPKH(effective_signer);  // Odměna jde sem
+coinbase_script = P2WPKH(effective_signer);  // Odměna jde ve výchozím nastavení sem
 
 // V podpisu bloku
 signature = effective_signer_key.SignCompact(hash);  // Musí podepsat efektivním podpisujícím
@@ -699,7 +746,7 @@ signature = effective_signer_key.SignCompact(hash);  // Musí podepsat efektivn�
 **Validace bloku:**
 ```cpp
 // Ve VerifyPoCXBlockCompactSignature (rozšířená)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -707,7 +754,7 @@ if (pubkey_account != effective_signer) reject;
 **Klíčové vlastnosti:**
 - Důkaz vždy obsahuje původní adresu plotu
 - Podpis musí být od efektivního podpisujícího
-- Coinbase platí efektivnímu podpisujícímu
+- Coinbase ve výchozím nastavení platí efektivnímu podpisujícímu (volitelné rozdělení `coinbase_outputs`, zbytek efektivnímu podpisujícímu; není vynucováno konsenzem)
 - Validace používá stav přiřazení při výšce bloku
 
 ---
@@ -719,7 +766,7 @@ if (pubkey_account != effective_signer) reject;
 **Standardní P2P protokol Bitcoinu:**
 1. Vykovaný blok odeslán přes `ProcessNewBlock()`
 2. Blok validován a přidán do řetězce
-3. Síťová notifikace: `GetMainSignals().BlockConnected()`
+3. Síťová notifikace: `m_options.signals->BlockConnected()`
 4. P2P vrstva vysílá blok peerům
 
 **Implementace:** Standardní Bitcoin Core net_processing
@@ -765,14 +812,15 @@ Vlákno B: cs_wallet → cs_main
 ```
 
 **Řešení:**
-1. **submit_nonce:** Nulové použití cs_main
+1. **submit_nonce:** `cs_main` se zamyká krátce dvakrát, nikdy není držen během validace důkazu
    - `GetNewBlockContext()` zpracovává zamykání interně
+   - Druhé krátké zamčení pro vyhledání přiřazení
    - Veškerá validace před odesláním do forgeru
 
 2. **Forger:** Architektura založená na frontě
    - Jedno pracovní vlákno (žádná spojení vláken)
    - Čerstvý kontext při každém přístupu
-   - Žádné vnořené zámky
+   - `cs_main` se zamyká jen pro krátká vyhledání tipu, nikdy při držení `cs_wallet`
 
 3. **Kontroly peněženky:** Prováděny před drahými operacemi
    - Brzké odmítnutí, pokud není k dispozici klíč
@@ -791,7 +839,7 @@ Vlákno B: cs_wallet → cs_main
 **Jedno získání kontextu:**
 - Jedno volání `GetNewBlockContext()` na odeslání
 - Cachování výsledků pro více kontrol
-- Žádné opakované získávání cs_main
+- Jedno další krátké zamčení cs_main (vyhledání přiřazení v RPC, čas tipu ve forgeru)
 
 **Efektivita fronty:**
 - Lehká struktura odesílání
@@ -801,7 +849,7 @@ Vlákno B: cs_wallet → cs_main
 ### Zpracování zastarání
 
 **"Hloupý" design forgeru:**
-- Žádné odběry událostí blockchainu
+- Žádné odběry událostí validačního rozhraní (jediným napojením je callback obranného forgingu volaný z validace hlavičky)
 - Líná validace, když je potřeba
 - Tiché zahazování zastaralých odesílání
 
@@ -811,8 +859,7 @@ Vlákno B: cs_wallet → cs_main
 - Robustní vůči hraničním případům
 
 **Zpracované hraniční případy:**
-- Změny výšky → zahodit
-- Změny generačního podpisu → zahodit
+- Změny hashe tipu (nový blok, nová výška, nový generační podpis) → zahodit
 - Změny base target → přepočítat deadline
 - Reorgy → reset stavu forgingu
 
@@ -900,8 +947,8 @@ kde:
 1. Vygenerovat scoop z generačního podpisu a výšky
 2. Přečíst data plotu pro vypočítaný scoop
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Testovat úrovně škálování od min do max
-5. Vrátit nejlepší nalezenou kvalitu
+4. Vygenerovat scoop na deklarované úrovni škálování (XOR 2^level základních nonce)
+5. Vrátit jeho kvalitu
 
 **Škálování:**
 - Úroveň X0: POC2 baseline (teoretická)
@@ -920,10 +967,16 @@ kde:
 **Vzorec:**
 ```
 avg_base_target = moving_average(nedávné base targets)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // nikdy snazší než genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Blok následující po genesis používá base target genesis beze změny.
 
 ---
 

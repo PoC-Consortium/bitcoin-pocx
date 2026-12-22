@@ -39,10 +39,7 @@
 # bitcoin.conf
 ```
 
-**보안 고려사항**:
-- 표준 RPC 자격 증명 외 추가 인증 없음
-- 채굴 RPC는 큐 용량으로 속도 제한됨
-- 표준 RPC 인증은 여전히 필요
+`get_mining_info`는 `ENABLE_POCX=ON`으로 컴파일하면 항상 사용할 수 있으며, `submit_nonce`는 추가로 지갑이 활성화된 빌드(`ENABLE_WALLET`)가 필요합니다. 표준 RPC 인증이 필요합니다. 채굴 RPC는 큐 용량으로 속도가 제한됩니다.
 
 **구현**: `src/pocx/rpc/mining.cpp`
 
@@ -62,17 +59,26 @@
 **반환값**:
 ```json
 {
+  "blocks": 12344,                           // 숫자, 현재 블록 높이
+  "currentblockweight": 4000,                // 숫자, 선택 (마지막으로 조립된 블록)
+  "currentblocktx": 0,                       // 숫자, 선택 (마지막으로 조립된 블록)
+  "pooledtx": 3,                             // 숫자, 멤풀 트랜잭션
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // 네트워크 이름
+  "signet_challenge": "5121...",             // 16진수, signet 전용
   "generation_signature": "abc123...",       // 16진수, 64자
   "base_target": 36650387592,                // 숫자
   "height": 12345,                           // 숫자, 다음 블록 높이
   "block_hash": "def456...",                 // 16진수, 이전 블록
   "target_quality": 18446744073709551615,    // uint64_max (모든 솔루션 허용)
   "minimum_compression_level": 1,            // 숫자
-  "target_compression_level": 2              // 숫자
+  "target_compression_level": 2,             // 숫자
+  "warnings": []                             // 문자열 배열 (네트워크 및 블록체인 경고)
 }
 ```
 
 **필드 설명**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: 일반 노드 필드, Bitcoin Core의 `getmininginfo`와 동일
 - `generation_signature`: 이 블록 높이에 대한 결정론적 채굴 엔트로피
 - `base_target`: 현재 난이도 (높을수록 쉬움)
 - `height`: 마이너가 목표로 해야 할 블록 높이
@@ -82,7 +88,7 @@
 - `target_compression_level`: 최적 채굴을 위한 권장 압축
 
 **오류 코드**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: 노드가 아직 동기화 중
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: 노드가 블록을 가져오거나 재인덱싱하는 중 (일반적인 네트워크 동기화 중에는 발생하지 않음)
 
 **예시**:
 ```bash
@@ -105,11 +111,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (정확히 40 16진수 문자 = 20바이트; 주소는 허용되지 않음)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (정확히 40 16진수 문자 = 20바이트; 주소는 허용되지 않음)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (배열, 선택) - 풀 지급 분할 `[{"address": "...", "amount_sat": n}, ...]`; 나머지(배분되지 않은 보상과 모든 수수료)는 유효 서명자에게 지급됨. 생략 시 = 유효 서명자에게 단일 출력
 
 **반환값** (성공):
 ```json
@@ -139,9 +146,10 @@ bitcoin-cli get_mining_info
    - forge_time에 블록이 자동 생성됨
 
 **오류 코드** (`JSONRPCError`로 던져짐):
-- `RPC_INVALID_PARAMETER`: 잘못된 형식 (account_id, seed) 또는 높이 불일치 (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: 생성 서명 불일치 또는 증명 검증 실패
-- `RPC_INVALID_ADDRESS_OR_KEY`: 유효 서명자의 개인키 없음
+- `RPC_INVALID_PARAMETER`: 잘못된 형식 (account_id, seed), 높이 불일치 (`"Invalid height: expected X, got Y"`), [최소, 목표] 범위를 벗어난 압축 레벨, 또는 형식이 잘못된 `coinbase_outputs` 항목
+- `RPC_VERIFY_REJECTED`: 블록 해시 불일치, 생성 서명 불일치, 기본 목표 불일치 또는 증명 검증 실패
+- `RPC_INVALID_ADDRESS_OR_KEY`: 유효 서명자의 개인키 없음, 또는 `coinbase_outputs`의 잘못된 주소
+- `RPC_TYPE_ERROR`: `coinbase_outputs`의 `amount_sat`이 범위를 벗어남
 - `RPC_WALLET_UNLOCK_NEEDED`: 유효 서명자의 키를 보유한 지갑이 잠겨 있음 (`walletpassphrase`로 잠금 해제)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: 제출 큐 가득 참
 - `RPC_INTERNAL_ERROR`: PoCX 스케줄러 초기화 실패
@@ -153,6 +161,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **예시**:
 ```bash
@@ -197,7 +207,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -211,7 +222,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -232,6 +244,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**반환값** (멤풀에 대기 중인 작업, 위의 어느 경우에나 추가됨):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending`은 `height`가 지정되지 않았고 멤풀에 해당 플롯에 대한 미확인 할당 또는 취소가 있을 때만 나타납니다. `type`은 `"assignment"` 또는 `"revocation"`이며, `forging_address`는 할당의 경우에만 존재합니다. 다른 모든 필드는 확인된 상태를 그대로 나타냅니다.
 
 **할당 상태**:
 - `UNASSIGNED`: 할당이 존재하지 않음
@@ -295,8 +325,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **오류 코드**:
 - `RPC_WALLET_NOT_FOUND`: 사용 가능한 지갑 없음
 - `RPC_WALLET_UNLOCK_NEEDED`: 지갑 암호화되고 잠김
-- `RPC_WALLET_ERROR`: 트랜잭션 생성 실패
-- `RPC_INVALID_ADDRESS_OR_KEY`: 잘못된 주소 형식
+- `RPC_WALLET_ERROR`: 트랜잭션 생성 실패 (P2WPKH가 아닌 주소, 플롯 주소에 코인 없음, 자금 부족, 수수료 추정, 서명)
+- `RPC_TRANSACTION_REJECTED`: 로컬 멤풀이 트랜잭션을 거부함 (예: `plot-not-available-for-assignment`, `assignment-conflict`); 지갑이 트랜잭션을 포기하므로 플롯 코인은 다시 지출 가능해짐
+
+`-walletbroadcast=0`인 경우 트랜잭션은 지갑에만 기록되고 제출되지 않으며, 멤풀 검사는 수행되지 않습니다.
 
 **예시**:
 ```bash
@@ -340,7 +372,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - 출력: 지갑에 반환되는 잔돈
 
 **효과**:
-- 상태가 즉시 REVOKING으로 전환
+- 취소가 확인되면 상태가 REVOKING으로 전환 (그때까지 `get_assignment`는 이를 `pending`으로 보고)
 - 지연 기간 동안 포징 주소가 여전히 포징 가능
 - `nForgingRevocationDelay` 블록 후 REVOKED 상태가 됨
 - 취소 유효 후 플롯 소유자가 포징 가능
@@ -349,7 +381,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **오류 코드**:
 - `RPC_WALLET_NOT_FOUND`: 사용 가능한 지갑 없음
 - `RPC_WALLET_UNLOCK_NEEDED`: 지갑 암호화되고 잠김
-- `RPC_WALLET_ERROR`: 트랜잭션 생성 실패
+- `RPC_WALLET_ERROR`: 트랜잭션 생성 실패 (P2WPKH가 아닌 주소, 플롯 주소에 코인 없음, 자금 부족, 수수료 추정, 서명)
+- `RPC_TRANSACTION_REJECTED`: 로컬 멤풀이 트랜잭션을 거부함 (예: `cannot-revoke-inactive`, `revocation-conflict`); 지갑이 트랜잭션을 포기하므로 플롯 코인은 다시 지출 가능해짐
+
+`-walletbroadcast=0`인 경우 트랜잭션은 지갑에만 기록되고 제출되지 않으며, 멤풀 검사는 수행되지 않습니다.
 
 **예시**:
 ```bash
@@ -358,7 +393,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **참고**:
-- 멱등성: 활성 할당이 없어도 취소 가능
+- ASSIGNED 상태의 플롯만 취소할 수 있음; 다른 상태에서는 호출이 `RPC_TRANSACTION_REJECTED`로 실패하고 트랜잭션은 포기됨
 - 취소가 제출되면 취소 불가
 
 **구현**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -390,7 +425,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX 추가 필드**:
-- `time_since_last_block` (숫자) - 이전 블록 이후 초 (mediantime 대체)
+- `time_since_last_block` (숫자) - 이전 블록 이후 초 (mediantime과 함께 추가됨)
 - `poc_time` (숫자) - 시간 왜곡된 포징 시간 (초)
 - `base_target` (숫자) - PoCX 난이도 기본 목표
 - `generation_signature` (문자열 16진수) - 생성 서명
@@ -401,11 +436,11 @@ bitcoin-cli getdifficulty
   - `compression` (숫자) - 사용된 스케일링 레벨
   - `quality` (숫자) - 주장된 품질 값
 - `pubkey` (문자열 16진수) - 블록 서명자의 공개키 (33 바이트)
-- `signer_address` (문자열) - 블록 서명자의 주소
+- `signer_address` (문자열, 선택) - 블록 서명자의 주소 (pubkey가 유효한 경우에만 존재)
 - `signature` (문자열 16진수) - 블록 서명 (65 바이트)
 
 **PoCX 제거 필드**:
-- `mediantime` - 제거됨 (time_since_last_block으로 대체)
+- `nonce`, `bits`, `target` - 제거됨 (PoW 전용; `mediantime`은 유지됨)
 
 **예시**:
 ```bash
@@ -440,7 +475,7 @@ bitcoin-cli getblock <blockhash> 2  # tx 세부사항 포함 상세
 - `difficulty` - PoCX 계산 사용 (용량 기반)
 
 **PoCX 제거 필드**:
-- `mediantime` - 제거됨
+- `bits`, `target` - 제거됨 (PoW 전용; `mediantime`은 유지됨)
 
 **예시**:
 ```bash
@@ -448,6 +483,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **구현**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX 추가 필드** (체인스테이트별):
+- `base_target` (숫자) - PoCX 난이도 기본 목표
+- `generation_signature` (문자열 16진수) - PoCX 생성 서명
+
+**PoCX 제거 필드**:
+- `bits`, `target` - 제거됨 (PoW 전용)
+
+**구현**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX 추가 필드**:
+- `pocx_type` (문자열, 선택) - 트랜잭션이 PoCX OP_RETURN 마커를 포함하면 `assignment` 또는 `revocation`; 그렇지 않으면 없음
+
+**구현**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -488,7 +545,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **대안**: PoCX 전용 `get_mining_info` 사용
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **상태**: 숨겨진 명령으로 사용 가능 (`generatetoaddress`, `generatetodescriptor`, `generateblock`은 테스트용으로 regtest에서 작동; `generate`는 Bitcoin Core에서와 같이 항상 `RPC_METHOD_NOT_FOUND`를 반환하는 스텁)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

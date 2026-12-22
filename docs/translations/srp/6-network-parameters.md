@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Префикси адреса** (Base58):
-- PUBKEY_ADDRESS: `85` (адресе почињу са 'P')
-- SCRIPT_ADDRESS: `90` (адресе почињу са 'R')
+- PUBKEY_ADDRESS: `85` (адресе почињу са 'b')
+- SCRIPT_ADDRESS: `90` (адресе почињу са 'd')
 - SECRET_KEY: `128`
 
 **Време блока**:
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Без додељивања**: Coinbase плаћа адреси плота (proof.account_id)
 - **Са додељивањем**: Coinbase плаћа адреси ковања (ефективни потписник)
 
-**Формат излаза**: Само P2WPKH
-- Coinbase мора платити на bech32 SegWit v0 адресу
-- Генерише се из јавног кључа ефективног потписника
+**Формат излаза**: Подразумевано P2WPKH
+- Подразумевано: један P2WPKH (bech32 SegWit v0) излаз ефективном потписнику
+- Опциона подела `coinbase_outputs` (видети `submit_nonce`): наведени излази се плаћају први, остатак иде ефективном потписнику
+- Није наметнуто консензусом: валидација блока не проверава одредиште coinbase-а
 
 **Разрешавање додељивања**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **Правила валидације**:
 - Послати докази морају имати ниво скалирања ≥ минимум
-- Докази са скалирањем > target се прихватају али су неефикасни
+- Докази са скалирањем > target: одбијени (`bad-pocx-compression`); прихваћени опсег је [минимум, target]
 - Докази испод минимума: одбијени (недовољан PoW)
 
 **Преузимање граница**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoint-ови
 
-**Генезис checkpoint**: Увек блок 0
+**Checkpoint-ови**: Нема (основа Bitcoin Core v31 нема механизам checkpoint-ова)
 
-**Додатни checkpoint-ови**: Тренутно нису конфигурисани
-
-**Будуће**: Checkpoint-ови ће бити додати како mainnet напредује
+**Минимални рад ланца / Assume-Valid**: `nMinimumChainWork` и `defaultAssumeValid` тренутно нису постављени (нула) на mainnet-у и testnet-у
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Подразумевани директоријум
 
-**Локација**: `.bitcoin/` (исто као Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Локација**: `.bitcoin-pocx/` (одвојено од Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` се користи ако већ постоји)
 
 ### Садржај директоријума
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Подаци блокова
 │   ├── blk*.dat        # Датотеке блокова
 │   ├── rev*.dat        # Подаци за поништавање

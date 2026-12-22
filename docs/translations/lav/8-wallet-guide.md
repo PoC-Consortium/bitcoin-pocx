@@ -71,11 +71,11 @@ Bitcoin-PoCX izmanto **BTCX** valūtas vienību (nevis BTC):
 | Vienība | Satoši | Attēlošana |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI iestatījumi**: Preferences → Display → Unit
+**GUI iestatījumi**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -113,7 +113,7 @@ Bitcoin-PoCX izmanto **BTCX** valūtas vienību (nevis BTC):
    - Mainnet/Testnet: 30 bloki (~1 stunda)
    - Regtest: 4 bloki (~8 minūtes pie 120s intervāla)
 
-**Darījuma maksa**: Noklusējums 10× `minRelayFee` (pielāgojama)
+**Darījuma maksa**: GUI fiksēta 10× `minRelayFee`; `create_assignment` / `revoke_assignment` RPC pieņem neobligātu `fee_rate`
 
 **Darījuma struktūra**:
 - Ievade: UTXO no plotfaila adreses (pierāda īpašumtiesības)
@@ -152,7 +152,7 @@ Bitcoin-PoCX izmanto **BTCX** valūtas vienību (nevis BTC):
 
 **Mērķis**: Vaicāt pašreizējo piešķīruma stāvokli jebkurai plotfaila adresei.
 
-**Prasības**: Nav (tikai lasīšana, nav nepieciešams maciņš)
+**Prasības**: Ielādēts maciņš (tikai lasīšana, nav nepieciešamas privātās atslēgas vai atbloķēšana). Bez maciņa izmantojiet `bitcoin-cli get_assignment`.
 
 **Soļi**:
 1. Izvēlieties "Check Assignment Status" režīmu
@@ -187,18 +187,18 @@ Aktivizēts augstumā: 12030
 ```
 REVOKING - Atsaukšana gaida
 Kalšanas adrese: pocx1qforger... (joprojām aktīva)
-Piešķīrums izveidots augstumā: 12000
+Piešķīrums izveidots: 12000, aktivizēts: 12030
 Atsaukts augstumā: 12300
-Atsaukšana stājas spēkā augstumā: 13020 (50 bloki atlikuši)
+Atsaukšana stājas spēkā: 13020 (50 bloki atlikuši)
 ```
 
 **Sarkans - REVOKED**
 ```
 REVOKED - Piešķīrums atsaukts
 Iepriekš piešķirts: pocx1qforger...
-Piešķīrums izveidots augstumā: 12000
+Piešķīrums izveidots: 12000, aktivizēts: 12030
 Atsaukts augstumā: 12300
-Atsaukšana stājās spēkā augstumā: 13020
+Atsaukšana stājās spēkā: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Atsaukšana stājās spēkā augstumā: 13020
 
 **Detaļas** (uzklikšķinot):
 - Darījuma ID
-- Plotfaila adrese
-- Kalšanas adrese (parsēta no OP_RETURN)
-- Izveidots augstumā
-- Aktivizācijas augstums
+- Piešķīruma plotfaila adrese
+- Piešķīruma kalšanas adrese (parsēta no OP_RETURN)
+- Piešķīruma aktivizācijas augstums ("Pending confirmation" līdz apstiprināšanai)
 - Darījuma maksa
 - Laikspiedogs
 
@@ -234,8 +233,7 @@ Atsaukšana stājās spēkā augstumā: 13020
 
 **Detaļas** (uzklikšķinot):
 - Darījuma ID
-- Plotfaila adrese
-- Atsaukts augstumā
+- Atsaukšanas plotfaila adrese
 - Atsaukšanas spēkā stāšanās augstums
 - Darījuma maksa
 - Laikspiedogs
@@ -245,7 +243,7 @@ Atsaukšana stājās spēkā augstumā: 13020
 **Pieejamie filtri**:
 - "All" (noklusējums, ietver piešķīrumus/atsaukšanas)
 - Datumu diapazons
-- Summas diapazons
+- Minimālā summa
 - Meklēt pēc adreses
 - Meklēt pēc darījuma ID
 - Meklēt pēc iezīmes (ja adrese iezīmēta)
@@ -273,9 +271,9 @@ Atsaukšana stājās spēkā augstumā: 13020
 - 20 baitu atslēgas jaucējvērtība
 
 **NAV atbalstīts**:
-- P2PKH (mantots, sākas ar "1")
-- P2SH (ietīts SegWit, sākas ar "3")
-- P2TR (Taproot, sākas ar "bc1p")
+- P2PKH (mantots, sākas ar "b" mainnet tīklā)
+- P2SH (ietīts SegWit, sākas ar "d" mainnet tīklā)
+- P2TR (Taproot, sākas ar "pocx1p")
 
 **Pamatojums**: PoCX bloku parakstiem nepieciešams specifisks liecības v0 formāts pierādījuma validācijai.
 
@@ -301,7 +299,7 @@ Atsaukšana stājās spēkā augstumā: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Wallet locked" (no RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (no RPC)
 
 ---
 
@@ -397,6 +395,7 @@ server=1
 
 ### Biežākās problēmas
 
+- Importēt privāto atslēgu ar `importdescriptors` RPC (piem., `wpkh(<WIF>)` deskriptoru)
 - Or use different plot address owned by wallet
 
 #### "Cannot create assignment: plot is in ... state"
@@ -407,21 +406,21 @@ server=1
 2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
 3. Create new assignment
 
-#### "Address format not supported"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Cēlonis**: Adrese nav P2WPKH bech32
 **Risinājums**:
 - Izmantot adreses, kas sākas ar "pocx1q" (mainnet) vai "tpocx1q" (testnet)
 - Ģenerēt jaunu adresi, ja nepieciešams: `getnewaddress "" "bech32"`
 
-#### "Transaction fee too low"
+#### "min relay fee not met"
 
 **Cēlonis**: Tīkla mempool pārslogots vai maksa pārāk zema retranslācijai
 **Risinājums**:
 - Palielināt maksas likmes parametru
 - Gaidīt mempool attīrīšanos
 
-#### "Assignment not yet active"
+#### "ASSIGNING - Assignment pending activation"
 
 **Cēlonis**: Aktivizācijas aizkave vēl nav pagājusi
 **Risinājums**:
@@ -446,7 +445,7 @@ server=1
 2. **Verificēt adreses īpašumtiesības**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Pārbaudīt: "iswatchonly": false, "ismine": true
+   # Pārbaudīt: "ismine": true, "solvable": true
    ```
 
 3. **Pārbaudīt piešķīruma statusu**:
@@ -477,9 +476,8 @@ server=1
 - Tikai plotfaila īpašnieks var izveidot/atsaukt piešķīrumus
 
 **Dublējums**:
-- Regulāri dublējiet maciņu (`dumpwallet` vai `backupwallet`)
+- Regulāri dublējiet maciņu (`backupwallet`)
 - Glabājiet wallet.dat drošā vietā
-- Ierakstiet atkopšanas frāzes, ja izmantojat HD maciņu
 
 ### Kalšanas adreses deleģēšana
 

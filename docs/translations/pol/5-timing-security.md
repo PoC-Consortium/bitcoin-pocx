@@ -142,9 +142,9 @@ Gdy inny górnik publikuje blok na tej samej wysokości, którą wydobywasz:
 1. **Wykrycie**: Twój węzeł identyfikuje konkurencję na tej samej wysokości
 2. **Walidacja**: Wyodrębnia i waliduje jakość konkurencyjnego bloku
 3. **Porównanie**: Sprawdza, czy twoja jakość jest lepsza
-4. **Reakcja**: Jeśli lepsza, kuje twój blok natychmiast
+4. **Reakcja**: Jeśli lepsza, odrzuca konkurencyjny blok lokalnie (niekarzące `pocx-defensive-forge`) i kuje twój blok natychmiast
 
-**Wynik:** Sieć otrzymuje oba bloki i wybiera ten z lepszą jakością poprzez standardowe rozwiązywanie forków.
+**Wynik:** Reszta sieci otrzymuje oba bloki i wybiera ten z lepszą jakością poprzez standardowe rozwiązywanie forków.
 
 ### Jak to działa
 
@@ -157,9 +157,11 @@ Czas 150s: Górnik B (zegar +10s) kuje z jakością 1000
 Czas 150s: Twój węzeł otrzymuje blok Górnika B
            → Wykrywa: ta sama wysokość, jakość 1000
            → Masz: jakość 800 (lepsza!)
-           → Akcja: Kuj natychmiast z poprawnym znacznikiem czasu (150s)
+           → Akcja: Odrzuć blok Górnika B lokalnie, kuj natychmiast
+           → Znacznik czasu bloku jest przesuwany do przodu o pozostały deadline,
+             aby sprawdzenie deadline'u przeszło (musi pozostać w granicach tolerancji 15s)
 
-Czas 152s: Sieć waliduje oba bloki
+Czas 152s: Inne węzły walidują oba bloki
            → Oba prawidłowe (w granicach tolerancji 15s)
            → Jakość 800 wygrywa (niższa = lepsza)
            → Twój blok staje się końcówką łańcucha
@@ -215,7 +217,7 @@ Twoja wysokość wydobycia 100, konkurent publikuje blok 99
 **Użycie zasobów:** Minimalne
 - ~20 linii podstawowej logiki
 - Wykorzystuje istniejącą infrastrukturę walidacji
-- Pojedyncze pozyskanie blokady
+- Dwa krótkie pozyskania mutexu
 
 **Kompatybilność:** Pełna
 - Brak zmian reguł konsensusu
@@ -365,7 +367,7 @@ Węzeł **>15s za** jest katastrofalny:
 - PoCX celowo unika polegania na wewnętrznych źródłach czasu sieci
 - Zegar systemowy jest bardziej godny zaufania niż konsensus peerów
 - Operatorzy powinni synchronizować używając NTP lub równoważnego zewnętrznego źródła czasu
-- Węzły monitorują własny dryf i emitują ostrzeżenia jeśli lokalny zegar odbiega od ostatnich znaczników czasu bloków
+- Węzły monitorują własny dryf i emitują ostrzeżenia jeśli lokalny zegar odbiega o więcej niż 10 sekund od mediany przesunięcia czasu zgłaszanej przez peery wychodzące (tylko ostrzeżenie, zegar nigdy nie jest korygowany)
 
 ---
 
@@ -376,7 +378,7 @@ Węzeł **>15s za** jest katastrofalny:
 - Stała tolerancji przyszłości: `src/chain.h`
 - Próg ostrzegawczy: `src/node/timeoffsets.h`
 - Monitorowanie przesunięcia czasu: `src/node/timeoffsets.cpp`
-- Kucie obronne: `src/pocx/mining/scheduler.cpp`
+- Kucie obronne: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Powiązana dokumentacja**:
 - Algorytm Time Bending: [Rozdział 3: Konsensus i wydobycie](3-consensus-and-mining.md#obliczenie-time-bending)

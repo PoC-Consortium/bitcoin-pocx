@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Sama mis Bitcoin Core'il**:
 - **Protsessor**: Kaasaegne x86_64 protsessor
 - **Mälu**: 4-8 GB RAM
-- **Hoiustamine**: Uus ahel, praegu tühi (võib kasvada ~5× kiiremini kui Bitcoin 2-minutiliste plokkide ja ülesannete andmebaasi tõttu)
+- **Hoiustamine**: Uus ahel, veel väike (võib kasvada ~5× kiiremini kui Bitcoin 2-minutiliste plokkide ja ülesannete andmebaasi tõttu)
 - **Võrk**: Stabiilne internetiühendus
 - **Kell**: NTP sünkroniseerimine soovitatav optimaalseks tööks
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Ehitamine (bitcoin-qt jaoks on vaja -DBUILD_GUI=ON)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

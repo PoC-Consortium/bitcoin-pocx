@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Префікси адрес** (Base58):
-- PUBKEY_ADDRESS: `85` (адреси починаються з 'P')
-- SCRIPT_ADDRESS: `90` (адреси починаються з 'R')
+- PUBKEY_ADDRESS: `85` (адреси починаються з 'b')
+- SCRIPT_ADDRESS: `90` (адреси починаються з 'd')
 - SECRET_KEY: `128`
 
 **Таймінг блоків**:
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Без призначення**: Coinbase платить адресі плоту (proof.account_id)
 - **З призначенням**: Coinbase платить адресі кування (ефективний підписант)
 
-**Формат виходу**: Тільки P2WPKH
-- Coinbase повинен платити на bech32 SegWit v0 адресу
-- Генерується з публічного ключа ефективного підписанта
+**Формат виходу**: P2WPKH за замовчуванням
+- За замовчуванням: один вихід P2WPKH (bech32 SegWit v0) ефективному підписанту
+- Опціональний розподіл `coinbase_outputs` (див. `submit_nonce`): спочатку оплачуються перелічені виходи, залишок іде ефективному підписанту
+- Не забезпечується консенсусом: валідація блоку не перевіряє одержувача coinbase
 
 **Вирішення призначення**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **Правила валідації**:
 - Подані докази повинні мати рівень масштабування ≥ мінімуму
-- Докази з масштабуванням > цільового приймаються, але неефективні
+- Докази з масштабуванням > цільового: відхиляються (`bad-pocx-compression`); прийнятний діапазон — [мінімум, ціль]
 - Докази нижче мінімуму: відхиляються (недостатньо PoW)
 
 **Отримання меж**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Контрольні точки
 
-**Контрольна точка генезису**: Завжди блок 0
+**Контрольні точки**: Немає (база Bitcoin Core v31 не має механізму контрольних точок)
 
-**Додаткові контрольні точки**: Наразі не налаштовані
-
-**Майбутнє**: Контрольні точки будуть додані з прогресом mainnet
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` та `defaultAssumeValid` наразі не задані (нуль) на mainnet і testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Каталог за замовчуванням
 
-**Розташування**: `.bitcoin/` (так само як Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Розташування**: `.bitcoin-pocx/` (окремо від Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` використовується, якщо він уже існує)
 
 ### Вміст каталогу
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Дані блоків
 │   ├── blk*.dat        # Файли блоків
 │   ├── rev*.dat        # Дані скасування

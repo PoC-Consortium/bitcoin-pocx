@@ -142,9 +142,9 @@ Kun toinen louhija julkaisee lohkon samalla korkeudella kuin olet louhimassa:
 1. **Tunnistus**: Solmusi tunnistaa saman korkeuden kilpailun
 2. **Validointi**: Poimii ja validoi kilpailevan lohkon laadun
 3. **Vertailu**: Tarkistaa onko sinun laatusi parempi
-4. **Vastaus**: Jos parempi, forgaa lohkosi välittömästi
+4. **Vastaus**: Jos parempi, hylkää kilpailevan lohkon paikallisesti (ei-rankaiseva `pocx-defensive-forge`) ja forgaa lohkosi välittömästi
 
-**Tulos:** Verkko vastaanottaa molemmat lohkot ja valitsee paremman laadun perusteella vakio haarukan ratkaisun kautta.
+**Tulos:** Muu verkko vastaanottaa molemmat lohkot ja valitsee paremman laadun perusteella vakio haarukan ratkaisun kautta.
 
 ### Kuinka se toimii
 
@@ -157,9 +157,11 @@ Aika 150s: Louhija B (kello +10s) forgaa laadulla 1000
 Aika 150s: Solmusi vastaanottaa louhija B:n lohkon
            → Tunnistaa: sama korkeus, laatu 1000
            → Sinulla on: laatu 800 (parempi!)
-           → Toiminto: Forgaa välittömästi oikealla aikaleimalla (150s)
+           → Toiminto: Hylkää louhija B:n lohko paikallisesti, forgaa välittömästi
+           → Lohkon aikaleimaa siirretään eteenpäin jäljellä olevan deadlinen verran, jotta
+             deadline-tarkistus läpäistään (pysyttävä 15s toleranssin sisällä)
 
-Aika 152s: Verkko validoi molemmat lohkot
+Aika 152s: Muut solmut validoivat molemmat lohkot
            → Molemmat kelvollisia (15s toleranssin sisällä)
            → Laatu 800 voittaa (pienempi = parempi)
            → Sinun lohkosi tulee ketjun kärjeksi
@@ -215,7 +217,7 @@ Louhintakorkeusi 100, kilpailija julkaisee lohkon 99
 **Resurssinkäyttö:** Minimaalinen
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Uudelleenkäyttää olemassa olevaa validointi-infrastruktuuria
-- Yksi lukon hankinta
+- Kaksi lyhyttä mutex-lukon hankintaa
 
 **Yhteensopivuus:** Täysi
 - Ei konsensussääntömuutoksia
@@ -365,7 +367,7 @@ Solmu **>15s jäljessä** on katastrofaalinen:
 - PoCX välttää tarkoituksella luottamasta verkon sisäisiin aikalähteisiin
 - Järjestelmäkello on luotettavampi kuin vertaisten konsensus
 - Operaattoreiden tulisi synkronoida NTP:llä tai vastaavalla ulkoisella aikalähteellä
-- Solmut seuraavat omaa driftiään ja lähettävät varoituksia jos paikallinen kello erkaantuu viimeaikaisista lohkojen aikaleimoista
+- Solmut seuraavat omaa driftiään ja antavat varoituksen, jos paikallinen kello poikkeaa yli 10 sekuntia lähtevien yhteyksien vertaisten ilmoittamasta aikaeron mediaanista (vain varoitus, kelloa ei koskaan säädetä)
 
 ---
 
@@ -376,7 +378,7 @@ Solmu **>15s jäljessä** on katastrofaalinen:
 - Tulevaisuustoleranssivakio: `src/chain.h`
 - Varoituskynnys: `src/node/timeoffsets.h`
 - Aikaeron seuranta: `src/node/timeoffsets.cpp`
-- Puolustava forging: `src/pocx/mining/scheduler.cpp`
+- Puolustava forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Liittyvä dokumentaatio**:
 - Time Bending -algoritmi: [Luku 3: Konsensus ja louhinta](3-consensus-and-mining.md#aikataivutuksen-laskenta)

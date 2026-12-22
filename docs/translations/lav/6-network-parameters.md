@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Adrešu prefiksi** (Base58):
-- PUBKEY_ADDRESS: `85` (adreses sākas ar 'P')
-- SCRIPT_ADDRESS: `90` (adreses sākas ar 'R')
+- PUBKEY_ADDRESS: `85` (adreses sākas ar 'b')
+- SCRIPT_ADDRESS: `90` (adreses sākas ar 'd')
 - SECRET_KEY: `128`
 
 **Bloku laiks**:
@@ -233,13 +233,14 @@ Dalīšana 3:  1.25000000 BTC  (bloki 3150000 - 4199999)
 - **Bez piešķīruma**: Coinbase maksā plotfaila adresei (proof.account_id)
 - **Ar piešķīrumu**: Coinbase maksā kalšanas adresei (efektīvais parakstītājs)
 
-**Izvades formāts**: Tikai P2WPKH
-- Coinbase jāmaksā bech32 SegWit v0 adresei
-- Ģenerēts no efektīvā parakstītāja publiskās atslēgas
+**Izvades formāts**: Pēc noklusējuma P2WPKH
+- Noklusējums: viena P2WPKH (bech32 SegWit v0) izvade efektīvajam parakstītājam
+- Neobligāts `coinbase_outputs` sadalījums (skatīt `submit_nonce`): vispirms tiek apmaksātas uzskaitītās izvades, atlikums nonāk pie efektīvā parakstītāja
+- Konsensa līmenī netiek pārbaudīts: bloka validācija nepārbauda coinbase saņēmēju
 
 **Piešķīruma atrisināšana**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Mērogošanas līmeņi palielinās pēc **eksponenciāla grafika**, balstoties u
 
 **Validācijas noteikumi**:
 - Iesniegtajiem pierādījumiem jābūt mērogošanas līmenim ≥ minimums
-- Pierādījumi ar mērogošanu > mērķis tiek pieņemti, bet neefektīvi
+- Pierādījumi ar mērogošanu > mērķis: noraidīti (`bad-pocx-compression`); pieņemtais diapazons ir [minimums, mērķis]
 - Pierādījumi zem minimuma: noraidīti (nepietiekams PoW)
 
 **Robežu iegūšana**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Kontrolpunkti
 
-**Ģenēzes kontrolpunkts**: Vienmēr bloks 0
+**Kontrolpunkti**: Nav (Bitcoin Core v31 bāzē nav kontrolpunktu mehānisma)
 
-**Papildu kontrolpunkti**: Pašlaik nav konfigurēti
-
-**Nākotnē**: Kontrolpunkti tiks pievienoti, mainnet progresējot
+**Minimālais ķēdes darbs / Assume-Valid**: `nMinimumChainWork` un `defaultAssumeValid` pašlaik nav iestatīti (nulle) mainnet un testnet tīklos
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Noklusējuma direktorija
 
-**Atrašanās vieta**: `.bitcoin/` (tāpat kā Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Atrašanās vieta**: `.bitcoin-pocx/` (atsevišķi no Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` tiek izmantots, ja tas jau eksistē)
 
 ### Direktorijas saturs
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Bloku dati
 │   ├── blk*.dat        # Bloku faili
 │   ├── rev*.dat        # Atsaukšanas dati

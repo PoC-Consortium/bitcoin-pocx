@@ -71,11 +71,11 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 | Unit | Satoshi | Tampilan |
 |------|---------|----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **uBTCX** | 100 | 1000000.00 uBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Pengaturan GUI**: Preferensi -> Tampilan -> Unit
+**Pengaturan GUI**: Pengaturan -> Opsi… -> Tampilan -> Unit untuk menampilkan jumlah (macOS: Preferensi)
 
 ---
 
@@ -113,7 +113,7 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
    - Mainnet/Testnet: 30 blok (~1 jam)
    - Regtest: 4 blok (~8 menit pada jarak 120 detik)
 
-**Biaya Transaksi**: Default 10x `minRelayFee` (dapat disesuaikan)
+**Biaya Transaksi**: Tetap pada 10x `minRelayFee` di GUI; RPC `create_assignment` / `revoke_assignment` menerima `fee_rate` opsional
 
 **Struktur Transaksi**:
 - Input: UTXO dari alamat plot (membuktikan kepemilikan)
@@ -152,7 +152,7 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 
 **Tujuan**: Mengkueri status penugasan saat ini untuk alamat plot apa pun.
 
-**Persyaratan**: Tidak ada (hanya-baca, tidak memerlukan dompet)
+**Persyaratan**: Dompet yang dimuat (hanya-baca, tidak memerlukan kunci privat atau pembukaan kunci). Tanpa dompet gunakan `bitcoin-cli get_assignment`.
 
 **Langkah-langkah**:
 1. Pilih mode "Periksa Status Penugasan"
@@ -187,18 +187,18 @@ Diaktifkan pada tinggi: 12030
 ```
 REVOKING - Pencabutan menunggu
 Alamat Forging: pocx1qforger... (masih aktif)
-Penugasan dibuat pada tinggi: 12000
+Penugasan dibuat: 12000, diaktifkan: 12030
 Dicabut pada tinggi: 12300
-Pencabutan efektif pada tinggi: 13020 (50 blok tersisa)
+Pencabutan menjadi efektif pada: 13020 (50 blok tersisa)
 ```
 
 **Merah - REVOKED**
 ```
 REVOKED - Penugasan dicabut
 Sebelumnya ditugaskan ke: pocx1qforger...
-Penugasan dibuat pada tinggi: 12000
+Penugasan dibuat: 12000, diaktifkan: 12030
 Dicabut pada tinggi: 12300
-Pencabutan efektif pada tinggi: 13020
+Pencabutan efektif: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Pencabutan efektif pada tinggi: 13020
 
 **Detail** (ketika diklik):
 - ID Transaksi
-- Alamat plot
-- Alamat forging (diurai dari OP_RETURN)
-- Dibuat pada tinggi
-- Tinggi aktivasi
+- Alamat plot penugasan
+- Alamat forging penugasan (diurai dari OP_RETURN)
+- Tinggi aktivasi penugasan ("Menunggu konfirmasi" sampai terkonfirmasi)
 - Biaya transaksi
 - Timestamp
 
@@ -234,8 +233,7 @@ Pencabutan efektif pada tinggi: 13020
 
 **Detail** (ketika diklik):
 - ID Transaksi
-- Alamat plot
-- Dicabut pada tinggi
+- Alamat plot pencabutan
 - Tinggi efektif pencabutan
 - Biaya transaksi
 - Timestamp
@@ -245,7 +243,7 @@ Pencabutan efektif pada tinggi: 13020
 **Filter yang Tersedia**:
 - "Semua" (default, termasuk penugasan/pencabutan)
 - Rentang tanggal
-- Rentang jumlah
+- Jumlah minimum
 - Cari berdasarkan alamat
 - Cari berdasarkan ID transaksi
 - Cari berdasarkan label (jika alamat diberi label)
@@ -273,9 +271,9 @@ Pencabutan efektif pada tinggi: 13020
 - Hash kunci 20-byte
 
 **TIDAK Didukung**:
-- P2PKH (legacy, dimulai dengan "1")
-- P2SH (wrapped SegWit, dimulai dengan "3")
-- P2TR (Taproot, dimulai dengan "bc1p")
+- P2PKH (legacy, dimulai dengan "b" di mainnet)
+- P2SH (wrapped SegWit, dimulai dengan "d" di mainnet)
+- P2TR (Taproot, dimulai dengan "pocx1p")
 
 **Alasan**: Tanda tangan blok PoCX memerlukan format witness v0 spesifik untuk validasi bukti.
 
@@ -301,7 +299,7 @@ Pencabutan efektif pada tinggi: 13020
 - "Tidak ada koin tersedia di alamat plot. Tidak dapat membuktikan kepemilikan."
 - "Tidak dapat membuat transaksi dengan dompet hanya-pantau"
 - "Dompet tidak tersedia"
-- "Dompet terkunci" (dari RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (dari RPC)
 
 ---
 
@@ -401,7 +399,7 @@ server=1
 
 **Penyebab**: Dompet tidak memiliki alamat
 **Solusi**:
-- Impor kunci privat via RPC `importprivkey`
+- Impor kunci privat via RPC `importdescriptors` (misalnya deskriptor `wpkh(<WIF>)`)
 - Atau gunakan alamat plot berbeda yang dimiliki dompet
 
 #### "Cannot create assignment: plot is in ... state"
@@ -412,21 +410,21 @@ server=1
 2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
 3. Create new assignment
 
-#### "Format alamat tidak didukung"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Penyebab**: Alamat bukan P2WPKH bech32
 **Solusi**:
 - Gunakan alamat yang dimulai dengan "pocx1q" (mainnet) atau "tpocx1q" (testnet)
 - Hasilkan alamat baru jika diperlukan: `getnewaddress "" "bech32"`
 
-#### "Biaya transaksi terlalu rendah"
+#### "min relay fee not met"
 
 **Penyebab**: Kemacetan mempool jaringan atau biaya terlalu rendah untuk relay
 **Solusi**:
 - Tingkatkan parameter tingkat biaya
 - Tunggu mempool bersih
 
-#### "Penugasan belum aktif"
+#### "ASSIGNING - Penugasan menunggu aktivasi"
 
 **Penyebab**: Penundaan aktivasi belum berlalu
 **Solusi**:
@@ -461,7 +459,7 @@ server=1
 2. **Verifikasi Kepemilikan Alamat**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Periksa: "iswatchonly": false, "ismine": true
+   # Periksa: "ismine": true, "solvable": true
    ```
 
 3. **Periksa Status Penugasan**:
@@ -492,9 +490,8 @@ server=1
 - Hanya pemilik plot yang dapat membuat/mencabut penugasan
 
 **Cadangan**:
-- Cadangkan dompet secara teratur (`dumpwallet` atau `backupwallet`)
+- Cadangkan dompet secara teratur (`backupwallet`)
 - Simpan wallet.dat di lokasi yang aman
-- Catat frasa pemulihan jika menggunakan dompet HD
 
 ### Delegasi Alamat Forging
 

@@ -71,11 +71,11 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 | Eenheid | Satoshi's | Weergave |
 |---------|-----------|----------|
 | **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1000,00 mBTCX |
-| **uBTCX** | 100 | 1000000,00 uBTCX |
+| **mBTCX** | 100000 | 1.000,00000 mBTCX |
+| **uBTCX (bits)** | 100 | 1.000.000,00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI-instellingen**: Voorkeuren > Weergave > Eenheid
+**GUI-instellingen**: Instellingen > Opties… > Weergave > Eenheid waarin bedragen worden getoond (macOS: Voorkeuren)
 
 ---
 
@@ -113,7 +113,7 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
    - Mainnet/Testnet: 30 blokken (~1 uur)
    - Regtest: 4 blokken (~8 minuten bij 120s-interval)
 
-**Transactiekosten**: Standaard 10x `minRelayFee` (aanpasbaar)
+**Transactiekosten**: Vast op 10x `minRelayFee` in de GUI; de RPC's `create_assignment` / `revoke_assignment` accepteren een optionele `fee_rate`
 
 **Transactiestructuur**:
 - Invoer: UTXO van plotadres (bewijst eigenaarschap)
@@ -152,7 +152,7 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 
 **Doel**: Vraag huidige toewijzingsstatus op voor elk plotadres.
 
-**Vereisten**: Geen (alleen-lezen, geen wallet nodig)
+**Vereisten**: Geladen wallet (alleen-lezen, geen privesleutels of ontgrendeling nodig). Gebruik zonder wallet `bitcoin-cli get_assignment`.
 
 **Stappen**:
 1. Selecteer "Toewijzingsstatus controleren"-modus
@@ -187,18 +187,18 @@ Geactiveerd op hoogte: 12030
 ```
 REVOKING - Intrekking wachtend
 Forgingadres: pocx1qforger... (nog actief)
-Toewijzing gecreeerd op hoogte: 12000
+Toewijzing gecreeerd: 12000, geactiveerd: 12030
 Ingetrokken op hoogte: 12300
-Intrekking effectief op hoogte: 13020 (50 blokken resterend)
+Intrekking wordt effectief op: 13020 (50 blokken resterend)
 ```
 
 **Rood - REVOKED**
 ```
 REVOKED - Toewijzing ingetrokken
 Eerder toegewezen aan: pocx1qforger...
-Toewijzing gecreeerd op hoogte: 12000
+Toewijzing gecreeerd: 12000, geactiveerd: 12030
 Ingetrokken op hoogte: 12300
-Intrekking effectief op hoogte: 13020
+Intrekking effectief: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Intrekking effectief op hoogte: 13020
 
 **Details** (wanneer aangeklikt):
 - Transactie-ID
-- Plotadres
-- Forgingadres (geparsed uit OP_RETURN)
-- Gecreeerd op hoogte
-- Activeringshoogte
+- Plotadres van toewijzing
+- Forgingadres van toewijzing (geparsed uit OP_RETURN)
+- Activeringshoogte van toewijzing ("Pending confirmation" tot de transactie is bevestigd)
 - Transactiekosten
 - Tijdstempel
 
@@ -234,8 +233,7 @@ Intrekking effectief op hoogte: 13020
 
 **Details** (wanneer aangeklikt):
 - Transactie-ID
-- Plotadres
-- Ingetrokken op hoogte
+- Plotadres van intrekking
 - Intrekking effectieve hoogte
 - Transactiekosten
 - Tijdstempel
@@ -245,7 +243,7 @@ Intrekking effectief op hoogte: 13020
 **Beschikbare filters**:
 - "Alle" (standaard, omvat toewijzingen/intrekkingen)
 - Datumbereik
-- Bedragbereik
+- Minimumbedrag
 - Zoeken op adres
 - Zoeken op transactie-ID
 - Zoeken op label (indien adres gelabeld)
@@ -273,9 +271,9 @@ Intrekking effectief op hoogte: 13020
 - 20-byte sleutelhash
 
 **NIET ondersteund**:
-- P2PKH (legacy, beginnend met "1")
-- P2SH (wrapped SegWit, beginnend met "3")
-- P2TR (Taproot, beginnend met "bc1p")
+- P2PKH (legacy, beginnend met "b" op mainnet)
+- P2SH (wrapped SegWit, beginnend met "d" op mainnet)
+- P2TR (Taproot, beginnend met "pocx1p")
 
 **Rationale**: PoCX-blokhandtekeningen vereisen specifiek witness v0-formaat voor bewijsvalidatie.
 
@@ -301,7 +299,7 @@ Intrekking effectief op hoogte: 13020
 - "Geen munten beschikbaar op het plotadres. Kan eigenaarschap niet bewijzen."
 - "Kan geen transacties creeren met alleen-lezen wallet"
 - "Wallet niet beschikbaar"
-- "Wallet vergrendeld" (van RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (van RPC)
 
 ---
 
@@ -400,7 +398,7 @@ server=1
 
 **Oorzaak**: Wallet bezit het adres niet
 **Oplossing**:
-- Importeer privesleutel via `importprivkey` RPC
+- Importeer privesleutel via `importdescriptors` RPC (bijv. een `wpkh(<WIF>)`-descriptor)
 - Of gebruik ander plotadres dat wallet bezit
 
 #### "Cannot create assignment: plot is in ... state"
@@ -411,21 +409,21 @@ server=1
 2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
 3. Create new assignment
 
-#### "Adresformaat niet ondersteund"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Oorzaak**: Adres is niet P2WPKH bech32
 **Oplossing**:
 - Gebruik adressen beginnend met "pocx1q" (mainnet) of "tpocx1q" (testnet)
 - Genereer nieuw adres indien nodig: `getnewaddress "" "bech32"`
 
-#### "Transactiekosten te laag"
+#### "min relay fee not met"
 
 **Oorzaak**: Netwerkmempool-congestie of kosten te laag voor relay
 **Oplossing**:
 - Verhoog fee rate-parameter
 - Wacht op mempool-clearing
 
-#### "Toewijzing nog niet actief"
+#### "ASSIGNING - Assignment pending activation"
 
 **Oorzaak**: Activeringsvertraging nog niet verstreken
 **Oplossing**:
@@ -455,7 +453,7 @@ server=1
 2. **Verifieer adreseigenaarschap**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Controleer: "iswatchonly": false, "ismine": true
+   # Controleer: "ismine": true, "solvable": true
    ```
 
 3. **Controleer toewijzingsstatus**:
@@ -486,9 +484,8 @@ server=1
 - Alleen ploteigenaar kan toewijzingen creeren/intrekken
 
 **Back-up**:
-- Maak regelmatig back-up van wallet (`dumpwallet` of `backupwallet`)
+- Maak regelmatig back-up van wallet (`backupwallet`)
 - Sla wallet.dat op op veilige locatie
-- Noteer herstelzinnen bij gebruik van HD-wallet
 
 ### Forgingadresdelegatie
 

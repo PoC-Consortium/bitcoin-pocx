@@ -71,11 +71,11 @@ Bitcoin-PoCX bruger **BTCX**-valutaenhed (ikke BTC):
 | Enhed | Satoshis | Visning |
 |-------|----------|---------|
 | **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1000,00 mBTCX |
-| **uBTCX** | 100 | 1000000,00 uBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **uBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI-indstillinger**: Praeferencer -> Visning -> Enhed
+**GUI-indstillinger**: Settings -> Options... -> Display -> Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX bruger **BTCX**-valutaenhed (ikke BTC):
    - Mainnet/Testnet: 30 blokke (~1 time)
    - Regtest: 4 blokke (~8 minutter ved 120s-afstand)
 
-**Transaktionsgebyr**: Standard 10x `minRelayFee` (kan tilpasses)
+**Transaktionsgebyr**: Fast 10x `minRelayFee` i GUI'en; RPC'erne `create_assignment` / `revoke_assignment` accepterer en valgfri `fee_rate`
 
 **Transaktionsstruktur**:
 - Input: UTXO fra plotadresse (beviser ejerskab)
@@ -153,7 +153,7 @@ Bitcoin-PoCX bruger **BTCX**-valutaenhed (ikke BTC):
 
 **Formal**: Forespoerg nuvaerende assignment-tilstand for enhver plotadresse.
 
-**Krav**: Ingen (skrivebeskyttet, ingen wallet nodvendig)
+**Krav**: Indlaest wallet (skrivebeskyttet, ingen private nogler eller oplasning nodvendig). Uden wallet bruges `bitcoin-cli get_assignment`.
 
 **Trin**:
 1. Vaelg tilstanden "Kontroller assignment-status"
@@ -188,18 +188,18 @@ Aktiveret ved hojde: 12030
 ```
 REVOKING - Tilbagekaldelse afventer
 Forging-adresse: pocx1qforger... (stadig aktiv)
-Assignment oprettet ved hojde: 12000
+Assignment oprettet: 12000, aktiveret: 12030
 Tilbagekaldt ved hojde: 12300
-Tilbagekaldelse traeder i kraft ved hojde: 13020 (50 blokke tilbage)
+Tilbagekaldelse traeder i kraft ved: 13020 (50 blokke tilbage)
 ```
 
 **Rod - REVOKED**
 ```
 REVOKED - Assignment tilbagekaldt
 Tidligere tildelt til: pocx1qforger...
-Assignment oprettet ved hojde: 12000
+Assignment oprettet: 12000, aktiveret: 12030
 Tilbagekaldt ved hojde: 12300
-Tilbagekaldelse tradte i kraft ved hojde: 13020
+Tilbagekaldelse tradt i kraft: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Tilbagekaldelse tradte i kraft ved hojde: 13020
 
 **Detaljer** (nar der klikkes):
 - Transaktions-ID
-- Plotadresse
-- Forging-adresse (parset fra OP_RETURN)
-- Oprettet ved hojde
-- Aktiveringshojde
+- Assignment-plotadresse
+- Assignment-forging-adresse (parset fra OP_RETURN)
+- Assignment-aktiveringshojde ("Pending confirmation" indtil bekraeftet)
 - Transaktionsgebyr
 - Tidsstempel
 
@@ -235,8 +234,7 @@ Tilbagekaldelse tradte i kraft ved hojde: 13020
 
 **Detaljer** (nar der klikkes):
 - Transaktions-ID
-- Plotadresse
-- Tilbagekaldt ved hojde
+- Tilbagekaldelses-plotadresse
 - Tilbagekaldelse traeder i kraft ved hojde
 - Transaktionsgebyr
 - Tidsstempel
@@ -246,7 +244,7 @@ Tilbagekaldelse tradte i kraft ved hojde: 13020
 **Tilgaengelige filtre**:
 - "Alle" (standard, inkluderer assignments/tilbagekaldelser)
 - Datointerval
-- Belobsinterval
+- Minimumsbelob
 - Sog efter adresse
 - Sog efter transaktions-ID
 - Sog efter etiket (hvis adresse er maerket)
@@ -270,9 +268,9 @@ Tilbagekaldelse tradte i kraft ved hojde: 13020
 - 20-byte noglehash
 
 **IKKE understottet**:
-- P2PKH (legacy, starter med "1")
-- P2SH (wrapped SegWit, starter med "3")
-- P2TR (Taproot, starter med "bc1p")
+- P2PKH (legacy, starter med "b" pa mainnet)
+- P2SH (wrapped SegWit, starter med "d" pa mainnet)
+- P2TR (Taproot, starter med "pocx1p")
 
 **Rationale**: PoCX-bloksignaturer kraever specifikt witness v0-format til bevisvalidering.
 
@@ -298,7 +296,7 @@ Tilbagekaldelse tradte i kraft ved hojde: 13020
 - "Ingen midler tilgaengelige pa plotadressen. Kan ikke bevise ejerskab."
 - "Kan ikke oprette transaktioner med watch-only wallet"
 - "Wallet ikke tilgaengelig"
-- "Wallet last" (fra RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (fra RPC)
 
 ---
 
@@ -397,7 +395,7 @@ server=1
 
 **Arsag**: Wallet ejer ikke adressen
 **Losning**:
-- Importer privat nogle via `importprivkey` RPC
+- Importer privat nogle via `importdescriptors` RPC (f.eks. en `wpkh(<WIF>)`-deskriptor)
 - Eller brug anden plotadresse ejet af wallet
 
 #### "Assignment eksisterer allerede for dette plot"
@@ -408,21 +406,21 @@ server=1
 2. Vent pa tilbagekaldelsesforsinkelse (720 blocks mainnet/testnet))
 3. Opret ny assignment
 
-#### "Adresseformat ikke understottet"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Arsag**: Adresse ikke P2WPKH bech32
 **Losning**:
 - Brug adresser, der starter med "pocx1q" (mainnet) eller "tpocx1q" (testnet)
 - Generer ny adresse, hvis nodvendigt: `getnewaddress "" "bech32"`
 
-#### "Transaktionsgebyr for lavt"
+#### "min relay fee not met"
 
 **Arsag**: Netvaerksmempool-overbelastning eller gebyr for lavt til relay
 **Losning**:
 - Forg gebyrsatsparameter
 - Vent pa mempool-rydning
 
-#### "Assignment endnu ikke aktiv"
+#### "ASSIGNING - Assignment afventer aktivering"
 
 **Arsag**: Aktiveringsforsinkelse ikke udlobet endnu
 **Losning**:
@@ -447,7 +445,7 @@ server=1
 2. **Bekraeft adresseejerskab**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Kontroller: "iswatchonly": false, "ismine": true
+   # Kontroller: "ismine": true, "solvable": true
    ```
 
 3. **Kontroller assignment-status**:
@@ -478,9 +476,8 @@ server=1
 - Kun plotejer kan oprette/tilbagekalde assignments
 
 **Backup**:
-- Tag regelmaessigt backup af wallet (`dumpwallet` eller `backupwallet`)
+- Tag regelmaessigt backup af wallet (`backupwallet`)
 - Opbevar wallet.dat pa sikker placering
-- Registrer genoprettelsesfraser, hvis der bruges HD-wallet
 
 ### Forging-adressedelegering
 

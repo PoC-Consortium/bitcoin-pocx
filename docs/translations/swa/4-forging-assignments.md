@@ -26,9 +26,9 @@ Hati hii inaelezea mfumo wa ugawaji wa kuunda wa PoCX **uliotekelezwa** kwa kutu
 
 ```
 Ingizo:
-  [0]: UTXO yoyote inayodhibitiwa na mmiliki wa plot (inathibitisha umiliki + inalipa ada)
-       Lazima isainiwe na ufunguo wa kibinafsi wa mmiliki wa plot
-  [1+]: Ingizo za ziada za hiari kwa kulipia ada
+  Angalau ingizo moja lazima litumie tokeo la P2WPKH la anwani ya plot,
+  lililosainiwa kwa SIGHASH_ALL ya kawaida (linathibitisha umiliki + linalipa ada).
+  Pochi inaweka ingizo hili kwanza; ingizo zaidi zinaweza kulipia ada.
 
 Matokeo:
   [0]: OP_RETURN (alama ya POCX + anwani ya plot + anwani ya kuunda)
@@ -45,9 +45,9 @@ Matokeo:
 
 ```
 Ingizo:
-  [0]: UTXO yoyote inayodhibitiwa na mmiliki wa plot (inathibitisha umiliki + inalipa ada)
-       Lazima isainiwe na ufunguo wa kibinafsi wa mmiliki wa plot
-  [1+]: Ingizo za ziada za hiari kwa kulipia ada
+  Angalau ingizo moja lazima litumie tokeo la P2WPKH la anwani ya plot,
+  lililosainiwa kwa SIGHASH_ALL ya kawaida (linathibitisha umiliki + linalipa ada).
+  Pochi inaweka ingizo hili kwanza; ingizo zaidi zinaweza kulipia ada.
 
 Matokeo:
   [0]: OP_RETURN (alama ya XCOP + anwani ya plot)
@@ -71,7 +71,7 @@ Matokeo:
 
 - Miamala ya kawaida ya Bitcoin (hakuna mabadiliko ya itifaki)
 - Matokeo ya OP_RETURN yanaweza kuthibitishwa kuwa hayawezi kutumika (hayaongezwi kamwe kwenye seti ya UTXO)
-- Umiliki wa plot unathibitishwa na sahihi kwenye ingizo[0] kutoka anwani ya plot
+- Umiliki wa plot unathibitishwa na sahihi ya SIGHASH_ALL kwenye ingizo lolote linalotumia kutoka anwani ya plot
 - Gharama ya chini (~byte 200, kawaida <0.0001 BTC ada)
 - Pochi inachagua moja kwa moja UTXO kubwa zaidi kutoka anwani ya plot kuthibitisha umiliki
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ kiambishi cha 'C': COutPoint → Coin
 │
 └─ Hali ya Ugawaji (nyongeza za PoCX)
-   └─ kiambishi cha 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ kiambishi cha 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Historia kamili: ugawaji wote kwa plot kwa wakati
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Angalia hali ya plot (lazima iwe UNASSIGNED au REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Ugawaji usiozidi mmoja kwa kila plot kwa kila bloku
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Unda ugawaji mpya
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Kubatilisha kusikozidi kumoja kwa kila plot kwa kila bloku, na hakuna
+            // kwa plot iliyogawiwa katika bloku ileile
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Hifadhi hali ya zamani kwa kutengua
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Angalia kwamba angalau ingizo moja imesainiwa na mmiliki wa plot
+    // Angalia kwamba angalau ingizo moja imesainiwa na mmiliki wa plot kwa SIGHASH_ALL ya kawaida
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // Shahidi wa P2WPKH ni <signature> <pubkey>; byte ya mwisho ya sahihi
+            // ni aina ya hash. Uthibitishaji wa script unakagua sahihi yenyewe.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Ni `SIGHASH_ALL` ya kawaida pekee inayoidhinisha alama: `NONE` na `SINGLE` hazifungamani na tokeo la OP_RETURN, na `ALL|ANYONECANPAY` imetengwa kama sheria iliyo kali zaidi kwa makusudi.
 
 **Utekelezaji:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Ugawaji na kubatilisha una ucheleweshaji wa uanzishaji unaoweza kusanidiwa kuzui
 
 ```cpp
 // Vigezo vya makubaliano (vinaweza kusanidiwa kwa mtandao)
-// Mfano: bloku 30 = ~saa 1 na muda wa bloku wa dakika 2
-consensus.nForgingAssignmentDelay;   // Ucheleweshaji wa uanzishaji wa ugawaji
-consensus.nForgingRevocationDelay;   // Ucheleweshaji wa uanzishaji wa kubatilisha
+// Thamani za mainnet/testnet (muda wa bloku wa dakika 2); regtest inatumia 4 na 8
+consensus.nForgingAssignmentDelay = 30;    // Ucheleweshaji wa uanzishaji wa ugawaji (~saa 1)
+consensus.nForgingRevocationDelay = 720;   // Ucheleweshaji wa uanzishaji wa kubatilisha (~siku 1)
 ```
 
 **Mabadiliko ya Hali:**
@@ -288,17 +306,25 @@ Unafanywa katika `src/validation.cpp` na ufikiaji kamili wa hali ya mtandao na m
 
 #### Uthibitishaji wa Ugawaji
 
-1. **Umiliki wa Plot:** Muamala lazima usainiwe na mmiliki wa plot
+1. **Umiliki wa Plot:** Muamala lazima usainiwe na mmiliki wa plot (SIGHASH_ALL ya kawaida)
 2. **Hali ya Plot:** Plot lazima iwe UNASSIGNED (0) au REVOKED (4)
-3. **Migongano ya Mempool:** Hakuna ugawaji mwingine kwa plot hii katika mempool (kwanza kuonekana inashinda)
+3. **Migongano ya Mempool:** Hakuna ugawaji mwingine kwa plot hii katika mempool (`assignment-conflict`), isipokuwa muamala huu unachukua nafasi yake kupitia RBF
 
 #### Uthibitishaji wa Kubatilisha
 
-1. **Umiliki wa Plot:** Muamala lazima usainiwe na mmiliki wa plot
+1. **Umiliki wa Plot:** Muamala lazima usainiwe na mmiliki wa plot (SIGHASH_ALL ya kawaida)
 2. **Ugawaji Unaofanya Kazi:** Plot lazima iwe katika hali ya ASSIGNED (2) pekee
-3. **Migongano ya Mempool:** Hakuna kubatilisha nyingine kwa plot hii katika mempool
+3. **Migongano ya Mempool:** Hakuna kubatilisha nyingine kwa plot hii katika mempool (`revocation-conflict`), isipokuwa muamala huu unachukua nafasi yake kupitia RBF
+
+Miamala ya ugawaji na kubatilisha inayojengwa na pochi inaashiria RBF, kwa hivyo muamala uliokwama unaweza kuongezewa ada. Vifurushi (packages) vinakaguliwa kwa njia ileile: miamala miwili katika kifurushi kimoja haiwezi kulenga plot ileile (`package-assignment-conflict`).
 
 **Utekelezaji:** `src/validation.cpp:PreChecks()`
+
+### Kuondolewa kutoka Mempool
+
+Baada ya bloku kuunganishwa au reorg kukamilika, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` inaondoa miamala ya ugawaji na kubatilisha ambayo hali ya plot yake haiiruhusu tena katika urefu unaofuata (kwa mfano, ugawaji wa pili kwa plot ambayo imegawiwa punde katika bloku).
+
+**Utekelezaji:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Mtiririko wa Uthibitishaji
 
@@ -363,50 +389,25 @@ Uthibitishaji wa bloku unabaki kuwa wa mamlaka kwa makubaliano.
 Wakati `view.Flush()` inaitwa wakati wa muunganisho wa bloku:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Andika mabadiliko ya sarafu kwa msingi
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Andika mabadiliko ya ugawaji kwa atomiki
-    if (fOk && !dirtyPlots.empty()) {
-        // Kusanya ugawaji mchafu
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Andika kwenye hifadhidata
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Kusanya safu za ugawaji za plot zote chafu
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Wito mmoja unakabidhi sarafu, uandishi wa ugawaji na tombstone kwa mwonekano wa msingi
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite inatupa exception inaposhindwa, kwa hivyo kufika hapa kunamaanisha uandishi umethibitishwa
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Uandishi wa Kundi la Hifadhidata
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Kundi moja la LevelDB
-
-    // 1. Alama hali ya mpito
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Andika mabadiliko yote ya sarafu
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Alama hali thabiti
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. AHIDI KWA ATOMIKI
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Ugawaji unaandikwa tofauti lakini katika muktadha sawa wa muamala wa hifadhidata
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Alama hali ya mpito
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Andika mabadiliko yote ya sarafu (flush kubwa zinagawanywa katika makundi kadhaa)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Ongeza mabadiliko ya ugawaji kwenye kundi la mwisho
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Alama hali thabiti
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. AHIDI (inatupa exception inaposhindwa)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // seti ya funguo za safu (plot, height, txid)
+{
+    // Andika safu za historia, ukiruka safu zinazokaribia kufutwa
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Futa safu zenye tombstone; kila tombstone inataja safu yake halisi
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Utekelezaji:** `src/txdb.cpp:BatchWriteAssignments()`
+**Utekelezaji:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Dhamana za Atomiki
 
-**Ni nini atomiki:**
-- Mabadiliko yote ya sarafu ndani ya bloku yanaandikwa kwa atomiki
-- Mabadiliko yote ya ugawaji ndani ya bloku yanaandikwa kwa atomiki
-- Hifadhidata inabaki thabiti kati ya kuanguka
-
-**Kikwazo cha sasa:**
-- Sarafu na ugawaji vinaandikwa katika operesheni **tofauti** za kundi la LevelDB
-- Operesheni zote mbili zinafanyika wakati wa `view.Flush()`, lakini sio katika uandishi mmoja wa atomiki
-- Kivitendo: Makundi yote mawili yanakamilika kwa haraka kabla ya disk fsync
-- Hatari ni ndogo: Yote mawili yangehitajika kuchezwa tena kutoka bloku sawa wakati wa uokoaji wa kuanguka
-
-**Kumbuka:** Hii inatofautiana na mpango wa awali wa muundo ambao uliomba kundi moja lililounganishwa. Utekelezaji wa sasa unatumia makundi mawili lakini unadumisha uthabiti kupitia taratibu zilizopo za uokoaji wa kuanguka za Bitcoin Core (alama ya DB_HEAD_BLOCKS).
+- Uandishi na ufutaji wa ugawaji unaingia katika kundi la mwisho la sarafu na kuthibitishwa kwa atomiki pamoja na alama ya `DB_BEST_BLOCK`
+- Sarafu na ugawaji haviandikwi kamwe katika operesheni tofauti
+- Flush ikikatizwa, uokoaji wa kuanguka wa `DB_HEAD_BLOCKS` wa Bitcoin Core unacheza tena bloku zilizoathirika, ukijenga upya sarafu na ugawaji kutoka data ya bloku (`ApplyAssignmentEffectsForReplay` katika `src/pocx/assignments/replay.cpp`)
 
 ## Kushughulikia Reorg
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Cache za ugawaji
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → safu za ugawaji zinazosubiri
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Fuatilia plot zilizorekebishwa
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Fuatilia kufutwa
-    mutable size_t cachedAssignmentsUsage{0};  // Ufuatiliaji wa kumbukumbu
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstone: safu (plot, height, txid) za kufutwa wakati wa flush
+    mutable size_t cachedAssignmentsUsage{0};              // Ufuatiliaji wa kumbukumbu
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Ghairi tombstone ya safu ileile halisi (tx imechimbwa tena katika urefu uleule)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Ondoa safu kutoka pendingAssignments ikiwa ipo
+        // 2. Wekea tombstone kila safu iliyokwisha andikwa (flushed) yenye txid hii kwa ufunguo wake halisi
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Andika onyo kwenye kumbukumbu ikiwa ugawaji haukupatikana katika sehemu yoyote kati ya hizo mbili
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Badilisha safu iliyopo inayosubiri ya txid hii papo hapo (inabakiza safu
+        // moja kwa kila plot na txid); ongeza tu ikiwa hakuna
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Inarudisha hali ya sasa ya ugawaji kwa anwani ya plot:
+Inarudisha hali iliyothibitishwa ya ugawaji kwa anwani ya plot, katika ncha ya sasa au katika `height` ya hiari:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Inarudisha hali ya sasa ya ugawaji kwa anwani ya plot:
 }
 ```
 
+- Ugawaji uliobatilishwa unaripoti pia `revocation_txid`, `revocation_height` na `revocation_effective_height`
+- Plot isiyo na ugawaji inarudisha `has_assignment: false`, `state: "UNASSIGNED"` na `forging_address` tupu
+- `height` inapoachwa na mempool ina ugawaji au kubatilisha ambako hakujathibitishwa kwa plot hiyo, kitu cha `pending` kinaongezwa: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` kwa ugawaji pekee). Sehemu nyingine zote zinabaki kuwa mwonekano uliothibitishwa.
+
 **Utekelezaji:** `src/pocx/rpc/assignments.cpp`
 
 ### Amri za Pochi (Pochi Inahitajika)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Inaunda muamala wa ugawaji:
 - Inachagua moja kwa moja UTXO kubwa zaidi kutoka anwani ya plot kuthibitisha umiliki
-- Inajenga muamala na OP_RETURN + tokeo la chenji
+- Inajenga muamala na OP_RETURN + tokeo la chenji (chenji inaachwa ikiwa ingekuwa vumbi)
 - Inasaini na ufunguo wa mmiliki wa plot
 - Inatangaza kwenye mtandao
+
+Inarudisha `txid`, `hex`, `plot_address` na `forging_address`. `fee_rate` ya hiari iko katika BTCX/kvB.
 
 **Utekelezaji:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Inaunda muamala wa kubatilisha:
 - Inachagua moja kwa moja UTXO kubwa zaidi kutoka anwani ya plot kuthibitisha umiliki
-- Inajenga muamala na OP_RETURN + tokeo la chenji
+- Inajenga muamala na OP_RETURN + tokeo la chenji (chenji inaachwa ikiwa ingekuwa vumbi)
 - Inasaini na ufunguo wa mmiliki wa plot
 - Inatangaza kwenye mtandao
 
+Inarudisha `txid`, `hex` na `plot_address`.
+
 **Utekelezaji:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Miamala Iliyokataliwa
+
+Ikiwa mempool ya ndani haikubali muamala (kwa mfano `plot-not-available-for-assignment`, `cannot-revoke-inactive` au mgongano wa mempool), amri zote mbili zinashindwa kwa `RPC_TRANSACTION_REJECTED` na pochi inautelekeza muamala, kwa hivyo ingizo zake zinaweza kutumika tena na hauwasilishwi tena baadaye. Kwa `-walletbroadcast=0` muamala unarekodiwa tu katika pochi na hakuna ukaguzi unaofanywa.
 
 ### Uundaji wa Muamala wa Pochi
 
@@ -653,18 +660,18 @@ Mchakato wa uundaji wa muamala wa pochi:
 
 ```cpp
 1. Changanua na thibitisha anwani (lazima iwe P2WPKH bech32)
-2. Pata UTXO kubwa zaidi kutoka anwani ya plot (inathibitisha umiliki)
-3. Unda muamala wa muda na tokeo la dummy
-4. Saini muamala (pata ukubwa sahihi na data ya shahidi)
-5. Badilisha tokeo la dummy na OP_RETURN
-6. Rekebisha ada kwa uwiano kulingana na mabadiliko ya ukubwa
-7. Saini tena muamala wa mwisho
-8. Tangaza kwenye mtandao
+2. Jenga tokeo la OP_RETURN
+3. Amua kiwango cha ada; sarafu zilizothibitishwa pekee ndizo zinazotumika
+4. Anza na UTXO kubwa zaidi kutoka anwani ya plot (inathibitisha umiliki)
+5. Ongeza ingizo zaidi za plot, kisha ingizo nyingine za pochi, hadi ada ilipiwe
+6. Ongeza tokeo la chenji, au endelea bila chenji ikiwa chenji ingekuwa vumbi
+7. Saini mara moja kwa SIGHASH_ALL
+8. RPC inathibitisha (commit) na kutangaza muamala
 ```
 
 **Ufahamu muhimu:** Pochi lazima itumie kutoka anwani ya plot kuthibitisha umiliki, kwa hivyo inashurutisha moja kwa moja uchaguzi wa sarafu kutoka anwani hiyo.
 
-**Utekelezaji:** `src/pocx/assignments/transactions.cpp`
+**Utekelezaji:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Muundo wa Faili
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/urudiaji wa athari za ugawaji
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (njia ya reorg)
     │   ├── transactions.h         # API ya uundaji wa muamala wa pochi
-    │   └── transactions.cpp       # Kazi za pochi za create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Amri za RPC za nodi (hakuna pochi)
@@ -731,19 +738,6 @@ Ambapo n = idadi ya ugawaji kwa plot (kawaida ndogo, < 10)
 
 ## Vikwazo vya Sasa na Kazi ya Baadaye
 
-### Kikwazo cha Atomiki
-
-**Sasa:** Sarafu na ugawaji vinaandikwa katika makundi tofauti ya LevelDB wakati wa `view.Flush()`
-
-**Athari:** Hatari ya kinadharia ya kutokuwa thabiti ikiwa kuanguka kunafanyika kati ya makundi
-
-**Upunguzaji:**
-- Makundi yote mawili yanakamilika kwa haraka kabla ya fsync
-- Uokoaji wa kuanguka wa Bitcoin Core unatumia alama ya DB_HEAD_BLOCKS
-- Kivitendo: Haikuonekana kamwe katika majaribio
-
-**Uboreshaji wa baadaye:** Unganisha katika operesheni moja ya kundi la LevelDB
-
 ### Kupogoa Historia ya Ugawaji
 
 **Sasa:** Ugawaji wote umehifadhiwa bila kikomo
@@ -777,22 +771,23 @@ Ambapo n = idadi ya ugawaji kwa plot (kawaida ndogo, < 10)
 
 ### Sheria za Uundaji wa Ugawaji
 
-1. **Umiliki:** Muamala lazima usainiwe na mmiliki wa plot
+1. **Umiliki:** Muamala lazima usainiwe na mmiliki wa plot (ingizo la P2WPKH kutoka anwani ya plot, SIGHASH_ALL ya kawaida)
 2. **Hali:** Plot lazima iwe katika hali ya UNASSIGNED au REVOKED
 3. **Muundo:** OP_RETURN halali na alama ya POCX + anwani 2x za byte 20
-4. **Upekee:** Ugawaji mmoja unaofanya kazi kwa plot kwa wakati
+4. **Upekee:** Ugawaji mmoja unaofanya kazi kwa plot kwa wakati, na ugawaji usiozidi mmoja kwa kila plot kwa kila bloku
 
 ### Sheria za Kubatilisha
 
-1. **Umiliki:** Muamala lazima usainiwe na mmiliki wa plot
-2. **Uwepo:** Ugawaji lazima uwepo na usibatilishwe tayari
+1. **Umiliki:** Muamala lazima usainiwe na mmiliki wa plot (ingizo la P2WPKH kutoka anwani ya plot, SIGHASH_ALL ya kawaida)
+2. **Hali:** Plot lazima iwe katika hali ya ASSIGNED (si ASSIGNING, REVOKING wala REVOKED)
 3. **Muundo:** OP_RETURN halali na alama ya XCOP + anwani ya byte 20
+4. **Upekee:** Kubatilisha kusikozidi kumoja kwa kila plot kwa kila bloku, na hakuna kwa plot iliyogawiwa katika bloku ileile
 
 ### Sheria za Uanzishaji
 
 - **Uanzishaji wa ugawaji:** `assignment_height + nForgingAssignmentDelay`
 - **Uanzishaji wa kubatilisha:** `revocation_height + nForgingRevocationDelay`
-- **Ucheleweshaji:** Unaweza kusanidiwa kwa mtandao (k.m., bloku 30 = ~saa 1 na muda wa bloku wa dakika 2)
+- **Ucheleweshaji:** Unaweza kusanidiwa kwa mtandao (mainnet/testnet: bloku 30 ≈ saa 1 kwa ugawaji, bloku 720 ≈ siku 1 kwa kubatilisha; regtest: 4 na 8)
 
 ### Uthibitishaji wa Bloku
 

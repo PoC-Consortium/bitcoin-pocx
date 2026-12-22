@@ -142,9 +142,9 @@ Kai kitas kasėjas publikuoja bloką tame pačiame aukštyje, kurį jūs kasite:
 1. **Aptikimas**: Jūsų mazgas identifikuoja to paties aukščio konkurenciją
 2. **Validacija**: Išgauna ir validuoja konkuruojančio bloko kokybę
 3. **Palyginimas**: Patikrina ar jūsų kokybė geresnė
-4. **Atsakymas**: Jei geresnė, nukala jūsų bloką iš karto
+4. **Atsakymas**: Jei geresnė, lokaliai atmeta konkuruojantį bloką (nebaudžiantis `pocx-defensive-forge`) ir iš karto nukala jūsų bloką
 
-**Rezultatas:** Tinklas gauna abu blokus ir pasirenka geresnės kokybės per standartinį šakos sprendimą.
+**Rezultatas:** Likusi tinklo dalis gauna abu blokus ir pasirenka geresnės kokybės per standartinį šakos sprendimą.
 
 ### Kaip tai veikia
 
@@ -157,9 +157,11 @@ Laikas 150s: Kasėjas B (laikrodis +10s) nukala su kokybe 1000
 Laikas 150s: Jūsų mazgas gauna kasėjo B bloką
            → Aptinka: tas pats aukštis, kokybė 1000
            → Jūs turite: kokybę 800 (geresnė!)
-           → Veiksmas: Nukala iš karto su teisinga laiko žyme (150s)
+           → Veiksmas: Lokaliai atmeta kasėjo B bloką, nukala iš karto
+           → Bloko laiko žymė pastumiama į priekį likusiu terminu, kad
+             termino tikrinimas būtų įvykdytas (turi likti 15s tolerancijos ribose)
 
-Laikas 152s: Tinklas validuoja abu blokus
+Laikas 152s: Kiti mazgai validuoja abu blokus
            → Abu galioja (15s tolerancijos ribose)
            → Kokybė 800 laimi (mažesnė = geresnė)
            → Jūsų blokas tampa grandinės viršūne
@@ -215,7 +217,7 @@ Jūsų kasimo aukštis 100, konkurentas publikuoja bloką 99
 **Išteklių naudojimas:** Minimalus
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Pakartotinai naudoja esamą validacijos infrastruktūrą
-- Vienas užrakto gavimas
+- Du trumpi mutex paėmimai
 
 **Suderinamumas:** Pilnas
 - Jokių konsensuso taisyklių pakeitimų
@@ -365,7 +367,7 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 - PoCX tyčia vengia priklausomybės nuo tinklo vidaus laiko šaltinių
 - Sistemos laikrodis patikimesnis nei kolegų konsensusas
 - Operatoriai turėtų sinchronizuoti naudodami NTP ar lygiavertį išorinį laiko šaltinį
-- Mazgai stebi savo nuokrypį ir išleidžia įspėjimus jei lokalus laikrodis nukrypsta nuo paskutinių blokų laiko žymių
+- Mazgai stebi savo nuokrypį ir išleidžia įspėjimus, jei lokalus laikrodis daugiau nei 10 sekundžių nukrypsta nuo išeinančių kolegų praneštos laiko poslinkio medianos (tik įspėjimas, laikrodis niekada nekoreguojamas)
 
 ---
 
@@ -376,7 +378,7 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 - Ateities tolerancijos konstanta: `src/chain.h`
 - Įspėjimo riba: `src/node/timeoffsets.h`
 - Laiko poslinkio stebėjimas: `src/node/timeoffsets.cpp`
-- Gynybinis kalimas: `src/pocx/mining/scheduler.cpp`
+- Gynybinis kalimas: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Susijusi dokumentacija**:
 - Laiko lenkimo algoritmas: [3 skyrius: Konsensusas ir kasimas](3-consensus-and-mining.md#laiko-lenkimo-skaičiavimas)

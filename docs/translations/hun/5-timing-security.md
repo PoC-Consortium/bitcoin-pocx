@@ -142,9 +142,9 @@ Amikor másik bányász blokkot publikál ugyanazon a magasságon, ahol bányás
 1. **Észlelés**: A csomópont azonosítja az azonos magasságú versenyt
 2. **Validáció**: Kinyeri és validálja a versengő blokk minőségét
 3. **Összehasonlítás**: Ellenőrzi, hogy az Ön minősége jobb-e
-4. **Válasz**: Ha jobb, azonnal kovácsolja az Ön blokkját
+4. **Válasz**: Ha jobb, helyben elutasítja a versengő blokkot (nem büntető `pocx-defensive-forge`), és azonnal kovácsolja az Ön blokkját
 
-**Eredmény:** A hálózat mindkét blokkot megkapja és a jobbat választja szabványos elágazás-feloldással.
+**Eredmény:** A hálózat többi része mindkét blokkot megkapja és a jobbat választja szabványos elágazás-feloldással.
 
 ### Hogyan Működik
 
@@ -157,9 +157,11 @@ Amikor másik bányász blokkot publikál ugyanazon a magasságon, ahol bányás
 150mp Idő: Az Ön csomópontja megkapja B Bányász blokkját
            → Észleli: azonos magasság, 1000-es minőség
            → Önnek van: 800-as minőség (jobb!)
-           → Akció: Azonnali kovácsolás helyes időbélyeggel (150mp)
+           → Akció: B Bányász blokkjának helyi elutasítása, azonnali kovácsolás
+           → A blokk időbélyege a hátralévő határidővel előre van tolva, hogy
+             a határidő-ellenőrzés sikeres legyen (a 15mp tűrésen belül kell maradnia)
 
-152mp Idő: A hálózat validálja mindkét blokkot
+152mp Idő: A többi csomópont validálja mindkét blokkot
            → Mindkettő érvényes (15mp tűrésen belül)
            → 800-as minőség nyer (alacsonyabb = jobb)
            → Az Ön blokkja lesz a lánccsúcs
@@ -215,7 +217,7 @@ Az Ön bányászati magassága 100, versenyző 99-es blokkot publikál
 **Erőforrás Használat:** Minimális
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Újrafelhasználja a meglévő validációs infrastruktúrát
-- Egyetlen zár beszerzés
+- Két rövid mutex beszerzés
 
 **Kompatibilitás:** Teljes
 - Nincs konszenzus szabály változás
@@ -365,7 +367,7 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 - A PoCX szándékosan kerüli a hálózat-belső időforrásokra támaszkodást
 - A rendszeróra megbízhatóbb, mint a társ konszenzus
 - Az üzemeltetőknek NTP-vel vagy egyenértékű külső időforrással kell szinkronizálniuk
-- A csomópontok figyelik saját eltérésüket és figyelmeztetéseket adnak, ha a helyi óra eltér a legutóbbi blokk időbélyegektől
+- A csomópontok figyelik saját eltérésüket és figyelmeztetéseket adnak, ha a helyi óra több mint 10 másodperccel eltér a kimenő társak által jelentett időeltolások mediánjától (csak figyelmeztetés, az óra soha nincs átállítva)
 
 ---
 
@@ -376,7 +378,7 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 - Jövőbeli tűrés konstans: `src/chain.h`
 - Figyelmeztetési küszöb: `src/node/timeoffsets.h`
 - Időeltolás figyelés: `src/node/timeoffsets.cpp`
-- Védelmi kovácsolás: `src/pocx/mining/scheduler.cpp`
+- Védelmi kovácsolás: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Kapcsolódó Dokumentáció**:
 - Time Bending algoritmus: [3. Fejezet: Konszenzus és Bányászat](3-consensus-and-mining.md#time-bending-számítás)

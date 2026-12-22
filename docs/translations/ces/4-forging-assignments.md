@@ -26,9 +26,9 @@ Tento dokument popisuje **implementovaný** systém forging přiřazení PoCX po
 
 ```
 Vstupy:
-  [0]: Jakékoliv UTXO kontrolované vlastníkem plotu (prokazuje vlastnictví + platí poplatky)
-       Musí být podepsáno privátním klíčem vlastníka plotu
-  [1+]: Volitelné dodatečné vstupy pro pokrytí poplatků
+  Alespoň jeden vstup musí utrácet P2WPKH výstup adresy plotu
+  a být podepsán prostým SIGHASH_ALL (prokazuje vlastnictví + platí poplatky).
+  Peněženka umisťuje tento vstup jako první; další vstupy mohou pokrýt poplatky.
 
 Výstupy:
   [0]: OP_RETURN (POCX marker + adresa plotu + forging adresa)
@@ -45,9 +45,9 @@ Výstupy:
 
 ```
 Vstupy:
-  [0]: Jakékoliv UTXO kontrolované vlastníkem plotu (prokazuje vlastnictví + platí poplatky)
-       Musí být podepsáno privátním klíčem vlastníka plotu
-  [1+]: Volitelné dodatečné vstupy pro pokrytí poplatků
+  Alespoň jeden vstup musí utrácet P2WPKH výstup adresy plotu
+  a být podepsán prostým SIGHASH_ALL (prokazuje vlastnictví + platí poplatky).
+  Peněženka umisťuje tento vstup jako první; další vstupy mohou pokrýt poplatky.
 
 Výstupy:
   [0]: OP_RETURN (XCOP marker + adresa plotu)
@@ -71,7 +71,7 @@ Výstupy:
 
 - Standardní Bitcoin transakce (žádné změny protokolu)
 - Výstupy OP_RETURN jsou prokazatelně neutratitelné (nikdy nepřidány do UTXO setu)
-- Vlastnictví plotu prokázáno podpisem na vstup[0] z adresy plotu
+- Vlastnictví plotu prokázáno podpisem SIGHASH_ALL na kterémkoliv vstupu utrácejícím z adresy plotu
 - Nízké náklady (~200 bajtů, typicky <0,0001 BTC poplatek)
 - Peněženka automaticky vybírá největší UTXO z adresy plotu pro prokázání vlastnictví
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ Prefix 'C': COutPoint → Coin
 │
 └─ Stav přiřazení (doplňky PoCX)
-   └─ Prefix 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ Prefix 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Kompletní historie: všechna přiřazení na plot v čase
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Zkontrolovat stav plotu (musí být UNASSIGNED nebo REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Nejvýše jedno přiřazení na plot v jednom bloku
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Vytvořit nové přiřazení
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Nejvýše jedna revokace na plot v jednom bloku a žádná pro
+            // plot přiřazený ve stejném bloku
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Uložit starý stav pro undo
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Zkontrolovat, že alespoň jeden vstup je podepsán vlastníkem plotu
+    // Zkontrolovat, že alespoň jeden vstup je podepsán vlastníkem plotu prostým SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH witness je <signature> <pubkey>; poslední bajt podpisu
+            // je typ hashe. Samotný podpis kontroluje validace skriptu.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Marker autorizuje pouze prostý `SIGHASH_ALL`: `NONE` a `SINGLE` se nezavazují k výstupu OP_RETURN a `ALL|ANYONECANPAY` je vyloučen jako záměrně přísnější pravidlo.
 
 **Implementace:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Přiřazení a revokace mají konfigurovatelná aktivační zpoždění pro prev
 
 ```cpp
 // Konsensuální parametry (konfigurovatelné pro každou síť)
-// Příklad: 30 bloků = ~1 hodina při 2minutovém čase bloku
-consensus.nForgingAssignmentDelay;   // Zpoždění aktivace přiřazení
-consensus.nForgingRevocationDelay;   // Zpoždění aktivace revokace
+// Hodnoty pro mainnet/testnet (2minutový čas bloku); regtest používá 4 a 8
+consensus.nForgingAssignmentDelay = 30;    // Zpoždění aktivace přiřazení (~1 hodina)
+consensus.nForgingRevocationDelay = 720;   // Zpoždění aktivace revokace (~1 den)
 ```
 
 **Přechody stavů:**
@@ -288,17 +306,25 @@ Prováděno v `src/validation.cpp` s plným přístupem ke stavu řetězce a mem
 
 #### Validace přiřazení
 
-1. **Vlastnictví plotu:** Transakce musí být podepsána vlastníkem plotu
+1. **Vlastnictví plotu:** Transakce musí být podepsána vlastníkem plotu (prostý SIGHASH_ALL)
 2. **Stav plotu:** Plot musí být UNASSIGNED (0) nebo REVOKED (4)
-3. **Konflikty v mempoolu:** Žádné jiné přiřazení pro tento plot v mempoolu (vyhrává první-vidět)
+3. **Konflikty v mempoolu:** Žádné jiné přiřazení pro tento plot v mempoolu (`assignment-conflict`), ledaže jej tato transakce nahrazuje prostřednictvím RBF
 
 #### Validace revokace
 
-1. **Vlastnictví plotu:** Transakce musí být podepsána vlastníkem plotu
+1. **Vlastnictví plotu:** Transakce musí být podepsána vlastníkem plotu (prostý SIGHASH_ALL)
 2. **Aktivní přiřazení:** Plot musí být pouze ve stavu ASSIGNED (2)
-3. **Konflikty v mempoolu:** Žádná jiná revokace pro tento plot v mempoolu
+3. **Konflikty v mempoolu:** Žádná jiná revokace pro tento plot v mempoolu (`revocation-conflict`), ledaže ji tato transakce nahrazuje prostřednictvím RBF
+
+Transakce přiřazení a revokace sestavené peněženkou signalizují RBF, takže u uvízlé transakce lze navýšit poplatek. Balíčky se kontrolují stejným způsobem: dvě transakce v jednom balíčku nesmí cílit na stejný plot (`package-assignment-conflict`).
 
 **Implementace:** `src/validation.cpp:PreChecks()`
+
+### Vyřazování z mempoolu
+
+Po připojení bloku nebo dokončení reorgu vyřadí `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` z mempoolu transakce přiřazení a revokace, které stav plotu v následující výšce již nepřipouští (například druhé přiřazení pro plot, který byl právě v bloku přiřazen).
+
+**Implementace:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Tok validace
 
@@ -363,50 +389,25 @@ Validace bloku zůstává autoritativní pro konsenzus.
 Když je zavoláno `view.Flush()` během připojení bloku:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Zapsat změny coinů do základu
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Zapsat změny přiřazení atomicky
-    if (fOk && !dirtyPlots.empty()) {
-        // Shromáždit dirty přiřazení
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Zapsat do databáze
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Shromáždit řádky přiřazení všech dirty plotů
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Jediné volání předá coiny, zápisy přiřazení i tombstony základnímu view
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite při selhání vyhodí výjimku, takže pokud jsme zde, zápis byl potvrzen
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Dávkový zápis do databáze
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Jedna dávka LevelDB
-
-    // 1. Označit přechodový stav
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Zapsat všechny změny coinů
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Označit konzistentní stav
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMICKÝ COMMIT
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Přiřazení zapsána odděleně, ale ve stejném kontextu databázové transakce
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Označit přechodový stav
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Zapsat všechny změny coinů (velké flushe se dělí do několika dávek)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Přidat změny přiřazení do poslední dávky
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Označit konzistentní stav
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (při selhání vyhodí výjimku)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // množina klíčů řádků (plot, height, txid)
+{
+    // Zapsat řádky historie, přeskočit řádky, které budou vzápětí smazány
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Smazat řádky označené tombstonem; každý tombstone určuje svůj fyzický řádek
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementace:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementace:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Garance atomicity
 
-Co je atomické:
-- Všechny změny coinů v rámci bloku jsou zapsány atomicky
-- Všechny změny přiřazení v rámci bloku jsou zapsány atomicky
-- Databáze zůstává konzistentní při pádech
-
-**Aktuální omezení:**
-- Coiny a přiřazení jsou zapsány v **oddělených** dávkových operacích LevelDB
-- Obě operace probíhají během `view.Flush()`, ale ne v jediném atomickém zápisu
-- V praxi: Obě dávky se dokončí rychle za sebou před fsync disku
-- Riziko je minimální: Obě by musely být přehrány ze stejného bloku při obnově po pádu
-
-**Poznámka:** Toto se liší od původního architektonického plánu, který volal po jediné sjednocené dávce. Aktuální implementace používá dvě dávky, ale udržuje konzistenci prostřednictvím existujících mechanismů obnovy po pádu Bitcoin Core (marker DB_HEAD_BLOCKS).
+- Zápisy a mazání přiřazení jdou do poslední dávky coinů a jsou potvrzeny atomicky spolu s markerem `DB_BEST_BLOCK`
+- Coiny a přiřazení nejsou nikdy zapisovány v oddělených operacích
+- Je-li flush přerušen, obnova po pádu Bitcoin Core pomocí `DB_HEAD_BLOCKS` přehraje dotčené bloky a znovu sestaví coiny i přiřazení z dat bloků (`ApplyAssignmentEffectsForReplay` v `src/pocx/assignments/replay.cpp`)
 
 ## Zpracování reorgů
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Cache přiřazení
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → čekající řádky přiřazení
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Sledovat modifikované ploty
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Sledovat mazání
-    mutable size_t cachedAssignmentsUsage{0};  // Sledování paměti
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstony: řádky (plot, height, txid) ke smazání při flush
+    mutable size_t cachedAssignmentsUsage{0};              // Sledování paměti
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Zrušit tombstone pro stejný fyzický řádek (tx znovu vytěžena ve stejné výšce)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Odstranit řádek z pendingAssignments, pokud tam je
+        // 2. Označit tombstonem každý již zapsaný řádek s tímto txid podle jeho fyzického klíče
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Zalogovat varování, pokud přiřazení nebylo nalezeno ani na jednom místě
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Nahradit existující čekající řádek pro toto txid na místě (zachovává jeden
+        // řádek na plot a txid); přidat na konec jen tehdy, když žádný neexistuje
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Vrací aktuální stav přiřazení pro adresu plotu:
+Vrací potvrzený stav přiřazení pro adresu plotu, a to na aktuálním tipu nebo ve volitelné výšce `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Vrací aktuální stav přiřazení pro adresu plotu:
 }
 ```
 
+- Revokované přiřazení navíc uvádí `revocation_txid`, `revocation_height` a `revocation_effective_height`
+- Plot bez přiřazení vrací `has_assignment: false`, `state: "UNASSIGNED"` a prázdnou `forging_address`
+- Pokud je `height` vynecháno a mempool obsahuje nepotvrzené přiřazení nebo revokaci pro daný plot, je přidán objekt `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` pouze u přiřazení). Všechna ostatní pole nadále odpovídají potvrzenému stavu.
+
 **Implementace:** `src/pocx/rpc/assignments.cpp`
 
 ### Příkazy peněženky (vyžadují peněženku)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Vytvoří transakci přiřazení:
 - Automaticky vybírá největší UTXO z adresy plotu pro prokázání vlastnictví
-- Sestaví transakci s výstupem OP_RETURN + vrácení zbytku
+- Sestaví transakci s výstupem OP_RETURN + vrácení zbytku (vrácení zbytku se vynechá, pokud by šlo o dust)
 - Podepíše klíčem vlastníka plotu
 - Vyšle do sítě
+
+Vrací `txid`, `hex`, `plot_address` a `forging_address`. Volitelný parametr `fee_rate` se udává v BTCX/kvB.
 
 **Implementace:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Vytvoří transakci revokace:
 - Automaticky vybírá největší UTXO z adresy plotu pro prokázání vlastnictví
-- Sestaví transakci s výstupem OP_RETURN + vrácení zbytku
+- Sestaví transakci s výstupem OP_RETURN + vrácení zbytku (vrácení zbytku se vynechá, pokud by šlo o dust)
 - Podepíše klíčem vlastníka plotu
 - Vyšle do sítě
 
+Vrací `txid`, `hex` a `plot_address`.
+
 **Implementace:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Odmítnuté transakce
+
+Pokud lokální mempool transakci nepřijme (například `plot-not-available-for-assignment`, `cannot-revoke-inactive` nebo konflikt v mempoolu), oba příkazy selžou s `RPC_TRANSACTION_REJECTED` a peněženka transakci opustí (abandon), takže její vstupy jsou opět utratitelné a později není znovu odesílána. S `-walletbroadcast=0` je transakce pouze zaznamenána v peněžence a žádná kontrola se neprovádí.
 
 ### Vytváření transakcí v peněžence
 
@@ -653,18 +660,18 @@ Proces vytváření transakcí v peněžence:
 
 ```cpp
 1. Parsovat a validovat adresy (musí být P2WPKH bech32)
-2. Najít největší UTXO z adresy plotu (prokazuje vlastnictví)
-3. Vytvořit dočasnou transakci s dummy výstupem
-4. Podepsat transakci (získat přesnou velikost s witness daty)
-5. Nahradit dummy výstup za OP_RETURN
-6. Upravit poplatky proporcionálně na základě změny velikosti
-7. Znovu podepsat finální transakci
-8. Vyslat do sítě
+2. Sestavit výstup OP_RETURN
+3. Určit sazbu poplatku; používají se pouze potvrzené coiny
+4. Začít největším UTXO z adresy plotu (prokazuje vlastnictví)
+5. Přidávat další vstupy z plotu, poté ostatní vstupy peněženky, dokud není pokryt poplatek
+6. Přidat výstup pro vrácení zbytku, nebo jej vynechat, pokud by zbytek byl dust
+7. Podepsat jednou s SIGHASH_ALL
+8. RPC transakci potvrdí (commit) a vyšle do sítě
 ```
 
 **Klíčový poznatek:** Peněženka musí utratit z adresy plotu pro prokázání vlastnictví, takže automaticky vynucuje výběr coinů z této adresy.
 
-**Implementace:** `src/pocx/assignments/transactions.cpp`
+**Implementace:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Struktura souborů
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/přehrání efektů přiřazení
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (cesta reorg)
     │   ├── transactions.h         # API pro vytváření transakcí v peněžence
-    │   └── transactions.cpp       # Funkce peněženky create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # RPC příkazy uzlu (bez peněženky)
@@ -731,19 +738,6 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 ## Aktuální omezení a budoucí práce
 
-### Omezení atomicity
-
-**Aktuálně:** Coiny a přiřazení zapsány v oddělených dávkách LevelDB během `view.Flush()`
-
-**Dopad:** Teoretické riziko nekonzistence, pokud dojde k pádu mezi dávkami
-
-**Zmírnění:**
-- Obě dávky se dokončí rychle před fsync
-- Obnova po pádu Bitcoin Core používá marker DB_HEAD_BLOCKS
-- V praxi: Nikdy nepozorováno při testování
-
-**Budoucí vylepšení:** Sjednotit do jediné dávkové operace LevelDB
-
 ### Prořezávání historie přiřazení
 
 **Aktuálně:** Všechna přiřazení uložena neomezeně
@@ -777,22 +771,23 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 ### Pravidla vytvoření přiřazení
 
-1. **Vlastnictví:** Transakce musí být podepsána vlastníkem plotu
+1. **Vlastnictví:** Transakce musí být podepsána vlastníkem plotu (P2WPKH vstup z adresy plotu, prostý SIGHASH_ALL)
 2. **Stav:** Plot musí být ve stavu UNASSIGNED nebo REVOKED
 3. **Formát:** Platný OP_RETURN s markerem POCX + 2× 20bajtové adresy
-4. **Unikátnost:** Jedno aktivní přiřazení na plot najednou
+4. **Unikátnost:** Jedno aktivní přiřazení na plot najednou a nejvýše jedno přiřazení na plot v jednom bloku
 
 ### Pravidla revokace
 
-1. **Vlastnictví:** Transakce musí být podepsána vlastníkem plotu
-2. **Existence:** Přiřazení musí existovat a nesmí být již revokováno
+1. **Vlastnictví:** Transakce musí být podepsána vlastníkem plotu (P2WPKH vstup z adresy plotu, prostý SIGHASH_ALL)
+2. **Stav:** Plot musí být ve stavu ASSIGNED (nikoliv ASSIGNING, REVOKING nebo REVOKED)
 3. **Formát:** Platný OP_RETURN s markerem XCOP + 20bajtová adresa
+4. **Unikátnost:** Nejvýše jedna revokace na plot v jednom bloku a žádná pro plot přiřazený ve stejném bloku
 
 ### Pravidla aktivace
 
 - **Aktivace přiřazení:** `assignment_height + nForgingAssignmentDelay`
 - **Aktivace revokace:** `revocation_height + nForgingRevocationDelay`
-- **Zpoždění:** Konfigurovatelné pro každou síť (např. 30 bloků = ~1 hodina při 2minutovém čase bloku)
+- **Zpoždění:** Konfigurovatelné pro každou síť (mainnet/testnet: 30 bloků ≈ 1 hodina pro přiřazení, 720 bloků ≈ 1 den pro revokace; regtest: 4 a 8)
 
 ### Validace bloku
 

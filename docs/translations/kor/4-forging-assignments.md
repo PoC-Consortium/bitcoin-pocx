@@ -26,9 +26,9 @@
 
 ```
 입력:
-  [0]: 플롯 소유자가 제어하는 모든 UTXO (소유권 증명 + 수수료 지불)
-       플롯 소유자의 개인키로 서명해야 함
-  [1+]: 수수료 충당을 위한 선택적 추가 입력
+  적어도 하나의 입력이 플롯 주소의 P2WPKH 출력을 지출해야 하며,
+  일반 SIGHASH_ALL로 서명되어야 함 (소유권 증명 + 수수료 지불).
+  지갑은 이 입력을 첫 번째에 배치하며, 추가 입력으로 수수료를 충당할 수 있음.
 
 출력:
   [0]: OP_RETURN (POCX 마커 + 플롯 주소 + 포징 주소)
@@ -45,9 +45,9 @@
 
 ```
 입력:
-  [0]: 플롯 소유자가 제어하는 모든 UTXO (소유권 증명 + 수수료 지불)
-       플롯 소유자의 개인키로 서명해야 함
-  [1+]: 수수료 충당을 위한 선택적 추가 입력
+  적어도 하나의 입력이 플롯 주소의 P2WPKH 출력을 지출해야 하며,
+  일반 SIGHASH_ALL로 서명되어야 함 (소유권 증명 + 수수료 지불).
+  지갑은 이 입력을 첫 번째에 배치하며, 추가 입력으로 수수료를 충당할 수 있음.
 
 출력:
   [0]: OP_RETURN (XCOP 마커 + 플롯 주소)
@@ -71,7 +71,7 @@
 
 - 표준 Bitcoin 트랜잭션 (프로토콜 변경 없음)
 - OP_RETURN 출력은 증명 가능하게 지출 불가 (UTXO 세트에 추가되지 않음)
-- 플롯 소유권이 플롯 주소에서 input[0]의 서명으로 증명됨
+- 플롯 소유권이 플롯 주소에서 지출하는 임의의 입력에 대한 SIGHASH_ALL 서명으로 증명됨
 - 저렴한 비용 (~200 바이트, 일반적으로 <0.0001 BTC 수수료)
 - 지갑이 소유권 증명을 위해 플롯 주소에서 가장 큰 UTXO를 자동 선택
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' 접두사: COutPoint -> Coin
 │
 └─ 할당 상태 (PoCX 추가)
-   └─ 'A' 접두사: (plot_address, assignment_txid) -> ForgingAssignment
+   └─ 'A' 접두사: (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
        └─ 전체 이력: 시간에 따른 플롯당 모든 할당
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // 플롯 상태 확인 (UNASSIGNED 또는 REVOKED여야 함)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // 블록당 플롯별 최대 하나의 할당
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // 새 할당 생성
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // 블록당 플롯별 최대 하나의 취소, 그리고 같은 블록에서
+            // 할당된 플롯에 대한 취소는 불가
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // 실행 취소를 위해 이전 상태 저장
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // 적어도 하나의 입력이 플롯 소유자에 의해 서명되었는지 확인
+    // 적어도 하나의 입력이 플롯 소유자에 의해 일반 SIGHASH_ALL로 서명되었는지 확인
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH 증인은 <signature> <pubkey>이며, 서명의 마지막
+            // 바이트가 해시 타입임. 서명 자체는 스크립트 검증이 확인함.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+일반 `SIGHASH_ALL`만 마커를 승인합니다: `NONE`과 `SINGLE`은 OP_RETURN 출력에 커밋하지 않으며, `ALL|ANYONECANPAY`는 의도적으로 더 엄격한 규칙으로서 제외됩니다.
 
 **구현:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // 합의 매개변수 (네트워크별 구성 가능)
-// 예: 30 블록 = 2분 블록 시간으로 ~1시간
-consensus.nForgingAssignmentDelay;   // 할당 활성화 지연
-consensus.nForgingRevocationDelay;   // 취소 활성화 지연
+// 메인넷/테스트넷 값 (2분 블록 시간); regtest는 4와 8 사용
+consensus.nForgingAssignmentDelay = 30;    // 할당 활성화 지연 (~1시간)
+consensus.nForgingRevocationDelay = 720;   // 취소 활성화 지연 (~1일)
 ```
 
 **상태 전환:**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // 취소 활성화 지연
 
 #### 할당 검증
 
-1. **플롯 소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함
+1. **플롯 소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함 (일반 SIGHASH_ALL)
 2. **플롯 상태:** 플롯이 UNASSIGNED (0) 또는 REVOKED (4) 상태여야 함
-3. **멤풀 충돌:** 멤풀에 이 플롯에 대한 다른 할당이 없음 (먼저 본 것이 우선)
+3. **멤풀 충돌:** 멤풀에 이 플롯에 대한 다른 할당이 없음 (`assignment-conflict`), 단 이 트랜잭션이 RBF로 그것을 대체하는 경우는 예외
 
 #### 취소 검증
 
-1. **플롯 소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함
+1. **플롯 소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함 (일반 SIGHASH_ALL)
 2. **활성 할당:** 플롯이 ASSIGNED (2) 상태만이어야 함
-3. **멤풀 충돌:** 멤풀에 이 플롯에 대한 다른 취소가 없음
+3. **멤풀 충돌:** 멤풀에 이 플롯에 대한 다른 취소가 없음 (`revocation-conflict`), 단 이 트랜잭션이 RBF로 그것을 대체하는 경우는 예외
+
+지갑이 생성한 할당 및 취소 트랜잭션은 RBF를 신호하므로, 멈춰 있는 트랜잭션의 수수료를 올릴 수 있습니다. 패키지도 같은 방식으로 검사됩니다: 한 패키지 안의 두 트랜잭션이 동일한 플롯을 대상으로 할 수 없습니다 (`package-assignment-conflict`).
 
 **구현:** `src/validation.cpp:PreChecks()`
+
+### 멤풀 퇴출
+
+블록이 연결되거나 재구성이 완료된 후, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()`이 다음 높이에서 플롯 상태가 더 이상 허용하지 않는 할당 및 취소 트랜잭션을 멤풀에서 퇴출합니다 (예: 방금 블록에서 할당된 플롯에 대한 두 번째 할당).
+
+**구현:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### 검증 흐름
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 블록 연결 중 `view.Flush()`가 호출될 때:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. 코인 변경을 베이스에 쓰기
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. 할당 변경을 원자적으로 쓰기
-    if (fOk && !dirtyPlots.empty()) {
-        // 더티 할당 수집
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // 데이터베이스에 쓰기
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // 모든 더티 플롯의 할당 행 수집
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // 한 번의 호출로 코인, 할당 쓰기 및 툼스톤을 베이스 뷰에 전달
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite는 실패 시 예외를 던지므로, 여기에 도달했다면 쓰기가 커밋된 것임
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### 데이터베이스 배치 쓰기
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // 단일 LevelDB 배치
-
-    // 1. 전환 상태 표시
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. 모든 코인 변경 쓰기
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. 일관된 상태 표시
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. 원자적 커밋
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// 할당은 별도로 쓰지만 동일한 데이터베이스 트랜잭션 컨텍스트에서
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. 전환 상태 표시
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. 모든 코인 변경 쓰기 (큰 플러시는 여러 배치로 분할됨)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. 할당 변경을 마지막 배치에 추가
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. 일관된 상태 표시
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. 커밋 (실패 시 예외 발생)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // (plot, height, txid) 행 키의 집합
+{
+    // 이력 행 쓰기, 곧 삭제될 행은 건너뜀
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // 툼스톤 처리된 행 삭제; 각 툼스톤은 자신의 물리적 행을 지정함
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**구현:** `src/txdb.cpp:BatchWriteAssignments()`
+**구현:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### 원자성 보장
 
-**원자적인 것:**
-- 블록 내 모든 코인 변경이 원자적으로 기록됨
-- 블록 내 모든 할당 변경이 원자적으로 기록됨
-- 데이터베이스가 충돌에도 일관성 유지
-
-**현재 제한:**
-- 코인과 할당이 **별도의** LevelDB 배치 작업으로 기록됨
-- 두 작업 모두 `view.Flush()` 중에 발생하지만, 단일 원자적 쓰기가 아님
-- 실제로: 두 배치 모두 디스크 fsync 전에 빠르게 연속으로 완료됨
-- 위험은 최소: 충돌 복구 중 둘 다 동일한 블록에서 재생해야 함
-
-**참고:** 이것은 단일 통합 배치를 요구했던 원래 아키텍처 계획과 다릅니다. 현재 구현은 두 개의 배치를 사용하지만 Bitcoin Core의 기존 충돌 복구 메커니즘(DB_HEAD_BLOCKS 마커)을 통해 일관성을 유지합니다.
+- 할당 쓰기와 삭제는 마지막 코인 배치에 포함되어 `DB_BEST_BLOCK` 마커와 함께 원자적으로 커밋됨
+- 코인과 할당은 결코 별도의 작업으로 기록되지 않음
+- 플러시가 중단되면 Bitcoin Core의 `DB_HEAD_BLOCKS` 충돌 복구가 영향받은 블록을 재생하여, 블록 데이터로부터 코인과 할당을 모두 재구축함 (`src/pocx/assignments/replay.cpp`의 `ApplyAssignmentEffectsForReplay`)
 
 ## 재구성 처리
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // 할당 캐시
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // 플롯 -> 대기 중인 할당 행
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // 수정된 플롯 추적
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // 삭제 추적
-    mutable size_t cachedAssignmentsUsage{0};  // 메모리 추적
+    mutable DeletedAssignmentsSet deletedAssignments;      // 툼스톤: 플러시 시 삭제할 행 (plot, height, txid)
+    mutable size_t cachedAssignmentsUsage{0};              // 메모리 추적
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // 동일한 물리적 행에 대한 툼스톤 취소 (tx가 같은 높이에서 다시 채굴된 경우)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. pendingAssignments에 행이 있으면 제거
+        // 2. 이 txid를 가진 플러시된 모든 행을 물리적 키로 툼스톤 처리
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. 할당이 어느 쪽에서도 발견되지 않으면 경고 로그 기록
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // 이 txid에 대한 기존 대기 행을 제자리에서 교체 (플롯과 txid당
+        // 하나의 행 유지); 없을 때만 추가
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-플롯 주소에 대한 현재 할당 상태 반환:
+현재 팁 또는 선택적 `height`에서, 플롯 주소에 대한 확인된 할당 상태 반환:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ bitcoin-cli get_assignment "pocx1qplot..."
 }
 ```
 
+- 취소된 할당은 추가로 `revocation_txid`, `revocation_height` 및 `revocation_effective_height`를 보고함
+- 할당이 없는 플롯은 `has_assignment: false`, `state: "UNASSIGNED"` 및 빈 `forging_address`를 반환함
+- `height`가 생략되고 멤풀에 해당 플롯에 대한 미확인 할당 또는 취소가 있으면 `pending` 객체가 추가됨: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address`는 할당의 경우에만). 다른 모든 필드는 확인된 상태를 그대로 나타냄.
+
 **구현:** `src/pocx/rpc/assignments.cpp`
 
 ### 지갑 명령 (지갑 필요)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 할당 트랜잭션 생성:
 - 소유권 증명을 위해 플롯 주소에서 가장 큰 UTXO 자동 선택
-- OP_RETURN + 잔돈 출력으로 트랜잭션 빌드
+- OP_RETURN + 잔돈 출력으로 트랜잭션 빌드 (잔돈이 더스트가 되는 경우 생략됨)
 - 플롯 소유자의 키로 서명
 - 네트워크에 브로드캐스트
+
+`txid`, `hex`, `plot_address` 및 `forging_address`를 반환합니다. 선택적 `fee_rate`의 단위는 BTCX/kvB입니다.
 
 **구현:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 취소 트랜잭션 생성:
 - 소유권 증명을 위해 플롯 주소에서 가장 큰 UTXO 자동 선택
-- OP_RETURN + 잔돈 출력으로 트랜잭션 빌드
+- OP_RETURN + 잔돈 출력으로 트랜잭션 빌드 (잔돈이 더스트가 되는 경우 생략됨)
 - 플롯 소유자의 키로 서명
 - 네트워크에 브로드캐스트
 
+`txid`, `hex` 및 `plot_address`를 반환합니다.
+
 **구현:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### 거부된 트랜잭션
+
+로컬 멤풀이 트랜잭션을 수락하지 않으면 (예: `plot-not-available-for-assignment`, `cannot-revoke-inactive` 또는 멤풀 충돌), 두 명령 모두 `RPC_TRANSACTION_REJECTED`로 실패하고 지갑이 해당 트랜잭션을 포기하므로, 그 입력은 다시 지출 가능해지며 나중에 재제출되지 않습니다. `-walletbroadcast=0`인 경우 트랜잭션은 지갑에만 기록되며 검사는 수행되지 않습니다.
 
 ### 지갑 트랜잭션 생성
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. 주소 파싱 및 검증 (P2WPKH bech32이어야 함)
-2. 플롯 주소에서 가장 큰 UTXO 찾기 (소유권 증명)
-3. 더미 출력으로 임시 트랜잭션 생성
-4. 트랜잭션 서명 (증인 데이터로 정확한 크기 얻기)
-5. 더미 출력을 OP_RETURN으로 교체
-6. 크기 변경에 따라 수수료 비례 조정
-7. 최종 트랜잭션 재서명
-8. 네트워크에 브로드캐스트
+2. OP_RETURN 출력 빌드
+3. 수수료율 결정; 확인된 코인만 사용
+4. 플롯 주소에서 가장 큰 UTXO로 시작 (소유권 증명)
+5. 수수료가 충당될 때까지 추가 플롯 입력, 그다음 다른 지갑 입력을 추가
+6. 잔돈 출력 추가, 또는 잔돈이 더스트가 되는 경우 잔돈 없이 진행
+7. SIGHASH_ALL로 한 번 서명
+8. RPC가 트랜잭션을 커밋하고 브로드캐스트
 ```
 
 **핵심 통찰:** 지갑은 소유권을 증명하기 위해 플롯 주소에서 지출해야 하므로, 해당 주소에서 코인 선택을 자동으로 강제합니다.
 
-**구현:** `src/pocx/assignments/transactions.cpp`
+**구현:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## 파일 구조
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # 할당 효과의 재구성/리플레이
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (재구성 경로)
     │   ├── transactions.h         # 지갑 트랜잭션 생성 API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment 지갑 함수
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # 노드 RPC 명령 (지갑 없음)
@@ -731,19 +738,6 @@ src/
 
 ## 현재 제한 및 향후 작업
 
-### 원자성 제한
-
-**현재:** 코인과 할당이 `view.Flush()` 중 별도의 LevelDB 배치로 기록됨
-
-**영향:** 배치 사이에 충돌이 발생하면 불일치의 이론적 위험
-
-**완화:**
-- 두 배치 모두 fsync 전에 빠르게 완료됨
-- Bitcoin Core의 충돌 복구가 DB_HEAD_BLOCKS 마커 사용
-- 실제로: 테스트에서 관찰된 적 없음
-
-**향후 개선:** 단일 LevelDB 배치 작업으로 통합
-
 ### 할당 이력 정리
 
 **현재:** 모든 할당이 무기한 저장됨
@@ -777,22 +771,23 @@ src/
 
 ### 할당 생성 규칙
 
-1. **소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함
+1. **소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함 (플롯 주소의 P2WPKH 입력, 일반 SIGHASH_ALL)
 2. **상태:** 플롯이 UNASSIGNED 또는 REVOKED 상태여야 함
 3. **형식:** POCX 마커 + 2x 20바이트 주소가 있는 유효한 OP_RETURN
-4. **고유성:** 플롯당 한 번에 하나의 활성 할당
+4. **고유성:** 플롯당 한 번에 하나의 활성 할당, 그리고 블록당 플롯별 최대 하나의 할당
 
 ### 취소 규칙
 
-1. **소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함
-2. **존재:** 할당이 존재하고 이미 취소되지 않아야 함
+1. **소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함 (플롯 주소의 P2WPKH 입력, 일반 SIGHASH_ALL)
+2. **상태:** 플롯이 ASSIGNED 상태여야 함 (ASSIGNING, REVOKING 또는 REVOKED가 아님)
 3. **형식:** XCOP 마커 + 20바이트 주소가 있는 유효한 OP_RETURN
+4. **고유성:** 블록당 플롯별 최대 하나의 취소, 그리고 같은 블록에서 할당된 플롯에 대한 취소는 불가
 
 ### 활성화 규칙
 
 - **할당 활성화:** `assignment_height + nForgingAssignmentDelay`
 - **취소 활성화:** `revocation_height + nForgingRevocationDelay`
-- **지연:** 네트워크별 구성 가능 (예: 30 블록 = 2분 블록 시간으로 ~1시간)
+- **지연:** 네트워크별 구성 가능 (메인넷/테스트넷: 할당은 30 블록 ≈ 1시간, 취소는 720 블록 ≈ 1일; regtest: 4와 8)
 
 ### 블록 검증
 

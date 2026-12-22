@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **アドレスプレフィックス**（Base58）:
-- PUBKEY_ADDRESS: `85`（アドレスは'P'で始まる）
-- SCRIPT_ADDRESS: `90`（アドレスは'R'で始まる）
+- PUBKEY_ADDRESS: `85`（アドレスは'b'で始まる）
+- SCRIPT_ADDRESS: `90`（アドレスは'd'で始まる）
 - SECRET_KEY: `128`
 
 **ブロックタイミング**:
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **割り当てなし**: Coinbaseはプロットアドレス（proof.account_id）に支払い
 - **割り当てあり**: Coinbaseはフォージングアドレス（有効な署名者）に支払い
 
-**出力形式**: P2WPKHのみ
-- Coinbaseはbech32 SegWit v0アドレスに支払い必須
-- 有効な署名者の公開鍵から生成
+**出力形式**: デフォルトでP2WPKH
+- デフォルト: 有効な署名者への単一のP2WPKH（bech32 SegWit v0）出力
+- オプションの`coinbase_outputs`分割（`submit_nonce`を参照）: 列挙された出力に先に支払い、残額は有効な署名者へ
+- コンセンサスでは強制されない: ブロック検証はCoinbaseの宛先をチェックしない
 
 **割り当て解決**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **検証ルール**:
 - 送信された証明はスケーリングレベル ≥ 最小である必要
-- スケーリング > ターゲットの証明は受け入れられるが非効率
+- スケーリング > ターゲットの証明: 拒否（`bad-pocx-compression`）。受け入れられる範囲は[最小, ターゲット]
 - 最小未満の証明: 拒否（PoW不足）
 
 **境界取得**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### チェックポイント
 
-**ジェネシスチェックポイント**: 常にブロック0
+**チェックポイント**: なし（ベースのBitcoin Core v31にはチェックポイントメカニズムがない）
 
-**追加チェックポイント**: 現在未設定
-
-**将来**: メインネット進行に伴いチェックポイントを追加
+**最小チェーンワーク / Assume-Valid**: `nMinimumChainWork`と`defaultAssumeValid`は現在、メインネットとテストネットで未設定（ゼロ）
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### デフォルトディレクトリ
 
-**場所**: `.bitcoin/`（Bitcoin Coreと同じ）
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**場所**: `.bitcoin-pocx/`（Bitcoin Coreとは別）
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\`（`%APPDATA%\Bitcoin-PocX\`が既に存在する場合はそちらを使用）
 
 ### ディレクトリ内容
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # ブロックデータ
 │   ├── blk*.dat        # ブロックファイル
 │   ├── rev*.dat        # 取り消しデータ

@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Aadressi prefiksid** (Base58):
-- PUBKEY_ADDRESS: `85` (aadressid algavad 'P'-ga)
-- SCRIPT_ADDRESS: `90` (aadressid algavad 'R'-ga)
+- PUBKEY_ADDRESS: `85` (aadressid algavad 'b'-ga)
+- SCRIPT_ADDRESS: `90` (aadressid algavad 'd'-ga)
 - SECRET_KEY: `128`
 
 **Ploki ajastus**:
@@ -233,13 +233,14 @@ Poolnemine 3:  1.25000000 BTC  (plokid 3150000 - 4199999)
 - **Ülesannet pole**: Coinbase maksab graafiku aadressile (proof.account_id)
 - **Ülesandega**: Coinbase maksab sepistamise aadressile (efektiivne allkirjastaja)
 
-**Väljundi vorming**: Ainult P2WPKH
-- Coinbase peab maksma bech32 SegWit v0 aadressile
-- Genereeritakse efektiivse allkirjastaja avalikust võtmest
+**Väljundi vorming**: Vaikimisi P2WPKH
+- Vaikimisi: üks P2WPKH (bech32 SegWit v0) väljund efektiivsele allkirjastajale
+- Valikuline `coinbase_outputs` jaotus (vt `submit_nonce`): esmalt makstakse loetletud väljunditele, ülejääk läheb efektiivsele allkirjastajale
+- Konsensus seda ei jõusta: ploki valideerimine ei kontrolli coinbase'i sihtkohta
 
 **Ülesande lahendamine**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Skaleerimistasemed suurenevad **eksponentsiaalsel graafikul** poolnemise interva
 
 **Valideerimisreeglid**:
 - Esitatud tõestustel peab olema skaleerimistase >= miinimum
-- Tõestused skaleerimisega > sihtmärk aktsepteeritakse, kuid on ebatõhusad
+- Tõestused skaleerimisega > sihtmärk: lükatakse tagasi (`bad-pocx-compression`); aktsepteeritud vahemik on [miinimum, sihtmärk]
 - Tõestused alla miinimumi: lükatakse tagasi (ebapiisav PoW)
 
 **Piiride hankimine**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Kontrollpunktid
 
-**Genesise kontrollpunkt**: Alati plokk 0
+**Kontrollpunktid**: Puuduvad (Bitcoin Core v31 baasil pole kontrollpunktide mehhanismi)
 
-**Täiendavad kontrollpunktid**: Praegu pole konfigureeritud
-
-**Tulevik**: Kontrollpunkte lisatakse mainnet'i edenedes
+**Minimaalne ahelatöö / Assume-Valid**: `nMinimumChainWork` ja `defaultAssumeValid` on mainnet'is ja testnet'is praegu määramata (null)
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Vaikekataloog
 
-**Asukoht**: `.bitcoin/` (sama mis Bitcoin Core'il)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Asukoht**: `.bitcoin-pocx/` (eraldi Bitcoin Core'ist)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (kui `%APPDATA%\Bitcoin-PocX\` on juba olemas, kasutatakse seda)
 
 ### Kataloogi sisu
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Ploki andmed
 │   ├── blk*.dat        # Plokifailid
 │   ├── rev*.dat        # Tagasivõtmise andmed

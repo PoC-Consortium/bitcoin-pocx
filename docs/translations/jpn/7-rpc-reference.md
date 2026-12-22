@@ -23,7 +23,7 @@
 
 ### Mining RPCs
 
-Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+`get_mining_info`は`ENABLE_POCX=ON`でコンパイルされていれば常に利用可能です。`submit_nonce`はさらにウォレット有効ビルド（`ENABLE_WALLET`）を必要とします。 Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -39,17 +39,26 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 **戻り値**:
 ```json
 {
+  "blocks": 12344,                           // 数値、現在のブロック高さ
+  "currentblockweight": 4000,                // 数値、オプション（最後に組み立てられたブロック）
+  "currentblocktx": 0,                       // 数値、オプション（最後に組み立てられたブロック）
+  "pooledtx": 3,                             // 数値、mempoolトランザクション数
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // ネットワーク名
+  "signet_challenge": "5121...",             // 16進数、signetのみ
   "generation_signature": "abc123...",       // 16進数、64文字
   "base_target": 36650387592,                // 数値
   "height": 12345,                           // 数値、次のブロック高さ
   "block_hash": "def456...",                 // 16進数、前のブロック
   "target_quality": 18446744073709551615,    // uint64_max（すべての解を受け入れ）
   "minimum_compression_level": 1,            // 数値
-  "target_compression_level": 2              // 数値
+  "target_compression_level": 2,             // 数値
+  "warnings": []                             // 文字列の配列（ネットワークおよびブロックチェーンの警告）
 }
 ```
 
 **フィールド説明**:
+- `blocks`、`currentblockweight`、`currentblocktx`、`pooledtx`、`blockmintxfee`、`chain`、`signet_challenge`、`warnings`: Bitcoin Coreの`getmininginfo`と同じ一般的なノードフィールド
 - `generation_signature`: このブロック高さの決定論的マイニングエントロピー
 - `base_target`: 現在の難易度（高い = 簡単）
 - `height`: マイナーがターゲットとするブロック高さ
@@ -59,7 +68,7 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 - `target_compression_level`: 最適マイニングの推奨圧縮
 
 **エラーコード**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: ノードがまだ同期中
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: ノードがブロックをインポート中または再インデックス中（通常のネットワーク同期中には発生しない）
 
 **例**:
 ```bash
@@ -82,11 +91,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID（正確に40桁のhex文字 = 20バイト; アドレスは受け付けられない）
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID（正確に40桁のhex文字 = 20バイト; アドレスは受け付けられない）
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs`（配列、オプション）- プール支払い分割 `[{"address": "...", "amount_sat": n}, ...]`。残額（未割り当ての報酬とすべての手数料）は有効な署名者へ。省略時 = 有効な署名者への単一出力
 
 **戻り値**（成功時）:
 ```json
@@ -118,9 +128,10 @@ bitcoin-cli get_mining_info
    - ブロックはforge_timeに自動的に作成される
 
 **エラーコード**（`JSONRPCError`としてスロー）:
-- `RPC_INVALID_PARAMETER`: 無効なフォーマット（account_id、seed）または高さ不一致（`"Invalid height: expected X, got Y"`）
-- `RPC_VERIFY_REJECTED`: 生成署名不一致または証明検証失敗
-- `RPC_INVALID_ADDRESS_OR_KEY`: 有効な署名者の秘密鍵なし
+- `RPC_INVALID_PARAMETER`: 無効なフォーマット（account_id、seed）、高さ不一致（`"Invalid height: expected X, got Y"`）、[最小, ターゲット]の範囲外の圧縮レベル、または不正な形式の`coinbase_outputs`エントリ
+- `RPC_VERIFY_REJECTED`: ブロックハッシュ不一致、生成署名不一致、ベースターゲット不一致、または証明検証失敗
+- `RPC_INVALID_ADDRESS_OR_KEY`: 有効な署名者の秘密鍵なし、または`coinbase_outputs`内の無効なアドレス
+- `RPC_TYPE_ERROR`: `coinbase_outputs`内の`amount_sat`が範囲外
 - `RPC_WALLET_UNLOCK_NEEDED`: 有効な署名者の鍵を保持するウォレットがロックされている（`walletpassphrase`でロック解除）
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: 送信キューが満杯
 - `RPC_INTERNAL_ERROR`: PoCXスケジューラ初期化失敗
@@ -132,6 +143,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **例**:
 ```bash
@@ -176,7 +189,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -190,7 +204,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -211,6 +226,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**戻り値**（mempool内の保留中の操作、上記のいずれにも追加される）:
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending`は、`height`が指定されず、かつmempoolにそのプロットの未確認の割り当てまたは取り消しがある場合にのみ現れます。`type`は`"assignment"`または`"revocation"`で、`forging_address`は割り当ての場合にのみ存在します。他のすべてのフィールドは確認済みのビューのままです。
 
 **割り当て状態**:
 - `UNASSIGNED`: 割り当てなし
@@ -274,8 +307,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **エラーコード**:
 - `RPC_WALLET_NOT_FOUND`: ウォレット利用不可
 - `RPC_WALLET_UNLOCK_NEEDED`: ウォレットが暗号化されロック中
-- `RPC_WALLET_ERROR`: トランザクション作成失敗
-- `RPC_INVALID_ADDRESS_OR_KEY`: 無効なアドレス形式
+- `RPC_WALLET_ERROR`: トランザクション作成失敗（P2WPKHでないアドレス、プロットアドレスにコインなし、資金不足、手数料見積もり、署名）
+- `RPC_TRANSACTION_REJECTED`: ローカルのmempoolがトランザクションを拒否（例: `plot-not-available-for-assignment`、`assignment-conflict`）。ウォレットはそれを放棄するため、プロットのコインは再び支出可能になる
+
+`-walletbroadcast=0`の場合、トランザクションはウォレットに記録されるだけで送信されず、mempoolチェックも行われません。
 
 **例**:
 ```bash
@@ -319,7 +354,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - 出力: お釣りはウォレットに戻る
 
 **効果**:
-- 状態は即座にREVOKINGに遷移
+- 取り消しが確認されると状態はREVOKINGに遷移（それまで`get_assignment`は`pending`として報告）
 - フォージングアドレスは遅延期間中もフォージ可能
 - `nForgingRevocationDelay`ブロック後にREVOKEDになる
 - プロット所有者は取り消し有効後にフォージ可能
@@ -328,7 +363,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **エラーコード**:
 - `RPC_WALLET_NOT_FOUND`: ウォレット利用不可
 - `RPC_WALLET_UNLOCK_NEEDED`: ウォレットが暗号化されロック中
-- `RPC_WALLET_ERROR`: トランザクション作成失敗
+- `RPC_WALLET_ERROR`: トランザクション作成失敗（P2WPKHでないアドレス、プロットアドレスにコインなし、資金不足、手数料見積もり、署名）
+- `RPC_TRANSACTION_REJECTED`: ローカルのmempoolがトランザクションを拒否（例: `cannot-revoke-inactive`、`revocation-conflict`）。ウォレットはそれを放棄するため、プロットのコインは再び支出可能になる
+
+`-walletbroadcast=0`の場合、トランザクションはウォレットに記録されるだけで送信されず、mempoolチェックも行われません。
 
 **例**:
 ```bash
@@ -337,7 +375,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **注意**:
-- 冪等: アクティブな割り当てがなくても取り消し可能
+- 取り消せるのはASSIGNED状態のプロットのみ。他の状態では呼び出しは`RPC_TRANSACTION_REJECTED`で失敗し、トランザクションは放棄される
 - 一度送信した取り消しはキャンセル不可
 
 **実装**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -369,7 +407,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX追加フィールド**:
-- `time_since_last_block`（数値）- 前のブロックからの秒数（mediantimeを置換）
+- `time_since_last_block`（数値）- 前のブロックからの秒数（mediantimeと並んで追加）
 - `poc_time`（数値）- タイムベンドされたフォージ時間（秒）
 - `base_target`（数値）- PoCX難易度ベースターゲット
 - `generation_signature`（文字列16進数）- 生成署名
@@ -380,11 +418,11 @@ bitcoin-cli getdifficulty
   - `compression`（数値）- 使用されたスケーリングレベル
   - `quality`（数値）- 主張された品質値
 - `pubkey`（文字列16進数）- ブロック署名者の公開鍵（33バイト）
-- `signer_address`（文字列）- ブロック署名者のアドレス
+- `signer_address`（文字列、オプション）- ブロック署名者のアドレス（pubkeyが有効な場合のみ存在）
 - `signature`（文字列16進数）- ブロック署名（65バイト）
 
 **PoCX削除フィールド**:
-- `mediantime` - 削除（time_since_last_blockで置換）
+- `nonce`、`bits`、`target` - 削除（PoW固有。`mediantime`は保持される）
 
 **例**:
 ```bash
@@ -419,7 +457,7 @@ bitcoin-cli getblock <blockhash> 2  # tx詳細付きverbose
 - `difficulty` - PoCX計算を使用（容量ベース）
 
 **PoCX削除フィールド**:
-- `mediantime` - 削除
+- `bits`、`target` - 削除（PoW固有。`mediantime`は保持される）
 
 **例**:
 ```bash
@@ -427,6 +465,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **実装**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX追加フィールド**（chainstateごと）:
+- `base_target`（数値）- PoCX難易度ベースターゲット
+- `generation_signature`（文字列16進数）- PoCX生成署名
+
+**PoCX削除フィールド**:
+- `bits`、`target` - 削除（PoW固有）
+
+**実装**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX追加フィールド**:
+- `pocx_type`（文字列、オプション）- トランザクションがPoCX OP_RETURNマーカーを持つ場合は`assignment`または`revocation`。それ以外の場合は存在しない
+
+**実装**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -467,7 +527,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **代替**: `get_mining_info`（PoCX固有）を使用
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **ステータス**: 隠しコマンドとして利用可能（`generatetoaddress`、`generatetodescriptor`、`generateblock`はテスト用にregtestで機能。`generate`はBitcoin Coreと同様、常に`RPC_METHOD_NOT_FOUND`を返すスタブ）
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

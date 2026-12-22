@@ -71,11 +71,11 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 | Egység | Satoshi | Megjelenítés |
 |--------|---------|--------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI Beállítások**: Beállítások → Megjelenítés → Egység
+**GUI Beállítások**: Beállítások → Opciók… → Megjelenítés → Összegek megjelenítési egysége (macOS: Preferences)
 
 ---
 
@@ -114,7 +114,7 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
    - Mainnet/Testnet: 30 blokk (~1 óra)
    - Regtest: 4 blokk (~8 perc 120mp-es ütemezésnél)
 
-**Tranzakciós Díj**: Alapértelmezett 10× `minRelayFee` (testre szabható)
+**Tranzakciós Díj**: A GUI-ban rögzítetten 10× `minRelayFee`; a `create_assignment` / `revoke_assignment` RPC-k opcionális `fee_rate`-et fogadnak el
 
 **Tranzakció Szerkezet**:
 - Bemenet: UTXO a plot címről (tulajdonjog bizonyítása)
@@ -153,7 +153,7 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 
 **Cél**: Aktuális megbízás állapot lekérdezése bármely plot címhez.
 
-**Követelmények**: Nincs (csak olvasható, nem szükséges tárca)
+**Követelmények**: Betöltött tárca (csak olvasható, nem szükséges privát kulcs vagy feloldás). Tárca nélkül használja a `bitcoin-cli get_assignment` parancsot.
 
 **Lépések**:
 1. Válassza a "Megbízás Állapot Ellenőrzése" módot
@@ -188,18 +188,18 @@ Aktiválva a magasságon: 12030
 ```
 REVOKING - Visszavonás függőben
 Kovácsolási Cím: pocx1qforger... (még aktív)
-Megbízás létrehozva a magasságon: 12000
+Megbízás létrehozva: 12000, aktiválva: 12030
 Visszavonva a magasságon: 12300
-Visszavonás hatályos a magasságon: 13020 (50 blokk hátra)
+Visszavonás hatályossá válik: 13020 (50 blokk hátra)
 ```
 
 **Piros - REVOKED (VISSZAVONVA)**
 ```
 REVOKED - Megbízás visszavonva
 Korábban megbízva: pocx1qforger...
-Megbízás létrehozva a magasságon: 12000
+Megbízás létrehozva: 12000, aktiválva: 12030
 Visszavonva a magasságon: 12300
-Visszavonás hatályos a magasságon: 13020
+Visszavonás hatályos: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Visszavonás hatályos a magasságon: 13020
 
 **Részletek** (kattintáskor):
 - Tranzakció ID
-- Plot cím
-- Kovácsolási cím (OP_RETURN-ból elemezve)
-- Létrehozás magassága
-- Aktiválási magasság
+- Megbízás plot címe
+- Megbízás kovácsolási címe (OP_RETURN-ból elemezve)
+- Megbízás aktiválási magassága ("Megerősítésre vár" a megerősítésig)
 - Tranzakciós díj
 - Időbélyeg
 
@@ -235,8 +234,7 @@ Visszavonás hatályos a magasságon: 13020
 
 **Részletek** (kattintáskor):
 - Tranzakció ID
-- Plot cím
-- Visszavonás magassága
+- Visszavonás plot címe
 - Visszavonás hatályossági magassága
 - Tranzakciós díj
 - Időbélyeg
@@ -246,7 +244,7 @@ Visszavonás hatályos a magasságon: 13020
 **Elérhető Szűrők**:
 - "Összes" (alapértelmezett, tartalmazza a megbízásokat/visszavonásokat)
 - Dátum tartomány
-- Összeg tartomány
+- Minimum összeg
 - Keresés cím szerint
 - Keresés tranzakció ID szerint
 - Keresés címke szerint (ha a cím címkézett)
@@ -274,9 +272,9 @@ Visszavonás hatályos a magasságon: 13020
 - 20 bájtos kulcs hash
 
 **NEM Támogatott**:
-- P2PKH (örökség, "1"-gyel kezdődő)
-- P2SH (burkolt SegWit, "3"-mal kezdődő)
-- P2TR (Taproot, "bc1p"-vel kezdődő)
+- P2PKH (örökség, mainneten "b"-vel kezdődő)
+- P2SH (burkolt SegWit, mainneten "d"-vel kezdődő)
+- P2TR (Taproot, "pocx1p"-vel kezdődő)
 
 **Indoklás**: A PoCX blokk aláírások specifikus witness v0 formátumot igényelnek a bizonyíték validációhoz.
 
@@ -302,7 +300,7 @@ Visszavonás hatályos a magasságon: 13020
 - "Nincs elérhető érme a plot címen. Nem lehet bizonyítani a tulajdonjogot."
 - "Nem lehet tranzakciókat létrehozni csak-figyelő tárcával"
 - "Tárca nem elérhető"
-- "Tárca zárolva" (RPC-ből)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC-ből)
 
 ---
 
@@ -402,7 +400,7 @@ server=1
 
 **Ok**: Tárca nem birtokolja a címet
 **Megoldás**:
-- Importálja a privát kulcsot `importprivkey` RPC-vel
+- Importálja a privát kulcsot `importdescriptors` RPC-vel (pl. egy `wpkh(<WIF>)` descriptorral)
 - Vagy használjon másik, a tárca által birtokolt plot címet
 
 #### "Megbízás már létezik ehhez a plothoz"
@@ -413,21 +411,21 @@ server=1
 2. Várjon a visszavonási késleltetésre (720 blocks mainnet/testnet))
 3. Hozzon létre új megbízást
 
-#### "Cím formátum nem támogatott"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Ok**: Cím nem P2WPKH bech32
 **Megoldás**:
 - Használjon "pocx1q" (mainnet) vagy "tpocx1q" (testnet) kezdetű címeket
 - Generáljon új címet, ha szükséges: `getnewaddress "" "bech32"`
 
-#### "Tranzakciós díj túl alacsony"
+#### "min relay fee not met"
 
 **Ok**: Hálózati mempool torlódás vagy díj túl alacsony a továbbításhoz
 **Megoldás**:
 - Növelje a díj ráta paramétert
 - Várjon a mempool kiürülésére
 
-#### "Megbízás még nem aktív"
+#### "ASSIGNING - Megbízás aktiválásra vár"
 
 **Ok**: Aktiválási késleltetés még nem telt le
 **Megoldás**:
@@ -457,7 +455,7 @@ server=1
 2. **Cím Tulajdonjog Ellenőrzése**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Ellenőrizze: "iswatchonly": false, "ismine": true
+   # Ellenőrizze: "ismine": true, "solvable": true
    ```
 
 3. **Megbízás Állapot Ellenőrzése**:
@@ -488,9 +486,8 @@ server=1
 - Csak plot tulajdonos hozhat létre/vonhat vissza megbízásokat
 
 **Biztonsági Mentés**:
-- Rendszeres tárca mentés (`dumpwallet` vagy `backupwallet`)
+- Rendszeres tárca mentés (`backupwallet`)
 - wallet.dat tárolása biztonságos helyen
-- Helyreállítási mondatok rögzítése, ha HD tárcát használ
 
 ### Kovácsolási Cím Delegálás
 

@@ -26,9 +26,9 @@ See dokument kirjeldab **implementeeritud** PoCX sepistamisülesannete süsteemi
 
 ```
 Sisendid:
-  [0]: Mis tahes UTXO, mida kontrollib graafikuomanik (tõestab omandi + maksab tasud)
-       Peab olema allkirjastatud graafikuomaniku privaatvõtmega
-  [1+]: Valikulised lisasisendid tasude katteks
+  Vähemalt üks sisend peab kulutama graafiku aadressi P2WPKH väljundit,
+  allkirjastatud lihtsa SIGHASH_ALL-iga (tõestab omandi + maksab tasud).
+  Rahakott paneb selle sisendi esimeseks; lisasisendid võivad katta tasusid.
 
 Väljundid:
   [0]: OP_RETURN (POCX marker + graafiku aadress + sepistamise aadress)
@@ -45,9 +45,9 @@ Väljundid:
 
 ```
 Sisendid:
-  [0]: Mis tahes UTXO, mida kontrollib graafikuomanik (tõestab omandi + maksab tasud)
-       Peab olema allkirjastatud graafikuomaniku privaatvõtmega
-  [1+]: Valikulised lisasisendid tasude katteks
+  Vähemalt üks sisend peab kulutama graafiku aadressi P2WPKH väljundit,
+  allkirjastatud lihtsa SIGHASH_ALL-iga (tõestab omandi + maksab tasud).
+  Rahakott paneb selle sisendi esimeseks; lisasisendid võivad katta tasusid.
 
 Väljundid:
   [0]: OP_RETURN (XCOP marker + graafiku aadress)
@@ -71,7 +71,7 @@ Väljundid:
 
 - Standardsed Bitcoin tehingud (protokollimuudatusi pole)
 - OP_RETURN väljundid on tõestatavalt kulutamatud (ei lisata kunagi UTXO kogumisse)
-- Graafiku omand tõestatakse allkirjaga sisendil[0] graafiku aadressilt
+- Graafiku omand tõestatakse SIGHASH_ALL allkirjaga mis tahes sisendil, mis kulutab graafiku aadressilt
 - Madal kulu (~200 baiti, tavaliselt <0.0001 BTC tasu)
 - Rahakott valib automaatselt suurima UTXO graafiku aadressilt omandi tõestamiseks
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' prefiks: COutPoint -> Coin
 │
 └─ Ülesannete olek (PoCX lisandused)
-   └─ 'A' prefiks: (plot_address, assignment_txid) -> ForgingAssignment
+   └─ 'A' prefiks: (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
        └─ Täielik ajalugu: kõik ülesanded graafiku kohta aja jooksul
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Kontrolli graafiku olekut (peab olema UNASSIGNED või REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Kõige rohkem üks ülesanne graafiku kohta plokis
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Loo uus ülesanne
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Kõige rohkem üks tühistamine graafiku kohta plokis ja mitte ühtegi
+            // samas plokis määratud graafikule
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Salvesta vana olek tagasivõtmiseks
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Kontrolli, et vähemalt üks sisend on allkirjastatud graafikuomaniku poolt
+    // Kontrolli, et vähemalt üks sisend on allkirjastatud graafikuomaniku poolt lihtsa SIGHASH_ALL-iga
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH tunnistaja on <signature> <pubkey>; allkirja viimane
+            // bait on räsitüüp. Allkirja ennast kontrollib skripti valideerimine.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Markerit volitab ainult lihtne `SIGHASH_ALL`: `NONE` ja `SINGLE` ei seo allkirja OP_RETURN väljundiga ning `ALL|ANYONECANPAY` on välistatud teadlikult rangema reeglina.
 
 **Implementatsioon:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // Konsensuse parameetrid (konfigureeritavad võrgu kohta)
-// Näide: 30 plokki = ~1 tund 2-minutilise plokkide ajaga
-consensus.nForgingAssignmentDelay;   // Ülesande aktiveerimise viivitus
-consensus.nForgingRevocationDelay;   // Tühistamise aktiveerimise viivitus
+// Mainnet'i/testnet'i väärtused (2-minutiline plokiaeg); regtest kasutab 4 ja 8
+consensus.nForgingAssignmentDelay = 30;    // Ülesande aktiveerimise viivitus (~1 tund)
+consensus.nForgingRevocationDelay = 720;   // Tühistamise aktiveerimise viivitus (~1 päev)
 ```
 
 **Oleku üleminekud:**
@@ -288,17 +306,25 @@ Tehakse failis `src/validation.cpp` täieliku ahela oleku ja mempool'i juurdepä
 
 #### Ülesande valideerimine
 
-1. **Graafiku omand:** Tehing peab olema allkirjastatud graafikuomaniku poolt
+1. **Graafiku omand:** Tehing peab olema allkirjastatud graafikuomaniku poolt (lihtne SIGHASH_ALL)
 2. **Graafiku olek:** Graafik peab olema UNASSIGNED (0) või REVOKED (4)
-3. **Mempool'i konfliktid:** Pole teist ülesannet sellele graafikule mempool'is (esimene saadetu võidab)
+3. **Mempool'i konfliktid:** Pole teist ülesannet sellele graafikule mempool'is (`assignment-conflict`), välja arvatud juhul, kui see tehing asendab selle RBF-i kaudu
 
 #### Tühistamise valideerimine
 
-1. **Graafiku omand:** Tehing peab olema allkirjastatud graafikuomaniku poolt
+1. **Graafiku omand:** Tehing peab olema allkirjastatud graafikuomaniku poolt (lihtne SIGHASH_ALL)
 2. **Aktiivne ülesanne:** Graafik peab olema ainult ASSIGNED (2) olekus
-3. **Mempool'i konfliktid:** Pole teist tühistamist sellele graafikule mempool'is
+3. **Mempool'i konfliktid:** Pole teist tühistamist sellele graafikule mempool'is (`revocation-conflict`), välja arvatud juhul, kui see tehing asendab selle RBF-i kaudu
+
+Rahakoti loodud ülesande- ja tühistamistehingud signaliseerivad RBF-i, nii et kinnijäänud tehingu tasu saab tõsta. Pakette kontrollitakse samamoodi: kaks tehingut ühes paketis ei tohi sihtida sama graafikut (`package-assignment-conflict`).
 
 **Implementatsioon:** `src/validation.cpp:PreChecks()`
+
+### Mempool'ist väljatõrjumine
+
+Pärast ploki ühendamist või ümberkorralduse lõppemist tõrjub `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` mempool'ist välja ülesande- ja tühistamistehingud, mida graafiku olek järgmisel kõrgusel enam ei luba (näiteks teine ülesanne graafikule, mis just selles plokis määrati).
+
+**Implementatsioon:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Valideerimise voog
 
@@ -363,50 +389,25 @@ Ploki valideerimine jääb konsensuse jaoks autoriteediks.
 Kui `view.Flush()` kutsutakse ploki ühendamise ajal:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Kirjuta mündimuudatused baasi
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Kirjuta ülesande muudatused aatomiliselt
-    if (fOk && !dirtyPlots.empty()) {
-        // Kogu muudetud ülesanded
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Kirjuta andmebaasi
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Kogu kõigi muudetud graafikute ülesanderead
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Üks kutse annab mündid, ülesannete kirjutused ja kustutusmärked baasvaatele
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite viskab ebaõnnestumisel erindi, seega siia jõudmine tähendab, et kirjutus on kinnitatud
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Andmebaasi pakkkirjutamine
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Üks LevelDB pakk
-
-    // 1. Märgi üleminekuolek
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Kirjuta kõik mündimuudatused
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Märgi järjepidev olek
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. AATOMILINE COMMIT
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Ülesanded kirjutatakse eraldi, kuid samas andmebaasi tehingu kontekstis
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Märgi üleminekuolek
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Kirjuta kõik mündimuudatused (suured flush'id jagatakse mitmeks pakiks)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Lisa ülesande muudatused viimasesse pakki
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Märgi järjepidev olek
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (ebaõnnestumisel viskab erindi)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // (plot, height, txid) reavõtmete hulk
+{
+    // Kirjuta ajaloo read, jättes vahele read, mis kohe kustutatakse
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Kustuta kustutusmärkega read; iga kustutusmärge nimetab oma füüsilise rea
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementatsioon:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementatsioon:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Aatomilisuse garantiid
 
-**Mis on aatomiline:**
-- Kõik mündimuudatused ploki sees kirjutatakse aatomiliselt
-- Kõik ülesande muudatused ploki sees kirjutatakse aatomiliselt
-- Andmebaas jääb järjepidevaks kokkujooksmiste korral
-
-**Praegune piirang:**
-- Mündid ja ülesanded kirjutatakse **eraldi** LevelDB pakkoperatsioonides
-- Mõlemad operatsioonid toimuvad `view.Flush()` ajal, kuid mitte ühes aatomilises kirjutamises
-- Praktikas: Mõlemad pakid lõpetavad kiiresti enne ketta fsync'i
-- Risk on minimaalne: Mõlemaid tuleks kokkujooksmisel taasesitada samast plokist
-
-**Märkus:** See erineb algsest arhitektuuriplaanist, mis nõudis üht ühendatud pakki. Praegune implementatsioon kasutab kahte pakki, kuid säilitab järjepidevuse läbi Bitcoin Core'i olemasolevate kokkujooksmise taastamismehhanismide (DB_HEAD_BLOCKS marker).
+- Ülesannete kirjutused ja kustutamised lähevad viimasesse müntide pakki ja kinnitatakse aatomiliselt koos `DB_BEST_BLOCK` markeriga
+- Münte ja ülesandeid ei kirjutata kunagi eraldi operatsioonides
+- Kui flush katkeb, taasesitab Bitcoin Core'i `DB_HEAD_BLOCKS` kokkujooksmise taaste mõjutatud plokid, ehitades nii mündid kui ka ülesanded plokiandmetest uuesti üles (`ApplyAssignmentEffectsForReplay` failis `src/pocx/assignments/replay.cpp`)
 
 ## Ümberkorralduste käsitlemine
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Ülesannete vahemälud
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // graafik -> ootel ülesanderead
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Jälgi muudetud graafikuid
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Jälgi kustutamisi
-    mutable size_t cachedAssignmentsUsage{0};  // Mälu jälgimine
+    mutable DeletedAssignmentsSet deletedAssignments;      // Kustutusmärked: read (plot, height, txid), mis flush'il kustutatakse
+    mutable size_t cachedAssignmentsUsage{0};              // Mälu jälgimine
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Tühista sama füüsilise rea kustutusmärge (tx kaevandati uuesti samal kõrgusel)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Eemalda rida pendingAssignments'ist, kui see seal on
+        // 2. Märgi iga selle txid-ga flush'itud rida kustutatuks selle füüsilise võtme järgi
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Logi hoiatus, kui ülesannet ei leitud kummastki kohast
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Asenda selle txid olemasolev ootel rida kohapeal (säilitab ühe
+        // rea graafiku ja txid kohta); lisa lõppu ainult siis, kui seda pole
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Tagastab praeguse ülesande oleku graafiku aadressi jaoks:
+Tagastab graafiku aadressi kinnitatud ülesande oleku praegusel tipul või valikulisel kõrgusel `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Tagastab praeguse ülesande oleku graafiku aadressi jaoks:
 }
 ```
 
+- Tühistatud ülesanne tagastab lisaks väljad `revocation_txid`, `revocation_height` ja `revocation_effective_height`
+- Ülesandeta graafik tagastab `has_assignment: false`, `state: "UNASSIGNED"` ja tühja `forging_address` välja
+- Kui `height` on ära jäetud ja mempool'is on graafiku jaoks kinnitamata ülesanne või tühistamine, lisatakse objekt `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` ainult ülesannete puhul). Kõik muud väljad kajastavad endiselt kinnitatud vaadet.
+
 **Implementatsioon:** `src/pocx/rpc/assignments.cpp`
 
 ### Rahakoti käsud (rahakott vajalik)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Loob ülesande tehingu:
 - Valib automaatselt suurima UTXO graafiku aadressilt omandi tõestamiseks
-- Ehitab tehingu OP_RETURN + vahetusväljundiga
+- Ehitab tehingu OP_RETURN + vahetusväljundiga (vahetus jäetakse ära, kui see oleks tolm)
 - Allkirjastab graafikuomaniku võtmega
 - Edastab võrku
+
+Tagastab `txid`, `hex`, `plot_address` ja `forging_address`. Valikuline `fee_rate` on ühikus BTCX/kvB.
 
 **Implementatsioon:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Loob tühistamise tehingu:
 - Valib automaatselt suurima UTXO graafiku aadressilt omandi tõestamiseks
-- Ehitab tehingu OP_RETURN + vahetusväljundiga
+- Ehitab tehingu OP_RETURN + vahetusväljundiga (vahetus jäetakse ära, kui see oleks tolm)
 - Allkirjastab graafikuomaniku võtmega
 - Edastab võrku
 
+Tagastab `txid`, `hex` ja `plot_address`.
+
 **Implementatsioon:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Tagasilükatud tehingud
+
+Kui lokaalne mempool tehingut vastu ei võta (näiteks `plot-not-available-for-assignment`, `cannot-revoke-inactive` või mempool'i konflikt), ebaõnnestuvad mõlemad käsud veaga `RPC_TRANSACTION_REJECTED` ja rahakott hülgab tehingu, nii et selle sisendid on taas kulutatavad ja seda ei esitata hiljem uuesti. Valikuga `-walletbroadcast=0` salvestatakse tehing ainult rahakotti ja kontrolli ei tehta.
 
 ### Rahakoti tehingu loomine
 
@@ -653,18 +660,18 @@ Rahakoti tehingu loomise protsess:
 
 ```cpp
 1. Parsi ja valideeri aadressid (peavad olema P2WPKH bech32)
-2. Leia suurim UTXO graafiku aadressilt (tõestab omandi)
-3. Loo ajutine tehing dummy väljundiga
-4. Allkirjasta tehing (saa täpne suurus koos tunnistaja andmetega)
-5. Asenda dummy väljund OP_RETURN-iga
-6. Kohanda tasusid proportsionaalselt suuruse muutuse põhjal
-7. Allkirjasta lõplik tehing uuesti
-8. Edasta võrku
+2. Ehita OP_RETURN väljund
+3. Määra tasumäär; kasutatakse ainult kinnitatud münte
+4. Alusta suurima UTXO-ga graafiku aadressilt (tõestab omandi)
+5. Lisa täiendavaid graafiku sisendeid, seejärel muid rahakoti sisendeid, kuni tasu on kaetud
+6. Lisa vahetusväljund või jäta vahetus ära, kui see oleks tolm
+7. Allkirjasta üks kord SIGHASH_ALL-iga
+8. RPC teeb tehingule commit'i ja edastab selle võrku
 ```
 
 **Põhiline taipamine:** Rahakott peab kulutama graafiku aadressilt omandi tõestamiseks, seega sunnib see automaatselt mündi valiku sellelt aadressilt.
 
-**Implementatsioon:** `src/pocx/assignments/transactions.cpp`
+**Implementatsioon:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Failistruktuur
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Ümberkorralduse/kordusvõimaluse rakendamine ülesande mõjudele
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (ümberkorralduse tee)
     │   ├── transactions.h         # Rahakoti tehingu loomise API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment rahakoti funktsioonid
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Sõlme RPC käsud (ilma rahakotita)
@@ -731,19 +738,6 @@ Kus n = ülesannete arv graafiku kohta (tavaliselt väike, < 10)
 
 ## Praegused piirangud ja tulevane töö
 
-### Aatomilisuse piirang
-
-**Praegune:** Mündid ja ülesanded kirjutatakse eraldi LevelDB pakkides `view.Flush()` ajal
-
-**Mõju:** Teoreetiline risk ebajärjepidevuseks, kui kokkujooksmine toimub pakkide vahel
-
-**Leevendus:**
-- Mõlemad pakid lõpetavad kiiresti enne fsync'i
-- Bitcoin Core'i kokkujooksmise taastamine kasutab DB_HEAD_BLOCKS markerit
-- Praktikas: Pole kunagi täheldatud testimisel
-
-**Tulevane parandus:** Ühenda üheks LevelDB pakkoperatsiooniks
-
 ### Ülesannete ajaloo pügamine
 
 **Praegune:** Kõik ülesanded hoitakse määramata ajaks
@@ -777,22 +771,23 @@ Kus n = ülesannete arv graafiku kohta (tavaliselt väike, < 10)
 
 ### Ülesande loomise reeglid
 
-1. **Omand:** Tehing peab olema allkirjastatud graafikuomaniku poolt
+1. **Omand:** Tehing peab olema allkirjastatud graafikuomaniku poolt (P2WPKH sisend graafiku aadressilt, lihtne SIGHASH_ALL)
 2. **Olek:** Graafik peab olema UNASSIGNED või REVOKED olekus
 3. **Vorming:** Kehtiv OP_RETURN POCX markeriga + 2× 20-baidised aadressid
-4. **Unikaalsus:** Üks aktiivne ülesanne graafiku kohta korraga
+4. **Unikaalsus:** Üks aktiivne ülesanne graafiku kohta korraga ja kõige rohkem üks ülesanne graafiku kohta plokis
 
 ### Tühistamise reeglid
 
-1. **Omand:** Tehing peab olema allkirjastatud graafikuomaniku poolt
-2. **Olemasolu:** Ülesanne peab eksisteerima ja ei tohi olla juba tühistatud
+1. **Omand:** Tehing peab olema allkirjastatud graafikuomaniku poolt (P2WPKH sisend graafiku aadressilt, lihtne SIGHASH_ALL)
+2. **Olek:** Graafik peab olema ASSIGNED olekus (mitte ASSIGNING, REVOKING ega REVOKED)
 3. **Vorming:** Kehtiv OP_RETURN XCOP markeriga + 20-baidine aadress
+4. **Unikaalsus:** Kõige rohkem üks tühistamine graafiku kohta plokis ja mitte ühtegi samas plokis määratud graafikule
 
 ### Aktiveerimise reeglid
 
 - **Ülesande aktiveerimine:** `assignment_height + nForgingAssignmentDelay`
 - **Tühistamise aktiveerimine:** `revocation_height + nForgingRevocationDelay`
-- **Viivitused:** Konfigureeritavad võrgu kohta (nt 30 plokki = ~1 tund 2-minutilise plokkide ajaga)
+- **Viivitused:** Konfigureeritavad võrgu kohta (mainnet/testnet: 30 plokki ≈ 1 tund ülesannete jaoks, 720 plokki ≈ 1 päev tühistamiste jaoks; regtest: 4 ja 8)
 
 ### Ploki valideerimine
 

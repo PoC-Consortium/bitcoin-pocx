@@ -142,9 +142,9 @@ Quando un altro miner pubblica un blocco alla stessa altezza che stai minando:
 1. **Rilevamento**: Il tuo nodo identifica la competizione alla stessa altezza
 2. **Validazione**: Estrae e valida la qualità del blocco concorrente
 3. **Confronto**: Controlla se la tua qualità è migliore
-4. **Risposta**: Se migliore, forgia immediatamente il tuo blocco
+4. **Risposta**: Se migliore, rifiuta localmente il blocco concorrente (`pocx-defensive-forge`, senza penalizzazione del peer) e forgia immediatamente il tuo blocco
 
-**Risultato:** La rete riceve entrambi i blocchi e sceglie quello con la migliore qualità attraverso la risoluzione standard dei fork.
+**Risultato:** Il resto della rete riceve entrambi i blocchi e sceglie quello con la migliore qualità attraverso la risoluzione standard dei fork.
 
 ### Come funziona
 
@@ -157,9 +157,11 @@ Tempo 150s: Miner B (orologio +10s) forgia con qualità 1000
 Tempo 150s: Il tuo nodo riceve il blocco di Miner B
            → Rileva: stessa altezza, qualità 1000
            → Tu hai: qualità 800 (migliore!)
-           → Azione: Forgia immediatamente con timestamp corretto (150s)
+           → Azione: Rifiuta localmente il blocco di Miner B, forgia immediatamente
+           → Il timestamp del blocco viene avanzato della deadline residua affinché
+             il controllo della deadline sia superato (deve restare entro la tolleranza di 15s)
 
-Tempo 152s: La rete valida entrambi i blocchi
+Tempo 152s: Gli altri nodi validano entrambi i blocchi
            → Entrambi validi (entro tolleranza di 15s)
            → Qualità 800 vince (più basso = migliore)
            → Il tuo blocco diventa il tip della catena
@@ -215,7 +217,7 @@ La tua altezza di mining 100, il concorrente pubblica blocco 99
 **Utilizzo risorse:** Minimo
 - ~20 righe di logica core
 - Riutilizza l'infrastruttura di validazione esistente
-- Singola acquisizione di lock
+- Due brevi acquisizioni di mutex
 
 **Compatibilità:** Completa
 - Nessuna modifica alle regole di consenso
@@ -365,7 +367,7 @@ Un nodo **>15s indietro** è catastrofico:
 - PoCX evita deliberatamente di fare affidamento su fonti temporali interne alla rete
 - L'orologio di sistema è più affidabile del consenso dei peer
 - Gli operatori dovrebbero sincronizzarsi usando NTP o sorgente temporale esterna equivalente
-- I nodi monitorano la propria deriva ed emettono avvisi se l'orologio locale diverge dai timestamp dei blocchi recenti
+- I nodi monitorano la propria deriva ed emettono avvisi se l'orologio locale diverge di più di 10 secondi dall'offset temporale mediano riportato dai peer in uscita (solo avviso, l'orologio non viene mai regolato)
 
 ---
 
@@ -376,7 +378,7 @@ Un nodo **>15s indietro** è catastrofico:
 - Costante tolleranza futura: `src/chain.h`
 - Soglia di avviso: `src/node/timeoffsets.h`
 - Monitoraggio offset temporale: `src/node/timeoffsets.cpp`
-- Forging difensivo: `src/pocx/mining/scheduler.cpp`
+- Forging difensivo: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentazione correlata**:
 - Algoritmo Time Bending: [Capitolo 3: Consenso e mining](3-consensus-and-mining.md#calcolo-del-time-bending)

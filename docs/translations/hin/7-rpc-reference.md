@@ -44,6 +44,8 @@
 - माइनिंग RPCs कतार क्षमता द्वारा दर-सीमित
 - मानक RPC प्रमाणीकरण अभी भी आवश्यक
 
+`ENABLE_POCX=ON` के साथ कंपाइल करने पर `get_mining_info` हमेशा उपलब्ध रहता है; `submit_nonce` के लिए इसके अतिरिक्त वॉलेट-सक्षम बिल्ड (`ENABLE_WALLET`) आवश्यक है।
+
 **कार्यान्वयन**: `src/pocx/rpc/mining.cpp`
 
 ---
@@ -63,17 +65,26 @@
 **रिटर्न मान**:
 ```json
 {
+  "blocks": 12344,                           // संख्यात्मक, वर्तमान ब्लॉक ऊंचाई
+  "currentblockweight": 4000,                // संख्यात्मक, वैकल्पिक (अंतिम असेंबल किया गया ब्लॉक)
+  "currentblocktx": 0,                       // संख्यात्मक, वैकल्पिक (अंतिम असेंबल किया गया ब्लॉक)
+  "pooledtx": 3,                             // संख्यात्मक, mempool लेनदेन
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // नेटवर्क नाम
+  "signet_challenge": "5121...",             // हेक्स, केवल signet
   "generation_signature": "abc123...",       // हेक्स, 64 अक्षर
   "base_target": 36650387592,                // संख्यात्मक
   "height": 12345,                           // संख्यात्मक, अगले ब्लॉक की ऊंचाई
   "block_hash": "def456...",                 // हेक्स, पिछला ब्लॉक
   "target_quality": 18446744073709551615,    // uint64_max (सभी समाधान स्वीकृत)
   "minimum_compression_level": 1,            // संख्यात्मक
-  "target_compression_level": 2              // संख्यात्मक
+  "target_compression_level": 2,             // संख्यात्मक
+  "warnings": []                             // स्ट्रिंग्स की array (नेटवर्क और ब्लॉकचेन चेतावनियां)
 }
 ```
 
 **फ़ील्ड विवरण**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: सामान्य नोड फ़ील्ड, Bitcoin Core के `getmininginfo` के समान
 - `generation_signature`: इस ब्लॉक ऊंचाई के लिए नियतात्मक माइनिंग एन्ट्रॉपी
 - `base_target`: वर्तमान कठिनाई (उच्च = आसान)
 - `height`: माइनर्स को लक्षित करने वाली ब्लॉक ऊंचाई
@@ -83,7 +94,7 @@
 - `target_compression_level`: इष्टतम माइनिंग के लिए अनुशंसित compression
 
 **त्रुटि कोड**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: नोड अभी भी सिंक हो रहा है
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: नोड ब्लॉक इम्पोर्ट या reindex कर रहा है (सामान्य नेटवर्क सिंक के दौरान नहीं उठाया जाता)
 
 **उदाहरण**:
 ```bash
@@ -107,11 +118,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (ठीक 40 hex वर्ण = 20 बाइट्स; पता स्वीकार नहीं किया जाता)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (ठीक 40 hex वर्ण = 20 बाइट्स; पता स्वीकार नहीं किया जाता)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (array, optional) - पूल भुगतान विभाजन `[{"address": "...", "amount_sat": n}, ...]`; शेष राशि (अनावंटित पुरस्कार और सभी शुल्क) प्रभावी हस्ताक्षरकर्ता को जाती है। छोड़ने पर = प्रभावी हस्ताक्षरकर्ता को एकल आउटपुट
 
 **रिटर्न मान** (सफलता):
 ```json
@@ -141,9 +153,10 @@ bitcoin-cli get_mining_info
    - ब्लॉक स्वचालित रूप से forge_time पर बनाया जाएगा
 
 **त्रुटि कोड** (`JSONRPCError` के रूप में फेंके गए):
-- `RPC_INVALID_PARAMETER`: अमान्य प्रारूप (account_id, seed) या ऊंचाई बेमेल (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Generation signature बेमेल या प्रमाण सत्यापन विफल
-- `RPC_INVALID_ADDRESS_OR_KEY`: प्रभावी हस्ताक्षरकर्ता के लिए कोई निजी कुंजी नहीं
+- `RPC_INVALID_PARAMETER`: अमान्य प्रारूप (account_id, seed), ऊंचाई बेमेल (`"Invalid height: expected X, got Y"`), compression स्तर [न्यूनतम, target] के बाहर, या विकृत `coinbase_outputs` प्रविष्टि
+- `RPC_VERIFY_REJECTED`: ब्लॉक हैश बेमेल, generation signature बेमेल, base target बेमेल, या प्रमाण सत्यापन विफल
+- `RPC_INVALID_ADDRESS_OR_KEY`: प्रभावी हस्ताक्षरकर्ता के लिए कोई निजी कुंजी नहीं, या `coinbase_outputs` में अमान्य पता
+- `RPC_TYPE_ERROR`: `coinbase_outputs` में `amount_sat` सीमा से बाहर
 - `RPC_WALLET_UNLOCK_NEEDED`: प्रभावी हस्ताक्षरकर्ता की कुंजी रखने वाला वॉलेट लॉक है (`walletpassphrase` से अनलॉक करें)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: सबमिशन कतार भरी हुई
 - `RPC_INTERNAL_ERROR`: PoCX शेड्यूलर प्रारंभ करने में विफल
@@ -155,6 +168,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **उदाहरण**:
 ```bash
@@ -200,7 +215,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -214,7 +230,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -235,6 +252,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**रिटर्न मान** (mempool में लंबित ऑपरेशन, उपरोक्त में से किसी में भी जोड़ा जाता है):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` केवल तभी दिखाई देता है जब कोई `height` नहीं दिया गया हो और mempool में उस plot के लिए कोई अपुष्ट असाइनमेंट या निरस्तीकरण हो। `type` `"assignment"` या `"revocation"` होता है; `forging_address` केवल असाइनमेंट के लिए मौजूद होता है। अन्य सभी फ़ील्ड पुष्टि किया गया दृश्य ही रहते हैं।
 
 **असाइनमेंट स्थितियां**:
 - `UNASSIGNED`: कोई असाइनमेंट मौजूद नहीं
@@ -299,8 +334,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **त्रुटि कोड**:
 - `RPC_WALLET_NOT_FOUND`: कोई वॉलेट उपलब्ध नहीं
 - `RPC_WALLET_UNLOCK_NEEDED`: वॉलेट एन्क्रिप्टेड और लॉक
-- `RPC_WALLET_ERROR`: लेनदेन निर्माण विफल
-- `RPC_INVALID_ADDRESS_OR_KEY`: अमान्य पता प्रारूप
+- `RPC_WALLET_ERROR`: लेनदेन निर्माण विफल (गैर-P2WPKH पता, plot पते पर कोई coins नहीं, अपर्याप्त धनराशि, शुल्क अनुमान, हस्ताक्षर)
+- `RPC_TRANSACTION_REJECTED`: स्थानीय mempool ने लेनदेन अस्वीकार किया (जैसे `plot-not-available-for-assignment`, `assignment-conflict`); वॉलेट उसे छोड़ देता है (abandon), इसलिए plot coin फिर से खर्च किया जा सकता है
+
+`-walletbroadcast=0` के साथ लेनदेन केवल वॉलेट में दर्ज किया जाता है, सबमिट नहीं किया जाता, और कोई mempool जांच नहीं की जाती।
 
 **उदाहरण**:
 ```bash
@@ -345,7 +382,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Output: वॉलेट में Change लौटाया गया
 
 **प्रभाव**:
-- स्थिति तुरंत REVOKING में संक्रमित
+- निरस्तीकरण की पुष्टि होने पर स्थिति REVOKING में संक्रमित होती है (तब तक `get_assignment` इसे `pending` के रूप में दिखाता है)
 - फोर्जिंग पता विलंब अवधि के दौरान अभी भी फोर्ज कर सकता है
 - `nForgingRevocationDelay` ब्लॉक के बाद REVOKED बन जाता है
 - निरस्तीकरण प्रभावी होने के बाद Plot मालिक फोर्ज कर सकता है
@@ -354,7 +391,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **त्रुटि कोड**:
 - `RPC_WALLET_NOT_FOUND`: कोई वॉलेट उपलब्ध नहीं
 - `RPC_WALLET_UNLOCK_NEEDED`: वॉलेट एन्क्रिप्टेड और लॉक
-- `RPC_WALLET_ERROR`: लेनदेन निर्माण विफल
+- `RPC_WALLET_ERROR`: लेनदेन निर्माण विफल (गैर-P2WPKH पता, plot पते पर कोई coins नहीं, अपर्याप्त धनराशि, शुल्क अनुमान, हस्ताक्षर)
+- `RPC_TRANSACTION_REJECTED`: स्थानीय mempool ने लेनदेन अस्वीकार किया (जैसे `cannot-revoke-inactive`, `revocation-conflict`); वॉलेट उसे छोड़ देता है (abandon), इसलिए plot coin फिर से खर्च किया जा सकता है
+
+`-walletbroadcast=0` के साथ लेनदेन केवल वॉलेट में दर्ज किया जाता है, सबमिट नहीं किया जाता, और कोई mempool जांच नहीं की जाती।
 
 **उदाहरण**:
 ```bash
@@ -363,7 +403,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **नोट्स**:
-- Idempotent: कोई सक्रिय असाइनमेंट न होने पर भी निरस्त कर सकते हैं
+- केवल ASSIGNED plot को निरस्त किया जा सकता है; किसी अन्य स्थिति में कॉल `RPC_TRANSACTION_REJECTED` के साथ विफल होती है और लेनदेन छोड़ दिया जाता है
 - एक बार सबमिट करने के बाद निरस्तीकरण रद्द नहीं कर सकते
 
 **कार्यान्वयन**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -395,7 +435,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX जोड़े गए फ़ील्ड**:
-- `time_since_last_block` (संख्यात्मक) - पिछले ब्लॉक से सेकंड (mediantime की जगह लेता है)
+- `time_since_last_block` (संख्यात्मक) - पिछले ब्लॉक से सेकंड (mediantime के साथ जोड़ा गया)
 - `poc_time` (संख्यात्मक) - सेकंड में Time-bended फोर्ज समय
 - `base_target` (संख्यात्मक) - PoCX कठिनाई base target
 - `generation_signature` (स्ट्रिंग हेक्स) - Generation signature
@@ -406,11 +446,11 @@ bitcoin-cli getdifficulty
   - `compression` (संख्यात्मक) - उपयोग किया गया स्केलिंग स्तर
   - `quality` (संख्यात्मक) - दावा की गई गुणवत्ता मान
 - `pubkey` (स्ट्रिंग हेक्स) - ब्लॉक हस्ताक्षरकर्ता की सार्वजनिक कुंजी (33 बाइट्स)
-- `signer_address` (स्ट्रिंग) - ब्लॉक हस्ताक्षरकर्ता का पता
+- `signer_address` (स्ट्रिंग, वैकल्पिक) - ब्लॉक हस्ताक्षरकर्ता का पता (केवल तभी मौजूद जब pubkey वैध हो)
 - `signature` (स्ट्रिंग हेक्स) - ब्लॉक हस्ताक्षर (65 बाइट्स)
 
 **PoCX हटाए गए फ़ील्ड**:
-- `mediantime` - हटाया गया (time_since_last_block द्वारा प्रतिस्थापित)
+- `nonce`, `bits`, `target` - हटाए गए (PoW-विशिष्ट; `mediantime` बरकरार है)
 
 **उदाहरण**:
 ```bash
@@ -445,7 +485,7 @@ bitcoin-cli getblock <blockhash> 2  # tx विवरण के साथ verbos
 - `difficulty` - PoCX गणना उपयोग करता है (क्षमता-आधारित)
 
 **PoCX हटाए गए फ़ील्ड**:
-- `mediantime` - हटाया गया
+- `bits`, `target` - हटाए गए (PoW-विशिष्ट; `mediantime` बरकरार है)
 
 **उदाहरण**:
 ```bash
@@ -453,6 +493,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **कार्यान्वयन**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX जोड़े गए फ़ील्ड** (प्रति chainstate):
+- `base_target` (संख्यात्मक) - PoCX कठिनाई base target
+- `generation_signature` (स्ट्रिंग हेक्स) - PoCX generation signature
+
+**PoCX हटाए गए फ़ील्ड**:
+- `bits`, `target` - हटाए गए (PoW-विशिष्ट)
+
+**कार्यान्वयन**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX जोड़े गए फ़ील्ड**:
+- `pocx_type` (स्ट्रिंग, वैकल्पिक) - `assignment` या `revocation`, यदि लेनदेन में PoCX OP_RETURN मार्कर हो; अन्यथा अनुपस्थित
+
+**कार्यान्वयन**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -493,7 +555,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **विकल्प**: `get_mining_info` (PoCX-विशिष्ट) उपयोग करें
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Status**: छिपे हुए कमांड के रूप में उपलब्ध (`generatetoaddress`, `generatetodescriptor`, `generateblock` परीक्षण के लिए regtest में कार्यशील; `generate` एक stub है जो Bitcoin Core की तरह हमेशा `RPC_METHOD_NOT_FOUND` लौटाता है)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

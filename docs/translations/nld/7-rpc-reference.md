@@ -62,17 +62,26 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
 **Retourwaarden**:
 ```json
 {
+  "blocks": 12344,                           // numeriek, huidige blokhoogte
+  "currentblockweight": 4000,                // numeriek, optioneel (laatst samengestelde blok)
+  "currentblocktx": 0,                       // numeriek, optioneel (laatst samengestelde blok)
+  "pooledtx": 3,                             // numeriek, mempool-transacties
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // netwerknaam
+  "signet_challenge": "5121...",             // hex, alleen signet
   "generation_signature": "abc123...",       // hex, 64 tekens
   "base_target": 36650387592,                // numeriek
   "height": 12345,                           // numeriek, volgende blokhoogte
   "block_hash": "def456...",                 // hex, vorig blok
   "target_quality": 18446744073709551615,    // uint64_max (alle oplossingen geaccepteerd)
   "minimum_compression_level": 1,            // numeriek
-  "target_compression_level": 2              // numeriek
+  "target_compression_level": 2,             // numeriek
+  "warnings": []                             // array van strings (netwerk- en blockchainwaarschuwingen)
 }
 ```
 
 **Veldbeschrijvingen**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Algemene nodevelden, zoals in `getmininginfo` van Bitcoin Core
 - `generation_signature`: Deterministische mining-entropie voor deze blokhoogte
 - `base_target`: Huidige moeilijkheid (hoger = makkelijker)
 - `height`: Blokhoogte waar miners op moeten mikken
@@ -82,7 +91,7 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
 - `target_compression_level`: Aanbevolen compressie voor optimaal minen
 
 **Foutcodes**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node nog aan het synchroniseren
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node importeert of herindexeert blokken (wordt niet gegeven tijdens normale netwerksynchronisatie)
 
 **Voorbeeld**:
 ```bash
@@ -105,11 +114,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (exact 40 hex-tekens = 20 bytes; een adres wordt niet geaccepteerd)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (exact 40 hex-tekens = 20 bytes; een adres wordt niet geaccepteerd)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (array, optioneel) - Uitbetalingsverdeling voor pools `[{"address": "...", "amount_sat": n}, ...]`; het restant (niet-toegewezen beloning plus alle transactiekosten) gaat naar de effectieve ondertekenaar. Weggelaten = een enkele uitvoer naar de effectieve ondertekenaar
 
 **Retourwaarden** (succes):
 ```json
@@ -141,9 +151,10 @@ Er is geen `accepted`-veld. Bij afwijzing retourneert de RPC **geen** JSON-objec
    - Blok wordt automatisch gecreeerd op forge_time
 
 **Foutcodes** (gegooid als `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Ongeldig formaat (account_id, seed) of hoogte komt niet overeen (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Generatiehandtekening komt niet overeen of bewijsvalidatie gefaald
-- `RPC_INVALID_ADDRESS_OR_KEY`: Geen privesleutel voor effectieve ondertekenaar
+- `RPC_INVALID_PARAMETER`: Ongeldig formaat (account_id, seed), hoogte komt niet overeen (`"Invalid height: expected X, got Y"`), compressieniveau buiten [minimum, doel] of onjuist gevormd `coinbase_outputs`-item
+- `RPC_VERIFY_REJECTED`: Blokhash komt niet overeen, generatiehandtekening komt niet overeen, base target komt niet overeen of bewijsvalidatie gefaald
+- `RPC_INVALID_ADDRESS_OR_KEY`: Geen privesleutel voor effectieve ondertekenaar, of ongeldig adres in `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` buiten bereik in `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: De wallet met de sleutel van de effectieve ondertekenaar is vergrendeld (ontgrendel met `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Indieningswachtrij vol
 - `RPC_INTERNAL_ERROR`: PoCX-scheduler kon niet worden geinitialiseerd
@@ -155,6 +166,8 @@ Er is geen `accepted`-veld. Bij afwijzing retourneert de RPC **geen** JSON-objec
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Voorbeeld**:
 ```bash
@@ -199,7 +212,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -213,7 +227,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -234,6 +249,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Retourwaarden** (wachtende operatie in de mempool, toegevoegd aan elk van bovenstaande):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` verschijnt alleen wanneer geen `height` is opgegeven en de mempool een onbevestigde toewijzing of intrekking voor het plot bevat. `type` is `"assignment"` of `"revocation"`; `forging_address` is alleen aanwezig bij een toewijzing. Alle andere velden blijven de bevestigde weergave.
 
 **Toewijzingsstatussen**:
 - `UNASSIGNED`: Geen toewijzing bestaat
@@ -297,8 +330,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Foutcodes**:
 - `RPC_WALLET_NOT_FOUND`: Geen wallet beschikbaar
 - `RPC_WALLET_UNLOCK_NEEDED`: Wallet versleuteld en vergrendeld
-- `RPC_WALLET_ERROR`: Transactiecreatie gefaald
-- `RPC_INVALID_ADDRESS_OR_KEY`: Ongeldig adresformaat
+- `RPC_WALLET_ERROR`: Transactiecreatie gefaald (geen P2WPKH-adres, geen coins op plotadres, onvoldoende saldo, kostenschatting, ondertekening)
+- `RPC_TRANSACTION_REJECTED`: Lokale mempool heeft de transactie afgewezen (bijv. `plot-not-available-for-assignment`, `assignment-conflict`); de wallet laat de transactie vallen (abandon), zodat de plot-coin weer besteedbaar is
+
+Met `-walletbroadcast=0` wordt de transactie alleen in de wallet vastgelegd, niet ingediend, en vindt er geen mempool-controle plaats.
 
 **Voorbeeld**:
 ```bash
@@ -342,7 +377,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Uitvoer: Wisselgeld terug naar wallet
 
 **Effect**:
-- Status gaat onmiddellijk over naar REVOKING
+- Status gaat over naar REVOKING zodra de intrekking is bevestigd (tot dan meldt `get_assignment` deze als `pending`)
 - Forgingadres kan nog steeds forgen tijdens vertragingsperiode
 - Wordt REVOKED na `nForgingRevocationDelay` blokken
 - Ploteigenaar kan forgen na effectieve intrekking
@@ -351,7 +386,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Foutcodes**:
 - `RPC_WALLET_NOT_FOUND`: Geen wallet beschikbaar
 - `RPC_WALLET_UNLOCK_NEEDED`: Wallet versleuteld en vergrendeld
-- `RPC_WALLET_ERROR`: Transactiecreatie gefaald
+- `RPC_WALLET_ERROR`: Transactiecreatie gefaald (geen P2WPKH-adres, geen coins op plotadres, onvoldoende saldo, kostenschatting, ondertekening)
+- `RPC_TRANSACTION_REJECTED`: Lokale mempool heeft de transactie afgewezen (bijv. `cannot-revoke-inactive`, `revocation-conflict`); de wallet laat de transactie vallen (abandon), zodat de plot-coin weer besteedbaar is
+
+Met `-walletbroadcast=0` wordt de transactie alleen in de wallet vastgelegd, niet ingediend, en vindt er geen mempool-controle plaats.
 
 **Voorbeeld**:
 ```bash
@@ -360,7 +398,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Opmerkingen**:
-- Idempotent: kan intrekken zelfs als geen actieve toewijzing
+- Alleen een plot in ASSIGNED-status kan worden ingetrokken; in elke andere status mislukt de aanroep met `RPC_TRANSACTION_REJECTED` en laat de wallet de transactie vallen
 - Kan intrekking niet annuleren eenmaal ingediend
 
 **Implementatie**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -392,7 +430,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX toegevoegde velden**:
-- `time_since_last_block` (numeriek) - Seconden sinds vorig blok (vervangt mediantime)
+- `time_since_last_block` (numeriek) - Seconden sinds vorig blok (toegevoegd naast mediantime)
 - `poc_time` (numeriek) - Time-bended forgetijd in seconden
 - `base_target` (numeriek) - PoCX-moeilijkheid base target
 - `generation_signature` (string hex) - Generatiehandtekening
@@ -403,11 +441,11 @@ bitcoin-cli getdifficulty
   - `compression` (numeriek) - Gebruikt schaalniveau
   - `quality` (numeriek) - Geclaimde kwaliteitswaarde
 - `pubkey` (string hex) - Publieke sleutel van blokondertekenaar (33 bytes)
-- `signer_address` (string) - Adres van blokondertekenaar
+- `signer_address` (string, optioneel) - Adres van blokondertekenaar (alleen aanwezig als pubkey geldig is)
 - `signature` (string hex) - Blokhandtekening (65 bytes)
 
 **PoCX verwijderde velden**:
-- `mediantime` - Verwijderd (vervangen door time_since_last_block)
+- `nonce`, `bits`, `target` - Verwijderd (PoW-specifiek; `mediantime` blijft behouden)
 
 **Voorbeeld**:
 ```bash
@@ -442,7 +480,7 @@ bitcoin-cli getblock <blockhash> 2  # uitgebreid met tx-details
 - `difficulty` - Gebruikt PoCX-berekening (capaciteitsgebaseerd)
 
 **PoCX verwijderde velden**:
-- `mediantime` - Verwijderd
+- `bits`, `target` - Verwijderd (PoW-specifiek; `mediantime` blijft behouden)
 
 **Voorbeeld**:
 ```bash
@@ -450,6 +488,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Implementatie**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX toegevoegde velden** (per chainstate):
+- `base_target` (numeriek) - PoCX-moeilijkheid base target
+- `generation_signature` (string hex) - PoCX-generatiehandtekening
+
+**PoCX verwijderde velden**:
+- `bits`, `target` - Verwijderd (PoW-specifiek)
+
+**Implementatie**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX toegevoegde velden**:
+- `pocx_type` (string, optioneel) - `assignment` of `revocation` als de transactie een PoCX OP_RETURN-markering draagt; anders afwezig
+
+**Implementatie**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -490,7 +550,7 @@ De volgende PoW-specifieke RPC's zijn **uitgeschakeld** in PoCX-modus:
 - **Alternatief**: Gebruik `get_mining_info` (PoCX-specifiek)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Status**: Beschikbaar als verborgen opdrachten (`generatetoaddress`, `generatetodescriptor`, `generateblock` functioneel in regtest voor testen; `generate` is een stub die altijd `RPC_METHOD_NOT_FOUND` retourneert, zoals in Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

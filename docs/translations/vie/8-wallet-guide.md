@@ -71,11 +71,11 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 | Đơn vị | Satoshi | Hiển thị |
 |--------|---------|----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Cài đặt GUI**: Preferences → Display → Unit
+**Cài đặt GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -113,7 +113,7 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
    - Mainnet/Testnet: 30 khối (~1 giờ)
    - Regtest: 4 khối (~8 phút với khoảng cách 120 giây)
 
-**Phí Giao dịch**: Mặc định 10× `minRelayFee` (có thể tùy chỉnh)
+**Phí Giao dịch**: Cố định ở 10× `minRelayFee` trong GUI; các RPC `create_assignment` / `revoke_assignment` chấp nhận `fee_rate` tùy chọn
 
 **Cấu trúc Giao dịch**:
 - Input: UTXO từ địa chỉ plot (chứng minh quyền sở hữu)
@@ -152,7 +152,7 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 
 **Mục đích**: Truy vấn trạng thái ủy quyền hiện tại cho bất kỳ địa chỉ plot nào.
 
-**Yêu cầu**: Không (chỉ đọc, không cần ví)
+**Yêu cầu**: Ví đã tải (chỉ đọc, không cần khóa riêng hay mở khóa). Nếu không có ví, hãy dùng `bitcoin-cli get_assignment`.
 
 **Các Bước**:
 1. Chọn chế độ "Check Assignment Status"
@@ -187,18 +187,18 @@ Activated at height: 12030
 ```
 REVOKING - Thu hồi đang chờ
 Forging Address: pocx1qforger... (vẫn hoạt động)
-Assignment created at height: 12000
+Assignment created: 12000, activated: 12030
 Revoked at height: 12300
-Revocation effective at height: 13020 (còn 50 khối)
+Revocation becomes effective at: 13020 (còn 50 khối)
 ```
 
 **Đỏ - REVOKED**
 ```
 REVOKED - Ủy quyền đã thu hồi
 Previously assigned to: pocx1qforger...
-Assignment created at height: 12000
+Assignment created: 12000, activated: 12030
 Revoked at height: 12300
-Revocation effective at height: 13020
+Revocation effective: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Revocation effective at height: 13020
 
 **Chi tiết** (khi nhấp):
 - ID Giao dịch
-- Địa chỉ plot
-- Địa chỉ forging (phân tích từ OP_RETURN)
-- Tạo tại chiều cao
-- Chiều cao kích hoạt
+- Địa chỉ plot của ủy quyền
+- Địa chỉ forging của ủy quyền (phân tích từ OP_RETURN)
+- Chiều cao kích hoạt ủy quyền ("Pending confirmation" cho đến khi được xác nhận)
 - Phí giao dịch
 - Timestamp
 
@@ -234,8 +233,7 @@ Revocation effective at height: 13020
 
 **Chi tiết** (khi nhấp):
 - ID Giao dịch
-- Địa chỉ plot
-- Thu hồi tại chiều cao
+- Địa chỉ plot của thu hồi
 - Chiều cao thu hồi có hiệu lực
 - Phí giao dịch
 - Timestamp
@@ -245,7 +243,7 @@ Revocation effective at height: 13020
 **Bộ lọc Có sẵn**:
 - "All" (mặc định, bao gồm ủy quyền/thu hồi)
 - Phạm vi ngày
-- Phạm vi số lượng
+- Số lượng tối thiểu
 - Tìm theo địa chỉ
 - Tìm theo ID giao dịch
 - Tìm theo nhãn (nếu địa chỉ có nhãn)
@@ -273,9 +271,9 @@ Revocation effective at height: 13020
 - Key hash 20-byte
 
 **KHÔNG Hỗ trợ**:
-- P2PKH (legacy, bắt đầu với "1")
-- P2SH (wrapped SegWit, bắt đầu với "3")
-- P2TR (Taproot, bắt đầu với "bc1p")
+- P2PKH (legacy, bắt đầu với "b" trên mainnet)
+- P2SH (wrapped SegWit, bắt đầu với "d" trên mainnet)
+- P2TR (Taproot, bắt đầu với "pocx1p")
 
 **Lý do**: Chữ ký khối PoCX yêu cầu định dạng witness v0 cụ thể cho xác thực bằng chứng.
 
@@ -301,7 +299,7 @@ Revocation effective at height: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Wallet locked" (từ RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (từ RPC)
 
 ---
 
@@ -397,6 +395,7 @@ server=1
 
 ### Vấn đề Phổ biến
 
+- Import khóa riêng qua RPC `importdescriptors` (ví dụ một descriptor `wpkh(<WIF>)`)
 - Or use different plot address owned by wallet
 
 #### "Cannot create assignment: plot is in ... state"
@@ -407,21 +406,21 @@ server=1
 2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
 3. Create new assignment
 
-#### "Address format not supported"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Nguyên nhân**: Địa chỉ không phải P2WPKH bech32
 **Giải pháp**:
 - Sử dụng địa chỉ bắt đầu với "pocx1q" (mainnet) hoặc "tpocx1q" (testnet)
 - Tạo địa chỉ mới nếu cần: `getnewaddress "" "bech32"`
 
-#### "Transaction fee too low"
+#### "min relay fee not met"
 
 **Nguyên nhân**: Mempool mạng bị tắc nghẽn hoặc phí quá thấp để relay
 **Giải pháp**:
 - Tăng tham số tỷ lệ phí
 - Chờ mempool giảm tải
 
-#### "Assignment not yet active"
+#### "ASSIGNING - Assignment pending activation"
 
 **Nguyên nhân**: Độ trễ kích hoạt chưa kết thúc
 **Giải pháp**:
@@ -446,7 +445,7 @@ server=1
 2. **Xác minh Quyền sở hữu Địa chỉ**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Kiểm tra: "iswatchonly": false, "ismine": true
+   # Kiểm tra: "ismine": true, "solvable": true
    ```
 
 3. **Kiểm tra Trạng thái Ủy quyền**:
@@ -477,9 +476,8 @@ server=1
 - Chỉ chủ sở hữu plot có thể tạo/thu hồi ủy quyền
 
 **Sao lưu**:
-- Sao lưu ví thường xuyên (`dumpwallet` hoặc `backupwallet`)
+- Sao lưu ví thường xuyên (`backupwallet`)
 - Lưu wallet.dat ở vị trí an toàn
-- Ghi lại cụm từ khôi phục nếu sử dụng ví HD
 
 ### Ủy thác Địa chỉ Forging
 

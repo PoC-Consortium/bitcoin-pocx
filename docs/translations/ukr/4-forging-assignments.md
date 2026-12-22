@@ -26,9 +26,9 @@
 
 ```
 Входи:
-  [0]: Будь-який UTXO, контрольований власником плоту (доводить володіння + сплачує комісії)
-       Повинен бути підписаний приватним ключем власника плоту
-  [1+]: Опціональні додаткові входи для покриття комісії
+  Принаймні один вхід повинен витрачати вихід P2WPKH адреси плоту,
+  підписаний простим SIGHASH_ALL (доводить володіння + сплачує комісії).
+  Гаманець ставить цей вхід першим; подальші входи можуть покривати комісії.
 
 Виходи:
   [0]: OP_RETURN (маркер POCX + адреса плоту + адреса кування)
@@ -45,9 +45,9 @@
 
 ```
 Входи:
-  [0]: Будь-який UTXO, контрольований власником плоту (доводить володіння + сплачує комісії)
-       Повинен бути підписаний приватним ключем власника плоту
-  [1+]: Опціональні додаткові входи для покриття комісії
+  Принаймні один вхід повинен витрачати вихід P2WPKH адреси плоту,
+  підписаний простим SIGHASH_ALL (доводить володіння + сплачує комісії).
+  Гаманець ставить цей вхід першим; подальші входи можуть покривати комісії.
 
 Виходи:
   [0]: OP_RETURN (маркер XCOP + адреса плоту)
@@ -71,7 +71,7 @@
 
 - Стандартні транзакції Bitcoin (без змін протоколу)
 - Виходи OP_RETURN доказово невитрачувані (ніколи не додаються до набору UTXO)
-- Володіння плотом доводиться підписом на input[0] з адреси плоту
+- Володіння плотом доводиться підписом SIGHASH_ALL на будь-якому вході, що витрачає з адреси плоту
 - Низька вартість (~200 байтів, зазвичай <0.0001 BTC комісії)
 - Гаманець автоматично вибирає найбільший UTXO з адреси плоту для доведення володіння
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ Префікс 'C': COutPoint → Coin
 │
 └─ Стан призначень (доповнення PoCX)
-   └─ Префікс 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ Префікс 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Повна історія: всі призначення для плоту з часом
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Перевірка стану плоту (повинен бути UNASSIGNED або REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Щонайбільше одне призначення на плот у блоці
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Створення нового призначення
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Щонайбільше одне скасування на плот у блоці, і жодного для
+            // плоту, призначеного в тому самому блоці
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Збереження старого стану для скасування
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Перевірка, що принаймні один вхід підписаний власником плоту
+    // Перевірка, що принаймні один вхід підписаний власником плоту простим SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // Witness P2WPKH — це <signature> <pubkey>; останній байт підпису —
+            // тип хешу. Сам підпис перевіряє валідація скриптів.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Маркер авторизує лише простий `SIGHASH_ALL`: `NONE` і `SINGLE` не фіксують вихід OP_RETURN, а `ALL|ANYONECANPAY` виключено як навмисно суворіше правило.
 
 **Реалізація:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // Параметри консенсусу (настроювані для кожної мережі)
-// Приклад: 30 блоків = ~1 година з 2-хвилинним часом блоку
-consensus.nForgingAssignmentDelay;   // Затримка активації призначення
-consensus.nForgingRevocationDelay;   // Затримка активації скасування
+// Значення mainnet/testnet (2-хвилинний час блоку); regtest використовує 4 та 8
+consensus.nForgingAssignmentDelay = 30;    // Затримка активації призначення (~1 година)
+consensus.nForgingRevocationDelay = 720;   // Затримка активації скасування (~1 день)
 ```
 
 **Переходи стану:**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // Затримка активації ск
 
 #### Валідація призначення
 
-1. **Володіння плотом:** Транзакція повинна бути підписана власником плоту
+1. **Володіння плотом:** Транзакція повинна бути підписана власником плоту (простий SIGHASH_ALL)
 2. **Стан плоту:** Плот повинен бути UNASSIGNED (0) або REVOKED (4)
-3. **Конфлікти mempool:** Немає іншого призначення для цього плоту в mempool (виграє перший побачений)
+3. **Конфлікти mempool:** Немає іншого призначення для цього плоту в mempool (`assignment-conflict`), якщо тільки ця транзакція не замінює його через RBF
 
 #### Валідація скасування
 
-1. **Володіння плотом:** Транзакція повинна бути підписана власником плоту
+1. **Володіння плотом:** Транзакція повинна бути підписана власником плоту (простий SIGHASH_ALL)
 2. **Активне призначення:** Плот повинен бути лише в стані ASSIGNED (2)
-3. **Конфлікти mempool:** Немає іншого скасування для цього плоту в mempool
+3. **Конфлікти mempool:** Немає іншого скасування для цього плоту в mempool (`revocation-conflict`), якщо тільки ця транзакція не замінює його через RBF
+
+Транзакції призначень і скасувань, створені гаманцем, сигналізують RBF, тож для завислої транзакції можна підвищити комісію. Пакети перевіряються так само: дві транзакції в одному пакеті не можуть стосуватися одного плоту (`package-assignment-conflict`).
 
 **Реалізація:** `src/validation.cpp:PreChecks()`
+
+### Витіснення з mempool
+
+Після підключення блоку або завершення реорганізації `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` витісняє транзакції призначень і скасувань, які стан плоту більше не дозволяє на наступній висоті (наприклад, друге призначення для плоту, щойно призначеного в блоці).
+
+**Реалізація:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Потік валідації
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 Коли `view.Flush()` викликається під час підключення блоку:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Запис змін coins до бази
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Атомарний запис змін призначень
-    if (fOk && !dirtyPlots.empty()) {
-        // Збір dirty призначень
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Запис до бази даних
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Збір рядків призначень усіх dirty плотів
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Один виклик передає базовому view coins, записи призначень і позначки видалення (tombstones)
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite кидає виняток при збої, тож якщо дійшли сюди — запис зафіксовано
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Пакетний запис бази даних
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Один пакет LevelDB
-
-    // 1. Позначення стану переходу
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Запис усіх змін coins
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Позначення консистентного стану
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. АТОМАРНИЙ КОМІТ
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Призначення записуються окремо, але в тому ж контексті транзакції бази даних
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Позначення стану переходу
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Запис усіх змін coins (великі скидання розбиваються на кілька пакетів)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Додавання змін призначень до фінального пакета
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Позначення консистентного стану
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. КОМІТ (кидає виняток при збої)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // набір ключів рядків (plot, height, txid)
+{
+    // Запис рядків історії з пропуском рядків, які зараз буде стерто
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Стирання рядків із позначкою видалення; кожна позначка вказує свій фізичний рядок
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Реалізація:** `src/txdb.cpp:BatchWriteAssignments()`
+**Реалізація:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Гарантії атомарності
 
-✅ **Що атомарне:**
-- Усі зміни coins в межах блоку записуються атомарно
-- Усі зміни призначень в межах блоку записуються атомарно
-- База даних залишається консистентною при збоях
-
-⚠️ **Поточне обмеження:**
-- Coins та призначення записуються в **окремих** пакетних операціях LevelDB
-- Обидві операції відбуваються під час `view.Flush()`, але не в одному атомарному записі
-- На практиці: Обидва пакети завершуються швидко до fsync диска
-- Ризик мінімальний: Обидва потребували б відтворення з того ж блоку під час відновлення після збою
-
-**Примітка:** Це відрізняється від оригінального плану архітектури, який передбачав один уніфікований пакет. Поточна реалізація використовує два пакети, але підтримує консистентність через існуючі механізми відновлення після збоїв Bitcoin Core (маркер DB_HEAD_BLOCKS).
+- Записи та стирання призначень потрапляють у фінальний пакет coins і фіксуються атомарно разом із маркером `DB_BEST_BLOCK`
+- Coins та призначення ніколи не записуються окремими операціями
+- Якщо скидання перервано, відновлення після збоїв Bitcoin Core за `DB_HEAD_BLOCKS` відтворює зачеплені блоки, відбудовуючи і coins, і призначення з даних блоків (`ApplyAssignmentEffectsForReplay` у `src/pocx/assignments/replay.cpp`)
 
 ## Обробка реорганізацій
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Кеші призначень
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // плот → очікувані рядки призначень
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Відстеження змінених плотів
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Відстеження видалень
-    mutable size_t cachedAssignmentsUsage{0};  // Відстеження пам'яті
+    mutable DeletedAssignmentsSet deletedAssignments;      // Позначки видалення: рядки (plot, height, txid), які буде стерто при скиданні
+    mutable size_t cachedAssignmentsUsage{0};              // Відстеження пам'яті
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Зняття позначки видалення з того самого фізичного рядка (tx повторно включено на тій самій висоті)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Вилучення рядка з pendingAssignments, якщо він там є
+        // 2. Позначення на видалення кожного скинутого рядка з цим txid за його фізичним ключем
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Попередження в журналі, якщо призначення не знайдено в жодному з місць
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Заміна наявного очікуваного рядка для цього txid на місці (зберігає один
+        // рядок на плот і txid); додавання лише якщо такого немає
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Повертає поточний статус призначення для адреси плоту:
+Повертає підтверджений статус призначення для адреси плоту — на поточній верхівці або на опціональній висоті `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ bitcoin-cli get_assignment "pocx1qplot..."
 }
 ```
 
+- Скасоване призначення додатково повідомляє `revocation_txid`, `revocation_height` та `revocation_effective_height`
+- Плот без призначення повертає `has_assignment: false`, `state: "UNASSIGNED"` і порожній `forging_address`
+- Коли `height` не вказано і mempool містить непідтверджене призначення або скасування для плоту, додається об'єкт `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` лише для призначень). Усі інші поля залишаються підтвердженим поданням.
+
 **Реалізація:** `src/pocx/rpc/assignments.cpp`
 
 ### Команди гаманця (потрібен гаманець)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Створює транзакцію призначення:
 - Автоматично вибирає найбільший UTXO з адреси плоту для доведення володіння
-- Будує транзакцію з OP_RETURN + вихід решти
+- Будує транзакцію з OP_RETURN + вихід решти (решта опускається, якщо вона була б dust)
 - Підписує ключем власника плоту
 - Транслює в мережу
+
+Повертає `txid`, `hex`, `plot_address` та `forging_address`. Опціональний `fee_rate` задається в BTCX/kvB.
 
 **Реалізація:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Створює транзакцію скасування:
 - Автоматично вибирає найбільший UTXO з адреси плоту для доведення володіння
-- Будує транзакцію з OP_RETURN + вихід решти
+- Будує транзакцію з OP_RETURN + вихід решти (решта опускається, якщо вона була б dust)
 - Підписує ключем власника плоту
 - Транслює в мережу
 
+Повертає `txid`, `hex` та `plot_address`.
+
 **Реалізація:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Відхилені транзакції
+
+Якщо локальний mempool не приймає транзакцію (наприклад, `plot-not-available-for-assignment`, `cannot-revoke-inactive` або конфлікт у mempool), обидві команди завершуються помилкою `RPC_TRANSACTION_REJECTED`, а гаманець відмовляється від транзакції (abandon), тож її входи знову можна витрачати і вона не подається повторно пізніше. З `-walletbroadcast=0` транзакція лише записується в гаманці, і перевірка не виконується.
 
 ### Створення транзакцій гаманцем
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. Парсинг та валідація адрес (повинні бути P2WPKH bech32)
-2. Пошук найбільшого UTXO з адреси плоту (доводить володіння)
-3. Створення тимчасової транзакції з фіктивним виходом
-4. Підпис транзакції (отримання точного розміру з даними witness)
-5. Заміна фіктивного виходу на OP_RETURN
-6. Пропорційне коригування комісій на основі зміни розміру
-7. Повторний підпис фінальної транзакції
-8. Трансляція в мережу
+2. Побудова виходу OP_RETURN
+3. Визначення ставки комісії; використовуються лише підтверджені coins
+4. Початок із найбільшого UTXO з адреси плоту (доводить володіння)
+5. Додавання подальших входів плоту, потім інших входів гаманця, доки комісію не буде покрито
+6. Додавання виходу решти або робота без решти, якщо решта була б dust
+7. Один підпис із SIGHASH_ALL
+8. RPC фіксує та транслює транзакцію
 ```
 
 **Ключове розуміння:** Гаманець повинен витратити з адреси плоту для доведення володіння, тому він автоматично примушує вибір coins з цієї адреси.
 
-**Реалізація:** `src/pocx/assignments/transactions.cpp`
+**Реалізація:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Структура файлів
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Реорганізація/повтор ефектів призначень
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (шлях реоргу)
     │   ├── transactions.h         # API створення транзакцій гаманця
-    │   └── transactions.cpp       # Функції гаманця create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Команди RPC вузла (без гаманця)
@@ -731,19 +738,6 @@ src/
 
 ## Поточні обмеження та майбутня робота
 
-### Обмеження атомарності
-
-**Поточний стан:** Coins та призначення записуються в окремих пакетах LevelDB під час `view.Flush()`
-
-**Вплив:** Теоретичний ризик неконсистентності якщо збій відбудеться між пакетами
-
-**Пом'якшення:**
-- Обидва пакети завершуються швидко до fsync
-- Відновлення після збоїв Bitcoin Core використовує маркер DB_HEAD_BLOCKS
-- На практиці: Ніколи не спостерігалося в тестуванні
-
-**Майбутнє покращення:** Об'єднання в одну операцію пакету LevelDB
-
 ### Обрізання історії призначень
 
 **Поточний стан:** Усі призначення зберігаються необмежено
@@ -777,22 +771,23 @@ src/
 
 ### Правила створення призначення
 
-1. **Володіння:** Транзакція повинна бути підписана власником плоту
+1. **Володіння:** Транзакція повинна бути підписана власником плоту (вхід P2WPKH з адреси плоту, простий SIGHASH_ALL)
 2. **Стан:** Плот повинен бути в стані UNASSIGNED або REVOKED
 3. **Формат:** Валідний OP_RETURN з маркером POCX + 2x 20-байтові адреси
-4. **Унікальність:** Одне активне призначення на плот за раз
+4. **Унікальність:** Одне активне призначення на плот за раз і щонайбільше одне призначення на плот у блоці
 
 ### Правила скасування
 
-1. **Володіння:** Транзакція повинна бути підписана власником плоту
-2. **Існування:** Призначення повинно існувати і ще не бути скасованим
+1. **Володіння:** Транзакція повинна бути підписана власником плоту (вхід P2WPKH з адреси плоту, простий SIGHASH_ALL)
+2. **Стан:** Плот повинен бути в стані ASSIGNED (не ASSIGNING, REVOKING чи REVOKED)
 3. **Формат:** Валідний OP_RETURN з маркером XCOP + 20-байтова адреса
+4. **Унікальність:** Щонайбільше одне скасування на плот у блоці, і жодного для плоту, призначеного в тому самому блоці
 
 ### Правила активації
 
 - **Активація призначення:** `assignment_height + nForgingAssignmentDelay`
 - **Активація скасування:** `revocation_height + nForgingRevocationDelay`
-- **Затримки:** Настроювані для кожної мережі (напр., 30 блоків = ~1 година з 2-хвилинним часом блоку)
+- **Затримки:** Настроювані для кожної мережі (mainnet/testnet: 30 блоків ≈ 1 година для призначень, 720 блоків ≈ 1 день для скасувань; regtest: 4 та 8)
 
 ### Валідація блоку
 

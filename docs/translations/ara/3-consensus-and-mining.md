@@ -104,7 +104,7 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 - يستخدم المتوسط المتحرك للأهداف الأساسية الأخيرة
 - محدود لمنع تقلبات الصعوبة الشديدة
 
-**التنفيذ:** `src/consensus/params.h`، منطق تعديل الصعوبة في إنشاء الكتلة
+**التنفيذ:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (يُحسب في `src/node/blockstorage.cpp` عند إنشاء مدخلة فهرس الكتلة ويُخزَّن مؤقتاً في `CBlockIndex::nNextBaseTarget`)؛ حجم النافذة في `src/consensus/params.h`
 
 ### مستويات المقياس
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - يحافظ على هامش الأمان بين تكاليف إنشاء الرسم والبحث
 - أقصى مستوى مقياس: 255
 
-**التنفيذ:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**التنفيذ:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+تُعرض هنا الحقول الخاصة بـ PoCX فقط. تحمل الاستجابة أيضاً حقول `getmininginfo` القياسية: `blocks`، `pooledtx`، `blockmintxfee`، `chain`، `warnings`، واختيارياً `currentblockweight`، `currentblocktx`، `signet_challenge`.
+
 **التنفيذ:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **ملاحظات:**
-- لا أقفال محتجزة أثناء توليد الاستجابة
-- استحواذ السياق يتعامل مع `cs_main` داخلياً
-- `block_hash` مضمّن للمرجع لكن لا يُستخدم في التحقق
+- `cs_main` محتجز طوال مدة الاستدعاء
+- `target_quality` هو دائماً القيمة القصوى لـ uint64 (غير مستخدم)
+- `block_hash` هو تجزئة رأس السلسلة؛ يجب إعادته في `submit_nonce` وهو مؤشر القِدم
 
 ### 2. التعدين الخارجي
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **صيغة ملف الرسم:**
 - مبنية على صيغة POC2 (Burstcoin)
 - معززة بإصلاحات أمنية وتحسينات قابلية التوسع
-- راجع الإسناد في `CLAUDE.md`
 
 **تنفيذ المُعدّن:** خارجي (مثلاً، مبني على Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **المعلمات:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (اختياري)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (optional)
 ```
+
+- `raw_quality` استرشادي: تعيد العقدة حساب الجودة ولا تستخدم القيمة المُرسلة
+- `coinbase_outputs` تقسيم اختياري لمدفوعات المجمع، مصفوفة من `{address, amount_sat}`
+
+**النتيجة:** `{ "raw_quality": ..., "poc_time": ... }` (الجودة المحسوبة ووقت الصياغة المثني بالثواني)
 
 **تدفق التحقق (ترتيب محسّن):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // فحص الارتفاع
 if (height != context.height) reject;
 
+// فحص تجزئة الكتلة
+if (block_hash != context.block_hash) reject;
+
 // فحص توقيع التوليد
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### الخطوة 4: التحقق من المحفظة
 ```cpp
 // تحديد المُوقّع الفعال (مع مراعاة التعيينات)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// التحقق مما إذا كانت العقدة تملك المفتاح الخاص للمُوقّع الفعال
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// فحص كل محفظة مُحمّلة بحثاً عن المفتاح الخاص للمُوقّع الفعال
+// haveAccountKey() تُرجع Available أو Locked أو Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**دعم التعيين:** قد يُعيّن مالك الرسم حقوق الصياغة لعنوان آخر. يجب أن تملك المحفظة مفتاح المُوقّع الفعال، ليس بالضرورة مالك الرسم.
+**دعم التعيين:** قد يُعيّن مالك الرسم حقوق الصياغة لعنوان آخر. يجب أن تملك المحفظة مفتاح المُوقّع الفعال، ليس بالضرورة مالك الرسم. تكفي محفظة واحدة يتوفر فيها المفتاح؛ ويُبلَّغ عن المحفظة المقفلة بشكل منفصل ليتمكن المشغّل من فتحها.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **الخوارزمية:**
 1. فك تشفير توقيع التوليد من hex
 2. حساب أفضل جودة في نطاق الضغط باستخدام خوارزميات محسّنة لـ SIMD
-3. التحقق من أن الجودة تستوفي متطلبات الصعوبة
+3. حساب الموعد النهائي الخام = quality / base_target (بدون فحص عتبة)
 4. إرجاع قيمة الجودة الخام
 
 **التنفيذ:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // تقسيم اختياري لمدفوعات المجمع (فارغ = مخرج واحد)
 );
 ```
 
 **تصميم قائم على الطابور:**
-- الإرسال ينجح دائماً (يُضاف للطابور)
+- الإرسال يُضاف للطابور (يُرفض إذا امتلأ الطابور — `MAX_QUEUE_SIZE` = 1000، الخطأ `"Submission queue is full, please try again later"`)
 - RPC يعود فوراً
 - خيط العامل يعالج بشكل غير متزامن
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **البنية:**
 - خيط عامل واحد مستمر
 - طابور إرسال FIFO
-- حالة صياغة بدون قفل (خيط العامل فقط)
-- لا أقفال متداخلة (منع الجمود)
+- حالة الصياغة محمية بـ `m_forging_mutex` (يكتبها خيط العامل، ويقرؤها رد نداء الصياغة الدفاعية من التحقق)
+- `cs_main` يُؤخذ لفترة وجيزة فقط، ولا يُحتجز أبداً أثناء الانتظار
 
 **الحلقة الرئيسية لخيط العامل:**
 ```cpp
 while (!shutdown) {
-    // 1. التحقق من الإرسالات المُطابورة
+    // 1. طلب صياغة دفاعية (أعلى أولوية)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. التحقق من الإرسالات المُطابورة
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. انتظار الموعد النهائي أو إرسال جديد
+    // 3. انتظار الموعد النهائي أو إرسال جديد
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // يستيقظ كل 30 ثانية على الأقل
     }
 }
 ```
+
+**الصياغة الدفاعية:** عند وصول كتلة منافسة لنفس رأس السلسلة، يستدعي التحقق `TryDefensiveForge()` عبر رد نداء مُسجَّل. إذا كانت جودة الحل المحلي أفضل (أقل)، يصوغ العامل فوراً بدلاً من انتظار موعده النهائي، وتُرفض الكتلة الواردة بـ `"pocx-defensive-forge"`. راجع [الفصل الخامس: مزامنة الوقت والأمان](5-timing-security.md#آلية-الصياغة-الدفاعية).
 
 **منطق ProcessSubmission:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - عدم تطابق توقيع التوليد → تجاهل
    - تغير تجزئة كتلة الرأس (إعادة تنظيم) → إعادة تعيين حالة الصياغة
 
-3. مقارنة الجودة:
-   - إذا كانت الجودة >= الأفضل الحالي → تجاهل
-
-4. حساب الموعد النهائي المثني للوقت:
+3. حساب الموعد النهائي المثني للوقت:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. مقارنة الجودة (الأقل = الأفضل):
+   - إذا كانت الجودة >= الأفضل الحالي لنفس رأس السلسلة → تجاهل
 
 5. تحديث حالة الصياغة:
    - إلغاء الصياغة الموجودة (إذا وُجد أفضل)
-   - تخزين: account_id, seed, nonce, quality, deadline
+   - تخزين: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - حساب: forge_time = block_time + deadline_seconds
    - تخزين تجزئة الرأس لكشف إعادة التنظيم
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. الحصول على السياق الحالي: GetNewBlockContext(*chainman)
 
-2. التحقق من الارتفاع:
-   if (forging_height != current_height) {
+2. التحقق من تجزئة رأس السلسلة (يغطي الارتفاع وتوقيع التوليد وإعادة التنظيم):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. التحقق من توقيع التوليد:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. حالة حافة الهدف الأساسي:
+3. حالة حافة الهدف الأساسي:
    if (forging_base_target != current_base_target) {
        // إعادة حساب الموعد النهائي مع الهدف الأساسي الجديد
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // انتظار مرة أخرى
    }
 
-5. كل شيء صالح → ForgeBlock()
+4. كل شيء صالح → ForgeBlock()
 ```
 
 **عملية ForgeBlock:**
 
 ```cpp
 1. تحديد المُوقّع الفعال (دعم التعيين):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. إنشاء سكريبت coinbase:
    coinbase_script = P2WPKH(effective_signer);  // يدفع للمُوقّع الفعال
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. إنشاء قالب الكتلة:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. إضافة إثبات PoCX:
+4. تقسيم اختياري لمدفوعات المجمع:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // الباقي للمُوقّع الفعال
+
+5. إضافة إثبات PoCX:
    block.pocxProof.account_id = plot_address;    // عنوان الرسم الأصلي
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. إعادة حساب جذر ميركل:
+6. إعادة حساب جذر ميركل:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. توقيع الكتلة:
+7. الصياغة الدفاعية فقط: تقديم nTime إلى الموعد النهائي الأصلي (قبل التوقيع)
+
+8. توقيع الكتلة (wallet->signPoCXBlock):
    // استخدام مفتاح المُوقّع الفعال (قد يختلف عن مالك الرسم)
+   block.vchPubKey = effective_signer_pubkey;    // يُضبط أولاً، فتجزئة الكتلة تشمله
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. الإرسال للسلسلة:
+9. الإرسال للسلسلة:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. معالجة النتيجة:
+10. معالجة النتيجة:
    if (accepted) {
        log_success();
        reset_forging_state();  // جاهز للكتلة التالية
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**التنفيذ:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**التنفيذ:**
+- التنسيق: `src/pocx/mining/scheduler.cpp:ForgeBlock()`، `SubmitForgedBlock()`
+- الخطوات 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- التوقيع: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`، `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **قرارات التصميم الرئيسية:**
-- Coinbase يدفع للمُوقّع الفعال (يحترم التعيينات)
+- Coinbase يدفع للمُوقّع الفعال افتراضياً (مخرج واحد، يحترم التعيينات)؛ تقسيم `coinbase_outputs` الاختياري يدفع للمخرجات المُدرجة ويرسل الباقي للمُوقّع الفعال. وجهة coinbase غير مفروضة بالإجماع
 - الإثبات يحتوي عنوان الرسم الأصلي (للتحقق)
 - التوقيع من مفتاح المُوقّع الفعال (إثبات الملكية)
 - إنشاء القالب يتضمن معاملات mempool تلقائياً
@@ -449,23 +480,23 @@ condition_variable.wait_until(forge_time, [&] {
 **التحقق بدون سياق:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**تحقق PoCX (عند تعريف ENABLE_POCX):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // التحقق الأساسي من التوقيع (لا دعم تعيين بعد)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**تحقق PoCX (عند تعريف ENABLE_POCX، وتفعيل fCheckPOW، والارتفاع > 0):**
+
+1. **التحقق من التوقيع**: التحقق من توقيع الكتلة عبر `VerifyPoCXBlockCompactSignature()` (الخطأ: `"bad-pocx-sig"`)
+2. **فحص نطاق الضغط**: التحقق من أن `compression` ضمن الحدود المُرجعة من `GetPoCXCompressionBounds()` (الخطأ: `"bad-pocx-compression"`)
+3. **إثبات السعة**: التحقق الكامل من إثبات PoC عبر `ValidateProofOfCapacity()` (الخطأ: `"bad-pocx-proof"`)
+4. **تطابق الجودة**: يجب أن تطابق الجودة المُرسلة الجودة المحسوبة (الخطأ: `"bad-pocx-quality-mismatch"`)
+
+تُتخطى الخطوتان 3 و4 عند تفعيل `skip_pocx_proof`، أي عندما يكون إثبات رأس الكتلة قد جرى التحقق منه مسبقاً (التحقق الدفعي أثناء مزامنة رؤوس الكتل، `src/pocx/consensus/batch_validation.cpp`). على regtest يُقبل بدلاً منهما إثبات اصطناعي حتمي (`fPoCXAllowSyntheticRegtestProof`، `src/pocx/regtest/proof.cpp`).
 
 **التحقق الأساسي من التوقيع:**
 1. التحقق من وجود حقول pubkey والتوقيع
@@ -500,8 +531,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +542,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +569,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **حد المستقبل:** الطابع الزمني يسبق الساعة المحلية بـ 15 ثانية على الأكثر
+5. **زمن غير متناقص:** الطابع الزمني ليس أسبق من طابع الكتلة السابقة
+6. **توقيت الموعد النهائي:** يجب أن يكون الموعد النهائي المثني للوقت ≤ الوقت المنقضي
+7. **الصياغة الدفاعية:** تُرفض الكتلة إذا كان الصائغ المحلي يملك حلاً أفضل لنفس رأس السلسلة (راجع [الفصل الخامس](5-timing-security.md#آلية-الصياغة-الدفاعية))
 
 **التنفيذ:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +584,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // التحقق الموسع من التوقيع مع دعم التعيين
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +595,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **التحقق الموسع من التوقيع:**
 1. تنفيذ التحقق الأساسي من التوقيع
 2. استخراج account ID من pubkey المسترد
-3. الحصول على المُوقّع الفعال لعنوان الرسم: `GetEffectiveSigner(plot_address, height, view)`
+3. الحصول على المُوقّع الفعال لعنوان الرسم: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. التحقق من تطابق حساب pubkey مع المُوقّع الفعال
 
 **منطق التعيين:**
 ```cpp
+// دالة خالصة: المُستدعي يحلّ التعيين عبر
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) ويمرّره إليها
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // إرجاع المُوقّع المُعيّن
     }
@@ -645,16 +695,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // يثبت ملكية عنوان الرسم
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // push واحد من 44 بايت (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **قواعد التحقق:**
-1. يجب أن يكون المدخل موقّعاً من مالك الرسم (يثبت الملكية)
+1. يجب أن يكون المدخل موقّعاً من مالك الرسم (يثبت الملكية): مدخل P2WPKH من عنوان الرسم موقّع بـ SIGHASH_ALL الخالص
 2. OP_RETURN يحتوي بيانات تعيين صالحة
 3. يجب أن يكون الرسم UNASSIGNED أو REVOKED
-4. لا تعيينات معلقة مكررة في mempool
+4. لا تعيينات معلقة مكررة في mempool، وتعيين واحد على الأكثر لكل رسم في الكتلة
 5. رسوم معاملة دنيا مدفوعة
 
 **التفعيل:**
@@ -671,10 +721,15 @@ Transaction {
 Transaction {
     inputs: [any]  // يثبت ملكية عنوان الرسم
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // push واحد من 24 بايت (REVOCATION_MARKER)
     ]
 }
 ```
+
+**قواعد التحقق:**
+1. نفس إثبات الملكية المطلوب للتعيينات
+2. يجب أن يكون الرسم ASSIGNED (الخطأ: `"cannot-revoke-inactive"`)؛ لا يمكن إلغاء تعيين ما زال في فترة تأخير التفعيل
+3. إلغاء واحد على الأكثر لكل رسم في الكتلة، وليس في نفس الكتلة التي تحتوي تعييناً لذلك الرسم
 
 **التأثير:**
 - انتقال فوري للحالة إلى REVOKED
@@ -686,11 +741,11 @@ Transaction {
 **تحديد المُوقّع الفعال:**
 ```cpp
 // في التحقق من submit_nonce
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // في صياغة الكتلة
-coinbase_script = P2WPKH(effective_signer);  // المكافأة تذهب هنا
+coinbase_script = P2WPKH(effective_signer);  // المكافأة تذهب هنا افتراضياً
 
 // في توقيع الكتلة
 signature = effective_signer_key.SignCompact(hash);  // يجب التوقيع بالمُوقّع الفعال
@@ -699,7 +754,7 @@ signature = effective_signer_key.SignCompact(hash);  // يجب التوقيع ب
 **التحقق من الكتلة:**
 ```cpp
 // في VerifyPoCXBlockCompactSignature (موسع)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -707,7 +762,7 @@ if (pubkey_account != effective_signer) reject;
 **الخصائص الرئيسية:**
 - الإثبات يحتوي دائماً عنوان الرسم الأصلي
 - يجب أن يكون التوقيع من المُوقّع الفعال
-- Coinbase يدفع للمُوقّع الفعال
+- Coinbase يدفع للمُوقّع الفعال افتراضياً (تقسيم `coinbase_outputs` اختياري، والباقي للمُوقّع الفعال؛ غير مفروض بالإجماع)
 - التحقق يستخدم حالة التعيين عند ارتفاع الكتلة
 
 ---
@@ -719,7 +774,7 @@ if (pubkey_account != effective_signer) reject;
 **بروتوكول P2P القياسي لـ Bitcoin:**
 1. الكتلة المُصاغة تُرسل عبر `ProcessNewBlock()`
 2. الكتلة تُحقق وتُضاف للسلسلة
-3. إخطار الشبكة: `GetMainSignals().BlockConnected()`
+3. إخطار الشبكة: `m_options.signals->BlockConnected()`
 4. طبقة P2P تبث الكتلة للأقران
 
 **التنفيذ:** معالجة الشبكة القياسية لـ Bitcoin Core
@@ -765,14 +820,15 @@ if (current_tip_hash != stored_tip_hash) {
 ```
 
 **الحل:**
-1. **submit_nonce:** صفر استخدام لـ cs_main
+1. **submit_nonce:** يُؤخذ `cs_main` لفترة وجيزة مرتين، ولا يُحتجز أبداً أثناء التحقق من الإثبات
    - `GetNewBlockContext()` يتعامل مع القفل داخلياً
+   - استحواذ قصير ثانٍ للبحث عن التعيين
    - كل التحقق قبل إرسال الصائغ
 
 2. **الصائغ:** بنية قائمة على الطابور
    - خيط عامل واحد (لا انضمام خيوط)
    - سياق جديد عند كل وصول
-   - لا أقفال متداخلة
+   - `cs_main` يُؤخذ فقط لعمليات بحث قصيرة عن رأس السلسلة، وليس أبداً أثناء احتجاز `cs_wallet`
 
 3. **فحوصات المحفظة:** تُنفذ قبل العمليات المكلفة
    - رفض مبكر إذا لم يتوفر مفتاح
@@ -791,7 +847,7 @@ if (current_tip_hash != stored_tip_hash) {
 **جلب سياق واحد:**
 - استدعاء `GetNewBlockContext()` واحد لكل إرسال
 - تخزين النتائج مؤقتاً لفحوصات متعددة
-- لا استحواذات متكررة على cs_main
+- استحواذ قصير إضافي واحد على cs_main (البحث عن التعيين في RPC، ووقت رأس السلسلة في الصائغ)
 
 **كفاءة الطابور:**
 - هيكل إرسال خفيف
@@ -801,7 +857,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### معالجة القِدم
 
 **تصميم صائغ "بسيط":**
-- لا اشتراكات في أحداث سلسلة الكتل
+- لا اشتراكات في أحداث واجهة التحقق (نقطة الربط الوحيدة هي رد نداء الصياغة الدفاعية المُستدعى من التحقق من رأس الكتلة)
 - تحقق كسول عند الحاجة
 - تجاهل صامت للإرسالات القديمة
 
@@ -811,8 +867,7 @@ if (current_tip_hash != stored_tip_hash) {
 - متين ضد الحالات الحافة
 
 **الحالات الحافة المُعالجة:**
-- تغييرات الارتفاع → تجاهل
-- تغييرات توقيع التوليد → تجاهل
+- تغييرات تجزئة رأس السلسلة (كتلة جديدة، ارتفاع جديد، توقيع توليد جديد) → تجاهل
 - تغييرات الهدف الأساسي → إعادة حساب الموعد النهائي
 - إعادة التنظيم → إعادة تعيين حالة الصياغة
 
@@ -900,8 +955,8 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 1. توليد scoop من توقيع التوليد والارتفاع
 2. قراءة بيانات الرسم لـ scoop المحسوب
 3. التجزئة: `Shabal256Lite(scoop_data, generation_signature)`
-4. اختبار مستويات المقياس من الحد الأدنى للأقصى
-5. إرجاع أفضل جودة موجودة
+4. توليد scoop عند مستوى المقياس المُدّعى (XOR لعدد 2^level من nonces الأساسية)
+5. إرجاع جودته
 
 **المقياس:**
 - المستوى X0: خط أساس POC2 (نظري)
@@ -920,10 +975,16 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **الصيغة:**
 ```
 avg_base_target = moving_average(الأهداف الأساسية الأخيرة)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // ليس أسهل من كتلة التكوين أبداً
+new_base_target = max(new_base_target, 1)
 ```
+
+الكتلة التي تلي كتلة التكوين تستخدم الهدف الأساسي لكتلة التكوين دون تغيير.
 
 ---
 

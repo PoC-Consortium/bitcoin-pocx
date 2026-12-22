@@ -104,7 +104,7 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 - 使用最近基础目标值的移动平均
 - 限制以防止极端难度波动
 
-**实现：** `src/consensus/params.h`，区块创建中的难度调整
+**实现：** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`（在创建区块索引条目时于 `src/node/blockstorage.cpp` 中计算，并缓存为 `CBlockIndex::nNextBaseTarget`）；窗口大小见 `src/consensus/params.h`
 
 ### 扩展级别
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - 保持绘图创建和查找成本之间的安全边际
 - 最高扩展级别：255
 
-**实现：** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**实现：** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+此处仅显示 PoCX 特定字段。响应还包含标准的 `getmininginfo` 字段：`blocks`、`pooledtx`、`blockmintxfee`、`chain`、`warnings`，以及可选的 `currentblockweight`、`currentblocktx`、`signet_challenge`。
+
 **实现：** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **注意：**
-- 生成响应时不持有锁
-- 上下文获取在内部处理 `cs_main`
-- `block_hash` 包含用于参考，但不用于验证
+- `cs_main` 在整个调用期间被持有
+- `target_quality` 始终为 uint64 最大值（未使用）
+- `block_hash` 是链顶端哈希；必须在 `submit_nonce` 中原样传回，它是过期指示器
 
 ### 2. 外部挖矿
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **绘图文件格式：**
 - 基于 POC2 格式（Burstcoin）
 - 增强了安全修复和可扩展性改进
-- 参见 `CLAUDE.md` 中的归属信息
 
 **矿工实现：** 外部（例如基于 Scavenger）
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **参数：**
 ```
-height, generation_signature, account_id, seed, nonce, quality（可选）
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs（可选）
 ```
+
+- `raw_quality` 仅供参考：节点会重新计算质量，不使用提交的值
+- `coinbase_outputs` 是可选的矿池支付拆分，为 `{address, amount_sat}` 数组
+
+**结果：** `{ "raw_quality": ..., "poc_time": ... }`（计算出的质量和时间弯曲后的锻造时间，单位为秒）
 
 **验证流程（优化顺序）：**
 
@@ -208,20 +215,30 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // 高度检查
 if (height != context.height) reject;
 
+// 区块哈希检查
+if (block_hash != context.block_hash) reject;
+
 // 生成签名检查
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// 基础目标值检查
+if (base_target != context.base_target) reject;
 ```
 
 #### 步骤 4：钱包验证
 ```cpp
 // 确定有效签名者（考虑委派）
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// 检查节点是否拥有有效签名者的私钥
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// 在每个已加载的钱包中查找有效签名者的私钥
+// haveAccountKey() 返回 Available、Locked 或 Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**委派支持：** 绘图所有者可以将锻造权分配给另一个地址。钱包必须拥有有效签名者的密钥，不一定是绘图所有者。
+**委派支持：** 绘图所有者可以将锻造权分配给另一个地址。钱包必须拥有有效签名者的密钥，不一定是绘图所有者。只要有一个钱包持有可用密钥即可；已锁定的钱包会单独报告，以便运营者将其解锁。
 
 #### 步骤 5：证明验证
 ```cpp
@@ -240,7 +257,7 @@ bool success = pocx_validate_block(
 **算法：**
 1. 从十六进制解码生成签名
 2. 使用 SIMD 优化算法计算压缩范围内的最佳质量
-3. 验证质量满足难度要求
+3. 计算原始截止时间 = quality / base_target（无阈值检查）
 4. 返回原始质量值
 
 **实现：** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -277,12 +294,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // 可选的矿池支付拆分（空 = 单个输出）
 );
 ```
 
 **基于队列的设计：**
-- 提交始终成功（添加到队列）
+- 提交被添加到队列（队列已满时拒绝——`MAX_QUEUE_SIZE` = 1000，错误 `"Submission queue is full, please try again later"`）
 - RPC 立即返回
 - 工作线程异步处理
 
@@ -293,37 +311,57 @@ g_pocx_scheduler->SubmitNonce(
 **架构：**
 - 单个持久工作线程
 - FIFO 提交队列
-- 无锁锻造状态（仅工作线程）
-- 无嵌套锁（防止死锁）
+- 锻造状态由 `m_forging_mutex` 保护（由工作线程写入，由验证流程中的防御性锻造回调读取）
+- `cs_main` 仅短暂获取，等待期间绝不持有
 
 **工作线程主循环：**
 ```cpp
 while (!shutdown) {
-    // 1. 检查队列中的提交
+    // 1. 防御性锻造请求（最高优先级）
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. 检查队列中的提交
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. 等待截止时间或新提交
+    // 3. 等待截止时间或新提交
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // 至少每 30 秒唤醒一次
     }
 }
 ```
+
+**防御性锻造：** 当针对同一链顶端的竞争区块到达时，验证流程通过已注册的回调调用 `TryDefensiveForge()`。如果本地解决方案的质量更好（更低），工作线程会立即锻造而不再等待其截止时间，传入的区块则以 `"pocx-defensive-forge"` 被拒绝。参见[第5章：时间同步与安全](5-timing-security.md#防御性锻造机制)。
 
 **ProcessSubmission 逻辑：**
 ```cpp
 1. 获取新鲜上下文：GetNewBlockContext(*chainman)
 
 2. 过期检查（静默丢弃）：
-   - 高度不匹配 → 丢弃
-   - 生成签名不匹配 → 丢弃
-   - 链顶端区块哈希改变（重组） → 重置锻造状态
+   - block_hash 不匹配 → 丢弃（涵盖高度、gen_sig 和重组）
 
-3. Quality comparison (lower = better):ProcessSubmission()`
+3. 计算时间弯曲截止时间：
+   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. 质量比较（越低越好）：
+   - 如果 quality >= 同一链顶端的 current_best → 丢弃
+
+5. 更新锻造状态：
+   - 取消现有锻造（如果找到更好的）
+   - 存储：account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
+   - 计算：forge_time = block_time + deadline_seconds
+   - 存储链顶端哈希用于重组检测
+```
+
+**实现：** `src/pocx/mining/scheduler.cpp:ProcessSubmission()`
 
 ### 5. 截止时间等待和区块锻造
 
@@ -333,6 +371,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -342,19 +381,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. 获取当前上下文：GetNewBlockContext(*chainman)
 
-2. 高度验证：
-   if (forging_height != current_height) {
+2. 链顶端哈希验证（涵盖高度、gen_sig 和重组）：
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. 生成签名验证：
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. 基础目标值边缘情况：
+3. 基础目标值边缘情况：
    if (forging_base_target != current_base_target) {
        // 使用新基础目标值重新计算截止时间
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -362,14 +395,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // 再次等待
    }
 
-5. 全部有效 → ForgeBlock()
+4. 全部有效 → ForgeBlock()
 ```
 
 **ForgeBlock 流程：**
 
 ```cpp
 1. 确定有效签名者（委派支持）：
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. 创建 coinbase 脚本：
    coinbase_script = P2WPKH(effective_signer);  // 支付给有效签名者
@@ -377,28 +411,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. 创建区块模板：
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. 添加 PoCX 证明：
+4. 可选的矿池支付拆分：
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // 余额归有效签名者
+
+5. 添加 PoCX 证明：
    block.pocxProof.account_id = plot_address;    // 原始绘图地址
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. 重新计算 merkle 根：
+6. 重新计算 merkle 根：
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. 签署区块：
+7. 仅限防御性锻造：将 nTime 前移到原始截止时间（签名之前）
+
+8. 签署区块（wallet->signPoCXBlock）：
    // 使用有效签名者的密钥（可能与绘图所有者不同）
+   block.vchPubKey = effective_signer_pubkey;    // 先设置，区块哈希涵盖它
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. 提交到链：
+9. 提交到链：
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. 结果处理：
+10. 结果处理：
    if (accepted) {
        log_success();
        reset_forging_state();  // 准备下一个区块
@@ -408,10 +450,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**实现：** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**实现：**
+- 编排：`src/pocx/mining/scheduler.cpp:ForgeBlock()`、`SubmitForgedBlock()`
+- 步骤 1-6：`src/pocx/mining/block_builder.cpp:BuildBlock()`
+- 签名：`src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`、`src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **关键设计决策：**
-- Coinbase 支付给有效签名者（尊重委派）
+- Coinbase 默认支付给有效签名者（单个输出，尊重委派）；可选的 `coinbase_outputs` 拆分会支付列出的输出，并将余额发送给有效签名者。Coinbase 的去向不受共识强制
 - 证明包含原始绘图地址（用于验证）
 - 签名来自有效签名者的密钥（所有权证明）
 - 模板创建自动包含内存池交易
@@ -429,20 +474,23 @@ condition_variable.wait_until(forge_time, [&] {
 **无上下文验证：**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX Validation (when ENABLE_POCX defined and fCheckPOW):**
+**PoCX 验证（定义了 ENABLE_POCX、设置了 fCheckPOW 且高度 > 0 时）：**
 
-1. **Signature Validation**: Verify block signature via `VerifyPoCXBlockCompactSignature()`
+1. **签名验证**：通过 `VerifyPoCXBlockCompactSignature()` 验证区块签名（错误：`"bad-pocx-sig"`）
 2. **Compression Range Check**: Verify `compression` within bounds from `GetPoCXCompressionBounds()` (error: `"bad-pocx-compression"`)
 3. **Proof of Capacity**: Full PoC proof validation via `ValidateProofOfCapacity()` (error: `"bad-pocx-proof"`)
 4. **Quality Match**: Submitted quality must match computed quality (error: `"bad-pocx-quality-mismatch"`)
+
+设置了 `skip_pocx_proof` 时会跳过步骤 3 和 4，即区块头的证明已经验证过（区块头同步期间的批量验证，`src/pocx/consensus/batch_validation.cpp`）。在 regtest 上，会接受确定性的合成证明来代替它们（`fPoCXAllowSyntheticRegtestProof`，`src/pocx/regtest/proof.cpp`）。
 
 **Implementation:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
@@ -469,8 +517,8 @@ static bool CheckBlockHeader(
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -480,10 +528,25 @@ static bool CheckBlockHeader(
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -492,7 +555,10 @@ static bool CheckBlockHeader(
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **未来时间限制：** 时间戳最多比本地时钟超前 15 秒
+5. **时间单调性：** 时间戳不得早于前一个区块的时间戳
+6. **截止时间时序：** 时间弯曲截止时间必须 ≤ 已过时间
+7. **防御性锻造：** 如果本地锻造器对同一链顶端持有更好的解决方案，则拒绝该区块（参见[第5章](5-timing-security.md#防御性锻造机制)）
 
 **实现：** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -504,7 +570,8 @@ static bool CheckBlockHeader(
 #ifdef ENABLE_POCX
     // 带委派支持的扩展签名验证
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -514,18 +581,18 @@ static bool CheckBlockHeader(
 **扩展签名验证：**
 1. 执行基本签名验证
 2. 从恢复的公钥提取账户 ID
-3. 获取绘图地址的有效签名者：`GetEffectiveSigner(plot_address, height, view)`
+3. 获取绘图地址的有效签名者：`GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. 验证公钥账户与有效签名者匹配
 
 **委派逻辑：**
 ```cpp
+// 纯函数：调用方通过
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) 解析委派并将其传入
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // 返回委派的签名者
     }
@@ -614,16 +681,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // 证明绘图地址所有权
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // 单个 44 字节推送（ASSIGNMENT_MARKER）
     ]
 }
 ```
 
 **验证规则：**
-1. 输入必须由绘图所有者签名（证明所有权）
+1. 输入必须由绘图所有者签名（证明所有权）：来自绘图地址的 P2WPKH 输入，使用纯 SIGHASH_ALL 签名
 2. OP_RETURN 包含有效的委派数据
 3. 绘图必须处于 UNASSIGNED 或 REVOKED 状态
-4. 内存池中没有此绘图的重复待处理委派
+4. 内存池中没有此绘图的重复待处理委派，且每个区块中每个绘图最多一个委派
 5. 支付了最低交易费
 
 **激活：**
@@ -640,10 +707,15 @@ Transaction {
 Transaction {
     inputs: [any]  // 证明绘图地址所有权
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // 单个 24 字节推送（REVOCATION_MARKER）
     ]
 }
 ```
+
+**验证规则：**
+1. 与委派相同的所有权证明
+2. 绘图必须处于 ASSIGNED 状态（错误：`"cannot-revoke-inactive"`）；仍处于激活延迟期的委派无法撤销
+3. 每个区块中每个绘图最多一个撤销，且不得与该绘图的委派位于同一区块
 
 **效果：**
 - State transitions to REVOKING
@@ -656,11 +728,11 @@ Transaction {
 **有效签名者确定：**
 ```cpp
 // 在 submit_nonce 验证中
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // 在区块锻造中
-coinbase_script = P2WPKH(effective_signer);  // 奖励发送到这里
+coinbase_script = P2WPKH(effective_signer);  // 奖励默认发送到这里
 
 // 在区块签名中
 signature = effective_signer_key.SignCompact(hash);  // 必须用有效签名者签名
@@ -669,7 +741,7 @@ signature = effective_signer_key.SignCompact(hash);  // 必须用有效签名者
 **区块验证：**
 ```cpp
 // 在 VerifyPoCXBlockCompactSignature（扩展）中
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -677,7 +749,7 @@ if (pubkey_account != effective_signer) reject;
 **关键特性：**
 - 证明始终包含原始绘图地址
 - 签名必须来自有效签名者
-- Coinbase 支付给有效签名者
+- Coinbase 默认支付给有效签名者（可选的 `coinbase_outputs` 拆分，余额归有效签名者；不受共识强制）
 - 验证使用区块高度的委派状态
 
 ---
@@ -689,7 +761,7 @@ if (pubkey_account != effective_signer) reject;
 **标准 Bitcoin P2P 协议：**
 1. 锻造的区块通过 `ProcessNewBlock()` 提交
 2. 区块验证并添加到链
-3. 网络通知：`GetMainSignals().BlockConnected()`
+3. 网络通知：`m_options.signals->BlockConnected()`
 4. P2P 层向对等节点广播区块
 
 **实现：** 标准 Bitcoin Core net_processing
@@ -735,14 +807,15 @@ if (current_tip_hash != stored_tip_hash) {
 ```
 
 **解决方案：**
-1. **submit_nonce：** 零 cs_main 使用
+1. **submit_nonce：** 两次短暂获取 `cs_main`，证明验证期间绝不持有
    - `GetNewBlockContext()` 在内部处理锁定
+   - 第二次短暂获取用于委派查询
    - 锻造提交前完成所有验证
 
 2. **锻造器：** 基于队列的架构
    - 单个工作线程（无线程加入）
    - 每次访问获取新鲜上下文
-   - 无嵌套锁
+   - `cs_main` 仅在短暂的链顶端查询时获取，持有 `cs_wallet` 时绝不获取
 
 3. **钱包检查：** 在昂贵操作之前执行
    - 如果没有可用密钥则提前拒绝
@@ -761,7 +834,7 @@ if (current_tip_hash != stored_tip_hash) {
 **单次上下文获取：**
 - 每次提交一次 `GetNewBlockContext()` 调用
 - 缓存结果用于多次检查
-- 无重复 cs_main 获取
+- 另有一次短暂的 cs_main 获取（RPC 中的委派查询，锻造器中的链顶端时间）
 
 **队列效率：**
 - 轻量级提交结构
@@ -771,7 +844,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### 过期处理
 
 **"简单"锻造器设计：**
-- 无区块链事件订阅
+- 无验证接口事件订阅（唯一的钩子是由区块头验证调用的防御性锻造回调）
 - 需要时延迟验证
 - 静默丢弃过期提交
 
@@ -781,8 +854,7 @@ if (current_tip_hash != stored_tip_hash) {
 - 对边缘情况健壮
 
 **处理的边缘情况：**
-- 高度变更 → 丢弃
-- 生成签名变更 → 丢弃
+- 链顶端哈希变更（新区块、新高度、新生成签名） → 丢弃
 - 基础目标值变更 → 重新计算截止时间
 - 重组 → 重置锻造状态
 
@@ -870,8 +942,8 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 1. 从生成签名和高度生成 scoop
 2. 读取计算的 scoop 的绘图数据
 3. 哈希：`Shabal256Lite(scoop_data, generation_signature)`
-4. 测试从 min 到 max 的扩展级别
-5. 返回找到的最佳质量
+4. 在声明的扩展级别生成 scoop（2^level 个基础 nonce 的 XOR）
+5. 返回其质量
 
 **扩展：**
 - 级别 X0：POC2 基线（理论上的）
@@ -893,11 +965,16 @@ avg_base_target = moving_average(recent base targets)
 
 // Hybrid correction: wall-clock time adjusted by bended deadlines
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // never easier than genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+创世区块之后的那个区块直接沿用创世基础目标值，不作调整。
 
 ---
 

@@ -26,9 +26,9 @@ Dieses Dokument beschreibt das **implementierte** PoCX-Forging-Zuweisungssystem 
 
 ```
 Eingaben:
-  [0]: Beliebiger UTXO, kontrolliert vom Plotbesitzer (beweist Eigentum + zahlt Gebühren)
-       Muss mit privatem Schlüssel des Plotbesitzers signiert sein
-  [1+]: Optionale zusätzliche Eingaben für Gebührendeckung
+  Mindestens eine Eingabe muss eine P2WPKH-Ausgabe der Plot-Adresse ausgeben,
+  signiert mit einfachem SIGHASH_ALL (beweist Eigentum + zahlt Gebühren).
+  Das Wallet setzt diese Eingabe an die erste Stelle; weitere Eingaben können Gebühren decken.
 
 Ausgaben:
   [0]: OP_RETURN (POCX-Marker + Plot-Adresse + Forge-Adresse)
@@ -45,9 +45,9 @@ Ausgaben:
 
 ```
 Eingaben:
-  [0]: Beliebiger UTXO, kontrolliert vom Plotbesitzer (beweist Eigentum + zahlt Gebühren)
-       Muss mit privatem Schlüssel des Plotbesitzers signiert sein
-  [1+]: Optionale zusätzliche Eingaben für Gebührendeckung
+  Mindestens eine Eingabe muss eine P2WPKH-Ausgabe der Plot-Adresse ausgeben,
+  signiert mit einfachem SIGHASH_ALL (beweist Eigentum + zahlt Gebühren).
+  Das Wallet setzt diese Eingabe an die erste Stelle; weitere Eingaben können Gebühren decken.
 
 Ausgaben:
   [0]: OP_RETURN (XCOP-Marker + Plot-Adresse)
@@ -71,7 +71,7 @@ Ausgaben:
 
 - Standard-Bitcoin-Transaktionen (keine Protokolländerungen)
 - OP_RETURN-Ausgaben sind nachweislich nicht ausgebbar (werden nie zum UTXO-Set hinzugefügt)
-- Plot-Eigentum durch Signatur auf input[0] von Plot-Adresse bewiesen
+- Plot-Eigentum durch eine SIGHASH_ALL-Signatur auf einer beliebigen Eingabe bewiesen, die von der Plot-Adresse ausgibt
 - Niedrige Kosten (~200 Bytes, typischerweise <0,0001 BTC Gebühr)
 - Wallet wählt automatisch größten UTXO von Plot-Adresse, um Eigentum zu beweisen
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C'-Präfix: COutPoint → Coin
 │
 └─ Zuweisungszustand (PoCX-Ergänzungen)
-   └─ 'A'-Präfix: (plot_address, assignment_txid) → ForgingAssignment
+   └─ 'A'-Präfix: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Vollständiger Verlauf: alle Zuweisungen pro Plot über die Zeit
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Plot-Zustand prüfen (muss UNASSIGNED oder REVOKED sein)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Höchstens eine Zuweisung pro Plot pro Block
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Neue Zuweisung erstellen
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Höchstens ein Widerruf pro Plot pro Block und keiner für einen
+            // Plot, der im selben Block zugewiesen wurde
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Alten Zustand für Undo speichern
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Prüfen, dass mindestens eine Eingabe vom Plotbesitzer signiert ist
+    // Prüfen, dass mindestens eine Eingabe vom Plotbesitzer mit einfachem SIGHASH_ALL signiert ist
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // Der P2WPKH-Witness ist <signature> <pubkey>; das letzte Signaturbyte
+            // ist der Hash-Typ. Die Skriptvalidierung prüft die Signatur selbst.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Nur einfaches `SIGHASH_ALL` autorisiert den Marker: `NONE` und `SINGLE` binden die OP_RETURN-Ausgabe nicht ein, und `ALL|ANYONECANPAY` ist als bewusst strengere Regel ausgeschlossen.
 
 **Implementierung:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Zuweisungen und Widerrufe haben konfigurierbare Aktivierungsverzögerungen, um R
 
 ```cpp
 // Konsensparameter (pro Netzwerk konfigurierbar)
-// Beispiel: 30 Blöcke = ~1 Stunde bei 2-Minuten-Blockzeit
-consensus.nForgingAssignmentDelay;   // Zuweisungs-Aktivierungsverzögerung
-consensus.nForgingRevocationDelay;   // Widerrufs-Aktivierungsverzögerung
+// Mainnet-/Testnet-Werte (2-Minuten-Blockzeit); Regtest verwendet 4 und 8
+consensus.nForgingAssignmentDelay = 30;    // Zuweisungs-Aktivierungsverzögerung (~1 Stunde)
+consensus.nForgingRevocationDelay = 720;   // Widerrufs-Aktivierungsverzögerung (~1 Tag)
 ```
 
 **Zustandsübergänge:**
@@ -288,17 +306,25 @@ Durchgeführt in `src/validation.cpp` mit vollständigem Chain-State und Mempool
 
 #### Zuweisungsvalidierung
 
-1. **Plot-Eigentum:** Transaktion muss vom Plotbesitzer signiert sein
+1. **Plot-Eigentum:** Transaktion muss vom Plotbesitzer signiert sein (einfaches SIGHASH_ALL)
 2. **Plot-Zustand:** Plot muss UNASSIGNED (0) oder REVOKED (4) sein
-3. **Mempool-Konflikte:** Keine andere Zuweisung für diesen Plot im Mempool (First-Seen gewinnt)
+3. **Mempool-Konflikte:** Keine andere Zuweisung für diesen Plot im Mempool (`assignment-conflict`), es sei denn, diese Transaktion ersetzt sie per RBF
 
 #### Widerrufsvalidierung
 
-1. **Plot-Eigentum:** Transaktion muss vom Plotbesitzer signiert sein
+1. **Plot-Eigentum:** Transaktion muss vom Plotbesitzer signiert sein (einfaches SIGHASH_ALL)
 2. **Aktive Zuweisung:** Plot muss nur im ASSIGNED (2) Zustand sein
-3. **Mempool-Konflikte:** Kein anderer Widerruf für diesen Plot im Mempool
+3. **Mempool-Konflikte:** Kein anderer Widerruf für diesen Plot im Mempool (`revocation-conflict`), es sei denn, diese Transaktion ersetzt ihn per RBF
+
+Vom Wallet erstellte Zuweisungs- und Widerrufstransaktionen signalisieren RBF, sodass bei einer feststeckenden Transaktion die Gebühr nachträglich erhöht werden kann. Pakete werden auf dieselbe Weise geprüft: Zwei Transaktionen in einem Paket dürfen nicht denselben Plot betreffen (`package-assignment-conflict`).
 
 **Implementierung:** `src/validation.cpp:PreChecks()`
+
+### Mempool-Entfernung
+
+Nachdem ein Block verbunden oder ein Reorg abgeschlossen wurde, entfernt `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` Zuweisungs- und Widerrufstransaktionen, deren Plot-Zustand sie auf der nächsten Höhe nicht mehr zulässt (zum Beispiel eine zweite Zuweisung für einen Plot, der gerade im Block zugewiesen wurde).
+
+**Implementierung:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Validierungsablauf
 
@@ -363,50 +389,25 @@ Blockvalidierung bleibt maßgeblich für den Konsens.
 Wenn `view.Flush()` während der Block-Verbindung aufgerufen wird:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Coin-Änderungen an Basis schreiben
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Zuweisungsänderungen atomar schreiben
-    if (fOk && !dirtyPlots.empty()) {
-        // Dirty-Zuweisungen sammeln
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // In Datenbank schreiben
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Zuweisungszeilen aller Dirty-Plots sammeln
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Ein Aufruf übergibt Coins, Zuweisungsschreibvorgänge und Tombstones an die Basis-View
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite wirft bei einem Fehler eine Ausnahme; wird diese Stelle erreicht, ist der Schreibvorgang committet
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Datenbank-Batch-Schreibvorgang
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Einzelner LevelDB-Batch
-
-    // 1. Übergangszustand markieren
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Alle Coin-Änderungen schreiben
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Konsistenten Zustand markieren
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMARER COMMIT
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Zuweisungen separat aber im selben Datenbanktransaktionskontext geschrieben
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Übergangszustand markieren
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Alle Coin-Änderungen schreiben (große Flushes werden auf mehrere Batches aufgeteilt)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Zuweisungsänderungen zum abschließenden Batch hinzufügen
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Konsistenten Zustand markieren
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (wirft bei einem Fehler eine Ausnahme)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // Menge von Zeilenschlüsseln (plot, height, txid)
+{
+    // Verlaufszeilen schreiben; Zeilen, die gleich gelöscht werden, überspringen
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Mit Tombstone markierte Zeilen löschen; jeder Tombstone benennt seine physische Zeile
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementierung:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementierung:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Atomaritätsgarantien
 
-**Was atomar ist:**
-- Alle Coin-Änderungen innerhalb eines Blocks werden atomar geschrieben
-- Alle Zuweisungsänderungen innerhalb eines Blocks werden atomar geschrieben
-- Datenbank bleibt über Abstürze hinweg konsistent
-
-**Aktuelle Einschränkung:**
-- Coins und Zuweisungen werden in **separaten** LevelDB-Batch-Operationen geschrieben
-- Beide Operationen geschehen während `view.Flush()`, aber nicht in einem einzigen atomaren Schreibvorgang
-- In der Praxis: Beide Batches werden schnell hintereinander vor Festplatten-fsync abgeschlossen
-- Risiko ist minimal: Beide müssten vom selben Block bei Absturz-Recovery wiederholt werden
-
-**Hinweis:** Dies unterscheidet sich vom ursprünglichen Architekturplan, der einen einzelnen vereinheitlichten Batch vorsah. Die aktuelle Implementierung verwendet zwei Batches, erhält aber Konsistenz durch Bitcoin Cores bestehende Absturz-Recovery-Mechanismen (DB_HEAD_BLOCKS-Marker).
+- Zuweisungsschreibvorgänge und -löschungen gehen in den abschließenden Coins-Batch ein und werden atomar zusammen mit dem `DB_BEST_BLOCK`-Marker committet
+- Coins und Zuweisungen werden nie in getrennten Operationen geschrieben
+- Wird ein Flush unterbrochen, spielt Bitcoin Cores `DB_HEAD_BLOCKS`-Absturz-Recovery die betroffenen Blöcke erneut ab und baut dabei sowohl Coins als auch Zuweisungen aus den Blockdaten neu auf (`ApplyAssignmentEffectsForReplay` in `src/pocx/assignments/replay.cpp`)
 
 ## Reorg-Behandlung
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Zuweisungs-Caches
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // Plot → ausstehende Zuweisungszeilen
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Modifizierte Plots verfolgen
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Löschungen verfolgen
-    mutable size_t cachedAssignmentsUsage{0};  // Speicherverfolgung
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstones: Zeilen (plot, height, txid), die beim Flush gelöscht werden
+    mutable size_t cachedAssignmentsUsage{0};              // Speicherverfolgung
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Tombstone für dieselbe physische Zeile aufheben (tx auf derselben Höhe erneut gemined)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Zeile aus pendingAssignments entfernen, falls vorhanden
+        // 2. Jede bereits geflushte Zeile mit dieser txid über ihren physischen Schlüssel mit einem Tombstone markieren
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Warnung loggen, wenn die Zuweisung an keiner der beiden Stellen gefunden wurde
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Eine vorhandene ausstehende Zeile für diese txid an Ort und Stelle ersetzen
+        // (hält eine Zeile pro Plot und txid); nur anhängen, wenn es keine gibt
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Gibt aktuellen Zuweisungsstatus für eine Plot-Adresse zurück:
+Gibt den bestätigten Zuweisungsstatus für eine Plot-Adresse zurück, am aktuellen Tip oder auf der optionalen `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Gibt aktuellen Zuweisungsstatus für eine Plot-Adresse zurück:
 }
 ```
 
+- Eine widerrufene Zuweisung meldet zusätzlich `revocation_txid`, `revocation_height` und `revocation_effective_height`
+- Ein Plot ohne Zuweisung liefert `has_assignment: false`, `state: "UNASSIGNED"` und eine leere `forging_address`
+- Wird `height` weggelassen und enthält der Mempool eine unbestätigte Zuweisung oder einen unbestätigten Widerruf für den Plot, wird ein `pending`-Objekt hinzugefügt: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` nur bei Zuweisungen). Alle anderen Felder bleiben die bestätigte Sicht.
+
 **Implementierung:** `src/pocx/rpc/assignments.cpp`
 
 ### Wallet-Befehle (Wallet erforderlich)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Erstellt eine Zuweisungstransaktion:
 - Wählt automatisch größten UTXO von Plot-Adresse, um Eigentum zu beweisen
-- Erstellt Transaktion mit OP_RETURN + Wechselgeld-Ausgabe
+- Erstellt Transaktion mit OP_RETURN + Wechselgeld-Ausgabe (Wechselgeld entfällt, wenn es Staub wäre)
 - Signiert mit Schlüssel des Plotbesitzers
 - Sendet ans Netzwerk
+
+Gibt `txid`, `hex`, `plot_address` und `forging_address` zurück. Die optionale `fee_rate` wird in BTCX/kvB angegeben.
 
 **Implementierung:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Erstellt eine Widerrufstransaktion:
 - Wählt automatisch größten UTXO von Plot-Adresse, um Eigentum zu beweisen
-- Erstellt Transaktion mit OP_RETURN + Wechselgeld-Ausgabe
+- Erstellt Transaktion mit OP_RETURN + Wechselgeld-Ausgabe (Wechselgeld entfällt, wenn es Staub wäre)
 - Signiert mit Schlüssel des Plotbesitzers
 - Sendet ans Netzwerk
 
+Gibt `txid`, `hex` und `plot_address` zurück.
+
 **Implementierung:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Abgelehnte Transaktionen
+
+Akzeptiert der lokale Mempool die Transaktion nicht (zum Beispiel `plot-not-available-for-assignment`, `cannot-revoke-inactive` oder ein Mempool-Konflikt), schlagen beide Befehle mit `RPC_TRANSACTION_REJECTED` fehl, und das Wallet gibt die Transaktion auf (abandon), sodass ihre Eingaben wieder ausgebbar sind und sie später nicht erneut übermittelt wird. Mit `-walletbroadcast=0` wird die Transaktion nur im Wallet verzeichnet, und es findet keine Prüfung statt.
 
 ### Wallet-Transaktionserstellung
 
@@ -653,18 +660,18 @@ Der Wallet-Transaktionserstellungsprozess:
 
 ```cpp
 1. Adressen parsen und validieren (muss P2WPKH bech32 sein)
-2. Größten UTXO von Plot-Adresse finden (beweist Eigentum)
-3. Temporäre Transaktion mit Dummy-Ausgabe erstellen
-4. Transaktion signieren (genaue Größe mit Witness-Daten erhalten)
-5. Dummy-Ausgabe durch OP_RETURN ersetzen
-6. Gebühren proportional basierend auf Größenänderung anpassen
-7. Finale Transaktion erneut signieren
-8. Ans Netzwerk senden
+2. OP_RETURN-Ausgabe erstellen
+3. Gebührenrate ermitteln; nur bestätigte Coins werden verwendet
+4. Mit dem größten UTXO von der Plot-Adresse beginnen (beweist Eigentum)
+5. Weitere Plot-Eingaben, dann andere Wallet-Eingaben hinzufügen, bis die Gebühr gedeckt ist
+6. Wechselgeld-Ausgabe hinzufügen oder auf Wechselgeld verzichten, wenn es Staub wäre
+7. Einmal mit SIGHASH_ALL signieren
+8. Der RPC committet und sendet die Transaktion
 ```
 
 **Wichtige Erkenntnis:** Das Wallet muss von der Plot-Adresse ausgeben, um Eigentum zu beweisen, also erzwingt es automatisch Coin-Auswahl von dieser Adresse.
 
-**Implementierung:** `src/pocx/assignments/transactions.cpp`
+**Implementierung:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Dateistruktur
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/Replay von Zuweisungseffekten
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (Reorg-Pfad)
     │   ├── transactions.h         # Wallet-Transaktionserstellungs-API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment Wallet-Funktionen
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Node-RPC-Befehle (ohne Wallet)
@@ -731,19 +738,6 @@ Wobei n = Anzahl der Zuweisungen für einen Plot (typischerweise klein, < 10)
 
 ## Aktuelle Einschränkungen und zukünftige Arbeit
 
-### Atomaritätseinschränkung
-
-**Aktuell:** Coins und Zuweisungen werden in separaten LevelDB-Batches während `view.Flush()` geschrieben
-
-**Auswirkung:** Theoretisches Risiko von Inkonsistenz bei Absturz zwischen Batches
-
-**Abschwächung:**
-- Beide Batches werden schnell vor fsync abgeschlossen
-- Bitcoin Cores Absturz-Recovery verwendet DB_HEAD_BLOCKS-Marker
-- In der Praxis: Nie bei Tests beobachtet
-
-**Zukünftige Verbesserung:** Vereinheitlichung in einzelne LevelDB-Batch-Operation
-
 ### Zuweisungsverlauf-Bereinigung
 
 **Aktuell:** Alle Zuweisungen werden unbegrenzt gespeichert
@@ -769,22 +763,23 @@ Implementiert: OP_RETURN-Parsing und Validierung, Eigentumsverifikation, Connect
 
 ### Zuweisungserstellungsregeln
 
-1. **Eigentum:** Transaktion muss vom Plotbesitzer signiert sein
+1. **Eigentum:** Transaktion muss vom Plotbesitzer signiert sein (P2WPKH-Eingabe von der Plot-Adresse, einfaches SIGHASH_ALL)
 2. **Zustand:** Plot muss im UNASSIGNED oder REVOKED Zustand sein
 3. **Format:** Gültiges OP_RETURN mit POCX-Marker + 2× 20-Byte-Adressen
-4. **Einzigartigkeit:** Eine aktive Zuweisung pro Plot gleichzeitig
+4. **Einzigartigkeit:** Eine aktive Zuweisung pro Plot gleichzeitig und höchstens eine Zuweisung pro Plot pro Block
 
 ### Widerrufsregeln
 
-1. **Eigentum:** Transaktion muss vom Plotbesitzer signiert sein
-2. **Existenz:** Zuweisung muss existieren und darf nicht bereits widerrufen sein
+1. **Eigentum:** Transaktion muss vom Plotbesitzer signiert sein (P2WPKH-Eingabe von der Plot-Adresse, einfaches SIGHASH_ALL)
+2. **Zustand:** Plot muss im ASSIGNED Zustand sein (nicht ASSIGNING, REVOKING oder REVOKED)
 3. **Format:** Gültiges OP_RETURN mit XCOP-Marker + 20-Byte-Adresse
+4. **Einzigartigkeit:** Höchstens ein Widerruf pro Plot pro Block und keiner für einen Plot, der im selben Block zugewiesen wurde
 
 ### Aktivierungsregeln
 
 - **Zuweisungsaktivierung:** `assignment_height + nForgingAssignmentDelay`
 - **Widerrufsaktivierung:** `revocation_height + nForgingRevocationDelay`
-- **Verzögerungen:** Pro Netzwerk konfigurierbar (z.B. 30 Blöcke = ~1 Stunde bei 2-Minuten-Blockzeit)
+- **Verzögerungen:** Pro Netzwerk konfigurierbar (Mainnet/Testnet: 30 Blöcke ≈ 1 Stunde für Zuweisungen, 720 Blöcke ≈ 1 Tag für Widerrufe; Regtest: 4 und 8)
 
 ### Blockvalidierung
 

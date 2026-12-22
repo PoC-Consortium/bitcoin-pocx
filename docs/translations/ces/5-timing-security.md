@@ -142,9 +142,9 @@ Když jiný těžař publikuje blok ve stejné výšce, kterou těžíte:
 1. **Detekce**: Váš uzel identifikuje soutěž ve stejné výšce
 2. **Validace**: Extrahuje a validuje kvalitu konkurenčního bloku
 3. **Porovnání**: Zkontroluje, zda je vaše kvalita lepší
-4. **Odpověď**: Pokud je lepší, okamžitě vytvoří váš blok
+4. **Odpověď**: Pokud je lepší, lokálně odmítne konkurenční blok (nepenalizující `pocx-defensive-forge`) a okamžitě vytvoří váš blok
 
-**Výsledek:** Síť přijme oba bloky a vybere ten s lepší kvalitou prostřednictvím standardního řešení forků.
+**Výsledek:** Zbytek sítě přijme oba bloky a vybere ten s lepší kvalitou prostřednictvím standardního řešení forků.
 
 ### Jak to funguje
 
@@ -157,9 +157,11 @@ Když jiný těžař publikuje blok ve stejné výšce, kterou těžíte:
 Čas 150s: Váš uzel přijímá blok těžaře B
           → Detekuje: stejná výška, kvalita 1000
           → Vy máte: kvalitu 800 (lepší!)
-          → Akce: Okamžitě vytvořit se správnou časovou značkou (150s)
+          → Akce: Lokálně odmítnout blok těžaře B, okamžitě vytvořit vlastní
+          → Časová značka bloku je posunuta vpřed o zbývající deadline, aby
+            kontrola deadline prošla (musí zůstat v rámci 15s tolerance)
 
-Čas 152s: Síť validuje oba bloky
+Čas 152s: Ostatní uzly validují oba bloky
           → Oba platné (v rámci 15s tolerance)
           → Kvalita 800 vyhrává (nižší = lepší)
           → Váš blok se stává špičkou řetězce
@@ -215,7 +217,7 @@ Vaše těžební výška 100, konkurent publikuje blok 99
 **Využití zdrojů:** Minimální
 - ~20 řádků základní logiky
 - Znovu používá existující validační infrastrukturu
-- Jedno získání zámku
+- Dvě krátká získání mutexu
 
 **Kompatibilita:** Plná
 - Žádné změny konsensuálních pravidel
@@ -365,7 +367,7 @@ Uzel **>15s pozadu** je katastrofální:
 - PoCX záměrně se vyhýbá spoléhání na vnitrosíťové zdroje času
 - Systémové hodiny jsou důvěryhodnější než peerový konsenzus
 - Operátoři by měli synchronizovat pomocí NTP nebo ekvivalentního externího zdroje času
-- Uzly monitorují svůj vlastní drift a vydávají varování, pokud se lokální hodiny odchylují od nedávných časových značek bloků
+- Uzly monitorují svůj vlastní drift a vydávají varování, pokud se lokální hodiny odchylují o více než 10 sekund od mediánu časového offsetu hlášeného odchozími peery (pouze varování, hodiny se nikdy neupravují)
 
 ---
 
@@ -376,7 +378,7 @@ Uzel **>15s pozadu** je katastrofální:
 - Konstanta tolerance budoucnosti: `src/chain.h`
 - Práh varování: `src/node/timeoffsets.h`
 - Monitorování časového offsetu: `src/node/timeoffsets.cpp`
-- Obranný forging: `src/pocx/mining/scheduler.cpp`
+- Obranný forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Související dokumentace**:
 - Algoritmus Time Bending: [Kapitola 3: Konsenzus a těžba](3-consensus-and-mining.md#výpočet-time-bending)

@@ -23,7 +23,7 @@ Madencilik RPC'leri, atama yönetimi ve değiştirilmiş blok zinciri RPC'leri d
 
 ### Mining RPCs
 
-Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+`get_mining_info`, `ENABLE_POCX=ON` ile derlendiğinde her zaman kullanılabilir; `submit_nonce` ayrıca cüzdan desteğiyle derlenmiş bir sürüm (`ENABLE_WALLET`) gerektirir. Standart RPC kimlik doğrulaması gereklidir. Madencilik RPC'leri kuyruk kapasitesiyle hız sınırlamasına tabidir.
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -39,17 +39,26 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 **Dönüş Değerleri**:
 ```json
 {
+  "blocks": 12344,                           // sayısal, mevcut blok yüksekliği
+  "currentblockweight": 4000,                // sayısal, isteğe bağlı (son oluşturulan blok)
+  "currentblocktx": 0,                       // sayısal, isteğe bağlı (son oluşturulan blok)
+  "pooledtx": 3,                             // sayısal, mempool işlemleri
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // ağ adı
+  "signet_challenge": "5121...",             // hex, yalnızca signet
   "generation_signature": "abc123...",       // hex, 64 karakter
   "base_target": 36650387592,                // sayısal
   "height": 12345,                           // sayısal, sonraki blok yüksekliği
   "block_hash": "def456...",                 // hex, önceki blok
   "target_quality": 18446744073709551615,    // uint64_max (tüm çözümler kabul edilir)
   "minimum_compression_level": 1,            // sayısal
-  "target_compression_level": 2              // sayısal
+  "target_compression_level": 2,             // sayısal
+  "warnings": []                             // string dizisi (ağ ve blok zinciri uyarıları)
 }
 ```
 
 **Alan Açıklamaları**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Bitcoin Core'un `getmininginfo` komutundaki gibi genel düğüm alanları
 - `generation_signature`: Bu blok yüksekliği için deterministik madencilik entropisi
 - `base_target`: Mevcut zorluk (yüksek = daha kolay)
 - `height`: Madencilerin hedeflemesi gereken blok yüksekliği
@@ -59,7 +68,7 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 - `target_compression_level`: Optimal madencilik için önerilen sıkıştırma
 
 **Hata Kodları**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Düğüm hala senkronize oluyor
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Düğüm blokları içe aktarıyor veya yeniden indeksliyor (normal ağ senkronizasyonu sırasında oluşmaz)
 
 **Örnek**:
 ```bash
@@ -82,11 +91,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (tam 40 hex karakter = 20 bayt; adres kabul edilmez)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (tam 40 hex karakter = 20 bayt; adres kabul edilmez)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (dizi, isteğe bağlı) - Havuz ödeme paylaşımı `[{"address": "...", "amount_sat": n}, ...]`; kalan (dağıtılmamış ödül ile tüm ücretler) etkin imzalayana gider. Verilmezse = etkin imzalayana tek çıktı
 
 **Dönüş Değerleri** (başarılı):
 ```json
@@ -118,9 +128,10 @@ bitcoin-cli get_mining_info
    - Blok forge_time'da otomatik olarak oluşturulacak
 
 **Hata Kodları** (`JSONRPCError` olarak fırlatılır):
-- `RPC_INVALID_PARAMETER`: Geçersiz format (account_id, seed) veya yükseklik uyuşmazlığı (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Üretim imzası uyuşmazlığı veya kanıt doğrulama başarısız
-- `RPC_INVALID_ADDRESS_OR_KEY`: Etkin imzalayan için özel anahtar yok
+- `RPC_INVALID_PARAMETER`: Geçersiz format (account_id, seed), yükseklik uyuşmazlığı (`"Invalid height: expected X, got Y"`), [minimum, hedef] aralığı dışında sıkıştırma seviyesi veya hatalı biçimlendirilmiş `coinbase_outputs` girdisi
+- `RPC_VERIFY_REJECTED`: Blok hash'i uyuşmazlığı, üretim imzası uyuşmazlığı, temel hedef uyuşmazlığı veya kanıt doğrulama başarısız
+- `RPC_INVALID_ADDRESS_OR_KEY`: Etkin imzalayan için özel anahtar yok veya `coinbase_outputs` içinde geçersiz adres
+- `RPC_TYPE_ERROR`: `coinbase_outputs` içinde `amount_sat` aralık dışında
 - `RPC_WALLET_UNLOCK_NEEDED`: Etkin imzalayanın anahtarını tutan cüzdan kilitli (`walletpassphrase` ile kilidini açın)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Gönderim kuyruğu dolu
 - `RPC_INTERNAL_ERROR`: PoCX zamanlayıcısını başlatma başarısız
@@ -132,6 +143,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Örnek**:
 ```bash
@@ -176,7 +189,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -190,7 +204,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -211,6 +226,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Dönüş Değerleri** (mempool'da bekleyen işlem, yukarıdakilerden herhangi birine eklenir):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` yalnızca `height` verilmediğinde ve mempool'da plot için onaylanmamış bir atama veya iptal bulunduğunda görünür. `type` değeri `"assignment"` veya `"revocation"` olur; `forging_address` yalnızca atama için bulunur. Diğer tüm alanlar onaylanmış görünümü yansıtmaya devam eder.
 
 **Atama Durumları**:
 - `UNASSIGNED`: Atama yok
@@ -274,8 +307,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Hata Kodları**:
 - `RPC_WALLET_NOT_FOUND`: Cüzdan mevcut değil
 - `RPC_WALLET_UNLOCK_NEEDED`: Cüzdan şifreli ve kilitli
-- `RPC_WALLET_ERROR`: İşlem oluşturma başarısız
-- `RPC_INVALID_ADDRESS_OR_KEY`: Geçersiz adres formatı
+- `RPC_WALLET_ERROR`: İşlem oluşturma başarısız (P2WPKH olmayan adres, plot adresinde coin yok, yetersiz bakiye, ücret tahmini, imzalama)
+- `RPC_TRANSACTION_REJECTED`: Yerel mempool işlemi reddetti (örn. `plot-not-available-for-assignment`, `assignment-conflict`); cüzdan işlemi terk eder, böylece plot coin'i yeniden harcanabilir olur
+
+`-walletbroadcast=0` ile işlem yalnızca cüzdana kaydedilir, gönderilmez ve mempool kontrolü yapılmaz.
 
 **Örnek**:
 ```bash
@@ -319,7 +354,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Çıktı: Para üstü cüzdana döner
 
 **Etki**:
-- Durum hemen REVOKING'e geçer
+- İptal onaylandığında durum REVOKING'e geçer (o zamana kadar `get_assignment` bunu `pending` olarak bildirir)
 - Dövme adresi gecikme süresi boyunca hala dövebilir
 - `nForgingRevocationDelay` bloktan sonra REVOKED olur
 - Plot sahibi iptal geçerli olduktan sonra dövebilir
@@ -328,7 +363,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Hata Kodları**:
 - `RPC_WALLET_NOT_FOUND`: Cüzdan mevcut değil
 - `RPC_WALLET_UNLOCK_NEEDED`: Cüzdan şifreli ve kilitli
-- `RPC_WALLET_ERROR`: İşlem oluşturma başarısız
+- `RPC_WALLET_ERROR`: İşlem oluşturma başarısız (P2WPKH olmayan adres, plot adresinde coin yok, yetersiz bakiye, ücret tahmini, imzalama)
+- `RPC_TRANSACTION_REJECTED`: Yerel mempool işlemi reddetti (örn. `cannot-revoke-inactive`, `revocation-conflict`); cüzdan işlemi terk eder, böylece plot coin'i yeniden harcanabilir olur
+
+`-walletbroadcast=0` ile işlem yalnızca cüzdana kaydedilir, gönderilmez ve mempool kontrolü yapılmaz.
 
 **Örnek**:
 ```bash
@@ -337,7 +375,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Notlar**:
-- İdempotent: aktif atama olmasa bile iptal edilebilir
+- Yalnızca ASSIGNED durumundaki bir plot iptal edilebilir; başka herhangi bir durumda çağrı `RPC_TRANSACTION_REJECTED` ile başarısız olur ve işlem terk edilir
 - Gönderildikten sonra iptal geri alınamaz
 
 **Uygulama**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -369,7 +407,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX Eklenen Alanlar**:
-- `time_since_last_block` (sayısal) - Önceki bloktan bu yana saniye (mediantime yerine)
+- `time_since_last_block` (sayısal) - Önceki bloktan bu yana saniye (mediantime'ın yanına eklenir)
 - `poc_time` (sayısal) - Zaman bükülmüş dövme süresi (saniye)
 - `base_target` (sayısal) - PoCX zorluk temel hedefi
 - `generation_signature` (string hex) - Üretim imzası
@@ -380,11 +418,11 @@ bitcoin-cli getdifficulty
   - `compression` (sayısal) - Kullanılan ölçeklendirme seviyesi
   - `quality` (sayısal) - Talep edilen kalite değeri
 - `pubkey` (string hex) - Blok imzalayanın açık anahtarı (33 bayt)
-- `signer_address` (string) - Blok imzalayanın adresi
+- `signer_address` (string, isteğe bağlı) - Blok imzalayanın adresi (yalnızca pubkey geçerliyse bulunur)
 - `signature` (string hex) - Blok imzası (65 bayt)
 
 **PoCX Kaldırılan Alanlar**:
-- `mediantime` - Kaldırıldı (time_since_last_block ile değiştirildi)
+- `nonce`, `bits`, `target` - Kaldırıldı (PoW'a özgü; `mediantime` korunur)
 
 **Örnek**:
 ```bash
@@ -419,7 +457,7 @@ bitcoin-cli getblock <blokhash> 2  # işlem detaylarıyla ayrıntılı
 - `difficulty` - PoCX hesaplamasını kullanır (kapasite tabanlı)
 
 **PoCX Kaldırılan Alanlar**:
-- `mediantime` - Kaldırıldı
+- `bits`, `target` - Kaldırıldı (PoW'a özgü; `mediantime` korunur)
 
 **Örnek**:
 ```bash
@@ -427,6 +465,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Uygulama**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX Eklenen Alanlar** (chainstate başına):
+- `base_target` (sayısal) - PoCX zorluk temel hedefi
+- `generation_signature` (string hex) - PoCX üretim imzası
+
+**PoCX Kaldırılan Alanlar**:
+- `bits`, `target` - Kaldırıldı (PoW'a özgü)
+
+**Uygulama**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX Eklenen Alanlar**:
+- `pocx_type` (string, isteğe bağlı) - İşlem bir PoCX OP_RETURN işareti taşıyorsa `assignment` veya `revocation`; aksi halde bulunmaz
+
+**Uygulama**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -467,7 +527,7 @@ Aşağıdaki PoW'a özgü RPC'ler PoCX modunda **devre dışıdır**:
 - **Alternatif**: `get_mining_info` (PoCX'e özgü) kullanın
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Durum**: Gizli komutlar olarak kullanılabilir (`generatetoaddress`, `generatetodescriptor`, `generateblock` test için regtest'te işlevseldir; `generate`, Bitcoin Core'da olduğu gibi her zaman `RPC_METHOD_NOT_FOUND` döndüren bir taslaktır)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

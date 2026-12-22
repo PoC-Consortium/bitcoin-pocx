@@ -104,7 +104,7 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 - Використовує ковзне середнє недавніх базових цілей
 - Обмежено для запобігання екстремальним коливанням складності
 
-**Реалізація:** `src/consensus/params.h`, логіка складності в створенні блоку
+**Реалізація:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (обчислюється в `src/node/blockstorage.cpp` під час створення запису індексу блоку та кешується як `CBlockIndex::nNextBaseTarget`); розмір вікна в `src/consensus/params.h`
 
 ### Рівні масштабування
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Підтримує запас міцності між витратами на створення плотів і пошуком
 - Максимальний рівень масштабування: 7 (target = min + 1, with min capping at 6)
 
-**Реалізація:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Реалізація:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Показано лише поля, специфічні для PoCX. Відповідь також містить стандартні поля `getmininginfo`: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` та, опціонально, `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Реалізація:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Примітки:**
-- Під час генерації відповіді блокування не утримуються
-- Отримання контексту обробляє `cs_main` внутрішньо
-- `block_hash` включено для довідки, але не використовується у валідації
+- `cs_main` утримується протягом усього виклику
+- `target_quality` завжди дорівнює максимуму uint64 (не використовується)
+- `block_hash` — це хеш верхівки; його потрібно повернути в `submit_nonce`, і він слугує індикатором застарілості
 
 ### 2. Зовнішній майнінг
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Формат файлу плоту:**
 - На основі формату POC2 (Burstcoin)
 - Покращений виправленнями безпеки та покращеннями масштабованості
-- Див. атрибуцію в `CLAUDE.md`
 
 **Реалізація майнера:** Зовнішня (напр., на основі Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Параметри:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (опціонально)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (опціонально)
 ```
+
+- `raw_quality` має довідковий характер: вузол переобчислює якість і не використовує подане значення
+- `coinbase_outputs` — опціональний розподіл виплат пулу, масив `{address, amount_sat}`
+
+**Результат:** `{ "raw_quality": ..., "poc_time": ... }` (обчислена якість і Time Bended час кування в секундах)
 
 **Потік валідації (оптимізований порядок):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Перевірка висоти
 if (height != context.height) reject;
 
+// Перевірка хешу блоку
+if (block_hash != context.block_hash) reject;
+
 // Перевірка сигнатури генерації
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### Крок 4: Перевірка гаманця
 ```cpp
 // Визначення ефективного підписанта (з урахуванням призначень)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Перевірка чи вузол має приватний ключ для ефективного підписанта
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Перевірка кожного завантаженого гаманця на наявність приватного ключа ефективного підписанта
+// haveAccountKey() повертає Available, Locked або Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Підтримка призначень:** Власник плоту може призначити права кування іншій адресі. Гаманець повинен мати ключ для ефективного підписанта, не обов'язково для власника плоту.
+**Підтримка призначень:** Власник плоту може призначити права кування іншій адресі. Гаманець повинен мати ключ для ефективного підписанта, не обов'язково для власника плоту. Достатньо одного гаманця з доступним ключем; про заблокований гаманець повідомляється окремо, щоб оператор міг його розблокувати.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Алгоритм:**
 1. Декодування сигнатури генерації з hex
 2. Обчислення найкращої якості в діапазоні стиснення з використанням SIMD-оптимізованих алгоритмів
-3. Валідація відповідності якості вимогам складності
+3. Обчислення сирого дедлайну = quality / base_target (без перевірки порогу)
 4. Повернення сирого значення якості
 
 **Реалізація:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // опціональний розподіл виплат пулу (порожньо = один вивід)
 );
 ```
 
 **Дизайн на основі черги:**
-- Подання завжди успішне (додається до черги)
+- Подання додається до черги (відхиляється, якщо черга заповнена — `MAX_QUEUE_SIZE` = 1000, помилка `"Submission queue is full, please try again later"`)
 - RPC повертається негайно
 - Робочий потік обробляє асинхронно
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Архітектура:**
 - Один постійний робочий потік
 - FIFO черга подань
-- Безблокувальний стан кування (тільки робочий потік)
-- Без вкладених блокувань (запобігання взаємним блокуванням)
+- Стан кування захищений `m_forging_mutex` (записується робочим потоком, читається зворотним викликом захисного кування з валідації)
+- `cs_main` захоплюється лише ненадовго і ніколи не утримується під час очікування
 
 **Головний цикл робочого потоку:**
 ```cpp
 while (!shutdown) {
-    // 1. Перевірка на подання в черзі
+    // 1. Запит на захисне кування (найвищий пріоритет)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Перевірка на подання в черзі
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Очікування дедлайну або нового подання
+    // 3. Очікування дедлайну або нового подання
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // прокидається щонайменше кожні 30 секунд
     }
 }
 ```
+
+**Захисне кування:** Коли надходить конкуруючий блок для тієї самої верхівки, валідація викликає `TryDefensiveForge()` через зареєстрований зворотний виклик. Якщо локальне рішення має кращу (нижчу) якість, робочий потік кує негайно, не чекаючи свого дедлайну, а вхідний блок відхиляється з `"pocx-defensive-forge"`. Див. [Розділ 5: Таймінг і безпека](5-timing-security.md#defensive-forging-mechanism).
 
 **Логіка ProcessSubmission:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Невідповідність сигнатури генерації → відкинути
    - Зміна хешу блоку верхівки (реорганізація) → скидання стану кування
 
-3. Порівняння якості:
-   - Якщо quality >= current_best → відкинути
-
-4. Обчислення Time Bended дедлайну:
+3. Обчислення Time Bended дедлайну:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Порівняння якості (нижча = краща):
+   - Якщо quality >= current_best для тієї самої верхівки → відкинути
 
 5. Оновлення стану кування:
    - Скасування існуючого кування (якщо знайдено краще)
-   - Збереження: account_id, seed, nonce, quality, deadline
+   - Збереження: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Обчислення: forge_time = block_time + deadline_seconds
    - Збереження хешу верхівки для виявлення реорганізацій
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Отримання поточного контексту: GetNewBlockContext(*chainman)
 
-2. Валідація висоти:
-   if (forging_height != current_height) {
+2. Валідація хешу верхівки (охоплює висоту, gen_sig і реорганізації):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Валідація сигнатури генерації:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Крайній випадок базової цілі:
+3. Крайній випадок базової цілі:
    if (forging_base_target != current_base_target) {
        // Перерахунок дедлайну з новою базовою ціллю
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Очікування знову
    }
 
-5. Все валідно → ForgeBlock()
+4. Все валідно → ForgeBlock()
 ```
 
 **Процес ForgeBlock:**
 
 ```cpp
 1. Визначення ефективного підписанта (підтримка призначень):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Створення скрипту coinbase:
    coinbase_script = P2WPKH(effective_signer);  // Платить ефективному підписанту
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Створення шаблону блоку:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Додавання доказу PoCX:
+4. Опціональний розподіл виплат пулу:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // залишок — ефективному підписанту
+
+5. Додавання доказу PoCX:
    block.pocxProof.account_id = plot_address;    // Оригінальна адреса плоту
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Перерахунок кореня Merkle:
+6. Перерахунок кореня Merkle:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Підпис блоку:
+7. Лише для захисного кування: nTime зсувається вперед до початкового дедлайну (до підписання)
+
+8. Підпис блоку (wallet->signPoCXBlock):
    // Використання ключа ефективного підписанта (може відрізнятися від власника плоту)
+   block.vchPubKey = effective_signer_pubkey;    // встановлюється першим, хеш блоку його охоплює
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Подання до ланцюга:
+9. Подання до ланцюга:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Обробка результату:
+10. Обробка результату:
    if (accepted) {
        log_success();
        reset_forging_state();  // Готовий до наступного блоку
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Реалізація:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Реалізація:**
+- Оркестрація: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Кроки 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Підписання: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Ключові проектні рішення:**
-- Coinbase платить ефективному підписанту (дотримується призначень)
+- Coinbase за замовчуванням платить ефективному підписанту (один вивід, дотримується призначень); опціональний розподіл `coinbase_outputs` оплачує перелічені виводи, а залишок надсилає ефективному підписанту. Одержувач coinbase не забезпечується консенсусом
 - Доказ містить оригінальну адресу плоту (для валідації)
 - Підпис від ключа ефективного підписанта (доказ володіння)
 - Створення шаблону автоматично включає транзакції mempool
@@ -449,33 +480,25 @@ condition_variable.wait_until(forge_time, [&] {
 **Контекстно-незалежна валідація:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**Валідація PoCX (коли визначено ENABLE_POCX):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Базова валідація підпису (ще без підтримки призначень)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**Валідація PoCX (коли визначено ENABLE_POCX, встановлено fCheckPOW і висота > 0):**
 
-**Базова валідація підпису:**
-1. Перевірка наявності полів pubkey та signature
-2. Валідація розміру pubkey (33 байти стиснутий)
-3. Валідація розміру підпису (65 байтів компактний)
-4. Відновлення pubkey з підпису: `pubkey.RecoverCompact(hash, signature)`
-5. Перевірка відповідності відновленого pubkey збереженому
+1. **Валідація підпису**: Перевірка підпису блоку через `VerifyPoCXBlockCompactSignature()` (помилка: `"bad-pocx-sig"`)
+2. **Перевірка діапазону стиснення**: Перевірка, що `compression` у межах із `GetPoCXCompressionBounds()` (помилка: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Повна валідація доказу PoC через `ValidateProofOfCapacity()` (помилка: `"bad-pocx-proof"`)
+4. **Відповідність якості**: Подана якість повинна збігатися з обчисленою (помилка: `"bad-pocx-quality-mismatch"`)
 
-**Реалізація:** `src/validation.cpp:CheckBlockHeader()`
-**Логіка підпису:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+Кроки 3 і 4 пропускаються, коли встановлено `skip_pocx_proof`, тобто коли доказ заголовка вже провалідовано (пакетна валідація під час синхронізації заголовків, `src/pocx/consensus/batch_validation.cpp`). На regtest замість них приймається детермінований синтетичний доказ (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**Реалізація:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Етап 2: Валідація блоку (CheckBlock)
 
@@ -500,8 +523,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +534,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +561,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Обмеження майбутнього:** Мітка часу щонайбільше на 15 секунд випереджає локальний годинник
+5. **Монотонний час:** Мітка часу не раніша за мітку попереднього блоку
+6. **Таймінг дедлайну:** Time-bended дедлайн повинен бути ≤ минулого часу
+7. **Захисне кування:** Блок відхиляється, якщо локальний кувач має краще рішення для тієї самої верхівки (див. [Розділ 5](5-timing-security.md#defensive-forging-mechanism))
 
 **Реалізація:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +576,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Розширена валідація підпису з підтримкою призначень
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +587,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Розширена валідація підпису:**
 1. Виконання базової валідації підпису
 2. Витягування account ID з відновленого pubkey
-3. Отримання ефективного підписанта для адреси плоту: `GetEffectiveSigner(plot_address, height, view)`
+3. Отримання ефективного підписанта для адреси плоту: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Перевірка відповідності облікового запису pubkey ефективному підписанту
 
 **Логіка призначень:**
 ```cpp
+// Чиста функція: викликач визначає призначення через
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) і передає його
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Повернення призначеного підписанта
     }
@@ -645,16 +687,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Доводить володіння адресою плоту
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // один 44-байтовий push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Правила валідації:**
-1. Вхід повинен бути підписаний власником плоту (доводить володіння)
+1. Вхід повинен бути підписаний власником плоту (доводить володіння): вхід P2WPKH з адреси плоту, підписаний простим SIGHASH_ALL
 2. OP_RETURN містить валідні дані призначення
 3. Плот повинен бути UNASSIGNED або REVOKED
-4. Без дублікатів очікуваних призначень у mempool
+4. Без дублікатів очікуваних призначень у mempool і щонайбільше одне призначення на плот у блоці
 5. Мінімальна комісія транзакції сплачена
 
 **Активація:**
@@ -671,10 +713,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Доводить володіння адресою плоту
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // один 24-байтовий push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Правила валідації:**
+1. Той самий доказ володіння, що й для призначень
+2. Плот повинен бути ASSIGNED (помилка: `"cannot-revoke-inactive"`); призначення, яке ще перебуває в затримці активації, скасувати не можна
+3. Щонайбільше одне скасування на плот у блоці, і не в тому самому блоці, що й призначення для цього плоту
 
 **Ефект:**
 - Негайний перехід стану до REVOKED
@@ -686,11 +733,11 @@ Transaction {
 **Визначення ефективного підписанта:**
 ```cpp
 // У валідації submit_nonce
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // У куванні блоку
-coinbase_script = P2WPKH(effective_signer);  // Винагорода йде сюди
+coinbase_script = P2WPKH(effective_signer);  // Винагорода за замовчуванням йде сюди
 
 // У підписі блоку
 signature = effective_signer_key.SignCompact(hash);  // Повинен підписати ефективним підписантом
@@ -699,7 +746,7 @@ signature = effective_signer_key.SignCompact(hash);  // Повинен підп�
 **Валідація блоку:**
 ```cpp
 // У VerifyPoCXBlockCompactSignature (розширена)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -707,7 +754,7 @@ if (pubkey_account != effective_signer) reject;
 **Ключові властивості:**
 - Доказ завжди містить оригінальну адресу плоту
 - Підпис повинен бути від ефективного підписанта
-- Coinbase платить ефективному підписанту
+- Coinbase за замовчуванням платить ефективному підписанту (опціональний розподіл `coinbase_outputs`, залишок — ефективному підписанту; не забезпечується консенсусом)
 - Валідація використовує стан призначення на висоті блоку
 
 ---
@@ -719,7 +766,7 @@ if (pubkey_account != effective_signer) reject;
 **Стандартний P2P протокол Bitcoin:**
 1. Скований блок подається через `ProcessNewBlock()`
 2. Блок валідується та додається до ланцюга
-3. Мережеве сповіщення: `GetMainSignals().BlockConnected()`
+3. Мережеве сповіщення: `m_options.signals->BlockConnected()`
 4. P2P рівень розсилає блок пірам
 
 **Реалізація:** Стандартна обробка мережі Bitcoin Core
@@ -765,14 +812,15 @@ if (current_tip_hash != stored_tip_hash) {
 ```
 
 **Рішення:**
-1. **submit_nonce:** Нульове використання cs_main
+1. **submit_nonce:** `cs_main` захоплюється ненадовго двічі і ніколи не утримується під час валідації доказу
    - `GetNewBlockContext()` обробляє блокування внутрішньо
+   - Друге коротке захоплення для пошуку призначення
    - Уся валідація до подання кувачу
 
 2. **Кувач:** Архітектура на основі черги
    - Один робочий потік (без приєднання потоків)
    - Свіжий контекст при кожному доступі
-   - Без вкладених блокувань
+   - `cs_main` захоплюється лише для коротких запитів верхівки і ніколи під час утримання `cs_wallet`
 
 3. **Перевірки гаманця:** Виконуються до дорогих операцій
    - Раннє відхилення якщо ключ недоступний
@@ -791,7 +839,7 @@ if (current_tip_hash != stored_tip_hash) {
 **Одноразове отримання контексту:**
 - Один виклик `GetNewBlockContext()` на подання
 - Кешування результатів для кількох перевірок
-- Без повторних захоплень cs_main
+- Ще одне коротке захоплення cs_main (пошук призначення в RPC, час верхівки в кувачі)
 
 **Ефективність черги:**
 - Легка структура подання
@@ -801,7 +849,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### Обробка застарілості
 
 **Дизайн "простого" кувача:**
-- Без підписок на події блокчейну
+- Без підписок на події інтерфейсу валідації (єдиний хук — зворотний виклик захисного кування, що викликається з валідації заголовка)
 - Ледача валідація коли потрібно
 - Мовчазне відкидання застарілих подань
 
@@ -811,8 +859,7 @@ if (current_tip_hash != stored_tip_hash) {
 - Стійкість до крайніх випадків
 
 **Оброблювані крайні випадки:**
-- Зміни висоти → відкинути
-- Зміни сигнатури генерації → відкинути
+- Зміни хешу верхівки (новий блок, нова висота, нова сигнатура генерації) → відкинути
 - Зміни базової цілі → перерахувати дедлайн
 - Реорганізації → скинути стан кування
 
@@ -900,8 +947,8 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 1. Генерація scoop з сигнатури генерації та висоти
 2. Читання даних плоту для обчисленого scoop
 3. Хеш: `Shabal256Lite(scoop_data, generation_signature)`
-4. Тестування рівнів масштабування від min до max
-5. Повернення найкращої знайденої якості
+4. Генерація scoop на заявленому рівні масштабування (XOR 2^level базових nonce)
+5. Повернення його якості
 
 **Масштабування:**
 - Рівень X0: Базовий рівень POC2 (теоретичний)
@@ -920,10 +967,16 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **Формула:**
 ```
 avg_base_target = moving_average(недавні базові цілі)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // ніколи не легше, ніж у генезисі
+new_base_target = max(new_base_target, 1)
 ```
+
+Блок, що йде після генезису, використовує базову ціль генезису без змін.
 
 ---
 

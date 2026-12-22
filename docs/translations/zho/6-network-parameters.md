@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**：`pocx`
 
 **地址前缀**（Base58）：
-- PUBKEY_ADDRESS：`85`（地址以 'P' 开头）
-- SCRIPT_ADDRESS：`90`（地址以 'R' 开头）
+- PUBKEY_ADDRESS：`85`（地址以 'b' 开头）
+- SCRIPT_ADDRESS：`90`（地址以 'd' 开头）
 - SECRET_KEY：`128`
 
 **区块时间**：
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **无委派**：Coinbase 支付给绘图地址（proof.account_id）
 - **有委派**：Coinbase 支付给锻造地址（有效签名者）
 
-**输出格式**：仅 P2WPKH
-- Coinbase 必须支付给 bech32 SegWit v0 地址
-- 从有效签名者的公钥生成
+**输出格式**：默认 P2WPKH
+- 默认：向有效签名者支付一个 P2WPKH（bech32 SegWit v0）输出
+- 可选的 `coinbase_outputs` 拆分（参见 `submit_nonce`）：先支付列出的输出，余额归有效签名者
+- 不受共识强制：区块验证不检查 coinbase 的去向
 
 **委派解析**：
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **验证规则**：
 - 提交的证明必须具有扩展级别 ≥ 最低要求
-- 扩展级别 > 目标的证明被接受但效率低下
+- 扩展级别 > 目标的证明：被拒绝（`bad-pocx-compression`）；接受范围为 [最低, 目标]
 - 低于最低要求的证明：被拒绝（工作量证明不足）
 
 **边界获取**：
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### 检查点
 
-**创世检查点**：始终是区块 0
+**检查点**：无（Bitcoin Core v31 基础没有检查点机制）
 
-**额外检查点**：目前未配置
-
-**未来**：随着主网进展将添加检查点
+**最小链工作量 / Assume-Valid**：`nMinimumChainWork` 和 `defaultAssumeValid` 目前在主网和测试网上未设置（为零）
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### 默认目录
 
-**位置**：`.bitcoin/`（与 Bitcoin Core 相同）
-- Linux：`~/.bitcoin/`
-- macOS：`~/Library/Application Support/Bitcoin/`
-- Windows：`%APPDATA%\Bitcoin\`
+**位置**：`.bitcoin-pocx/`（与 Bitcoin Core 分开）
+- Linux：`~/.bitcoin-pocx/`
+- macOS：`~/Library/Application Support/Bitcoin-PocX/`
+- Windows：`%LOCALAPPDATA%\Bitcoin-PocX\`（如果 `%APPDATA%\Bitcoin-PocX\` 已存在则使用它）
 
 ### 目录内容
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # 区块数据
 │   ├── blk*.dat        # 区块文件
 │   ├── rev*.dat        # 撤销数据

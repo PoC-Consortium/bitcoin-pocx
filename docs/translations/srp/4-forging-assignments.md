@@ -26,9 +26,9 @@
 
 ```
 Улази:
-  [0]: Било који UTXO контролисан од власника плота (доказује власништво + плаћа накнаде)
-       Мора бити потписан приватним кључем власника плота
-  [1+]: Опциони додатни улази за покриће накнаде
+  Барем један улаз мора трошити P2WPKH излаз адресе плота,
+  потписан обичним SIGHASH_ALL (доказује власништво + плаћа накнаде).
+  Новчаник ставља овај улаз на прво место; додатни улази могу покрити накнаде.
 
 Излази:
   [0]: OP_RETURN (POCX маркер + адреса плота + адреса ковања)
@@ -45,9 +45,9 @@
 
 ```
 Улази:
-  [0]: Било који UTXO контролисан од власника плота (доказује власништво + плаћа накнаде)
-       Мора бити потписан приватним кључем власника плота
-  [1+]: Опциони додатни улази за покриће накнаде
+  Барем један улаз мора трошити P2WPKH излаз адресе плота,
+  потписан обичним SIGHASH_ALL (доказује власништво + плаћа накнаде).
+  Новчаник ставља овај улаз на прво место; додатни улази могу покрити накнаде.
 
 Излази:
   [0]: OP_RETURN (XCOP маркер + адреса плота)
@@ -71,7 +71,7 @@
 
 - Стандардне Bitcoin трансакције (без промена протокола)
 - OP_RETURN излази су доказиво непотрошиви (никада се не додају у UTXO скуп)
-- Власништво над плотом доказано потписом на input[0] од адресе плота
+- Власништво над плотом доказано SIGHASH_ALL потписом на било ком улазу који троши са адресе плота
 - Ниска цена (~200 бајтова, типично <0.0001 BTC накнада)
 - Новчаник аутоматски бира највећи UTXO од адресе плота да докаже власништво
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' префикс: COutPoint → Coin
 │
 └─ Стање додељивања (PoCX додаци)
-   └─ 'A' префикс: (plot_address, assignment_txid) → ForgingAssignment
+   └─ 'A' префикс: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Комплетна историја: сва додељивања по плоту током времена
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Провери стање плота (мора бити UNASSIGNED или REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Највише једно додељивање по плоту по блоку
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Креирај ново додељивање
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Највише један опозив по плоту по блоку, и ниједан за
+            // плот додељен у истом блоку
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Складишти старо стање за поништавање
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Провери да је барем један улаз потписан од власника плота
+    // Провери да је барем један улаз потписан од власника плота обичним SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH witness је <signature> <pubkey>; последњи бајт потписа
+            // је тип хеша. Сам потпис проверава валидација скрипте.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Само обичан `SIGHASH_ALL` ауторизује маркер: `NONE` и `SINGLE` се не обавезују на OP_RETURN излаз, а `ALL|ANYONECANPAY` је искључен као намерно строже правило.
 
 **Имплементација:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // Параметри консензуса (подесиви по мрежи)
-// Пример: 30 блокова = ~1 сат са 2-минутним временом блока
-consensus.nForgingAssignmentDelay;   // Кашњење активације додељивања
-consensus.nForgingRevocationDelay;   // Кашњење активације опозива
+// Вредности за mainnet/testnet (2-минутно време блока); regtest користи 4 и 8
+consensus.nForgingAssignmentDelay = 30;    // Кашњење активације додељивања (~1 сат)
+consensus.nForgingRevocationDelay = 720;   // Кашњење активације опозива (~1 дан)
 ```
 
 **Прелази стања:**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // Кашњење активације оп
 
 #### Валидација додељивања
 
-1. **Власништво над плотом:** Трансакција мора бити потписана од власника плота
+1. **Власништво над плотом:** Трансакција мора бити потписана од власника плота (обичан SIGHASH_ALL)
 2. **Стање плота:** Плот мора бити UNASSIGNED (0) или REVOKED (4)
-3. **Конфликти у mempool-у:** Нема другог додељивања за овај плот у mempool-у (први виђен побеђује)
+3. **Конфликти у mempool-у:** Нема другог додељивања за овај плот у mempool-у (`assignment-conflict`), осим ако га ова трансакција замењује преко RBF-а
 
 #### Валидација опозива
 
-1. **Власништво над плотом:** Трансакција мора бити потписана од власника плота
+1. **Власништво над плотом:** Трансакција мора бити потписана од власника плота (обичан SIGHASH_ALL)
 2. **Активно додељивање:** Плот мора бити само у ASSIGNED (2) стању
-3. **Конфликти у mempool-у:** Нема другог опозива за овај плот у mempool-у
+3. **Конфликти у mempool-у:** Нема другог опозива за овај плот у mempool-у (`revocation-conflict`), осим ако га ова трансакција замењује преко RBF-а
+
+Трансакције додељивања и опозива које гради новчаник сигнализирају RBF, тако да се заглављеној трансакцији може повећати накнада. Пакети се проверавају на исти начин: две трансакције у једном пакету не смеју циљати исти плот (`package-assignment-conflict`).
 
 **Имплементација:** `src/validation.cpp:PreChecks()`
+
+### Избацивање из mempool-а
+
+Након што се блок повеже или реорганизација заврши, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` избацује трансакције додељивања и опозива које стање плота више не дозвољава на следећој висини (на пример, друго додељивање за плот који је управо додељен у блоку).
+
+**Имплементација:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Ток валидације
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 Када се позове `view.Flush()` током повезивања блока:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Упиши промене монета у базу
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Упиши промене додељивања атомски
-    if (fOk && !dirtyPlots.empty()) {
-        // Прикупи измењена додељивања
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Упиши у базу података
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Прикупи редове додељивања свих измењених плотова
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Један позив предаје монете, уписе додељивања и tombstone-ове базном приказу
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite баца изузетак при неуспеху, па долазак довде значи да је упис комитован
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Групни запис базе података
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Једна LevelDB група
-
-    // 1. Означи прелазно стање
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Упиши све промене монета
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Означи конзистентно стање
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. АТОМСКИ КОМИТ
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Додељивања се уписују одвојено али у истом контексту трансакције базе података
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Означи прелазно стање
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Упиши све промене монета (велика испирања се деле на више група)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Додај промене додељивања у завршну групу
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Означи конзистентно стање
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. КОМИТ (баца изузетак при неуспеху)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // скуп кључева редова (plot, height, txid)
+{
+    // Упиши редове историје, прескачући редове који ће управо бити обрисани
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Обриши tombstone-оване редове; сваки tombstone именује свој физички ред
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Имплементација:** `src/txdb.cpp:BatchWriteAssignments()`
+**Имплементација:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Гаранције атомичности
 
-✅ **Шта је атомско:**
-- Све промене монета унутар блока се уписују атомски
-- Све промене додељивања унутар блока се уписују атомски
-- База података остаје конзистентна преко падова
-
-⚠️ **Тренутно ограничење:**
-- Монете и додељивања се уписују у **одвојеним** LevelDB групним операцијама
-- Обе операције се дешавају током `view.Flush()`, али не у једном атомском запису
-- У пракси: Обе групе се завршавају брзо пре fsync диска
-- Ризик је минималан: Обе би требало поново покренути из истог блока током опоравка од пада
-
-**Напомена:** Ово се разликује од оригиналног плана архитектуре који је захтевао једну унификовану групу. Тренутна имплементација користи две групе али одржава конзистентност кроз постојеће Bitcoin Core механизме опоравка од пада (DB_HEAD_BLOCKS маркер).
+- Уписи и брисања додељивања иду у завршну групу монета и комитују се атомски са маркером `DB_BEST_BLOCK`
+- Монете и додељивања се никада не уписују у одвојеним операцијама
+- Ако се испирање прекине, Bitcoin Core опоравак од пада преко `DB_HEAD_BLOCKS` поново покреће погођене блокове, изнова градећи и монете и додељивања из података блокова (`ApplyAssignmentEffectsForReplay` у `src/pocx/assignments/replay.cpp`)
 
 ## Руковање реорганизацијом
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Кешеви додељивања
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // плот → редови додељивања на чекању
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Прати модификоване плотове
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Прати брисања
-    mutable size_t cachedAssignmentsUsage{0};  // Праћење меморије
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstone-ови: редови (plot, height, txid) за брисање при испирању
+    mutable size_t cachedAssignmentsUsage{0};              // Праћење меморије
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Поништи tombstone за исти физички ред (tx поново изрударен на истој висини)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Уклони ред из pendingAssignments ако постоји
+        // 2. Означи tombstone-ом сваки испрани ред са овим txid-ом по његовом физичком кључу
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Забележи упозорење у лог ако додељивање није пронађено ни на једном месту
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Замени постојећи ред на чекању за овај txid на месту (задржава један
+        // ред по плоту и txid-у); додај на крај само ако га нема
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Враћа тренутни статус додељивања за адресу плота:
+Враћа потврђени статус додељивања за адресу плота, на тренутном врху или на опционој висини `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ bitcoin-cli get_assignment "pocx1qplot..."
 }
 ```
 
+- Опозвано додељивање додатно пријављује `revocation_txid`, `revocation_height` и `revocation_effective_height`
+- Плот без додељивања враћа `has_assignment: false`, `state: "UNASSIGNED"` и празан `forging_address`
+- Када је `height` изостављен, а mempool садржи непотврђено додељивање или опозив за плот, додаје се објекат `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` само за додељивања). Сва остала поља остају потврђени приказ.
+
 **Имплементација:** `src/pocx/rpc/assignments.cpp`
 
 ### Команде новчаника (потребан новчаник)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Креира трансакцију додељивања:
 - Аутоматски бира највећи UTXO од адресе плота да докаже власништво
-- Гради трансакцију са OP_RETURN + излазом за кусур
+- Гради трансакцију са OP_RETURN + излазом за кусур (кусур се изоставља ако би био прашина)
 - Потписује кључем власника плота
 - Емитује на мрежу
+
+Враћа `txid`, `hex`, `plot_address` и `forging_address`. Опциони `fee_rate` је у BTCX/kvB.
 
 **Имплементација:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Креира трансакцију опозива:
 - Аутоматски бира највећи UTXO од адресе плота да докаже власништво
-- Гради трансакцију са OP_RETURN + излазом за кусур
+- Гради трансакцију са OP_RETURN + излазом за кусур (кусур се изоставља ако би био прашина)
 - Потписује кључем власника плота
 - Емитује на мрежу
 
+Враћа `txid`, `hex` и `plot_address`.
+
 **Имплементација:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Одбијене трансакције
+
+Ако локални mempool не прихвати трансакцију (на пример `plot-not-available-for-assignment`, `cannot-revoke-inactive` или конфликт у mempool-у), обе команде не успевају са `RPC_TRANSACTION_REJECTED` и новчаник напушта трансакцију, тако да су њени улази поново потрошиви и она се касније не шаље поново. Са `-walletbroadcast=0` трансакција се само бележи у новчанику и не врши се никаква провера.
 
 ### Креирање трансакције новчаника
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. Парсирај и валидирај адресе (морају бити P2WPKH bech32)
-2. Пронађи највећи UTXO од адресе плота (доказује власништво)
-3. Креирај привремену трансакцију са dummy излазом
-4. Потпиши трансакцију (добиј тачну величину са witness подацима)
-5. Замени dummy излаз са OP_RETURN
-6. Подеси накнаде пропорционално на основу промене величине
-7. Поново потпиши финалну трансакцију
-8. Емитуј на мрежу
+2. Изгради OP_RETURN излаз
+3. Одреди стопу накнаде; користе се само потврђене монете
+4. Почни са највећим UTXO-ом од адресе плота (доказује власништво)
+5. Додај даље улазе плота, затим друге улазе новчаника, док накнада не буде покривена
+6. Додај излаз за кусур, или иди без кусура ако би кусур био прашина
+7. Потпиши једном са SIGHASH_ALL
+8. RPC комитује и емитује трансакцију
 ```
 
 **Кључни увид:** Новчаник мора потрошити од адресе плота да докаже власништво, тако да аутоматски форсира селекцију монета од те адресе.
 
-**Имплементација:** `src/pocx/assignments/transactions.cpp`
+**Имплементација:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Структура датотека
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Реорг/понављање ефеката додељивања
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (реорг путања)
     │   ├── transactions.h         # API за креирање трансакција новчаника
-    │   └── transactions.cpp       # create_assignment, revoke_assignment функције новчаника
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # RPC команде чвора (без новчаника)
@@ -731,19 +738,6 @@ src/
 
 ## Тренутна ограничења и будући рад
 
-### Ограничење атомичности
-
-**Тренутно:** Монете и додељивања се уписују у одвојеним LevelDB групама током `view.Flush()`
-
-**Утицај:** Теоријски ризик неконзистентности ако дође до пада између група
-
-**Ублажење:**
-- Обе групе се завршавају брзо пре fsync
-- Bitcoin Core опоравак од пада користи DB_HEAD_BLOCKS маркер
-- У пракси: Никада примећено током тестирања
-
-**Будуће побољшање:** Уједини у једну LevelDB групну операцију
-
 ### Чишћење историје додељивања
 
 **Тренутно:** Сва додељивања трајно складиштена
@@ -777,22 +771,23 @@ src/
 
 ### Правила креирања додељивања
 
-1. **Власништво:** Трансакција мора бити потписана од власника плота
+1. **Власништво:** Трансакција мора бити потписана од власника плота (P2WPKH улаз са адресе плота, обичан SIGHASH_ALL)
 2. **Стање:** Плот мора бити у UNASSIGNED или REVOKED стању
 3. **Формат:** Важећи OP_RETURN са POCX маркером + 2x 20-бајтне адресе
-4. **Јединственост:** Једно активно додељивање по плоту истовремено
+4. **Јединственост:** Једно активно додељивање по плоту истовремено, и највише једно додељивање по плоту по блоку
 
 ### Правила опозива
 
-1. **Власништво:** Трансакција мора бити потписана од власника плота
-2. **Постојање:** Додељивање мора постојати и не сме већ бити опозвано
+1. **Власништво:** Трансакција мора бити потписана од власника плота (P2WPKH улаз са адресе плота, обичан SIGHASH_ALL)
+2. **Стање:** Плот мора бити у ASSIGNED стању (не ASSIGNING, REVOKING или REVOKED)
 3. **Формат:** Важећи OP_RETURN са XCOP маркером + 20-бајтна адреса
+4. **Јединственост:** Највише један опозив по плоту по блоку, и ниједан за плот додељен у истом блоку
 
 ### Правила активације
 
 - **Активација додељивања:** `assignment_height + nForgingAssignmentDelay`
 - **Активација опозива:** `revocation_height + nForgingRevocationDelay`
-- **Кашњења:** Подесива по мрежи (нпр. 30 блокова = ~1 сат са 2-минутним временом блока)
+- **Кашњења:** Подесива по мрежи (mainnet/testnet: 30 блокова ≈ 1 сат за додељивања, 720 блокова ≈ 1 дан за опозиве; regtest: 4 и 8)
 
 ### Валидација блока
 

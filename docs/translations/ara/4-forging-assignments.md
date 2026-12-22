@@ -26,9 +26,9 @@
 
 ```
 المدخلات:
-  [0]: أي UTXO يتحكم فيه مالك الرسم (يثبت الملكية + يدفع الرسوم)
-       يجب أن يكون موقّعاً بالمفتاح الخاص لمالك الرسم
-  [1+]: مدخلات إضافية اختيارية لتغطية الرسوم
+  يجب أن ينفق مدخل واحد على الأقل مخرج P2WPKH لعنوان الرسم،
+  موقّعاً بـ SIGHASH_ALL الخالص (يثبت الملكية + يدفع الرسوم).
+  المحفظة تضع هذا المدخل أولاً؛ ويمكن لمدخلات أخرى تغطية الرسوم.
 
 المخرجات:
   [0]: OP_RETURN (علامة POCX + عنوان الرسم + عنوان الصياغة)
@@ -45,9 +45,9 @@
 
 ```
 المدخلات:
-  [0]: أي UTXO يتحكم فيه مالك الرسم (يثبت الملكية + يدفع الرسوم)
-       يجب أن يكون موقّعاً بالمفتاح الخاص لمالك الرسم
-  [1+]: مدخلات إضافية اختيارية لتغطية الرسوم
+  يجب أن ينفق مدخل واحد على الأقل مخرج P2WPKH لعنوان الرسم،
+  موقّعاً بـ SIGHASH_ALL الخالص (يثبت الملكية + يدفع الرسوم).
+  المحفظة تضع هذا المدخل أولاً؛ ويمكن لمدخلات أخرى تغطية الرسوم.
 
 المخرجات:
   [0]: OP_RETURN (علامة XCOP + عنوان الرسم)
@@ -71,7 +71,7 @@
 
 - معاملات Bitcoin قياسية (لا تغييرات في البروتوكول)
 - مخرجات OP_RETURN غير قابلة للإنفاق بشكل مُثبت (لا تُضاف لمجموعة UTXO أبداً)
-- ملكية الرسم تُثبت بالتوقيع على input[0] من عنوان الرسم
+- ملكية الرسم تُثبت بتوقيع SIGHASH_ALL على أي مدخل ينفق من عنوان الرسم
 - تكلفة منخفضة (~200 بايت، عادة <0.0001 BTC رسوم)
 - المحفظة تختار تلقائياً أكبر UTXO من عنوان الرسم لإثبات الملكية
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ بادئة 'C': COutPoint → Coin
 │
 └─ حالة التعيين (إضافات PoCX)
-   └─ بادئة 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ بادئة 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ السجل الكامل: جميع التعيينات لكل رسم عبر الوقت
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // فحص حالة الرسم (يجب أن يكون UNASSIGNED أو REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // تعيين واحد على الأكثر لكل رسم في كل كتلة
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // إنشاء تعيين جديد
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // إلغاء واحد على الأكثر لكل رسم في كل كتلة، ولا إلغاء
+            // لرسم عُيّن في نفس الكتلة
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // تخزين الحالة القديمة للتراجع
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // التحقق من أن مدخل واحد على الأقل موقّع من مالك الرسم
+    // التحقق من أن مدخل واحد على الأقل موقّع من مالك الرسم بـ SIGHASH_ALL الخالص
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // شهادة P2WPKH (witness) هي <signature> <pubkey>؛ آخر بايت في التوقيع
+            // هو نوع التجزئة. التحقق من السكريبت يفحص التوقيع نفسه.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+`SIGHASH_ALL` الخالص وحده يُجيز العلامة: `NONE` و`SINGLE` لا يلتزمان بمخرج OP_RETURN، و`ALL|ANYONECANPAY` مُستبعد كقاعدة أكثر صرامة عن قصد.
 
 **التنفيذ:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // معلمات الإجماع (قابلة للتكوين لكل شبكة)
-// مثال: 30 كتلة = ~1 ساعة مع وقت كتلة 2 دقيقة
-consensus.nForgingAssignmentDelay;   // تأخير تفعيل التعيين
-consensus.nForgingRevocationDelay;   // تأخير تفعيل الإلغاء
+// قيم mainnet/testnet (وقت كتلة 2 دقيقة)؛ regtest يستخدم 4 و 8
+consensus.nForgingAssignmentDelay = 30;    // تأخير تفعيل التعيين (~1 ساعة)
+consensus.nForgingRevocationDelay = 720;   // تأخير تفعيل الإلغاء (~1 يوم)
 ```
 
 **انتقالات الحالة:**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // تأخير تفعيل الإلغاء
 
 #### التحقق من التعيين
 
-1. **ملكية الرسم:** يجب أن تكون المعاملة موقّعة من مالك الرسم
+1. **ملكية الرسم:** يجب أن تكون المعاملة موقّعة من مالك الرسم (SIGHASH_ALL الخالص)
 2. **حالة الرسم:** يجب أن يكون الرسم في حالة UNASSIGNED (0) أو REVOKED (4)
-3. **تعارضات Mempool:** لا تعيين آخر لهذا الرسم في mempool (أول مشاهدة يفوز)
+3. **تعارضات Mempool:** لا تعيين آخر لهذا الرسم في mempool (`assignment-conflict`)، إلا إذا كانت هذه المعاملة تستبدله عبر RBF
 
 #### التحقق من الإلغاء
 
-1. **ملكية الرسم:** يجب أن تكون المعاملة موقّعة من مالك الرسم
+1. **ملكية الرسم:** يجب أن تكون المعاملة موقّعة من مالك الرسم (SIGHASH_ALL الخالص)
 2. **تعيين نشط:** يجب أن يكون الرسم في حالة ASSIGNED (2) فقط
-3. **تعارضات Mempool:** لا إلغاء آخر لهذا الرسم في mempool
+3. **تعارضات Mempool:** لا إلغاء آخر لهذا الرسم في mempool (`revocation-conflict`)، إلا إذا كانت هذه المعاملة تستبدله عبر RBF
+
+معاملات التعيين والإلغاء التي تبنيها المحفظة تُشير إلى RBF، فيمكن رفع رسوم المعاملة العالقة. تُفحص الحزم بالطريقة نفسها: لا يجوز لمعاملتين في حزمة واحدة أن تستهدفا الرسم نفسه (`package-assignment-conflict`).
 
 **التنفيذ:** `src/validation.cpp:PreChecks()`
+
+### الإخلاء من Mempool
+
+بعد اتصال كتلة أو اكتمال إعادة تنظيم، تُخلي `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` معاملات التعيين والإلغاء التي لم تعد حالة رسمها تسمح بها عند الارتفاع التالي (مثلاً، تعيين ثانٍ لرسم عُيّن للتو في الكتلة).
+
+**التنفيذ:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### تدفق التحقق
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 عندما يُستدعى `view.Flush()` أثناء اتصال الكتلة:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. كتابة تغييرات العملة للقاعدة
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. كتابة تغييرات التعيين بشكل ذري
-    if (fOk && !dirtyPlots.empty()) {
-        // جمع التعيينات المُتغيّرة
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // الكتابة لقاعدة البيانات
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // جمع صفوف التعيين لجميع الرسومات المُتغيّرة
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // استدعاء واحد يسلّم العملات وكتابات التعيين وعلامات الحذف لطبقة العرض الأساسية (base)
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite يرمي استثناءً عند الفشل، فالوصول إلى هنا يعني أن الكتابة التزمت
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### كتابة دفعة قاعدة البيانات
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // دفعة LevelDB واحدة
-
-    // 1. وضع علامة حالة الانتقال
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. كتابة جميع تغييرات العملة
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. وضع علامة حالة متسقة
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. إلتزام ذري
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// التعيينات تُكتب بشكل منفصل لكن في نفس سياق معاملة قاعدة البيانات
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. وضع علامة حالة الانتقال
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. كتابة جميع تغييرات العملة (عمليات Flush الكبيرة تُقسّم إلى عدة دفعات)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. إضافة تغييرات التعيين إلى الدفعة الأخيرة
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. وضع علامة حالة متسقة
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. الالتزام (يرمي استثناءً عند الفشل)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // مجموعة مفاتيح الصفوف (plot, height, txid)
+{
+    // كتابة صفوف السجل، مع تخطي الصفوف التي ستُمحى
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // محو الصفوف ذات علامات الحذف؛ كل علامة حذف تسمّي صفها الفعلي
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**التنفيذ:** `src/txdb.cpp:BatchWriteAssignments()`
+**التنفيذ:** `src/txdb.cpp:BatchWrite()`، `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### ضمانات الذرية
 
-✅ **ما هو ذري:**
-- جميع تغييرات العملة ضمن كتلة تُكتب بشكل ذري
-- جميع تغييرات التعيين ضمن كتلة تُكتب بشكل ذري
-- قاعدة البيانات تبقى متسقة عبر الأعطال
-
-⚠️ **القيد الحالي:**
-- العملات والتعيينات تُكتب في عمليات دفعة LevelDB **منفصلة**
-- كلا العمليتين تحدثان أثناء `view.Flush()`، لكن ليس في كتابة ذرية واحدة
-- عملياً: كلتا الدفعتين تكتملان بسرعة قبل fsync القرص
-- المخاطرة ضئيلة: كلاهما سيحتاج إعادة تشغيل من نفس الكتلة أثناء استرداد العطل
-
-**ملاحظة:** هذا يختلف عن خطة البنية الأصلية التي دعت لدفعة موحدة واحدة. التنفيذ الحالي يستخدم دفعتين لكن يحافظ على الاتساق من خلال آليات استرداد العطل الموجودة في Bitcoin Core (علامة DB_HEAD_BLOCKS).
+- كتابات التعيين ومحوها تدخل في دفعة العملات الأخيرة وتلتزم بشكل ذري مع علامة `DB_BEST_BLOCK`
+- العملات والتعيينات لا تُكتب أبداً في عمليات منفصلة
+- إذا قوطعت عملية Flush، يعيد استرداد العطل في Bitcoin Core عبر `DB_HEAD_BLOCKS` تشغيل الكتل المتأثرة، فيعيد بناء العملات والتعيينات معاً من بيانات الكتل (`ApplyAssignmentEffectsForReplay` في `src/pocx/assignments/replay.cpp`)
 
 ## معالجة إعادة التنظيم
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // ذاكرة تخزين التعيين المؤقتة
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // رسم → صفوف التعيين المعلقة
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // تتبع الرسومات المُعدّلة
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // تتبع الحذف
-    mutable size_t cachedAssignmentsUsage{0};  // تتبع الذاكرة
+    mutable DeletedAssignmentsSet deletedAssignments;      // علامات حذف: صفوف (plot, height, txid) تُمحى عند Flush
+    mutable size_t cachedAssignmentsUsage{0};              // تتبع الذاكرة
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // إلغاء علامة حذف لنفس الصف الفعلي (معاملة أُعيد تعدينها عند نفس الارتفاع)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. إسقاط الصف من pendingAssignments إن وُجد
+        // 2. وضع علامة حذف على كل صف مكتوب يحمل هذا الـ txid وفق مفتاحه الفعلي
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. تسجيل تحذير إذا لم يُعثر على التعيين في أي من الموضعين
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // استبدال صف معلق موجود لهذا الـ txid في مكانه (يُبقي صفاً
+        // واحداً لكل رسم و txid)؛ والإلحاق فقط إن لم يوجد
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-تُرجع حالة التعيين الحالية لعنوان الرسم:
+تُرجع حالة التعيين المؤكدة لعنوان الرسم، عند رأس السلسلة الحالي أو عند `height` الاختياري:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ bitcoin-cli get_assignment "pocx1qplot..."
 }
 ```
 
+- التعيين المُلغى يُبلّغ إضافةً عن `revocation_txid` و`revocation_height` و`revocation_effective_height`
+- الرسم بدون تعيين يُرجع `has_assignment: false` و`state: "UNASSIGNED"` و`forging_address` فارغاً
+- عند حذف `height` ووجود تعيين أو إلغاء غير مؤكد للرسم في mempool، يُضاف كائن `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` للتعيينات فقط). تبقى جميع الحقول الأخرى معبّرة عن الحالة المؤكدة.
+
 **التنفيذ:** `src/pocx/rpc/assignments.cpp`
 
 ### أوامر المحفظة (تتطلب محفظة)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 تُنشئ معاملة تعيين:
 - تختار تلقائياً أكبر UTXO من عنوان الرسم لإثبات الملكية
-- تبني المعاملة مع مخرج OP_RETURN + التغيير
+- تبني المعاملة مع مخرج OP_RETURN + التغيير (يُحذف التغيير إذا كان سيصبح غباراً)
 - تُوقّع بمفتاح مالك الرسم
 - تبث للشبكة
+
+تُرجع `txid` و`hex` و`plot_address` و`forging_address`. `fee_rate` الاختياري بوحدة BTCX/kvB.
 
 **التنفيذ:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 تُنشئ معاملة إلغاء:
 - تختار تلقائياً أكبر UTXO من عنوان الرسم لإثبات الملكية
-- تبني المعاملة مع مخرج OP_RETURN + التغيير
+- تبني المعاملة مع مخرج OP_RETURN + التغيير (يُحذف التغيير إذا كان سيصبح غباراً)
 - تُوقّع بمفتاح مالك الرسم
 - تبث للشبكة
 
+تُرجع `txid` و`hex` و`plot_address`.
+
 **التنفيذ:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### المعاملات المرفوضة
+
+إذا لم يقبل mempool المحلي المعاملة (مثلاً `plot-not-available-for-assignment` أو `cannot-revoke-inactive` أو تعارض في mempool)، يفشل الأمران بـ `RPC_TRANSACTION_REJECTED` وتتخلى المحفظة عن المعاملة، فتعود مدخلاتها قابلة للإنفاق ولا يُعاد إرسالها لاحقاً. مع `-walletbroadcast=0` تُسجَّل المعاملة في المحفظة فقط ولا يُجرى أي فحص.
 
 ### إنشاء معاملة المحفظة
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. تحليل والتحقق من العناوين (يجب أن تكون P2WPKH bech32)
-2. إيجاد أكبر UTXO من عنوان الرسم (يثبت الملكية)
-3. إنشاء معاملة مؤقتة مع مخرج وهمي
-4. توقيع المعاملة (الحصول على حجم دقيق مع بيانات الشهادة)
-5. استبدال المخرج الوهمي بـ OP_RETURN
-6. تعديل الرسوم بالتناسب بناءً على تغيير الحجم
-7. إعادة توقيع المعاملة النهائية
-8. البث للشبكة
+2. بناء مخرج OP_RETURN
+3. تحديد معدل الرسوم؛ تُستخدم العملات المؤكدة فقط
+4. البدء بأكبر UTXO من عنوان الرسم (يثبت الملكية)
+5. إضافة مدخلات أخرى من عنوان الرسم، ثم مدخلات أخرى من المحفظة، حتى تُغطّى الرسوم
+6. إضافة مخرج تغيير، أو الاستغناء عنه إذا كان التغيير سيصبح غباراً
+7. التوقيع مرة واحدة بـ SIGHASH_ALL
+8. RPC يعتمد المعاملة ويبثها
 ```
 
 **نظرة مهمة:** يجب على المحفظة الإنفاق من عنوان الرسم لإثبات الملكية، لذا تفرض تلقائياً اختيار العملة من ذلك العنوان.
 
-**التنفيذ:** `src/pocx/assignments/transactions.cpp`
+**التنفيذ:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`، `CreateForgingRevocationTransaction()`
 
 ## هيكل الملفات
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # إعادة تنظيم/إعادة تشغيل تأثيرات التعيين
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (مسار إعادة التنظيم)
     │   ├── transactions.h         # واجهة برمجة إنشاء معاملة المحفظة
-    │   └── transactions.cpp       # دوال محفظة create_assignment، revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction، CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # أوامر RPC للعقدة (بدون محفظة)
@@ -731,19 +738,6 @@ src/
 
 ## القيود الحالية والعمل المستقبلي
 
-### قيد الذرية
-
-**الحالي:** العملات والتعيينات تُكتب في دفعات LevelDB منفصلة أثناء `view.Flush()`
-
-**التأثير:** خطر نظري من عدم الاتساق إذا حدث عطل بين الدفعات
-
-**التخفيف:**
-- كلتا الدفعتين تكتملان بسرعة قبل fsync
-- استرداد عطل Bitcoin Core يستخدم علامة DB_HEAD_BLOCKS
-- عملياً: لم يُلاحظ أبداً في الاختبار
-
-**تحسين مستقبلي:** توحيد في عملية دفعة LevelDB واحدة
-
 ### تقليم سجل التعيين
 
 **الحالي:** جميع التعيينات تُخزّن إلى أجل غير مسمى
@@ -777,22 +771,23 @@ src/
 
 ### قواعد إنشاء التعيين
 
-1. **الملكية:** يجب أن تكون المعاملة موقّعة من مالك الرسم
+1. **الملكية:** يجب أن تكون المعاملة موقّعة من مالك الرسم (مدخل P2WPKH من عنوان الرسم، SIGHASH_ALL الخالص)
 2. **الحالة:** يجب أن يكون الرسم في حالة UNASSIGNED أو REVOKED
 3. **الصيغة:** OP_RETURN صالح مع علامة POCX + عنوانين 20 بايت
-4. **التفرد:** تعيين نشط واحد لكل رسم في وقت واحد
+4. **التفرد:** تعيين نشط واحد لكل رسم في وقت واحد، وتعيين واحد على الأكثر لكل رسم في كل كتلة
 
 ### قواعد الإلغاء
 
-1. **الملكية:** يجب أن تكون المعاملة موقّعة من مالك الرسم
-2. **الوجود:** يجب أن يوجد التعيين ولم يُلغ بالفعل
+1. **الملكية:** يجب أن تكون المعاملة موقّعة من مالك الرسم (مدخل P2WPKH من عنوان الرسم، SIGHASH_ALL الخالص)
+2. **الحالة:** يجب أن يكون الرسم في حالة ASSIGNED (وليس ASSIGNING أو REVOKING أو REVOKED)
 3. **الصيغة:** OP_RETURN صالح مع علامة XCOP + عنوان 20 بايت
+4. **التفرد:** إلغاء واحد على الأكثر لكل رسم في كل كتلة، ولا إلغاء لرسم عُيّن في نفس الكتلة
 
 ### قواعد التفعيل
 
 - **تفعيل التعيين:** `assignment_height + nForgingAssignmentDelay`
 - **تفعيل الإلغاء:** `revocation_height + nForgingRevocationDelay`
-- **التأخيرات:** قابلة للتكوين لكل شبكة (مثلاً، 30 كتلة = ~1 ساعة مع وقت كتلة 2 دقيقة)
+- **التأخيرات:** قابلة للتكوين لكل شبكة (mainnet/testnet: 30 كتلة ≈ 1 ساعة للتعيينات، 720 كتلة ≈ 1 يوم للإلغاءات؛ regtest: 4 و 8)
 
 ### التحقق من الكتلة
 

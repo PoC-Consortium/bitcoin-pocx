@@ -142,9 +142,9 @@ Quand un autre mineur publie un bloc à la même hauteur que vous minez :
 1. **Détection** : Votre nœud identifie la compétition à même hauteur
 2. **Validation** : Extrait et valide la qualité du bloc concurrent
 3. **Comparaison** : Vérifie si votre qualité est meilleure
-4. **Réponse** : Si meilleure, forge votre bloc immédiatement
+4. **Réponse** : Si meilleure, rejette localement le bloc concurrent (`pocx-defensive-forge`, sans pénalité) et forge votre bloc immédiatement
 
-**Résultat :** Le réseau reçoit les deux blocs et choisit celui avec la meilleure qualité via la résolution de fork standard.
+**Résultat :** Le reste du réseau reçoit les deux blocs et choisit celui avec la meilleure qualité via la résolution de fork standard.
 
 ### Comment ça fonctionne
 
@@ -157,9 +157,11 @@ Temps 150s : Mineur B (horloge +10s) forge avec qualité 1000
 Temps 150s : Votre nœud reçoit le bloc de Mineur B
            → Détecte : même hauteur, qualité 1000
            → Vous avez : qualité 800 (meilleure !)
-           → Action : Forger immédiatement avec horodatage correct (150s)
+           → Action : Rejeter localement le bloc de Mineur B, forger immédiatement
+           → L'horodatage du bloc est avancé de la deadline restante afin que la
+             vérification de deadline réussisse (doit rester dans la tolérance de 15s)
 
-Temps 152s : Le réseau valide les deux blocs
+Temps 152s : Les autres nœuds valident les deux blocs
            → Les deux sont valides (dans la tolérance de 15s)
            → Qualité 800 gagne (plus bas = meilleur)
            → Votre bloc devient la pointe de chaîne
@@ -215,7 +217,7 @@ Votre hauteur de minage 100, concurrent publie le bloc 99
 **Utilisation des ressources :** Minimale
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Réutilise l'infrastructure de validation existante
-- Acquisition de verrou unique
+- Deux brèves acquisitions de mutex
 
 **Compatibilité :** Complète
 - Pas de changements de règles de consensus
@@ -365,7 +367,7 @@ Un nœud **>15s en retard** est catastrophique :
 - PoCX évite délibérément de s'appuyer sur des sources de temps internes au réseau
 - L'horloge système est plus fiable que le consensus des pairs
 - Les opérateurs devraient synchroniser en utilisant NTP ou une source de temps externe équivalente
-- Les nœuds surveillent leur propre dérive et émettent des avertissements si l'horloge locale diverge des horodatages de blocs récents
+- Les nœuds surveillent leur propre dérive et émettent des avertissements si l'horloge locale diverge de plus de 10 secondes du décalage temporel médian rapporté par les pairs sortants (avertissement uniquement, l'horloge n'est jamais ajustée)
 
 ---
 
@@ -376,7 +378,7 @@ Un nœud **>15s en retard** est catastrophique :
 - Constante de tolérance future : `src/chain.h`
 - Seuil d'avertissement : `src/node/timeoffsets.h`
 - Surveillance du décalage temporel : `src/node/timeoffsets.cpp`
-- Forge défensive : `src/pocx/mining/scheduler.cpp`
+- Forge défensive : `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentation connexe** :
 - Algorithme Time Bending : [Chapitre 3 : Consensus et minage](3-consensus-and-mining.md#calcul-du-time-bending)

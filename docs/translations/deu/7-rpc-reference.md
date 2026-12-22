@@ -23,7 +23,7 @@ Vollständige Referenz für Bitcoin-PoCX RPC-Befehle, einschließlich Mining-RPC
 
 ### Mining RPCs
 
-Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+`get_mining_info` ist immer verfügbar, wenn mit `ENABLE_POCX=ON` kompiliert wurde; `submit_nonce` erfordert zusätzlich einen Build mit Wallet-Unterstützung (`ENABLE_WALLET`). Standard-RPC-Authentifizierung ist erforderlich. Mining-RPCs sind durch die Warteschlangenkapazität ratenbegrenzt.
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -39,17 +39,26 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 **Rückgabewerte**:
 ```json
 {
+  "blocks": 12344,                           // numerisch, aktuelle Blockhöhe
+  "currentblockweight": 4000,                // numerisch, optional (zuletzt zusammengestellter Block)
+  "currentblocktx": 0,                       // numerisch, optional (zuletzt zusammengestellter Block)
+  "pooledtx": 3,                             // numerisch, Mempool-Transaktionen
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // Netzwerkname
+  "signet_challenge": "5121...",             // hex, nur Signet
   "generation_signature": "abc123...",       // hex, 64 Zeichen
   "base_target": 36650387592,                // numerisch
   "height": 12345,                           // numerisch, nächste Blockhöhe
   "block_hash": "def456...",                 // hex, vorheriger Block
   "target_quality": 18446744073709551615,    // uint64_max (alle Lösungen akzeptiert)
   "minimum_compression_level": 1,            // numerisch
-  "target_compression_level": 2              // numerisch
+  "target_compression_level": 2,             // numerisch
+  "warnings": []                             // Array von Strings (Netzwerk- und Blockchain-Warnungen)
 }
 ```
 
 **Feldbeschreibungen**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Allgemeine Node-Felder, wie in Bitcoin Cores `getmininginfo`
 - `generation_signature`: Deterministische Mining-Entropie für diese Blockhöhe
 - `base_target`: Aktuelle Schwierigkeit (höher = einfacher)
 - `height`: Blockhöhe, die Miner anzielen sollten
@@ -59,7 +68,7 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 - `target_compression_level`: Empfohlene Kompression für optimales Mining
 
 **Fehlercodes**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node synchronisiert noch
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node importiert oder reindiziert Blöcke (wird während der normalen Netzwerksynchronisation nicht ausgelöst)
 
 **Beispiel**:
 ```bash
@@ -82,11 +91,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (genau 40 Hex-Zeichen = 20 Bytes; eine Adresse wird nicht akzeptiert)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (genau 40 Hex-Zeichen = 20 Bytes; eine Adresse wird nicht akzeptiert)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (array, optional) - Aufteilung der Pool-Auszahlung `[{"address": "...", "amount_sat": n}, ...]`; der Rest (nicht zugeteilte Belohnung plus alle Gebühren) geht an den effektiven Unterzeichner. Weggelassen = einzelne Ausgabe an den effektiven Unterzeichner
 
 **Rückgabewerte** (Erfolg):
 ```json
@@ -118,9 +128,10 @@ Es gibt kein `accepted`-Feld. Bei Ablehnung gibt der RPC **kein** JSON-Objekt zu
    - Block wird automatisch zur forge_time erstellt
 
 **Fehlercodes** (geworfen als `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Ungültiges Format (account_id, seed) oder Höhenabweichung (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Generierungssignatur stimmt nicht überein oder Beweisvalidierung fehlgeschlagen
-- `RPC_INVALID_ADDRESS_OR_KEY`: Kein privater Schlüssel für effektiven Unterzeichner
+- `RPC_INVALID_PARAMETER`: Ungültiges Format (account_id, seed), Höhenabweichung (`"Invalid height: expected X, got Y"`), Kompressionsstufe außerhalb von [Minimum, Ziel] oder fehlerhafter `coinbase_outputs`-Eintrag
+- `RPC_VERIFY_REJECTED`: Block-Hash stimmt nicht überein, Generierungssignatur stimmt nicht überein, Basisziel stimmt nicht überein oder Beweisvalidierung fehlgeschlagen
+- `RPC_INVALID_ADDRESS_OR_KEY`: Kein privater Schlüssel für effektiven Unterzeichner oder ungültige Adresse in `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` außerhalb des gültigen Bereichs in `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Wallet, die den Schlüssel des effektiven Unterzeichners hält, ist gesperrt (mit `walletpassphrase` entsperren)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Übermittlungswarteschlange voll
 - `RPC_INTERNAL_ERROR`: PoCX-Scheduler konnte nicht initialisiert werden
@@ -132,6 +143,8 @@ Es gibt kein `accepted`-Feld. Bei Ablehnung gibt der RPC **kein** JSON-Objekt zu
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Beispiel**:
 ```bash
@@ -176,7 +189,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -190,7 +204,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -211,6 +226,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Rückgabewerte** (ausstehende Operation im Mempool, zu jedem der obigen hinzugefügt):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` erscheint nur, wenn keine `height` angegeben ist und der Mempool eine unbestätigte Zuweisung oder einen unbestätigten Widerruf für den Plot enthält. `type` ist `"assignment"` oder `"revocation"`; `forging_address` ist nur bei einer Zuweisung vorhanden. Alle anderen Felder bleiben die bestätigte Sicht.
 
 **Zuweisungszustände**:
 - `UNASSIGNED`: Keine Zuweisung existiert
@@ -274,8 +307,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Fehlercodes**:
 - `RPC_WALLET_NOT_FOUND`: Kein Wallet verfügbar
 - `RPC_WALLET_UNLOCK_NEEDED`: Wallet verschlüsselt und gesperrt
-- `RPC_WALLET_ERROR`: Transaktionserstellung fehlgeschlagen
-- `RPC_INVALID_ADDRESS_OR_KEY`: Ungültiges Adressformat
+- `RPC_WALLET_ERROR`: Transaktionserstellung fehlgeschlagen (Nicht-P2WPKH-Adresse, keine Coins an der Plot-Adresse, unzureichendes Guthaben, Gebührenschätzung, Signierung)
+- `RPC_TRANSACTION_REJECTED`: Lokaler Mempool hat die Transaktion abgelehnt (z.B. `plot-not-available-for-assignment`, `assignment-conflict`); das Wallet gibt sie auf (abandon), sodass der Plot-Coin wieder ausgebbar ist
+
+Mit `-walletbroadcast=0` wird die Transaktion nur im Wallet verzeichnet, nicht übermittelt, und es findet keine Mempool-Prüfung statt.
 
 **Beispiel**:
 ```bash
@@ -319,7 +354,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Ausgabe: Wechselgeld zurück ans Wallet
 
 **Effekt**:
-- Zustand wechselt sofort zu REVOKING
+- Zustand wechselt zu REVOKING, sobald der Widerruf bestätigt ist (bis dahin meldet `get_assignment` ihn als `pending`)
 - Forging-Adresse kann während Verzögerungsperiode noch schmieden
 - Wird REVOKED nach `nForgingRevocationDelay` Blöcken
 - Plotbesitzer kann nach effektivem Widerruf schmieden
@@ -328,7 +363,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Fehlercodes**:
 - `RPC_WALLET_NOT_FOUND`: Kein Wallet verfügbar
 - `RPC_WALLET_UNLOCK_NEEDED`: Wallet verschlüsselt und gesperrt
-- `RPC_WALLET_ERROR`: Transaktionserstellung fehlgeschlagen
+- `RPC_WALLET_ERROR`: Transaktionserstellung fehlgeschlagen (Nicht-P2WPKH-Adresse, keine Coins an der Plot-Adresse, unzureichendes Guthaben, Gebührenschätzung, Signierung)
+- `RPC_TRANSACTION_REJECTED`: Lokaler Mempool hat die Transaktion abgelehnt (z.B. `cannot-revoke-inactive`, `revocation-conflict`); das Wallet gibt sie auf (abandon), sodass der Plot-Coin wieder ausgebbar ist
+
+Mit `-walletbroadcast=0` wird die Transaktion nur im Wallet verzeichnet, nicht übermittelt, und es findet keine Mempool-Prüfung statt.
 
 **Beispiel**:
 ```bash
@@ -337,7 +375,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Hinweise**:
-- Idempotent: kann widerrufen auch wenn keine aktive Zuweisung
+- Nur ein Plot im Zustand ASSIGNED kann widerrufen werden; in jedem anderen Zustand schlägt der Aufruf mit `RPC_TRANSACTION_REJECTED` fehl und die Transaktion wird aufgegeben
 - Widerruf kann nicht abgebrochen werden, sobald übermittelt
 
 **Implementierung**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -369,7 +407,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX hinzugefügte Felder**:
-- `time_since_last_block` (numerisch) - Sekunden seit vorherigem Block (ersetzt mediantime)
+- `time_since_last_block` (numerisch) - Sekunden seit vorherigem Block (zusätzlich zu mediantime)
 - `poc_time` (numerisch) - Time-Bended Forge-Zeit in Sekunden
 - `base_target` (numerisch) - PoCX-Schwierigkeits-Basisziel
 - `generation_signature` (string hex) - Generierungssignatur
@@ -380,11 +418,11 @@ bitcoin-cli getdifficulty
   - `compression` (numerisch) - Verwendete Skalierungsstufe
   - `quality` (numerisch) - Beanspruchter Qualitätswert
 - `pubkey` (string hex) - Öffentlicher Schlüssel des Block-Unterzeichners (33 Bytes)
-- `signer_address` (string) - Adresse des Block-Unterzeichners
+- `signer_address` (string, optional) - Adresse des Block-Unterzeichners (nur vorhanden, wenn pubkey gültig ist)
 - `signature` (string hex) - Blocksignatur (65 Bytes)
 
 **PoCX entfernte Felder**:
-- `mediantime` - Entfernt (ersetzt durch time_since_last_block)
+- `nonce`, `bits`, `target` - Entfernt (PoW-spezifisch; `mediantime` bleibt erhalten)
 
 **Beispiel**:
 ```bash
@@ -419,7 +457,7 @@ bitcoin-cli getblock <blockhash> 2  # verbose mit tx-Details
 - `difficulty` - Verwendet PoCX-Berechnung (kapazitätsbasiert)
 
 **PoCX entfernte Felder**:
-- `mediantime` - Entfernt
+- `bits`, `target` - Entfernt (PoW-spezifisch; `mediantime` bleibt erhalten)
 
 **Beispiel**:
 ```bash
@@ -427,6 +465,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Implementierung**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX hinzugefügte Felder** (pro Chainstate):
+- `base_target` (numerisch) - PoCX-Schwierigkeits-Basisziel
+- `generation_signature` (string hex) - PoCX-Generierungssignatur
+
+**PoCX entfernte Felder**:
+- `bits`, `target` - Entfernt (PoW-spezifisch)
+
+**Implementierung**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX hinzugefügte Felder**:
+- `pocx_type` (string, optional) - `assignment` oder `revocation`, wenn die Transaktion einen PoCX-OP_RETURN-Marker trägt; andernfalls nicht vorhanden
+
+**Implementierung**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -467,7 +527,7 @@ Die folgenden PoW-spezifischen RPCs sind im PoCX-Modus **deaktiviert**:
 - **Alternative**: Verwenden Sie `get_mining_info` (PoCX-spezifisch)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Status**: Als versteckte Befehle verfügbar (`generatetoaddress`, `generatetodescriptor`, `generateblock` funktionieren in Regtest zum Testen; `generate` ist ein Stub, der immer `RPC_METHOD_NOT_FOUND` zurückgibt, wie in Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

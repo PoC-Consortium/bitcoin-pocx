@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Viambishi vya Anwani** (Base58):
-- PUBKEY_ADDRESS: `85` (anwani zinaanza na 'P')
-- SCRIPT_ADDRESS: `90` (anwani zinaanza na 'R')
+- PUBKEY_ADDRESS: `85` (anwani zinaanza na 'b')
+- SCRIPT_ADDRESS: `90` (anwani zinaanza na 'd')
 - SECRET_KEY: `128`
 
 **Muda wa Bloku**:
@@ -233,13 +233,14 @@ Nusu 3:  1.25000000 BTC  (bloku 3150000 - 4199999)
 - **Hakuna Ugawaji**: Coinbase inalipa anwani ya plot (proof.account_id)
 - **Na Ugawaji**: Coinbase inalipa anwani ya kuunda (msaini anayefanya kazi)
 
-**Muundo wa Tokeo**: P2WPKH pekee
-- Coinbase lazima ilipe kwa anwani ya SegWit v0 ya bech32
-- Inazalishwa kutoka kwa ufunguo wa umma wa msaini anayefanya kazi
+**Muundo wa Tokeo**: P2WPKH kwa chaguo-msingi
+- Chaguo-msingi: tokeo moja la P2WPKH (SegWit v0 ya bech32) kwa msaini anayefanya kazi
+- Mgawanyo wa hiari wa `coinbase_outputs` (tazama `submit_nonce`): matokeo yaliyoorodheshwa yanalipwa kwanza, salio linakwenda kwa msaini anayefanya kazi
+- Hautekelezwi na makubaliano: uthibitishaji wa bloku haukagui mahali coinbase inapolipwa
 
 **Utatuzi wa Ugawaji**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Viwango vya upanuzi vinaongezeka kwa **ratiba ya exponential** kulingana na vipi
 
 **Sheria za Uthibitishaji**:
 - Uthibitisho uliowasilishwa lazima uwe na kiwango cha upanuzi ≥ chini
-- Uthibitisho wenye upanuzi > lengo unakubaliwa lakini si wa ufanisi
+- Uthibitisho wenye upanuzi > lengo: unakataliwa (`bad-pocx-compression`); anuwai inayokubaliwa ni [chini, lengo]
 - Uthibitisho chini ya chini: unakataliwa (PoW haitoshi)
 
 **Kupata Mipaka**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Alama
 
-**Alama ya Mwanzo**: Daima bloku 0
+**Alama**: Hakuna (msingi wa Bitcoin Core v31 hauna utaratibu wa alama (checkpoint))
 
-**Alama za Ziada**: Hakuna zilizosanidiwa kwa sasa
-
-**Baadaye**: Alama zitaongezwa kadri mainnet inavyoendelea
+**Kazi ya Chini ya Mnyororo / Assume-Valid**: `nMinimumChainWork` na `defaultAssumeValid` kwa sasa hazijawekwa (sifuri) kwenye mainnet na testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Saraka ya Default
 
-**Mahali**: `.bitcoin/` (sawa na Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Mahali**: `.bitcoin-pocx/` (tofauti na ya Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` inatumika ikiwa tayari ipo)
 
 ### Yaliyomo ya Saraka
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Data ya bloku
 │   ├── blk*.dat        # Faili za bloku
 │   ├── rev*.dat        # Data ya kutengua

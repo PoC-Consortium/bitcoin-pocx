@@ -26,9 +26,9 @@ Ez a dokumentum az **implementált** PoCX kovácsolási megbízási rendszert í
 
 ```
 Bemenetek:
-  [0]: Bármilyen UTXO a plot tulajdonos irányítása alatt (bizonyítja a tulajdonjogot + díjakat fizet)
-       A plot tulajdonos privát kulcsával kell aláírni
-  [1+]: Opcionális további bemenetek díj fedezéshez
+  Legalább egy bemenetnek a plot cím egy P2WPKH kimenetét kell elköltenie,
+  sima SIGHASH_ALL-lal aláírva (bizonyítja a tulajdonjogot + díjakat fizet).
+  A tárca ezt a bemenetet helyezi előre; további bemenetek fedezhetik a díjakat.
 
 Kimenetek:
   [0]: OP_RETURN (POCX jelölő + plot cím + kovácsolási cím)
@@ -45,9 +45,9 @@ Kimenetek:
 
 ```
 Bemenetek:
-  [0]: Bármilyen UTXO a plot tulajdonos irányítása alatt (bizonyítja a tulajdonjogot + díjakat fizet)
-       A plot tulajdonos privát kulcsával kell aláírni
-  [1+]: Opcionális további bemenetek díj fedezéshez
+  Legalább egy bemenetnek a plot cím egy P2WPKH kimenetét kell elköltenie,
+  sima SIGHASH_ALL-lal aláírva (bizonyítja a tulajdonjogot + díjakat fizet).
+  A tárca ezt a bemenetet helyezi előre; további bemenetek fedezhetik a díjakat.
 
 Kimenetek:
   [0]: OP_RETURN (XCOP jelölő + plot cím)
@@ -71,7 +71,7 @@ Kimenetek:
 
 - Szabványos Bitcoin tranzakciók (nincs protokoll változás)
 - OP_RETURN kimenetek bizonyíthatóan elkölthetetlenek (soha nem kerülnek az UTXO halmazba)
-- Plot tulajdonjog a bemenet[0] plot címről származó aláírással bizonyítva
+- Plot tulajdonjog bármely, a plot címről költő bemeneten lévő SIGHASH_ALL aláírással bizonyítva
 - Alacsony költség (~200 bájt, jellemzően <0.0001 BTC díj)
 - A tárca automatikusan a legnagyobb UTXO-t választja a plot címről a tulajdonjog bizonyításához
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' előtag: COutPoint → Coin
 │
 └─ Megbízás Állapot (PoCX kiegészítések)
-   └─ 'A' előtag: (plot_cím, megbízás_txid) → ForgingAssignment
+   └─ 'A' előtag: (plot_cím, megbízás_magasság, megbízás_txid) → ForgingAssignment
        └─ Teljes előzmény: minden megbízás plotonként időben
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Plot állapot ellenőrzése (UNASSIGNED vagy REVOKED kell legyen)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Plotonként blokkonként legfeljebb egy megbízás
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Új megbízás létrehozása
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Plotonként blokkonként legfeljebb egy visszavonás, és egy sem
+            // az ugyanabban a blokkban megbízott plothoz
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Régi állapot tárolása visszavonáshoz
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Ellenőrzés, hogy legalább egy bemenet a plot tulajdonos által aláírt
+    // Ellenőrzés, hogy legalább egy bemenet a plot tulajdonos által sima SIGHASH_ALL-lal aláírt
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // A P2WPKH tanú <aláírás> <pubkey>; az aláírás utolsó
+            // bájtja a hash típus. Magát az aláírást a script validáció ellenőrzi.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Csak a sima `SIGHASH_ALL` hitelesíti a jelölőt: a `NONE` és a `SINGLE` nem fedi le az OP_RETURN kimenetet, az `ALL|ANYONECANPAY` pedig szándékosan szigorúbb szabályként van kizárva.
 
 **Implementáció:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ A megbízások és visszavonások konfigurálható aktiválási késleltetésekk
 
 ```cpp
 // Konszenzus paraméterek (hálózatonként konfigurálható)
-// Példa: 30 blokk = ~1 óra 2 perces blokkidővel
-consensus.nForgingAssignmentDelay;   // Megbízás aktiválási késleltetés
-consensus.nForgingRevocationDelay;   // Visszavonás aktiválási késleltetés
+// Mainnet/testnet értékek (2 perces blokkidő); regtest 4-et és 8-at használ
+consensus.nForgingAssignmentDelay = 30;    // Megbízás aktiválási késleltetés (~1 óra)
+consensus.nForgingRevocationDelay = 720;   // Visszavonás aktiválási késleltetés (~1 nap)
 ```
 
 **Állapot Átmenetek:**
@@ -288,17 +306,25 @@ A `src/validation.cpp`-ben végrehajtva teljes lánc állapot és mempool hozzá
 
 #### Megbízás Validáció
 
-1. **Plot Tulajdonjog:** A tranzakciót a plot tulajdonosnak kell aláírnia
+1. **Plot Tulajdonjog:** A tranzakciót a plot tulajdonosnak kell aláírnia (sima SIGHASH_ALL)
 2. **Plot Állapot:** A plot UNASSIGNED (0) vagy REVOKED (4) állapotban kell legyen
-3. **Mempool Konfliktusok:** Nincs másik megbízás ehhez a plothoz a mempool-ban (első-látott nyer)
+3. **Mempool Konfliktusok:** Nincs másik megbízás ehhez a plothoz a mempool-ban (`assignment-conflict`), kivéve, ha ez a tranzakció RBF-fel lecseréli azt
 
 #### Visszavonás Validáció
 
-1. **Plot Tulajdonjog:** A tranzakciót a plot tulajdonosnak kell aláírnia
+1. **Plot Tulajdonjog:** A tranzakciót a plot tulajdonosnak kell aláírnia (sima SIGHASH_ALL)
 2. **Aktív Megbízás:** A plot csak ASSIGNED (2) állapotban lehet
-3. **Mempool Konfliktusok:** Nincs másik visszavonás ehhez a plothoz a mempool-ban
+3. **Mempool Konfliktusok:** Nincs másik visszavonás ehhez a plothoz a mempool-ban (`revocation-conflict`), kivéve, ha ez a tranzakció RBF-fel lecseréli azt
+
+A tárca által épített megbízás és visszavonás tranzakciók RBF-et jeleznek, így egy beragadt tranzakció díja megemelhető. A csomagok ellenőrzése ugyanígy történik: egy csomagban két tranzakció nem célozhatja ugyanazt a plotot (`package-assignment-conflict`).
 
 **Implementáció:** `src/validation.cpp:PreChecks()`
+
+### Eltávolítás a Mempool-ból
+
+Egy blokk csatlakoztatása vagy egy reorg befejeződése után a `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` eltávolítja azokat a megbízás és visszavonás tranzakciókat, amelyeket a plot állapota a következő magasságon már nem enged meg (például egy második megbízást olyan plothoz, amelyet a blokkban éppen megbíztak).
+
+**Implementáció:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Validációs Folyamat
 
@@ -363,50 +389,25 @@ A blokk validáció marad mérvadó a konszenzushoz.
 Amikor `view.Flush()` hívásra kerül blokk csatlakoztatás során:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Érme változások írása az alapba
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Megbízás változások atomi írása
-    if (fOk && !dirtyPlots.empty()) {
-        // Piszkos megbízások összegyűjtése
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Írás az adatbázisba
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Az összes piszkos plot megbízás sorainak összegyűjtése
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Egyetlen hívás adja át az érméket, a megbízás írásokat és a tombstone-okat az alap nézetnek
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // A BatchWrite hiba esetén kivételt dob, így ide eljutva az írás véglegesítve lett
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Adatbázis Batch Írás
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Egyetlen LevelDB batch
-
-    // 1. Átmeneti állapot jelölése
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Minden érme változás írása
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Konzisztens állapot jelölése
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMI COMMIT
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Megbízások külön írva, de ugyanabban az adatbázis tranzakció kontextusban
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Átmeneti állapot jelölése
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Minden érme változás írása (a nagy flush-ök több batch-re oszlanak)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Megbízás változások hozzáadása az utolsó batch-hez
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Konzisztens állapot jelölése
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (hiba esetén kivételt dob)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // (plot, magasság, txid) sorkulcsok halmaza
+{
+    // Előzmény sorok írása, a törlésre váró sorok kihagyásával
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Tombstone-nal jelölt sorok törlése; minden tombstone megnevezi a fizikai sorát
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementáció:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementáció:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Atomitás Garanciák
 
-✅ **Ami atomi:**
-- Egy blokkon belüli összes érme változás atomikusan írva
-- Egy blokkon belüli összes megbízás változás atomikusan írva
-- Az adatbázis konzisztens marad összeomlások esetén is
-
-⚠️ **Jelenlegi korlátozás:**
-- Az érmék és megbízások **külön** LevelDB batch műveletekben íródnak
-- Mindkét művelet a `view.Flush()` során történik, de nem egyetlen atomi írásban
-- Gyakorlatban: Mindkét batch gyorsan befejeződik a lemez fsync előtt
-- A kockázat minimális: Mindkettőt ugyanabból a blokkból kellene újrajátszani összeomlás helyreállításkor
-
-**Megjegyzés:** Ez eltér az eredeti architektúra tervtől, amely egyetlen egyesített batch-et követelt. A jelenlegi implementáció két batch-et használ, de a konzisztenciát a Bitcoin Core meglévő összeomlás helyreállítási mechanizmusain keresztül tartja fenn (DB_HEAD_BLOCKS jelölő).
+- A megbízás írások és törlések az utolsó érme batch-be kerülnek, és a `DB_BEST_BLOCK` jelölővel együtt atomikusan véglegesítődnek
+- Az érmék és megbízások soha nem íródnak külön műveletekben
+- Ha egy flush megszakad, a Bitcoin Core `DB_HEAD_BLOCKS` összeomlás helyreállítása újrajátssza az érintett blokkokat, és a blokk adatokból újraépíti mind az érméket, mind a megbízásokat (`ApplyAssignmentEffectsForReplay` a `src/pocx/assignments/replay.cpp`-ben)
 
 ## Reorg Kezelés
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Megbízás gyorsítótárak
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → függő megbízás sorok
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Módosított plotok nyomon követése
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Törlések nyomon követése
-    mutable size_t cachedAssignmentsUsage{0};  // Memória nyomon követés
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstone-ok: flush-kor törlendő sorok (plot, magasság, txid)
+    mutable size_t cachedAssignmentsUsage{0};              // Memória nyomon követés
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Ugyanarra a fizikai sorra vonatkozó tombstone törlése (a tx ugyanazon a magasságon újra bányászva)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. A sor eldobása a pendingAssignments-ből, ha jelen van
+        // 2. Minden ezzel a txid-vel már kiírt (flush-olt) sor tombstone-nal jelölése a fizikai kulcsa alapján
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Figyelmeztetés naplózása, ha a megbízás egyik helyen sem található
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // A txid-hez tartozó meglévő függő sor helyben cserélve (plotonként és
+        // txid-nként egy sor marad); hozzáfűzés csak akkor, ha nincs ilyen
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Visszaadja az aktuális megbízás állapotot egy plot címhez:
+Visszaadja a megerősített megbízás állapotot egy plot címhez, az aktuális csúcson vagy az opcionális `height` magasságon:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Visszaadja az aktuális megbízás állapotot egy plot címhez:
 }
 ```
 
+- Visszavont megbízásnál a válasz a `revocation_txid`, `revocation_height` és `revocation_effective_height` mezőket is tartalmazza
+- Megbízás nélküli plot esetén a válasz `has_assignment: false`, `state: "UNASSIGNED"` és üres `forging_address`
+- Ha a `height` nincs megadva, és a mempool-ban megerősítetlen megbízás vagy visszavonás van a plothoz, egy `pending` objektum is megjelenik: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` csak megbízásoknál). Minden más mező továbbra is a megerősített állapotot mutatja.
+
 **Implementáció:** `src/pocx/rpc/assignments.cpp`
 
 ### Tárca Parancsok (Tárca Szükséges)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Megbízás tranzakciót hoz létre:
 - Automatikusan kiválasztja a legnagyobb UTXO-t a plot címről a tulajdonjog bizonyításához
-- Tranzakciót épít OP_RETURN + visszajáró kimenettel
+- Tranzakciót épít OP_RETURN + visszajáró kimenettel (a visszajáró elmarad, ha dust lenne)
 - Aláírja a plot tulajdonos kulcsával
 - Közvetíti a hálózatra
+
+Visszaadja: `txid`, `hex`, `plot_address` és `forging_address`. Az opcionális `fee_rate` BTCX/kvB-ben értendő.
 
 **Implementáció:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Visszavonás tranzakciót hoz létre:
 - Automatikusan kiválasztja a legnagyobb UTXO-t a plot címről a tulajdonjog bizonyításához
-- Tranzakciót épít OP_RETURN + visszajáró kimenettel
+- Tranzakciót épít OP_RETURN + visszajáró kimenettel (a visszajáró elmarad, ha dust lenne)
 - Aláírja a plot tulajdonos kulcsával
 - Közvetíti a hálózatra
 
+Visszaadja: `txid`, `hex` és `plot_address`.
+
 **Implementáció:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Elutasított Tranzakciók
+
+Ha a helyi mempool nem fogadja el a tranzakciót (például `plot-not-available-for-assignment`, `cannot-revoke-inactive` vagy mempool konfliktus miatt), mindkét parancs `RPC_TRANSACTION_REJECTED` hibával meghiúsul, a tárca pedig elveti (abandon) a tranzakciót, így a bemenetei újra elkölthetők, és később nem kerül újra beküldésre. `-walletbroadcast=0` esetén a tranzakció csak a tárcában kerül rögzítésre, és nem történik ellenőrzés.
 
 ### Tárca Tranzakció Létrehozás
 
@@ -653,18 +660,18 @@ A tárca tranzakció létrehozási folyamat:
 
 ```cpp
 1. Címek elemzése és validálása (P2WPKH bech32 kell legyen)
-2. Legnagyobb UTXO keresése a plot címről (tulajdonjog bizonyítása)
-3. Ideiglenes tranzakció létrehozása helyettesítő kimenettel
-4. Tranzakció aláírása (pontos méret a tanú adatokkal)
-5. Helyettesítő kimenet cseréje OP_RETURN-ra
-6. Díjak arányos beállítása méretváltozás alapján
-7. Végleges tranzakció újra aláírása
-8. Közvetítés a hálózatra
+2. OP_RETURN kimenet felépítése
+3. Díjráta meghatározása; csak megerősített érmék használhatók
+4. Kezdés a plot cím legnagyobb UTXO-jával (tulajdonjog bizonyítása)
+5. További plot bemenetek, majd más tárca bemenetek hozzáadása, amíg a díj fedezve nincs
+6. Visszajáró kimenet hozzáadása, vagy visszajáró nélkül, ha a visszajáró dust lenne
+7. Egyszeri aláírás SIGHASH_ALL-lal
+8. Az RPC véglegesíti (commit) és közvetíti a tranzakciót
 ```
 
 **Fő felismerés:** A tárcának a plot címről kell költenie a tulajdonjog bizonyításához, így automatikusan kényszeríti az érme kiválasztást arról a címről.
 
-**Implementáció:** `src/pocx/assignments/transactions.cpp`
+**Implementáció:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Fájl Struktúra
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Megbízás-hatások reorg/visszajátszása
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg útvonal)
     │   ├── transactions.h         # Tárca tranzakció létrehozás API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment tárca függvények
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Csomópont RPC parancsok (nincs tárca)
@@ -731,19 +738,6 @@ Ahol n = megbízások száma plotonként (jellemzően kicsi, < 10)
 
 ## Jelenlegi Korlátozások és Jövőbeli Munka
 
-### Atomitás Korlátozás
-
-**Jelenlegi:** Az érmék és megbízások külön LevelDB batch műveletekben íródnak a `view.Flush()` során
-
-**Hatás:** Elméleti kockázata az inkonzisztenciának, ha összeomlás történik a batch-ek között
-
-**Mérséklés:**
-- Mindkét batch gyorsan befejeződik az fsync előtt
-- A Bitcoin Core összeomlás helyreállítása DB_HEAD_BLOCKS jelölőt használ
-- Gyakorlatban: Tesztelés során soha nem tapasztalt
-
-**Jövőbeli fejlesztés:** Egyesítés egyetlen LevelDB batch műveletbe
-
 ### Megbízás Előzmény Pruning
 
 **Jelenlegi:** Minden megbízás korlátlan ideig tárolva
@@ -777,22 +771,23 @@ Ahol n = megbízások száma plotonként (jellemzően kicsi, < 10)
 
 ### Megbízás Létrehozási Szabályok
 
-1. **Tulajdonjog:** A tranzakciót a plot tulajdonosnak kell aláírnia
+1. **Tulajdonjog:** A tranzakciót a plot tulajdonosnak kell aláírnia (P2WPKH bemenet a plot címről, sima SIGHASH_ALL)
 2. **Állapot:** A plot UNASSIGNED vagy REVOKED állapotban kell legyen
 3. **Formátum:** Érvényes OP_RETURN POCX jelölővel + 2x 20 bájtos cím
-4. **Egyediség:** Egyszerre egy aktív megbízás plotonként
+4. **Egyediség:** Egyszerre egy aktív megbízás plotonként, és blokkonként plotonként legfeljebb egy megbízás
 
 ### Visszavonási Szabályok
 
-1. **Tulajdonjog:** A tranzakciót a plot tulajdonosnak kell aláírnia
-2. **Létezés:** Megbízás léteznie kell és nem lehet már visszavonva
+1. **Tulajdonjog:** A tranzakciót a plot tulajdonosnak kell aláírnia (P2WPKH bemenet a plot címről, sima SIGHASH_ALL)
+2. **Állapot:** A plot ASSIGNED állapotban kell legyen (nem ASSIGNING, REVOKING vagy REVOKED)
 3. **Formátum:** Érvényes OP_RETURN XCOP jelölővel + 20 bájtos cím
+4. **Egyediség:** Blokkonként plotonként legfeljebb egy visszavonás, és egy sem az ugyanabban a blokkban megbízott plothoz
 
 ### Aktiválási Szabályok
 
 - **Megbízás aktiválás:** `megbízás_magasság + nForgingAssignmentDelay`
 - **Visszavonás aktiválás:** `visszavonás_magasság + nForgingRevocationDelay`
-- **Késleltetések:** Hálózatonként konfigurálható (pl. 30 blokk = ~1 óra 2 perces blokkidővel)
+- **Késleltetések:** Hálózatonként konfigurálható (mainnet/testnet: 30 blokk ≈ 1 óra megbízásokhoz, 720 blokk ≈ 1 nap visszavonásokhoz; regtest: 4 és 8)
 
 ### Blokk Validáció
 

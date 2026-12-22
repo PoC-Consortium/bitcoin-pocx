@@ -26,9 +26,9 @@
 
 ```
 Inputs:
-  [0]: Plot मालिक द्वारा नियंत्रित कोई भी UTXO (स्वामित्व सिद्ध + शुल्क भुगतान करता है)
-       Plot मालिक की निजी कुंजी से हस्ताक्षरित होना चाहिए
-  [1+]: शुल्क कवरेज के लिए वैकल्पिक अतिरिक्त inputs
+  कम से कम एक input को plot पते का P2WPKH आउटपुट खर्च करना चाहिए,
+  सादे SIGHASH_ALL से हस्ताक्षरित (स्वामित्व सिद्ध + शुल्क भुगतान करता है)।
+  वॉलेट इस input को पहले रखता है; आगे के inputs शुल्क कवर कर सकते हैं।
 
 Outputs:
   [0]: OP_RETURN (POCX मार्कर + plot पता + forge पता)
@@ -45,9 +45,9 @@ Outputs:
 
 ```
 Inputs:
-  [0]: Plot मालिक द्वारा नियंत्रित कोई भी UTXO (स्वामित्व सिद्ध + शुल्क भुगतान करता है)
-       Plot मालिक की निजी कुंजी से हस्ताक्षरित होना चाहिए
-  [1+]: शुल्क कवरेज के लिए वैकल्पिक अतिरिक्त inputs
+  कम से कम एक input को plot पते का P2WPKH आउटपुट खर्च करना चाहिए,
+  सादे SIGHASH_ALL से हस्ताक्षरित (स्वामित्व सिद्ध + शुल्क भुगतान करता है)।
+  वॉलेट इस input को पहले रखता है; आगे के inputs शुल्क कवर कर सकते हैं।
 
 Outputs:
   [0]: OP_RETURN (XCOP मार्कर + plot पता)
@@ -71,7 +71,7 @@ Outputs:
 
 - मानक Bitcoin लेनदेन (कोई प्रोटोकॉल परिवर्तन नहीं)
 - OP_RETURN आउटपुट प्रमाणित रूप से अखर्चनीय हैं (UTXO सेट में कभी नहीं जोड़े जाते)
-- Plot स्वामित्व plot पते से input[0] पर हस्ताक्षर द्वारा सिद्ध
+- Plot स्वामित्व plot पते से खर्च करने वाले किसी भी input पर SIGHASH_ALL हस्ताक्षर द्वारा सिद्ध
 - कम लागत (~200 बाइट्स, आमतौर पर <0.0001 BTC शुल्क)
 - वॉलेट स्वचालित रूप से स्वामित्व सिद्ध करने के लिए plot पते से सबसे बड़ा UTXO चुनता है
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' उपसर्ग: COutPoint → Coin
 │
 └─ असाइनमेंट स्थिति (PoCX जोड़)
-   └─ 'A' उपसर्ग: (plot_address, assignment_txid) → ForgingAssignment
+   └─ 'A' उपसर्ग: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ पूर्ण इतिहास: समय के साथ प्रति plot सभी असाइनमेंट
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Plot स्थिति जांचें (UNASSIGNED या REVOKED होना चाहिए)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // प्रति ब्लॉक प्रति plot अधिकतम एक असाइनमेंट
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // नया असाइनमेंट बनाएं
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // प्रति ब्लॉक प्रति plot अधिकतम एक निरस्तीकरण, और उसी ब्लॉक में
+            // असाइन किए गए plot के लिए कोई नहीं
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Undo के लिए पुरानी स्थिति संग्रहीत करें
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // जांचें कि कम से कम एक input plot मालिक द्वारा हस्ताक्षरित है
+    // जांचें कि कम से कम एक input plot मालिक द्वारा सादे SIGHASH_ALL से हस्ताक्षरित है
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH witness <signature> <pubkey> होता है; हस्ताक्षर का अंतिम
+            // बाइट hash type है। स्क्रिप्ट सत्यापन स्वयं हस्ताक्षर की जांच करता है।
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+केवल सादा `SIGHASH_ALL` ही मार्कर को अधिकृत करता है: `NONE` और `SINGLE` OP_RETURN आउटपुट के प्रति commit नहीं करते, और `ALL|ANYONECANPAY` को जानबूझकर अधिक सख्त नियम के रूप में बाहर रखा गया है।
 
 **कार्यान्वयन:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // सहमति पैरामीटर (प्रति नेटवर्क कॉन्फ़िगर करने योग्य)
-// उदाहरण: 30 ब्लॉक = 2-मिनट ब्लॉक समय के साथ ~1 घंटा
-consensus.nForgingAssignmentDelay;   // असाइनमेंट सक्रियण विलंब
-consensus.nForgingRevocationDelay;   // निरस्तीकरण सक्रियण विलंब
+// Mainnet/testnet मान (2-मिनट ब्लॉक समय); regtest 4 और 8 का उपयोग करता है
+consensus.nForgingAssignmentDelay = 30;    // असाइनमेंट सक्रियण विलंब (~1 घंटा)
+consensus.nForgingRevocationDelay = 720;   // निरस्तीकरण सक्रियण विलंब (~1 दिन)
 ```
 
 **स्थिति संक्रमण:**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // निरस्तीकरण सक्
 
 #### असाइनमेंट सत्यापन
 
-1. **Plot स्वामित्व:** लेनदेन plot मालिक द्वारा हस्ताक्षरित होना चाहिए
+1. **Plot स्वामित्व:** लेनदेन plot मालिक द्वारा हस्ताक्षरित होना चाहिए (सादा SIGHASH_ALL)
 2. **Plot स्थिति:** Plot UNASSIGNED (0) या REVOKED (4) होना चाहिए
-3. **Mempool विरोध:** Mempool में इस plot के लिए कोई अन्य असाइनमेंट नहीं (पहले-देखा-जीता)
+3. **Mempool विरोध:** Mempool में इस plot के लिए कोई अन्य असाइनमेंट नहीं (`assignment-conflict`), जब तक कि यह लेनदेन RBF के माध्यम से उसे प्रतिस्थापित न करे
 
 #### निरस्तीकरण सत्यापन
 
-1. **Plot स्वामित्व:** लेनदेन plot मालिक द्वारा हस्ताक्षरित होना चाहिए
+1. **Plot स्वामित्व:** लेनदेन plot मालिक द्वारा हस्ताक्षरित होना चाहिए (सादा SIGHASH_ALL)
 2. **सक्रिय असाइनमेंट:** Plot केवल ASSIGNED (2) स्थिति में होना चाहिए
-3. **Mempool विरोध:** Mempool में इस plot के लिए कोई अन्य निरस्तीकरण नहीं
+3. **Mempool विरोध:** Mempool में इस plot के लिए कोई अन्य निरस्तीकरण नहीं (`revocation-conflict`), जब तक कि यह लेनदेन RBF के माध्यम से उसे प्रतिस्थापित न करे
+
+वॉलेट द्वारा बनाए गए असाइनमेंट और निरस्तीकरण लेनदेन RBF का संकेत देते हैं, इसलिए अटके हुए लेनदेन का शुल्क बढ़ाया (fee-bump) जा सकता है। पैकेजों की जांच भी इसी तरह होती है: एक पैकेज के दो लेनदेन समान plot को लक्षित नहीं कर सकते (`package-assignment-conflict`)।
 
 **कार्यान्वयन:** `src/validation.cpp:PreChecks()`
+
+### Mempool निष्कासन
+
+किसी ब्लॉक के कनेक्ट होने या reorg पूरा होने के बाद, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` उन असाइनमेंट और निरस्तीकरण लेनदेन को निष्कासित करता है जिनकी plot स्थिति अगली ऊंचाई पर अब उनकी अनुमति नहीं देती (उदाहरण के लिए, उस plot के लिए दूसरा असाइनमेंट जो अभी-अभी ब्लॉक में असाइन किया गया है)।
+
+**कार्यान्वयन:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### सत्यापन प्रवाह
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 जब ब्लॉक कनेक्शन के दौरान `view.Flush()` कॉल किया जाता है:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Coin परिवर्तन बेस में लिखें
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. असाइनमेंट परिवर्तन परमाणु रूप से लिखें
-    if (fOk && !dirtyPlots.empty()) {
-        // Dirty असाइनमेंट एकत्र करें
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // डेटाबेस में लिखें
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // सभी dirty plots की असाइनमेंट पंक्तियां एकत्र करें
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // एक ही कॉल coins, असाइनमेंट लेखन और tombstones बेस view को सौंपता है
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite विफलता पर exception फेंकता है, इसलिए यहां पहुंचने का अर्थ है कि लेखन commit हो गया
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### डेटाबेस बैच लेखन
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // एकल LevelDB बैच
-
-    // 1. संक्रमण स्थिति चिह्नित करें
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. सभी coin परिवर्तन लिखें
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. सुसंगत स्थिति चिह्नित करें
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. परमाणु COMMIT
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// असाइनमेंट अलग से लेकिन समान डेटाबेस लेनदेन संदर्भ में लिखे जाते हैं
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. संक्रमण स्थिति चिह्नित करें
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. सभी coin परिवर्तन लिखें (बड़े flush कई बैच में विभाजित होते हैं)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. असाइनमेंट परिवर्तन अंतिम बैच में जोड़ें
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. सुसंगत स्थिति चिह्नित करें
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (विफलता पर exception फेंकता है)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // (plot, height, txid) पंक्ति कुंजियों का सेट
+{
+    // इतिहास पंक्तियां लिखें, जो पंक्तियां मिटाई जाने वाली हैं उन्हें छोड़ते हुए
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Tombstone की गई पंक्तियां मिटाएं; प्रत्येक tombstone अपनी भौतिक पंक्ति को नामित करता है
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**कार्यान्वयन:** `src/txdb.cpp:BatchWriteAssignments()`
+**कार्यान्वयन:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### परमाणुता गारंटी
 
-✅ **क्या परमाणु है:**
-- एक ब्लॉक के भीतर सभी coin परिवर्तन परमाणु रूप से लिखे जाते हैं
-- एक ब्लॉक के भीतर सभी असाइनमेंट परिवर्तन परमाणु रूप से लिखे जाते हैं
-- क्रैश में डेटाबेस सुसंगत रहता है
-
-⚠️ **वर्तमान सीमा:**
-- Coins और असाइनमेंट `view.Flush()` के दौरान **अलग** LevelDB बैच ऑपरेशन में लिखे जाते हैं
-- दोनों ऑपरेशन `view.Flush()` के दौरान होते हैं, लेकिन एकल परमाणु लेखन में नहीं
-- व्यवहार में: डिस्क fsync से पहले दोनों बैच तेज़ी से पूरे होते हैं
-- जोखिम न्यूनतम है: क्रैश रिकवरी के दौरान दोनों को एक ही ब्लॉक से रिप्ले करना होगा
-
-**नोट:** यह मूल आर्किटेक्चर योजना से भिन्न है जिसमें एकल एकीकृत बैच की मांग की गई थी। वर्तमान कार्यान्वयन दो बैच का उपयोग करता है लेकिन Bitcoin Core के मौजूदा क्रैश रिकवरी तंत्र (DB_HEAD_BLOCKS मार्कर) के माध्यम से सुसंगतता बनाए रखता है।
+- असाइनमेंट लेखन और विलोपन अंतिम coins बैच में जाते हैं और `DB_BEST_BLOCK` मार्कर के साथ परमाणु रूप से commit होते हैं
+- Coins और असाइनमेंट कभी अलग ऑपरेशन में नहीं लिखे जाते
+- यदि कोई flush बाधित होता है, तो Bitcoin Core की `DB_HEAD_BLOCKS` क्रैश रिकवरी प्रभावित ब्लॉकों को रिप्ले करती है और ब्लॉक डेटा से coins तथा असाइनमेंट दोनों का पुनर्निर्माण करती है (`src/pocx/assignments/replay.cpp` में `ApplyAssignmentEffectsForReplay`)
 
 ## Reorg हैंडलिंग
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // असाइनमेंट कैश
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → लंबित असाइनमेंट पंक्तियां
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // संशोधित plots ट्रैक करें
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // हटाने ट्रैक करें
-    mutable size_t cachedAssignmentsUsage{0};  // मेमोरी ट्रैकिंग
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstones: flush पर मिटाई जाने वाली पंक्तियां (plot, height, txid)
+    mutable size_t cachedAssignmentsUsage{0};              // मेमोरी ट्रैकिंग
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // समान भौतिक पंक्ति का tombstone रद्द करें (tx उसी ऊंचाई पर पुनः माइन हुआ)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. यदि पंक्ति pendingAssignments में मौजूद है तो उसे हटाएं
+        // 2. इस txid वाली प्रत्येक flush की गई पंक्ति को उसकी भौतिक कुंजी से tombstone करें
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. यदि असाइनमेंट दोनों में से किसी भी स्थान पर नहीं मिला तो चेतावनी लॉग करें
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // इस txid की मौजूदा लंबित पंक्ति को उसी स्थान पर बदलें (प्रति plot और txid
+        // एक पंक्ति रखता है); केवल तभी जोड़ें जब कोई न हो
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Plot पते के लिए वर्तमान असाइनमेंट स्थिति लौटाता है:
+Plot पते के लिए पुष्टि की गई असाइनमेंट स्थिति लौटाता है, वर्तमान टिप पर या वैकल्पिक `height` पर:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Plot पते के लिए वर्तमान असाइनमें�
 }
 ```
 
+- निरस्त असाइनमेंट अतिरिक्त रूप से `revocation_txid`, `revocation_height` और `revocation_effective_height` की सूचना देता है
+- बिना असाइनमेंट वाला plot `has_assignment: false`, `state: "UNASSIGNED"` और खाली `forging_address` लौटाता है
+- जब `height` नहीं दिया जाता और mempool में उस plot के लिए कोई अपुष्ट असाइनमेंट या निरस्तीकरण होता है, तो एक `pending` ऑब्जेक्ट जोड़ा जाता है: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` केवल असाइनमेंट के लिए)। अन्य सभी फ़ील्ड पुष्टि किया गया दृश्य ही रहते हैं।
+
 **कार्यान्वयन:** `src/pocx/rpc/assignments.cpp`
 
 ### वॉलेट कमांड (वॉलेट आवश्यक)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 एक असाइनमेंट लेनदेन बनाता है:
 - स्वामित्व सिद्ध करने के लिए plot पते से सबसे बड़ा UTXO स्वचालित रूप से चुनता है
-- OP_RETURN + change आउटपुट के साथ लेनदेन बनाता है
+- OP_RETURN + change आउटपुट के साथ लेनदेन बनाता है (यदि change dust होता तो उसे छोड़ दिया जाता है)
 - Plot मालिक की कुंजी से हस्ताक्षर करता है
 - नेटवर्क पर प्रसारित करता है
+
+`txid`, `hex`, `plot_address` और `forging_address` लौटाता है। वैकल्पिक `fee_rate` BTCX/kvB में है।
 
 **कार्यान्वयन:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 एक निरस्तीकरण लेनदेन बनाता है:
 - स्वामित्व सिद्ध करने के लिए plot पते से सबसे बड़ा UTXO स्वचालित रूप से चुनता है
-- OP_RETURN + change आउटपुट के साथ लेनदेन बनाता है
+- OP_RETURN + change आउटपुट के साथ लेनदेन बनाता है (यदि change dust होता तो उसे छोड़ दिया जाता है)
 - Plot मालिक की कुंजी से हस्ताक्षर करता है
 - नेटवर्क पर प्रसारित करता है
 
+`txid`, `hex` और `plot_address` लौटाता है।
+
 **कार्यान्वयन:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### अस्वीकृत लेनदेन
+
+यदि स्थानीय mempool लेनदेन को स्वीकार नहीं करता (उदाहरण के लिए `plot-not-available-for-assignment`, `cannot-revoke-inactive` या कोई mempool विरोध), तो दोनों कमांड `RPC_TRANSACTION_REJECTED` के साथ विफल होते हैं और वॉलेट लेनदेन को छोड़ देता है (abandon), जिससे उसके inputs फिर से खर्च किए जा सकते हैं और उसे बाद में दोबारा सबमिट नहीं किया जाता। `-walletbroadcast=0` के साथ लेनदेन केवल वॉलेट में दर्ज किया जाता है और कोई जांच नहीं की जाती।
 
 ### वॉलेट लेनदेन निर्माण
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. पते पार्स और सत्यापित करें (P2WPKH bech32 होना चाहिए)
-2. Plot पते से सबसे बड़ा UTXO खोजें (स्वामित्व सिद्ध करता है)
-3. डमी आउटपुट के साथ अस्थायी लेनदेन बनाएं
-4. लेनदेन पर हस्ताक्षर करें (witness डेटा के साथ सटीक आकार प्राप्त करें)
-5. डमी आउटपुट को OP_RETURN से बदलें
-6. आकार परिवर्तन के आधार पर शुल्क आनुपातिक रूप से समायोजित करें
-7. अंतिम लेनदेन पर पुनः-हस्ताक्षर करें
-8. नेटवर्क पर प्रसारित करें
+2. OP_RETURN आउटपुट बनाएं
+3. शुल्क दर निर्धारित करें; केवल पुष्टि किए गए coins उपयोग होते हैं
+4. Plot पते के सबसे बड़े UTXO से शुरू करें (स्वामित्व सिद्ध करता है)
+5. शुल्क कवर होने तक आगे के plot inputs, फिर अन्य वॉलेट inputs जोड़ें
+6. Change आउटपुट जोड़ें, या यदि change dust होता तो बिना change के आगे बढ़ें
+7. SIGHASH_ALL के साथ एक बार हस्ताक्षर करें
+8. RPC लेनदेन को commit और प्रसारित करता है
 ```
 
 **मुख्य अंतर्दृष्टि:** वॉलेट को स्वामित्व सिद्ध करने के लिए plot पते से खर्च करना होगा, इसलिए यह स्वचालित रूप से उस पते से coin चयन को मजबूर करता है।
 
-**कार्यान्वयन:** `src/pocx/assignments/transactions.cpp`
+**कार्यान्वयन:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## फ़ाइल संरचना
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # असाइनमेंट प्रभावों का reorg/replay
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg पथ)
     │   ├── transactions.h         # वॉलेट लेनदेन निर्माण API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment वॉलेट फ़ंक्शन
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # नोड RPC कमांड (कोई वॉलेट नहीं)
@@ -731,19 +738,6 @@ src/
 
 ## वर्तमान सीमाएं और भविष्य का कार्य
 
-### परमाणुता सीमा
-
-**वर्तमान:** `view.Flush()` के दौरान Coins और असाइनमेंट अलग LevelDB बैच में लिखे जाते हैं
-
-**प्रभाव:** बैच के बीच क्रैश होने पर असंगतता का सैद्धांतिक जोखिम
-
-**शमन:**
-- दोनों बैच fsync से पहले तेज़ी से पूरे होते हैं
-- Bitcoin Core की क्रैश रिकवरी DB_HEAD_BLOCKS मार्कर का उपयोग करती है
-- व्यवहार में: परीक्षण में कभी नहीं देखा गया
-
-**भविष्य सुधार:** एकल LevelDB बैच ऑपरेशन में एकीकृत करें
-
 ### असाइनमेंट इतिहास प्रूनिंग
 
 **वर्तमान:** सभी असाइनमेंट अनिश्चित काल तक संग्रहीत
@@ -777,22 +771,23 @@ src/
 
 ### असाइनमेंट निर्माण नियम
 
-1. **स्वामित्व:** लेनदेन plot मालिक द्वारा हस्ताक्षरित होना चाहिए
+1. **स्वामित्व:** लेनदेन plot मालिक द्वारा हस्ताक्षरित होना चाहिए (plot पते से P2WPKH input, सादा SIGHASH_ALL)
 2. **स्थिति:** Plot UNASSIGNED या REVOKED स्थिति में होना चाहिए
 3. **प्रारूप:** POCX मार्कर + 2x 20-बाइट पतों के साथ वैध OP_RETURN
-4. **विशिष्टता:** एक समय में प्रति plot एक सक्रिय असाइनमेंट
+4. **विशिष्टता:** एक समय में प्रति plot एक सक्रिय असाइनमेंट, और प्रति ब्लॉक प्रति plot अधिकतम एक असाइनमेंट
 
 ### निरस्तीकरण नियम
 
-1. **स्वामित्व:** लेनदेन plot मालिक द्वारा हस्ताक्षरित होना चाहिए
-2. **अस्तित्व:** असाइनमेंट मौजूद होना चाहिए और पहले से निरस्त नहीं होना चाहिए
+1. **स्वामित्व:** लेनदेन plot मालिक द्वारा हस्ताक्षरित होना चाहिए (plot पते से P2WPKH input, सादा SIGHASH_ALL)
+2. **स्थिति:** Plot ASSIGNED स्थिति में होना चाहिए (ASSIGNING, REVOKING या REVOKED नहीं)
 3. **प्रारूप:** XCOP मार्कर + 20-बाइट पते के साथ वैध OP_RETURN
+4. **विशिष्टता:** प्रति ब्लॉक प्रति plot अधिकतम एक निरस्तीकरण, और उसी ब्लॉक में असाइन किए गए plot के लिए कोई नहीं
 
 ### सक्रियण नियम
 
 - **असाइनमेंट सक्रियण:** `assignment_height + nForgingAssignmentDelay`
 - **निरस्तीकरण सक्रियण:** `revocation_height + nForgingRevocationDelay`
-- **विलंब:** प्रति नेटवर्क कॉन्फ़िगर करने योग्य (जैसे, 2-मिनट ब्लॉक समय के साथ 30 ब्लॉक = ~1 घंटा)
+- **विलंब:** प्रति नेटवर्क कॉन्फ़िगर करने योग्य (mainnet/testnet: असाइनमेंट के लिए 30 ब्लॉक ≈ 1 घंटा, निरस्तीकरण के लिए 720 ब्लॉक ≈ 1 दिन; regtest: 4 और 8)
 
 ### ब्लॉक सत्यापन
 

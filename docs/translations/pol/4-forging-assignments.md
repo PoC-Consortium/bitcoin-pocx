@@ -26,9 +26,9 @@ Ten dokument opisuje **zaimplementowany** system przydziału kucia PoCX wykorzys
 
 ```
 Wejścia:
-  [0]: Dowolne UTXO kontrolowane przez właściciela plotu (dowodzi własności + płaci opłaty)
-       Musi być podpisane kluczem prywatnym właściciela plotu
-  [1+]: Opcjonalne dodatkowe wejścia na pokrycie opłat
+  Co najmniej jedno wejście musi wydawać wyjście P2WPKH adresu plotu,
+  podpisane zwykłym SIGHASH_ALL (dowodzi własności + płaci opłaty).
+  Portfel umieszcza to wejście jako pierwsze; kolejne wejścia mogą pokrywać opłaty.
 
 Wyjścia:
   [0]: OP_RETURN (znacznik POCX + adres plotu + adres kucia)
@@ -45,9 +45,9 @@ Wyjścia:
 
 ```
 Wejścia:
-  [0]: Dowolne UTXO kontrolowane przez właściciela plotu (dowodzi własności + płaci opłaty)
-       Musi być podpisane kluczem prywatnym właściciela plotu
-  [1+]: Opcjonalne dodatkowe wejścia na pokrycie opłat
+  Co najmniej jedno wejście musi wydawać wyjście P2WPKH adresu plotu,
+  podpisane zwykłym SIGHASH_ALL (dowodzi własności + płaci opłaty).
+  Portfel umieszcza to wejście jako pierwsze; kolejne wejścia mogą pokrywać opłaty.
 
 Wyjścia:
   [0]: OP_RETURN (znacznik XCOP + adres plotu)
@@ -71,7 +71,7 @@ Wyjścia:
 
 - Standardowe transakcje Bitcoina (brak zmian protokołu)
 - Wyjścia OP_RETURN są niewydawalne z definicji (nigdy niedodawane do zbioru UTXO)
-- Własność plotu udowodniona przez sygnaturę na wejściu[0] od adresu plotu
+- Własność plotu udowodniona przez sygnaturę SIGHASH_ALL na dowolnym wejściu wydającym z adresu plotu
 - Niski koszt (~200 bajtów, typowo <0.0001 BTC opłaty)
 - Portfel automatycznie wybiera największe UTXO z adresu plotu, aby udowodnić własność
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ Prefiks 'C': COutPoint → Coin
 │
 └─ Stan przydziałów (dodatki PoCX)
-   └─ Prefiks 'A': (adres_plotu, txid_przydziału) → ForgingAssignment
+   └─ Prefiks 'A': (adres_plotu, wysokość_przydziału, txid_przydziału) → ForgingAssignment
        └─ Pełna historia: wszystkie przydziały na plot w czasie
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Sprawdź stan plotu (musi być UNASSIGNED lub REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Najwyżej jeden przydział na plot na blok
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Utwórz nowy przydział
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Najwyżej jedno cofnięcie na plot na blok i żadnego dla
+            // plotu przydzielonego w tym samym bloku
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Zapisz stary stan do cofania
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Sprawdź czy co najmniej jedno wejście jest podpisane przez właściciela plotu
+    // Sprawdź czy co najmniej jedno wejście jest podpisane przez właściciela plotu zwykłym SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // Witness P2WPKH to <signature> <pubkey>; ostatni bajt sygnatury
+            // to typ hasha. Samą sygnaturę sprawdza walidacja skryptu.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Tylko zwykły `SIGHASH_ALL` autoryzuje znacznik: `NONE` i `SINGLE` nie zobowiązują się do wyjścia OP_RETURN, a `ALL|ANYONECANPAY` jest wykluczony jako celowo surowsza reguła.
 
 **Implementacja:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Przydziały i cofnięcia mają konfigurowalne opóźnienia aktywacji, aby zapobi
 
 ```cpp
 // Parametry konsensusu (konfigurowalne na sieć)
-// Przykład: 30 bloków = ~1 godzina przy 2-minutowym czasie bloku
-consensus.nForgingAssignmentDelay;   // Opóźnienie aktywacji przydziału
-consensus.nForgingRevocationDelay;   // Opóźnienie aktywacji cofnięcia
+// Wartości mainnet/testnet (2-minutowy czas bloku); regtest używa 4 i 8
+consensus.nForgingAssignmentDelay = 30;    // Opóźnienie aktywacji przydziału (~1 godzina)
+consensus.nForgingRevocationDelay = 720;   // Opóźnienie aktywacji cofnięcia (~1 dzień)
 ```
 
 **Przejścia stanów:**
@@ -288,17 +306,25 @@ Wykonywane w `src/validation.cpp` z pełnym dostępem do stanu łańcucha i memp
 
 #### Walidacja przydziału
 
-1. **Własność plotu:** Transakcja musi być podpisana przez właściciela plotu
+1. **Własność plotu:** Transakcja musi być podpisana przez właściciela plotu (zwykły SIGHASH_ALL)
 2. **Stan plotu:** Plot musi być UNASSIGNED (0) lub REVOKED (4)
-3. **Konflikty mempoola:** Brak innego przydziału dla tego plotu w mempoolu (pierwszy widziany wygrywa)
+3. **Konflikty mempoola:** Brak innego przydziału dla tego plotu w mempoolu (`assignment-conflict`), chyba że ta transakcja zastępuje go przez RBF
 
 #### Walidacja cofnięcia
 
-1. **Własność plotu:** Transakcja musi być podpisana przez właściciela plotu
+1. **Własność plotu:** Transakcja musi być podpisana przez właściciela plotu (zwykły SIGHASH_ALL)
 2. **Aktywny przydział:** Plot musi być tylko w stanie ASSIGNED (2)
-3. **Konflikty mempoola:** Brak innego cofnięcia dla tego plotu w mempoolu
+3. **Konflikty mempoola:** Brak innego cofnięcia dla tego plotu w mempoolu (`revocation-conflict`), chyba że ta transakcja zastępuje je przez RBF
+
+Transakcje przydziału i cofnięcia zbudowane przez portfel sygnalizują RBF, więc zablokowaną transakcję można przyspieszyć, podnosząc opłatę. Pakiety są sprawdzane w ten sam sposób: dwie transakcje w jednym pakiecie nie mogą dotyczyć tego samego plotu (`package-assignment-conflict`).
 
 **Implementacja:** `src/validation.cpp:PreChecks()`
+
+### Usuwanie z mempoola
+
+Po połączeniu bloku lub zakończeniu reorganizacji `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` usuwa z mempoola transakcje przydziału i cofnięcia, na które stan plotu nie pozwala już przy następnej wysokości (na przykład drugi przydział dla plotu, który właśnie został przydzielony w bloku).
+
+**Implementacja:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Przepływ walidacji
 
@@ -363,50 +389,25 @@ Walidacja bloku pozostaje autorytatywna dla konsensusu.
 Gdy `view.Flush()` jest wywoływane podczas łączenia bloku:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Zapisz zmiany monet do bazy
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Zapisz zmiany przydziałów atomowo
-    if (fOk && !dirtyPlots.empty()) {
-        // Zbierz brudne przydziały
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Zapisz do bazy danych
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Zbierz wiersze przydziałów wszystkich brudnych plotów
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Jedno wywołanie przekazuje monety, zapisy przydziałów i nagrobki do widoku bazowego
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite rzuca wyjątek przy niepowodzeniu, więc dotarcie tutaj oznacza, że zapis został zatwierdzony
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Zapis wsadowy do bazy
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Pojedynczy wsad LevelDB
-
-    // 1. Oznacz stan przejściowy
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Zapisz wszystkie zmiany monet
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Oznacz spójny stan
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMOWY COMMIT
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Przydziały zapisywane oddzielnie ale w tym samym kontekście transakcji bazy
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Oznacz stan przejściowy
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Zapisz wszystkie zmiany monet (duże flushe są dzielone na kilka wsadów)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Dodaj zmiany przydziałów do końcowego wsadu
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Oznacz spójny stan
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (rzuca wyjątek przy niepowodzeniu)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // zbiór kluczy wierszy (plot, height, txid)
+{
+    // Zapisz wiersze historii, pomijając wiersze, które zaraz zostaną usunięte
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Usuń wiersze oznaczone nagrobkami; każdy nagrobek wskazuje swój fizyczny wiersz
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementacja:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementacja:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Gwarancje atomowości
 
-**Co jest atomowe:**
-- Wszystkie zmiany monet w bloku są zapisywane atomowo
-- Wszystkie zmiany przydziałów w bloku są zapisywane atomowo
-- Baza danych pozostaje spójna podczas awarii
-
-**Aktualne ograniczenie:**
-- Monety i przydziały są zapisywane w **oddzielnych** operacjach wsadowych LevelDB
-- Obie operacje dzieją się podczas `view.Flush()`, ale nie w pojedynczym atomowym zapisie
-- W praktyce: Oba wsady kończą się szybko przed fsync na dysk
-- Ryzyko jest minimalne: Oba musiałyby być odtworzone z tego samego bloku podczas odzyskiwania po awarii
-
-**Uwaga:** To różni się od oryginalnego planu architektury, który zakładał pojedynczy zunifikowany wsad. Aktualna implementacja używa dwóch wsadów, ale utrzymuje spójność poprzez istniejące mechanizmy odzyskiwania po awarii Bitcoin Core (znacznik DB_HEAD_BLOCKS).
+- Zapisy i usunięcia przydziałów trafiają do końcowego wsadu monet i są zatwierdzane atomowo razem ze znacznikiem `DB_BEST_BLOCK`
+- Monety i przydziały nigdy nie są zapisywane w oddzielnych operacjach
+- Jeśli flush zostanie przerwany, odzyskiwanie po awarii Bitcoin Core oparte na `DB_HEAD_BLOCKS` odtwarza dotknięte bloki, odbudowując zarówno monety, jak i przydziały z danych bloków (`ApplyAssignmentEffectsForReplay` w `src/pocx/assignments/replay.cpp`)
 
 ## Obsługa reorganizacji
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Cache przydziałów
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → oczekujące wiersze przydziałów
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Śledź zmodyfikowane ploty
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Śledź usunięcia
-    mutable size_t cachedAssignmentsUsage{0};  // Śledzenie pamięci
+    mutable DeletedAssignmentsSet deletedAssignments;      // Nagrobki: wiersze (plot, height, txid) do usunięcia przy flushu
+    mutable size_t cachedAssignmentsUsage{0};              // Śledzenie pamięci
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Anuluj nagrobek dla tego samego fizycznego wiersza (tx ponownie wydobyta na tej samej wysokości)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Usuń wiersz z pendingAssignments, jeśli jest obecny
+        // 2. Oznacz nagrobkiem każdy zapisany na dysk wiersz z tym txid, według jego fizycznego klucza
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Zaloguj ostrzeżenie, jeśli przydziału nie znaleziono w żadnym z tych miejsc
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Zastąp w miejscu istniejący oczekujący wiersz dla tego txid (zachowuje jeden
+        // wiersz na plot i txid); dopisz tylko wtedy, gdy takiego nie ma
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Zwraca aktualny status przydziału dla adresu plotu:
+Zwraca potwierdzony status przydziału dla adresu plotu, przy bieżącej końcówce łańcucha lub przy opcjonalnej wysokości `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Zwraca aktualny status przydziału dla adresu plotu:
 }
 ```
 
+- Cofnięty przydział zgłasza dodatkowo `revocation_txid`, `revocation_height` i `revocation_effective_height`
+- Plot bez przydziału zwraca `has_assignment: false`, `state: "UNASSIGNED"` i puste `forging_address`
+- Gdy `height` jest pominięte, a mempool zawiera niepotwierdzony przydział lub cofnięcie dla tego plotu, dodawany jest obiekt `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` tylko dla przydziałów). Wszystkie pozostałe pola nadal przedstawiają stan potwierdzony.
+
 **Implementacja:** `src/pocx/rpc/assignments.cpp`
 
 ### Polecenia portfela (wymagają portfela)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Tworzy transakcję przydziału:
 - Automatycznie wybiera największe UTXO z adresu plotu do udowodnienia własności
-- Buduje transakcję z wyjściem OP_RETURN + reszta
+- Buduje transakcję z wyjściem OP_RETURN + reszta (reszta jest pomijana, jeśli byłaby kurzem)
 - Podpisuje kluczem właściciela plotu
 - Rozgłasza do sieci
+
+Zwraca `txid`, `hex`, `plot_address` i `forging_address`. Opcjonalny `fee_rate` jest podawany w BTCX/kvB.
 
 **Implementacja:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Tworzy transakcję cofnięcia:
 - Automatycznie wybiera największe UTXO z adresu plotu do udowodnienia własności
-- Buduje transakcję z wyjściem OP_RETURN + reszta
+- Buduje transakcję z wyjściem OP_RETURN + reszta (reszta jest pomijana, jeśli byłaby kurzem)
 - Podpisuje kluczem właściciela plotu
 - Rozgłasza do sieci
 
+Zwraca `txid`, `hex` i `plot_address`.
+
 **Implementacja:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Odrzucone transakcje
+
+Jeśli lokalny mempool nie zaakceptuje transakcji (na przykład `plot-not-available-for-assignment`, `cannot-revoke-inactive` lub konflikt w mempoolu), oba polecenia kończą się błędem `RPC_TRANSACTION_REJECTED`, a portfel porzuca transakcję, dzięki czemu jej wejścia są znów wydawalne i nie jest ona później zgłaszana ponownie. Przy `-walletbroadcast=0` transakcja jest jedynie zapisywana w portfelu i żadne sprawdzenie nie jest wykonywane.
 
 ### Tworzenie transakcji przez portfel
 
@@ -653,18 +660,18 @@ Proces tworzenia transakcji przez portfel:
 
 ```cpp
 1. Parsuj i waliduj adresy (muszą być P2WPKH bech32)
-2. Znajdź największe UTXO z adresu plotu (dowodzi własności)
-3. Utwórz tymczasową transakcję z dummy wyjściem
-4. Podpisz transakcję (uzyskaj dokładny rozmiar z danymi witness)
-5. Zamień dummy wyjście na OP_RETURN
-6. Dostosuj opłaty proporcjonalnie na podstawie zmiany rozmiaru
-7. Podpisz ponownie końcową transakcję
-8. Rozgłoś do sieci
+2. Zbuduj wyjście OP_RETURN
+3. Ustal stawkę opłaty; używane są tylko potwierdzone monety
+4. Zacznij od największego UTXO z adresu plotu (dowodzi własności)
+5. Dodawaj kolejne wejścia z adresu plotu, a potem inne wejścia portfela, aż opłata zostanie pokryta
+6. Dodaj wyjście reszty albo zrezygnuj z reszty, jeśli byłaby kurzem
+7. Podpisz jednokrotnie z SIGHASH_ALL
+8. RPC zatwierdza i rozgłasza transakcję
 ```
 
 **Kluczowy wniosek:** Portfel musi wydać z adresu plotu, aby udowodnić własność, więc automatycznie wymusza wybór monet z tego adresu.
 
-**Implementacja:** `src/pocx/assignments/transactions.cpp`
+**Implementacja:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Struktura plików
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/odtwarzanie efektów przydziałów
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (ścieżka reorg)
     │   ├── transactions.h         # API tworzenia transakcji portfela
-    │   └── transactions.cpp       # Funkcje portfela create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Polecenia RPC węzła (bez portfela)
@@ -731,19 +738,6 @@ Gdzie n = liczba przydziałów dla plotu (typowo mała, < 10)
 
 ## Aktualne ograniczenia i przyszłe prace
 
-### Ograniczenie atomowości
-
-**Aktualnie:** Monety i przydziały zapisywane w oddzielnych wsadach LevelDB podczas `view.Flush()`
-
-**Wpływ:** Teoretyczne ryzyko niespójności jeśli awaria nastąpi między wsadami
-
-**Mitygacja:**
-- Oba wsady kończą się szybko przed fsync
-- Odzyskiwanie po awarii Bitcoin Core używa znacznika DB_HEAD_BLOCKS
-- W praktyce: Nigdy nie zaobserwowane podczas testów
-
-**Przyszła poprawa:** Zunifikowanie w pojedynczą operację wsadową LevelDB
-
 ### Przycinanie historii przydziałów
 
 **Aktualnie:** Wszystkie przydziały przechowywane w nieskończoność
@@ -777,22 +771,23 @@ Gdzie n = liczba przydziałów dla plotu (typowo mała, < 10)
 
 ### Reguły tworzenia przydziału
 
-1. **Własność:** Transakcja musi być podpisana przez właściciela plotu
+1. **Własność:** Transakcja musi być podpisana przez właściciela plotu (wejście P2WPKH z adresu plotu, zwykły SIGHASH_ALL)
 2. **Stan:** Plot musi być w stanie UNASSIGNED lub REVOKED
 3. **Format:** Prawidłowy OP_RETURN ze znacznikiem POCX + 2× 20-bajtowe adresy
-4. **Unikalność:** Jeden aktywny przydział na plot w danym momencie
+4. **Unikalność:** Jeden aktywny przydział na plot w danym momencie i najwyżej jeden przydział na plot na blok
 
 ### Reguły cofnięcia
 
-1. **Własność:** Transakcja musi być podpisana przez właściciela plotu
-2. **Istnienie:** Przydział musi istnieć i nie być już cofnięty
+1. **Własność:** Transakcja musi być podpisana przez właściciela plotu (wejście P2WPKH z adresu plotu, zwykły SIGHASH_ALL)
+2. **Stan:** Plot musi być w stanie ASSIGNED (nie ASSIGNING, REVOKING ani REVOKED)
 3. **Format:** Prawidłowy OP_RETURN ze znacznikiem XCOP + 20-bajtowy adres
+4. **Unikalność:** Najwyżej jedno cofnięcie na plot na blok i żadnego dla plotu przydzielonego w tym samym bloku
 
 ### Reguły aktywacji
 
 - **Aktywacja przydziału:** `assignment_height + nForgingAssignmentDelay`
 - **Aktywacja cofnięcia:** `revocation_height + nForgingRevocationDelay`
-- **Opóźnienia:** Konfigurowalne na sieć (np. 30 bloków = ~1 godzina przy 2-minutowym czasie bloku)
+- **Opóźnienia:** Konfigurowalne na sieć (mainnet/testnet: 30 bloków ≈ 1 godzina dla przydziałów, 720 bloków ≈ 1 dzień dla cofnięć; regtest: 4 i 8)
 
 ### Walidacja bloku
 

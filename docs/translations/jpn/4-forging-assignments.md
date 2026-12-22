@@ -26,9 +26,9 @@
 
 ```
 入力:
-  [0]: プロット所有者が制御する任意のUTXO（所有権証明 + 手数料支払い）
-       プロット所有者の秘密鍵で署名必須
-  [1+]: 手数料カバー用の追加入力（オプション）
+  少なくとも1つの入力がプロットアドレスのP2WPKH出力を支出し、
+  通常のSIGHASH_ALLで署名されている必要がある（所有権証明 + 手数料支払い）。
+  ウォレットはこの入力を先頭に配置し、追加の入力で手数料をカバーできる。
 
 出力:
   [0]: OP_RETURN（POCXマーカー + プロットアドレス + フォージアドレス）
@@ -45,9 +45,9 @@
 
 ```
 入力:
-  [0]: プロット所有者が制御する任意のUTXO（所有権証明 + 手数料支払い）
-       プロット所有者の秘密鍵で署名必須
-  [1+]: 手数料カバー用の追加入力（オプション）
+  少なくとも1つの入力がプロットアドレスのP2WPKH出力を支出し、
+  通常のSIGHASH_ALLで署名されている必要がある（所有権証明 + 手数料支払い）。
+  ウォレットはこの入力を先頭に配置し、追加の入力で手数料をカバーできる。
 
 出力:
   [0]: OP_RETURN（XCOPマーカー + プロットアドレス）
@@ -71,7 +71,7 @@
 
 - 標準Bitcoinトランザクション（プロトコル変更なし）
 - OP_RETURN出力は証明可能に支出不可（UTXOセットに追加されない）
-- プロット所有権はプロットアドレスからのinput[0]の署名で証明
+- プロット所有権は、プロットアドレスから支出する任意の入力に対するSIGHASH_ALL署名で証明
 - 低コスト（約200バイト、通常0.0001 BTC未満の手数料）
 - ウォレットは自動的にプロットアドレスから最大のUTXOを選択して所有権を証明
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C'プレフィックス: COutPoint → Coin
 │
 └─ 割り当て状態（PoCX追加）
-   └─ 'A'プレフィックス: (plot_address, assignment_txid) → ForgingAssignment
+   └─ 'A'プレフィックス: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ 完全な履歴: プロットごとのすべての割り当て
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // プロット状態をチェック（UNASSIGNEDまたはREVOKED必須）
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // 1ブロック内でプロットごとに割り当ては最大1つ
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // 新しい割り当てを作成
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // 1ブロック内でプロットごとに取り消しは最大1つ、かつ
+            // 同じブロックで割り当てられたプロットの取り消しは不可
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // 取り消し用に古い状態を保存
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // 少なくとも1つの入力がプロット所有者によって署名されていることを確認
+    // 少なくとも1つの入力がプロット所有者によって通常のSIGHASH_ALLで署名されていることを確認
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKHのwitnessは<signature> <pubkey>。署名の最後の
+            // バイトがハッシュタイプ。署名自体はスクリプト検証がチェックする。
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+マーカーを認可するのは通常の`SIGHASH_ALL`のみです: `NONE`と`SINGLE`はOP_RETURN出力にコミットせず、`ALL|ANYONECANPAY`は意図的により厳格なルールとして除外されています。
 
 **実装:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // コンセンサスパラメータ（ネットワークごとに設定可能）
-// 例: 30ブロック = 2分ブロック時間で約1時間
-consensus.nForgingAssignmentDelay;   // 割り当てアクティベーション遅延
-consensus.nForgingRevocationDelay;   // 取り消しアクティベーション遅延
+// メインネット/テストネットの値（2分ブロック時間）。regtestは4と8を使用
+consensus.nForgingAssignmentDelay = 30;    // 割り当てアクティベーション遅延（約1時間）
+consensus.nForgingRevocationDelay = 720;   // 取り消しアクティベーション遅延（約1日）
 ```
 
 **状態遷移:**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // 取り消しアクティベーション�
 
 #### 割り当て検証
 
-1. **プロット所有権:** トランザクションはプロット所有者によって署名必須
+1. **プロット所有権:** トランザクションはプロット所有者によって署名必須（通常のSIGHASH_ALL）
 2. **プロット状態:** プロットはUNASSIGNED（0）またはREVOKED（4）必須
-3. **Mempool競合:** このプロットの他の割り当てがmempoolにないこと（先着順）
+3. **Mempool競合:** このプロットの他の割り当てがmempoolにないこと（`assignment-conflict`）。ただし、このトランザクションがRBFでそれを置き換える場合を除く
 
 #### 取り消し検証
 
-1. **プロット所有権:** トランザクションはプロット所有者によって署名必須
+1. **プロット所有権:** トランザクションはプロット所有者によって署名必須（通常のSIGHASH_ALL）
 2. **アクティブな割り当て:** プロットはASSIGNED（2）状態のみ必須
-3. **Mempool競合:** このプロットの他の取り消しがmempoolにないこと
+3. **Mempool競合:** このプロットの他の取り消しがmempoolにないこと（`revocation-conflict`）。ただし、このトランザクションがRBFでそれを置き換える場合を除く
+
+ウォレットが構築する割り当ておよび取り消しトランザクションはRBFをシグナルするため、スタックしたトランザクションは手数料を引き上げることができます。パッケージも同じ方法でチェックされます: 1つのパッケージ内の2つのトランザクションが同じプロットを対象にすることはできません（`package-assignment-conflict`）。
 
 **実装:** `src/validation.cpp:PreChecks()`
+
+### Mempoolからの排除
+
+ブロックが接続された後、または再編成が完了した後、`Chainstate::RemoveInvalidAssignmentTxsFromMempool()`は、次の高さでプロット状態がもはや許可しない割り当ておよび取り消しトランザクションを排除します（例: ブロック内で割り当てられたばかりのプロットに対する2つ目の割り当て）。
+
+**実装:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### 検証フロー
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 ブロック接続中に`view.Flush()`が呼び出されると:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. コイン変更をベースに書き込み
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. 割り当て変更をアトミックに書き込み
-    if (fOk && !dirtyPlots.empty()) {
-        // ダーティな割り当てを収集
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // データベースに書き込み
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // すべてのダーティなプロットの割り当て行を収集
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // 1回の呼び出しでコイン、割り当ての書き込み、トゥームストーンをベースビューに渡す
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWriteは失敗時に例外をスローするため、ここに到達すれば書き込みはコミット済み
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### データベースバッチ書き込み
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // 単一のLevelDBバッチ
-
-    // 1. 遷移状態をマーク
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. すべてのコイン変更を書き込み
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. 一貫性のある状態をマーク
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. アトミックコミット
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// 割り当ては別途書き込まれるが同じデータベーストランザクションコンテキスト
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. 遷移状態をマーク
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. すべてのコイン変更を書き込み（大きなフラッシュは複数のバッチに分割される）
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. 割り当て変更を最終バッチに追加
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. 一貫性のある状態をマーク
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. コミット（失敗時は例外をスロー）
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // (plot, height, txid)行キーの集合
+{
+    // 履歴行を書き込み、これから消去される行はスキップ
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // トゥームストーンが付いた行を消去。各トゥームストーンは自身の物理行を指す
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**実装:** `src/txdb.cpp:BatchWriteAssignments()`
+**実装:** `src/txdb.cpp:BatchWrite()`、`src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### アトミック性保証
 
-アトミックなもの:
-- ブロック内のすべてのコイン変更はアトミックに書き込まれる
-- ブロック内のすべての割り当て変更はアトミックに書き込まれる
-- データベースはクラッシュにわたって一貫性を維持
-
-現在の制限:
-- コインと割り当ては**別々の**LevelDBバッチ操作で`view.Flush()`中に書き込まれる
-- 両方の操作は`view.Flush()`中に発生するが、単一のアトミック書き込みではない
-- 実際には: 両方のバッチはディスクfsync前に急速に完了
-- リスクは最小限: クラッシュリカバリ中に同じブロックから両方を再生する必要
-
-**注意:** これは単一の統一バッチを求めた元のアーキテクチャ計画とは異なります。現在の実装は2つのバッチを使用しますが、Bitcoin Coreの既存のクラッシュリカバリメカニズム（DB_HEAD_BLOCKSマーカー）を通じて一貫性を維持します。
+- 割り当ての書き込みと消去は最終のコインバッチに入り、`DB_BEST_BLOCK`マーカーとともにアトミックにコミットされる
+- コインと割り当てが別々の操作で書き込まれることはない
+- フラッシュが中断された場合、Bitcoin Coreの`DB_HEAD_BLOCKS`クラッシュリカバリが影響を受けたブロックを再生し、ブロックデータからコインと割り当ての両方を再構築する（`src/pocx/assignments/replay.cpp`の`ApplyAssignmentEffectsForReplay`）
 
 ## 再編成処理
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // 割り当てキャッシュ
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // プロット → 保留中の割り当て行
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // 変更されたプロットを追跡
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // 削除を追跡
-    mutable size_t cachedAssignmentsUsage{0};  // メモリ追跡
+    mutable DeletedAssignmentsSet deletedAssignments;      // トゥームストーン: フラッシュ時に消去する行（plot, height, txid）
+    mutable size_t cachedAssignmentsUsage{0};              // メモリ追跡
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // 同じ物理行のトゥームストーンをキャンセル（txが同じ高さで再マイニングされた場合）
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. pendingAssignmentsに行があれば削除
+        // 2. このtxidを持つフラッシュ済みの各行に、物理キーでトゥームストーンを付ける
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. どちらにも割り当てが見つからなかった場合は警告をログ出力
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // このtxidの既存の保留行をその場で置き換える（プロットとtxidごとに
+        // 1行を維持）。存在しない場合のみ追加
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-プロットアドレスの現在の割り当てステータスを返します:
+プロットアドレスの確認済みの割り当てステータスを、現在のティップまたはオプションの`height`時点で返します:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ bitcoin-cli get_assignment "pocx1qplot..."
 }
 ```
 
+- 取り消された割り当ては、追加で`revocation_txid`、`revocation_height`、`revocation_effective_height`を報告する
+- 割り当てのないプロットは`has_assignment: false`、`state: "UNASSIGNED"`、空の`forging_address`を返す
+- `height`が省略され、mempoolにそのプロットの未確認の割り当てまたは取り消しがある場合、`pending`オブジェクトが追加される: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}`（`forging_address`は割り当ての場合のみ）。他のすべてのフィールドは確認済みのビューのまま。
+
 **実装:** `src/pocx/rpc/assignments.cpp`
 
 ### ウォレットコマンド（ウォレット必須）
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 割り当てトランザクションを作成します:
 - プロットアドレスから最大のUTXOを自動選択して所有権を証明
-- OP_RETURN + お釣り出力でトランザクションを構築
+- OP_RETURN + お釣り出力でトランザクションを構築（お釣りがダストになる場合は省略）
 - プロット所有者の鍵で署名
 - ネットワークにブロードキャスト
+
+`txid`、`hex`、`plot_address`、`forging_address`を返します。オプションの`fee_rate`の単位はBTCX/kvBです。
 
 **実装:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 取り消しトランザクションを作成します:
 - プロットアドレスから最大のUTXOを自動選択して所有権を証明
-- OP_RETURN + お釣り出力でトランザクションを構築
+- OP_RETURN + お釣り出力でトランザクションを構築（お釣りがダストになる場合は省略）
 - プロット所有者の鍵で署名
 - ネットワークにブロードキャスト
 
+`txid`、`hex`、`plot_address`を返します。
+
 **実装:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### 拒否されたトランザクション
+
+ローカルのmempoolがトランザクションを受け入れない場合（例: `plot-not-available-for-assignment`、`cannot-revoke-inactive`、またはmempool競合）、両コマンドは`RPC_TRANSACTION_REJECTED`で失敗し、ウォレットはトランザクションを放棄します。そのため、入力は再び支出可能になり、後で再送信されることもありません。`-walletbroadcast=0`の場合、トランザクションはウォレットに記録されるだけで、チェックは行われません。
 
 ### ウォレットトランザクション作成
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. アドレスを解析および検証（P2WPKH bech32必須）
-2. プロットアドレスから最大のUTXOを見つける（所有権を証明）
-3. ダミー出力で一時トランザクションを作成
-4. トランザクションに署名（witnessデータ付きの正確なサイズを取得）
-5. ダミー出力をOP_RETURNに置換
-6. サイズ変更に基づいて手数料を比例調整
-7. 最終トランザクションに再署名
-8. ネットワークにブロードキャスト
+2. OP_RETURN出力を構築
+3. 手数料率を決定。確認済みのコインのみを使用
+4. プロットアドレスの最大のUTXOから開始（所有権を証明）
+5. 手数料がカバーされるまで、さらにプロットの入力、次に他のウォレット入力を追加
+6. お釣り出力を追加。お釣りがダストになる場合はお釣りなしにする
+7. SIGHASH_ALLで1回署名
+8. RPCがトランザクションをコミットしてブロードキャスト
 ```
 
 **重要な洞察:** ウォレットは所有権を証明するためにプロットアドレスから支出する必要があるため、自動的にそのアドレスからのコイン選択を強制します。
 
-**実装:** `src/pocx/assignments/transactions.cpp`
+**実装:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`、`CreateForgingRevocationTransaction()`
 
 ## ファイル構造
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # 割り当て効果の再編成/リプレイ
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay（再編成パス）
     │   ├── transactions.h         # ウォレットトランザクション作成API
-    │   └── transactions.cpp       # create_assignment、revoke_assignmentウォレット関数
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction、CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # ノードRPCコマンド（ウォレットなし）
@@ -731,19 +738,6 @@ nはプロットの割り当て数（通常小さい、< 10）
 
 ## 現在の制限と将来の作業
 
-### アトミック性の制限
-
-**現在:** コインと割り当ては`view.Flush()`中に別々のLevelDBバッチで書き込まれる
-
-**影響:** バッチ間でクラッシュが発生した場合の理論的な不整合リスク
-
-**軽減:**
-- 両方のバッチはfsync前に急速に完了
-- Bitcoin Coreのクラッシュリカバリはdb_HEAD_BLOCKSマーカーを使用
-- 実際には: テストで観察されたことなし
-
-**将来の改善:** 単一のLevelDBバッチ操作に統一
-
 ### 割り当て履歴のプルーニング
 
 **現在:** すべての割り当ては無期限に保存
@@ -777,22 +771,23 @@ nはプロットの割り当て数（通常小さい、< 10）
 
 ### 割り当て作成ルール
 
-1. **所有権:** トランザクションはプロット所有者によって署名必須
+1. **所有権:** トランザクションはプロット所有者によって署名必須（プロットアドレスからのP2WPKH入力、通常のSIGHASH_ALL）
 2. **状態:** プロットはUNASSIGNEDまたはREVOKED状態必須
 3. **形式:** POCXマーカー + 2x 20バイトアドレスの有効なOP_RETURN
-4. **一意性:** プロットごとに一度に1つのアクティブな割り当て
+4. **一意性:** プロットごとに一度に1つのアクティブな割り当て、かつ1ブロック内でプロットごとに割り当ては最大1つ
 
 ### 取り消しルール
 
-1. **所有権:** トランザクションはプロット所有者によって署名必須
-2. **存在:** 割り当てが存在し、まだ取り消されていない必要あり
+1. **所有権:** トランザクションはプロット所有者によって署名必須（プロットアドレスからのP2WPKH入力、通常のSIGHASH_ALL）
+2. **状態:** プロットはASSIGNED状態必須（ASSIGNING、REVOKING、REVOKEDは不可）
 3. **形式:** XCOPマーカー + 20バイトアドレスの有効なOP_RETURN
+4. **一意性:** 1ブロック内でプロットごとに取り消しは最大1つ、かつ同じブロックで割り当てられたプロットの取り消しは不可
 
 ### アクティベーションルール
 
 - **割り当てアクティベーション:** `assignment_height + nForgingAssignmentDelay`
 - **取り消しアクティベーション:** `revocation_height + nForgingRevocationDelay`
-- **遅延:** ネットワークごとに設定可能（例: 30ブロック = 2分ブロック時間で約1時間）
+- **遅延:** ネットワークごとに設定可能（メインネット/テストネット: 割り当ては30ブロック ≈ 1時間、取り消しは720ブロック ≈ 1日。regtest: 4と8）
 
 ### ブロック検証
 

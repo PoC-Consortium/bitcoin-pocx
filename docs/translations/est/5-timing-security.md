@@ -142,9 +142,9 @@ Kui teine kaevandaja avaldab ploki samal kõrgusel, mida teie kaevandate:
 1. **Tuvastamine**: Teie sõlm tuvastab sama-kõrguse konkurentsi
 2. **Valideerimine**: Ekstrakteerib ja valideerib konkureeriva ploki kvaliteedi
 3. **Võrdlus**: Kontrollib, kas teie kvaliteet on parem
-4. **Vastus**: Kui parem, sepistab teie ploki kohe
+4. **Vastus**: Kui parem, lükkab konkureeriva ploki lokaalselt tagasi (mittekaristav `pocx-defensive-forge`) ja sepistab teie ploki kohe
 
-**Tulemus:** Võrk saab mõlemad plokid ja valib parema kvaliteediga ploki standardse hargnemiselahenduse kaudu.
+**Tulemus:** Ülejäänud võrk saab mõlemad plokid ja valib parema kvaliteediga ploki standardse hargnemiselahenduse kaudu.
 
 ### Kuidas see töötab
 
@@ -157,9 +157,11 @@ Aeg 150s: Kaevandaja B (kell +10s) sepistab kvaliteediga 1000
 Aeg 150s: Teie sõlm saab kaevandaja B ploki
           -> Tuvastab: sama kõrgus, kvaliteet 1000
           -> Teil on: kvaliteet 800 (parem!)
-          -> Tegevus: Sepista kohe korrektse ajatempliga (150s)
+          -> Tegevus: Lükka kaevandaja B plokk lokaalselt tagasi, sepista kohe
+          -> Ploki ajatemplit nihutatakse järelejäänud tähtaja võrra edasi, et
+             tähtaja kontroll läbitaks (peab jääma 15s tolerantsi piiresse)
 
-Aeg 152s: Võrk valideerib mõlemad plokid
+Aeg 152s: Teised sõlmed valideerivad mõlemad plokid
           -> Mõlemad kehtivad (15s tolerantsi piires)
           -> Kvaliteet 800 võidab (madalam = parem)
           -> Teie plokist saab ahela tipp
@@ -215,7 +217,7 @@ Teie kaevandamise kõrgus 100, konkurent avaldab ploki 99
 **Ressursside kasutus:** Minimaalne
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Taaskasutab olemasolevat valideerimise infrastruktuuri
-- Üks luku haaramine
+- Kaks lühikest muteksi haaramist
 
 **Ühilduvus:** Täielik
 - Konsensusreeglite muudatusi pole
@@ -365,7 +367,7 @@ Sõlm **>15s maas** on katastroofiline:
 - PoCX väldib teadlikult võrgusiseste ajaallikate usaldamist
 - Süsteemikell on usaldusväärsem kui partnerite konsensus
 - Operaatorid peaksid sünkroniseerima kasutades NTP-d või samaväärset välist ajaallikat
-- Sõlmed jälgivad oma nihett ja väljutavad hoiatusi, kui kohalik kell erineb hiljutistest ploki ajatemplidest
+- Sõlmed jälgivad oma nihet ja väljutavad hoiatusi, kui kohalik kell erineb rohkem kui 10 sekundit väljuvate partnerite teatatud mediaansest ajanihkest (ainult hoiatus, kella ei kohandata kunagi)
 
 ---
 
@@ -376,7 +378,7 @@ Sõlm **>15s maas** on katastroofiline:
 - Tuleviku tolerantsi konstant: `src/chain.h`
 - Hoiatuse lävi: `src/node/timeoffsets.h`
 - Ajanihe jälgimine: `src/node/timeoffsets.cpp`
-- Kaitsev sepistamine: `src/pocx/mining/scheduler.cpp`
+- Kaitsev sepistamine: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Seotud dokumentatsioon**:
 - Ajapainde algoritm: [Peatükk 3: Konsensus ja kaevandamine](3-consensus-and-mining.md#ajapainde-arvutamine)

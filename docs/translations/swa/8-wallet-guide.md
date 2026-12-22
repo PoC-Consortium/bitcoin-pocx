@@ -66,11 +66,11 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 | Kitengo | Satoshi | Kuonyesha |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Mipangilio ya GUI**: Mapendeleo → Kuonyesha → Kitengo
+**Mipangilio ya GUI**: Mipangilio → Chaguo… → Kuonyesha → Kitengo cha kuonyesha kiasi (macOS: Mapendeleo)
 
 ---
 
@@ -109,7 +109,7 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
    - Mainnet/Testnet: bloku 30 (~saa 1)
    - Regtest: bloku 4 (~dakika 8 kwa nafasi ya 120s)
 
-**Ada ya Muamala**: Default 10× `minRelayFee` (inaweza kusanidiwa)
+**Ada ya Muamala**: Imewekwa kuwa 10× `minRelayFee` katika GUI; RPC za `create_assignment` / `revoke_assignment` zinakubali `fee_rate` ya hiari
 
 **Muundo wa Muamala**:
 - Ingizo: UTXO kutoka anwani ya plot (inathibitisha umiliki)
@@ -148,7 +148,7 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 
 **Madhumuni**: Hoji hali ya sasa ya ugawaji kwa anwani yoyote ya plot.
 
-**Mahitaji**: Hakuna (kusoma pekee, hakuna pochi inayohitajika)
+**Mahitaji**: Pochi iliyopakiwa (kusoma pekee, hakuna funguo za kibinafsi wala kufungua pochi kunakohitajika). Bila pochi tumia `bitcoin-cli get_assignment`.
 
 **Hatua**:
 1. Chagua hali ya "Angalia Hali ya Ugawaji"
@@ -183,18 +183,18 @@ Ilikuwa hai katika urefu: 12030
 ```
 REVOKING - Kubatilisha kunasubiri
 Anwani ya Kuunda: pocx1qforger... (bado inafanya kazi)
-Ugawaji uliundwa katika urefu: 12000
+Ugawaji uliundwa: 12000, ulikuwa hai: 12030
 Ulibatilishwa katika urefu: 12300
-Kubatilisha kunakuwa hai katika urefu: 13020 (bloku 50 zimebaki)
+Kubatilisha kunakuwa hai katika: 13020 (bloku 50 zimebaki)
 ```
 
 **Nyekundu - REVOKED**
 ```
 REVOKED - Ugawaji umebatilishwa
 Hapo awali ilikabidhiwa kwa: pocx1qforger...
-Ugawaji uliundwa katika urefu: 12000
+Ugawaji uliundwa: 12000, ulikuwa hai: 12030
 Ulibatilishwa katika urefu: 12300
-Kubatilisha kulikuwa hai katika urefu: 13020
+Kubatilisha kulikuwa hai: 13020
 ```
 
 ---
@@ -212,10 +212,9 @@ Kubatilisha kulikuwa hai katika urefu: 13020
 
 **Maelezo** (unapobonyeza):
 - Kitambulisho cha muamala
-- Anwani ya plot
-- Anwani ya kuunda (imechanaguliwa kutoka OP_RETURN)
-- Iliundwa katika urefu
-- Urefu wa uanzishaji
+- Anwani ya plot ya ugawaji
+- Anwani ya kuunda ya ugawaji (imechanaguliwa kutoka OP_RETURN)
+- Urefu wa uanzishaji wa ugawaji ("Inasubiri uthibitisho" hadi uthibitishwe)
 - Ada ya muamala
 - Muda
 
@@ -230,8 +229,7 @@ Kubatilisha kulikuwa hai katika urefu: 13020
 
 **Maelezo** (unapobonyeza):
 - Kitambulisho cha muamala
-- Anwani ya plot
-- Ilibatilishwa katika urefu
+- Anwani ya plot ya kubatilisha
 - Urefu wa kubatilisha kukuwa hai
 - Ada ya muamala
 - Muda
@@ -241,7 +239,7 @@ Kubatilisha kulikuwa hai katika urefu: 13020
 **Vichujio Vinavyopatikana**:
 - "Zote" (default, inajumuisha ugawaji/kubatilisha)
 - Kipindi cha tarehe
-- Kipindi cha kiasi
+- Kiasi cha chini
 - Kutafuta kwa anwani
 - Kutafuta kwa kitambulisho cha muamala
 - Kutafuta kwa lebo (ikiwa anwani imepewa lebo)
@@ -269,9 +267,9 @@ Kubatilisha kulikuwa hai katika urefu: 13020
 - Hash ya ufunguo wa byte 20
 
 **HAISAIDIWI**:
-- P2PKH (za zamani, zinaanza na "1")
-- P2SH (SegWit iliyofungwa, zinaanza na "3")
-- P2TR (Taproot, zinaanza na "bc1p")
+- P2PKH (za zamani, zinaanza na "b" kwenye mainnet)
+- P2SH (SegWit iliyofungwa, zinaanza na "d" kwenye mainnet)
+- P2TR (Taproot, zinaanza na "pocx1p")
 
 **Sababu**: Sahihi za bloku za PoCX zinahitaji muundo maalum wa shahidi v0 kwa uthibitishaji wa uthibitisho.
 
@@ -297,7 +295,7 @@ Kubatilisha kulikuwa hai katika urefu: 13020
 - "Hakuna sarafu zinazopatikana kwenye anwani ya plot. Haiwezi kuthibitisha umiliki."
 - "Haiwezi kuunda miamala na pochi ya kuangalia pekee"
 - "Pochi haipatikani"
-- "Pochi imefungwa" (kutoka RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (kutoka RPC)
 
 ---
 
@@ -397,7 +395,7 @@ server=1
 
 **Sababu**: Pochi haimimiliki anwani
 **Suluhisho**:
-- Ingiza ufunguo wa kibinafsi kupitia RPC ya `importprivkey`
+- Ingiza ufunguo wa kibinafsi kupitia RPC ya `importdescriptors` (k.m. descriptor ya `wpkh(<WIF>)`)
 - Au tumia anwani tofauti ya plot inayomilikiwa na pochi
 
 #### "Ugawaji tayari upo kwa plot hii"
@@ -408,21 +406,21 @@ server=1
 2. Subiri ucheleweshaji wa kubatilisha (bloku 720 testnet)
 3. Unda ugawaji mpya
 
-#### "Muundo wa anwani hausaidiwi"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Sababu**: Anwani si P2WPKH bech32
 **Suluhisho**:
 - Tumia anwani zinazoanza na "pocx1q" (mainnet) au "tpocx1q" (testnet)
 - Zalisha anwani mpya ikiwa inahitajika: `getnewaddress "" "bech32"`
 
-#### "Ada ya muamala ni ndogo sana"
+#### "min relay fee not met"
 
 **Sababu**: Msongamano wa mempool ya mtandao au ada ni ndogo sana kwa upitishaji
 **Suluhisho**:
 - Ongeza kigezo cha kiwango cha ada
 - Subiri mempool isafishwe
 
-#### "Ugawaji bado haujaanza"
+#### "ASSIGNING - Ugawaji unasubiri uanzishaji"
 
 **Sababu**: Ucheleweshaji wa uanzishaji bado haujapita
 **Suluhisho**:
@@ -457,7 +455,7 @@ server=1
 2. **Thibitisha Umiliki wa Anwani**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Angalia: "iswatchonly": false, "ismine": true
+   # Angalia: "ismine": true, "solvable": true
    ```
 
 3. **Angalia Hali ya Ugawaji**:
@@ -488,9 +486,8 @@ server=1
 - Mmiliki wa plot pekee anaweza kuunda/kubatilisha ugawaji
 
 **Hifadhi Nakala**:
-- Hifadhi nakala ya pochi mara kwa mara (`dumpwallet` au `backupwallet`)
+- Hifadhi nakala ya pochi mara kwa mara (`backupwallet`)
 - Hifadhi wallet.dat mahali salama
-- Andika misemo ya uokoaji ikiwa unatumia pochi ya HD
 
 ### Ukabidhi wa Anwani ya Kuunda
 

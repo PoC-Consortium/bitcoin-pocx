@@ -71,11 +71,11 @@ Bitcoin-PoCX naudoja **BTCX** valiutos vienetą (ne BTC):
 | Vienetas | Satoshi | Rodymas |
 |----------|---------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI nustatymai**: Nuostatos → Rodymas → Vienetas
+**GUI nustatymai**: Nustatymai → Parinktys… → Rodymas → Vienetas, kuriuo rodomos sumos (macOS: Nuostatos)
 
 ---
 
@@ -113,7 +113,7 @@ Bitcoin-PoCX naudoja **BTCX** valiutos vienetą (ne BTC):
    - Pagrindinis tinklas/Testinis tinklas: 30 blokų (~1 valanda)
    - Regtest: 4 blokai (~8 minučių esant 120s intervalui)
 
-**Transakcijos mokestis**: Numatytas 10× `minRelayFee` (konfigūruojamas)
+**Transakcijos mokestis**: GUI naudoja fiksuotą 10× `minRelayFee`; RPC `create_assignment` / `revoke_assignment` priima neprivalomą `fee_rate`
 
 **Transakcijos struktūra**:
 - Įvestis: UTXO iš grafiko adreso (įrodo nuosavybę)
@@ -152,7 +152,7 @@ Bitcoin-PoCX naudoja **BTCX** valiutos vienetą (ne BTC):
 
 **Paskirtis**: Užklausti dabartinę priskyrimo būseną bet kuriam grafiko adresui.
 
-**Reikalavimai**: Nėra (tik skaitymas, piniginė nereikalinga)
+**Reikalavimai**: Įkelta piniginė (tik skaitymas, privatūs raktai ar atrakinimas nereikalingi). Be piniginės naudokite `bitcoin-cli get_assignment`.
 
 **Žingsniai**:
 1. Pasirinkite "Tikrinti priskyrimo būseną" režimą
@@ -187,18 +187,18 @@ Aktyvuotas aukštyje: 12030
 ```
 REVOKING - Atšaukimas laukia
 Kalimo adresas: pocx1qforger... (vis dar aktyvus)
-Priskyrimas sukurtas aukštyje: 12000
+Priskyrimas sukurtas: 12000, aktyvuotas: 12030
 Atšauktas aukštyje: 12300
-Atšaukimas įsigalioja aukštyje: 13020 (50 blokų liko)
+Atšaukimas įsigalios: 13020 (50 blokų liko)
 ```
 
 **Raudona - REVOKED**
 ```
 REVOKED - Priskyrimas atšauktas
 Anksčiau priskirtas: pocx1qforger...
-Priskyrimas sukurtas aukštyje: 12000
+Priskyrimas sukurtas: 12000, aktyvuotas: 12030
 Atšauktas aukštyje: 12300
-Atšaukimas įsigaliojo aukštyje: 13020
+Atšaukimas įsigaliojo: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Atšaukimas įsigaliojo aukštyje: 13020
 
 **Detalės** (spustelėjus):
 - Transakcijos ID
-- Grafiko adresas
-- Kalimo adresas (išanalizuotas iš OP_RETURN)
-- Sukurtas aukštyje
-- Aktyvacijos aukštis
+- Priskyrimo grafiko adresas
+- Priskyrimo kalimo adresas (išanalizuotas iš OP_RETURN)
+- Priskyrimo aktyvacijos aukštis ("Laukiama patvirtinimo", kol nepatvirtinta)
 - Transakcijos mokestis
 - Laiko žymė
 
@@ -234,8 +233,7 @@ Atšaukimas įsigaliojo aukštyje: 13020
 
 **Detalės** (spustelėjus):
 - Transakcijos ID
-- Grafiko adresas
-- Atšauktas aukštyje
+- Atšaukimo grafiko adresas
 - Atšaukimo įsigaliojimo aukštis
 - Transakcijos mokestis
 - Laiko žymė
@@ -245,7 +243,7 @@ Atšaukimas įsigaliojo aukštyje: 13020
 **Prieinami filtrai**:
 - "Visi" (numatytas, apima priskyrimus/atšaukimus)
 - Datų intervalas
-- Sumos intervalas
+- Minimali suma
 - Paieška pagal adresą
 - Paieška pagal transakcijos ID
 - Paieška pagal etiketę (jei adresas pažymėtas)
@@ -273,9 +271,9 @@ Atšaukimas įsigaliojo aukštyje: 13020
 - 20 baitų rakto maišos
 
 **NEPALAIKOMA**:
-- P2PKH (palikimas, prasidedantis "1")
-- P2SH (supakuotas SegWit, prasidedantis "3")
-- P2TR (Taproot, prasidedantis "bc1p")
+- P2PKH (palikimas, pagrindiniame tinkle prasidedantis "b")
+- P2SH (supakuotas SegWit, pagrindiniame tinkle prasidedantis "d")
+- P2TR (Taproot, prasidedantis "pocx1p")
 
 **Pagrindimas**: PoCX bloko parašams reikalingas specifinis witness v0 formatas įrodymo validacijai.
 
@@ -301,7 +299,7 @@ Atšaukimas įsigaliojo aukštyje: 13020
 - "Nėra monetų grafiko adrese. Negalima įrodyti nuosavybės."
 - "Negalima sukurti transakcijų su tik stebėjimo pinigine"
 - "Piniginė nepasiekiama"
-- "Piniginė užrakinta" (iš RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (iš RPC)
 
 ---
 
@@ -401,7 +399,7 @@ server=1
 
 **Priežastis**: Piniginė nevaldo adreso
 **Sprendimas**:
-- Importuoti privatų raktą per `importprivkey` RPC
+- Importuoti privatų raktą per `importdescriptors` RPC (pvz., `wpkh(<WIF>)` deskriptorių)
 - Arba naudoti kitą grafiko adresą, valdomą piniginės
 
 #### "Cannot create assignment: plot is in ... state"
@@ -412,21 +410,21 @@ server=1
 2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
 3. Create new assignment
 
-#### "Adreso formatas nepalaikomas"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Priežastis**: Adresas ne P2WPKH bech32
 **Sprendimas**:
 - Naudoti adresus prasidedančius "pocx1q" (pagrindinis tinklas) arba "tpocx1q" (testinis tinklas)
 - Generuoti naują adresą jei reikia: `getnewaddress "" "bech32"`
 
-#### "Transakcijos mokestis per mažas"
+#### "min relay fee not met"
 
 **Priežastis**: Tinklo mempool perpildymas arba mokestis per mažas perdavimui
 **Sprendimas**:
 - Padidinti mokesčio dažnio parametrą
 - Laukti mempool išsivalymo
 
-#### "Priskyrimas dar neaktyvus"
+#### "ASSIGNING - Priskyrimas laukia aktyvacijos"
 
 **Priežastis**: Aktyvacijos atidėjimas dar nepraėjęs
 **Sprendimas**:
@@ -456,7 +454,7 @@ server=1
 2. **Patikrinti adreso nuosavybę**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Tikrinti: "iswatchonly": false, "ismine": true
+   # Tikrinti: "ismine": true, "solvable": true
    ```
 
 3. **Tikrinti priskyrimo būseną**:
@@ -487,9 +485,8 @@ server=1
 - Tik grafiko savininkas gali kurti/atšaukti priskyrimus
 
 **Atsarginė kopija**:
-- Reguliariai kurti piniginės atsarginę kopiją (`dumpwallet` arba `backupwallet`)
+- Reguliariai kurti piniginės atsarginę kopiją (`backupwallet`)
 - Saugoti wallet.dat saugioje vietoje
-- Užsirašyti atkūrimo frazes jei naudojama HD piniginė
 
 ### Kalimo adreso delegavimas
 

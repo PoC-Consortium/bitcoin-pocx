@@ -142,9 +142,9 @@ Ketika penambang lain menerbitkan blok pada ketinggian yang sama dengan yang And
 1. **Deteksi**: Node Anda mengidentifikasi kompetisi ketinggian yang sama
 2. **Validasi**: Mengekstrak dan memvalidasi kualitas blok pesaing
 3. **Perbandingan**: Memeriksa apakah kualitas Anda lebih baik
-4. **Respons**: Jika lebih baik, segera mem-forge blok Anda
+4. **Respons**: Jika lebih baik, menolak blok pesaing secara lokal (`pocx-defensive-forge`, tanpa hukuman) dan segera mem-forge blok Anda
 
-**Hasil:** Jaringan menerima kedua blok dan memilih yang dengan kualitas lebih baik melalui resolusi fork standar.
+**Hasil:** Bagian jaringan lainnya menerima kedua blok dan memilih yang dengan kualitas lebih baik melalui resolusi fork standar.
 
 ### Cara Kerjanya
 
@@ -157,9 +157,11 @@ Waktu 150 detik: Penambang B (jam +10 detik) mem-forge dengan kualitas 1000
 Waktu 150 detik: Node Anda menerima blok Penambang B
            -> Mendeteksi: ketinggian sama, kualitas 1000
            -> Anda memiliki: kualitas 800 (lebih baik!)
-           -> Aksi: Forge segera dengan timestamp benar (150 detik)
+           -> Aksi: Tolak blok Penambang B secara lokal, forge segera
+           -> Timestamp blok dimajukan sebesar sisa deadline agar
+             pemeriksaan deadline lolos (harus tetap dalam toleransi 15 detik)
 
-Waktu 152 detik: Jaringan memvalidasi kedua blok
+Waktu 152 detik: Node lain memvalidasi kedua blok
            -> Keduanya valid (dalam toleransi 15 detik)
            -> Kualitas 800 menang (lebih rendah = lebih baik)
            -> Blok Anda menjadi chain tip
@@ -215,7 +217,7 @@ Tinggi penambangan Anda 100, pesaing menerbitkan blok 99
 **Penggunaan Sumber Daya:** Minimal
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Menggunakan kembali infrastruktur validasi yang ada
-- Akuisisi kunci tunggal
+- Dua akuisisi mutex singkat
 
 **Kompatibilitas:** Penuh
 - Tidak ada perubahan aturan konsensus
@@ -365,7 +367,7 @@ Node **>15 detik terlambat** adalah bencana:
 - PoCX dengan sengaja menghindari mengandalkan sumber waktu internal jaringan
 - Jam sistem lebih dapat dipercaya daripada konsensus peer
 - Operator harus menyinkronkan menggunakan NTP atau sumber waktu eksternal yang setara
-- Node memantau penyimpangan mereka sendiri dan mengeluarkan peringatan jika jam lokal menyimpang dari timestamp blok terbaru
+- Node memantau penyimpangan mereka sendiri dan mengeluarkan peringatan jika jam lokal menyimpang lebih dari 10 detik dari median offset waktu yang dilaporkan oleh peer outbound (hanya peringatan, jam tidak pernah disesuaikan)
 
 ---
 
@@ -376,7 +378,7 @@ Node **>15 detik terlambat** adalah bencana:
 - Konstanta toleransi masa depan: `src/chain.h`
 - Ambang peringatan: `src/node/timeoffsets.h`
 - Pemantauan offset waktu: `src/node/timeoffsets.cpp`
-- Defensive forging: `src/pocx/mining/scheduler.cpp`
+- Defensive forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Dokumentasi Terkait**:
 - Algoritma Time Bending: [Bab 3: Konsensus dan Penambangan](3-consensus-and-mining.md#kalkulasi-time-bending)

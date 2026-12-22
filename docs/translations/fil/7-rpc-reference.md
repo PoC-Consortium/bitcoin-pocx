@@ -23,7 +23,7 @@ Kumpletong sanggunian para sa mga RPC command ng Bitcoin-PoCX, kabilang ang mga 
 
 ### Mining RPCs
 
-Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+Ang `get_mining_info` ay laging available kapag na-compile na may `ENABLE_POCX=ON`; ang `submit_nonce` ay nangangailangan din ng build na may wallet (`ENABLE_WALLET`). Kinakailangan ang standard RPC authentication. Ang mga Mining RPC ay rate-limited ayon sa kapasidad ng queue.
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -40,17 +40,26 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 **Mga Return Value**:
 ```json
 {
+  "blocks": 12344,                           // numeric, kasalukuyang block height
+  "currentblockweight": 4000,                // numeric, opsyonal (huling na-assemble na block)
+  "currentblocktx": 0,                       // numeric, opsyonal (huling na-assemble na block)
+  "pooledtx": 3,                             // numeric, mga transaksyon sa mempool
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // pangalan ng network
+  "signet_challenge": "5121...",             // hex, signet lamang
   "generation_signature": "abc123...",       // hex, 64 na karakter
   "base_target": 36650387592,                // numeric
   "height": 12345,                           // numeric, susunod na block height
   "block_hash": "def456...",                 // hex, nakaraang block
   "target_quality": 18446744073709551615,    // uint64_max (tinatanggap lahat ng solusyon)
   "minimum_compression_level": 1,            // numeric
-  "target_compression_level": 2              // numeric
+  "target_compression_level": 2,             // numeric
+  "warnings": []                             // array ng mga string (mga babala ng network at blockchain)
 }
 ```
 
 **Mga Paglalarawan ng Field**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Mga pangkalahatang field ng node, gaya ng sa `getmininginfo` ng Bitcoin Core
 - `generation_signature`: Deterministic mining entropy para sa block height na ito
 - `base_target`: Kasalukuyang difficulty (mas mataas = mas madali)
 - `height`: Block height na dapat i-target ng mga miner
@@ -60,7 +69,7 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 - `target_compression_level`: Inirerekomendang compression para sa optimal na mining
 
 **Mga Error Code**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Nagsi-sync pa ang node
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Nag-i-import o nagri-reindex ng mga block ang node (hindi lumalabas sa normal na network sync)
 
 **Halimbawa**:
 ```bash
@@ -84,11 +93,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (eksaktong 40 hex na karakter = 20 byte; hindi tinatanggap ang address)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (eksaktong 40 hex na karakter = 20 byte; hindi tinatanggap ang address)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (array, optional) - Hati ng payout ng pool `[{"address": "...", "amount_sat": n}, ...]`; ang natitira (hindi nailaang reward kasama ang lahat ng fee) ay napupunta sa effective signer. Kapag hindi ibinigay = isang output sa effective signer
 
 **Mga Return Value** (tagumpay):
 ```json
@@ -120,9 +130,10 @@ Walang `accepted` na field. Sa pag-reject, **hindi** nagbabalik ng JSON object a
    - Awtomatikong gagawin ang block sa forge_time
 
 **Mga Error Code** (inihahagis bilang `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Invalid na format (account_id, seed) o height mismatch (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Generation signature mismatch o nabigo ang proof validation
-- `RPC_INVALID_ADDRESS_OR_KEY`: Walang private key para sa effective signer
+- `RPC_INVALID_PARAMETER`: Invalid na format (account_id, seed), height mismatch (`"Invalid height: expected X, got Y"`), compression level na nasa labas ng [minimum, target], o maling anyo ng entry sa `coinbase_outputs`
+- `RPC_VERIFY_REJECTED`: Block hash mismatch, generation signature mismatch, base target mismatch, o nabigo ang proof validation
+- `RPC_INVALID_ADDRESS_OR_KEY`: Walang private key para sa effective signer, o invalid na address sa `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` na wala sa saklaw sa `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Naka-lock ang wallet na may hawak ng key ng effective signer (i-unlock gamit ang `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Puno ang submission queue
 - `RPC_INTERNAL_ERROR`: Nabigong i-initialize ang PoCX scheduler
@@ -134,6 +145,8 @@ Walang `accepted` na field. Sa pag-reject, **hindi** nagbabalik ng JSON object a
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Halimbawa**:
 ```bash
@@ -179,7 +192,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -193,7 +207,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -214,6 +229,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Mga Return Value** (nakabinbing operasyon sa mempool, idinadagdag sa alinman sa nasa itaas):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+Lumalabas lamang ang `pending` kapag walang ibinigay na `height` at ang mempool ay may hindi pa kumpirmadong assignment o revocation para sa plot. Ang `type` ay `"assignment"` o `"revocation"`; ang `forging_address` ay naroon lamang para sa isang assignment. Ang lahat ng iba pang field ay nananatiling kumpirmadong view.
 
 **Mga Assignment State**:
 - `UNASSIGNED`: Walang assignment
@@ -278,8 +311,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Mga Error Code**:
 - `RPC_WALLET_NOT_FOUND`: Walang available na wallet
 - `RPC_WALLET_UNLOCK_NEEDED`: Naka-encrypt at naka-lock ang wallet
-- `RPC_WALLET_ERROR`: Nabigong gumawa ng transaksyon
-- `RPC_INVALID_ADDRESS_OR_KEY`: Invalid na format ng address
+- `RPC_WALLET_ERROR`: Nabigong gumawa ng transaksyon (hindi P2WPKH na address, walang coin sa plot address, kulang ang pondo, fee estimation, paglagda)
+- `RPC_TRANSACTION_REJECTED`: Tinanggihan ng lokal na mempool ang transaksyon (hal. `plot-not-available-for-assignment`, `assignment-conflict`); ina-abandon ito ng wallet, kaya magagastos muli ang plot coin
+
+Kapag `-walletbroadcast=0`, ang transaksyon ay itinatala lamang sa wallet, hindi isinusumite, at walang mempool check na ginagawa.
 
 **Halimbawa**:
 ```bash
@@ -324,7 +359,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Output: Sukli na ibinabalik sa wallet
 
 **Epekto**:
-- Agad na nagti-transition ang state sa REVOKING
+- Nagti-transition ang state sa REVOKING kapag nakumpirma na ang revocation (hanggang doon, iniuulat ito ng `get_assignment` bilang `pending`)
 - Ang forging address ay maaari pa ring mag-forge sa panahon ng delay period
 - Nagiging REVOKED pagkatapos ng `nForgingRevocationDelay` block
 - Ang may-ari ng plot ay maaaring mag-forge pagkatapos maging epektibo ang revocation
@@ -333,7 +368,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Mga Error Code**:
 - `RPC_WALLET_NOT_FOUND`: Walang available na wallet
 - `RPC_WALLET_UNLOCK_NEEDED`: Naka-encrypt at naka-lock ang wallet
-- `RPC_WALLET_ERROR`: Nabigong gumawa ng transaksyon
+- `RPC_WALLET_ERROR`: Nabigong gumawa ng transaksyon (hindi P2WPKH na address, walang coin sa plot address, kulang ang pondo, fee estimation, paglagda)
+- `RPC_TRANSACTION_REJECTED`: Tinanggihan ng lokal na mempool ang transaksyon (hal. `cannot-revoke-inactive`, `revocation-conflict`); ina-abandon ito ng wallet, kaya magagastos muli ang plot coin
+
+Kapag `-walletbroadcast=0`, ang transaksyon ay itinatala lamang sa wallet, hindi isinusumite, at walang mempool check na ginagawa.
 
 **Halimbawa**:
 ```bash
@@ -342,7 +380,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Mga Tala**:
-- Idempotent: maaaring mag-revoke kahit walang aktibong assignment
+- Tanging ASSIGNED na plot ang maaaring i-revoke; sa anumang ibang state, nabibigo ang call na may `RPC_TRANSACTION_REJECTED` at ina-abandon ang transaksyon
 - Hindi maaaring kanselahin ang revocation kapag naisumite na
 
 **Implementasyon**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -374,7 +412,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **Mga Idinagdag na Field ng PoCX**:
-- `time_since_last_block` (numeric) - Mga segundo mula noong nakaraang block (pumapalit sa mediantime)
+- `time_since_last_block` (numeric) - Mga segundo mula noong nakaraang block (idinagdag kasabay ng mediantime)
 - `poc_time` (numeric) - Time-bended forge time sa segundo
 - `base_target` (numeric) - PoCX difficulty base target
 - `generation_signature` (string hex) - Generation signature
@@ -385,11 +423,11 @@ bitcoin-cli getdifficulty
   - `compression` (numeric) - Scaling level na ginamit
   - `quality` (numeric) - Claimed quality value
 - `pubkey` (string hex) - Public key ng block signer (33 byte)
-- `signer_address` (string) - Address ng block signer
+- `signer_address` (string, opsyonal) - Address ng block signer (naroon lamang kung valid ang pubkey)
 - `signature` (string hex) - Block signature (65 byte)
 
 **Mga Inalis na Field ng PoCX**:
-- `mediantime` - Inalis (pinalitan ng time_since_last_block)
+- `nonce`, `bits`, `target` - Inalis (tiyak sa PoW; pinapanatili ang `mediantime`)
 
 **Halimbawa**:
 ```bash
@@ -424,7 +462,7 @@ bitcoin-cli getblock <blockhash> 2  # verbose na may mga detalye ng tx
 - `difficulty` - Gumagamit ng kalkulasyon ng PoCX (batay sa kapasidad)
 
 **Mga Inalis na Field ng PoCX**:
-- `mediantime` - Inalis
+- `bits`, `target` - Inalis (tiyak sa PoW; pinapanatili ang `mediantime`)
 
 **Halimbawa**:
 ```bash
@@ -432,6 +470,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Implementasyon**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**Mga Idinagdag na Field ng PoCX** (bawat chainstate):
+- `base_target` (numeric) - PoCX difficulty base target
+- `generation_signature` (string hex) - PoCX generation signature
+
+**Mga Inalis na Field ng PoCX**:
+- `bits`, `target` - Inalis (tiyak sa PoW)
+
+**Implementasyon**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**Mga Idinagdag na Field ng PoCX**:
+- `pocx_type` (string, opsyonal) - `assignment` o `revocation` kung ang transaksyon ay may dalang PoCX OP_RETURN marker; wala kung hindi
+
+**Implementasyon**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -472,7 +532,7 @@ Ang mga sumusunod na RPC na tiyak sa PoW ay **naka-disable** sa PoCX mode:
 - **Alternatibo**: Gamitin ang `get_mining_info` (tiyak sa PoCX)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Status**: Available bilang mga hidden command (ang `generatetoaddress`, `generatetodescriptor`, `generateblock` ay gumagana sa regtest para sa testing; ang `generate` ay isang stub na laging nagbabalik ng `RPC_METHOD_NOT_FOUND`, gaya ng sa Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

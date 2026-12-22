@@ -21,28 +21,9 @@ Fullständig referens för Bitcoin-PoCX RPC-kommandon, inklusive mining-RPC:er, 
 
 ## Konfiguration
 
-### Miningserverläge
+### Mining-RPC:er
 
-**Flagga**: ``
-
-**Syfte**: Aktiverar RPC-åtkomst för externa miners att anropa miningspecifika RPC:er
-
-**Krav**:
-- Krävs för att `submit_nonce` ska fungera
-- Krävs för synlighet av forging assignment-dialog i Qt-plånbok
-
-**Användning**:
-```bash
-# Kommandorad
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Säkerhetsöverväganden**:
-- Ingen ytterligare autentisering utöver standard RPC-inloggningsuppgifter
-- Mining-RPC:er är hastighetsbegränsade av kökapacitet
-- Standard RPC-autentisering krävs fortfarande
+`get_mining_info` är alltid tillgänglig vid kompilering med `ENABLE_POCX=ON`; `submit_nonce` kräver dessutom ett bygge med plånboksstöd (`ENABLE_WALLET`). Standard RPC-autentisering krävs. Mining-RPC:er är hastighetsbegränsade av kökapacitet.
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -62,17 +43,26 @@ Fullständig referens för Bitcoin-PoCX RPC-kommandon, inklusive mining-RPC:er, 
 **Returvärden**:
 ```json
 {
+  "blocks": 12344,                           // numerisk, aktuell blockhöjd
+  "currentblockweight": 4000,                // numerisk, valfri (senast sammansatta block)
+  "currentblocktx": 0,                       // numerisk, valfri (senast sammansatta block)
+  "pooledtx": 3,                             // numerisk, mempooltransaktioner
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // nätverksnamn
+  "signet_challenge": "5121...",             // hex, endast signet
   "generation_signature": "abc123...",       // hex, 64 tecken
   "base_target": 36650387592,                // numerisk
   "height": 12345,                           // numerisk, nästa blockhöjd
   "block_hash": "def456...",                 // hex, föregående block
   "target_quality": 18446744073709551615,    // uint64_max (alla lösningar accepteras)
   "minimum_compression_level": 1,            // numerisk
-  "target_compression_level": 2              // numerisk
+  "target_compression_level": 2,             // numerisk
+  "warnings": []                             // array av strängar (nätverks- och blockchainvarningar)
 }
 ```
 
 **Fältbeskrivningar**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Allmänna nodfält, som i Bitcoin Cores `getmininginfo`
 - `generation_signature`: Deterministisk miningenttropi för denna blockhöjd
 - `base_target`: Aktuell svårighet (högre = enklare)
 - `height`: Blockhöjd miners ska sikta på
@@ -82,7 +72,7 @@ Fullständig referens för Bitcoin-PoCX RPC-kommandon, inklusive mining-RPC:er, 
 - `target_compression_level`: Rekommenderad kompression för optimal mining
 
 **Felkoder**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Noden synkroniserar fortfarande
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Noden importerar eller omindexerar block (utlöses inte under normal nätverkssynkronisering)
 
 **Exempel**:
 ```bash
@@ -105,11 +95,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (exakt 40 hextecken = 20 byte; en adress accepteras inte)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (exakt 40 hextecken = 20 byte; en adress accepteras inte)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (array, optional) - Uppdelning av poolutbetalningen `[{"address": "...", "amount_sat": n}, ...]`; resten (ofördelad belöning plus alla avgifter) går till den effektiva signeraren. Utelämnad = en enda utdata till den effektiva signeraren
 
 **Returvärden** (framgång):
 ```json
@@ -141,9 +132,10 @@ Det finns inget `accepted`-fält. Vid avvisning returnerar RPC:n **inte** ett JS
    - Block skapas automatiskt vid forge_time
 
 **Felkoder** (kastas som `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Ogiltigt format (account_id, seed) eller höjdmismatch (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Generationssignaturmismatch eller bevisvalidering misslyckades
-- `RPC_INVALID_ADDRESS_OR_KEY`: Ingen privat nyckel för effektiv signerare
+- `RPC_INVALID_PARAMETER`: Ogiltigt format (account_id, seed), höjdmismatch (`"Invalid height: expected X, got Y"`), kompressionsnivå utanför [minimum, mål] eller felaktigt utformad `coinbase_outputs`-post
+- `RPC_VERIFY_REJECTED`: Blockhashmismatch, generationssignaturmismatch, basmålsmismatch eller bevisvalidering misslyckades
+- `RPC_INVALID_ADDRESS_OR_KEY`: Ingen privat nyckel för effektiv signerare, eller ogiltig adress i `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` utanför tillåtet intervall i `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Plånboken som håller den effektiva signerarens nyckel är låst (lås upp med `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Inlämningskö full
 - `RPC_INTERNAL_ERROR`: Misslyckades med att initiera PoCX-schemaläggare
@@ -155,6 +147,8 @@ Det finns inget `accepted`-fält. Vid avvisning returnerar RPC:n **inte** ett JS
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Exempel**:
 ```bash
@@ -199,7 +193,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -213,7 +208,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -234,6 +230,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Returvärden** (väntande operation i mempoolen, läggs till i något av ovanstående):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` visas endast när ingen `height` anges och mempoolen innehåller en obekräftad tilldelning eller återkallelse för ploten. `type` är `"assignment"` eller `"revocation"`; `forging_address` finns endast för en tilldelning. Alla övriga fält förblir den bekräftade vyn.
 
 **Tilldelningsstatus**:
 - `UNASSIGNED`: Ingen tilldelning existerar
@@ -297,8 +311,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Felkoder**:
 - `RPC_WALLET_NOT_FOUND`: Ingen plånbok tillgänglig
 - `RPC_WALLET_UNLOCK_NEEDED`: Plånbok krypterad och låst
-- `RPC_WALLET_ERROR`: Transaktionsskapande misslyckades
-- `RPC_INVALID_ADDRESS_OR_KEY`: Ogiltigt adressformat
+- `RPC_WALLET_ERROR`: Transaktionsskapande misslyckades (adress som inte är P2WPKH, inga coins på plotadressen, otillräckliga medel, avgiftsuppskattning, signering)
+- `RPC_TRANSACTION_REJECTED`: Den lokala mempoolen avvisade transaktionen (t.ex. `plot-not-available-for-assignment`, `assignment-conflict`); plånboken överger den, så att plotens coin blir spenderbar igen
+
+Med `-walletbroadcast=0` registreras transaktionen bara i plånboken, den skickas inte in och ingen mempoolkontroll görs.
 
 **Exempel**:
 ```bash
@@ -342,7 +358,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Utdata: Växel returneras till plånbok
 
 **Effekt**:
-- Status övergår till REVOKING omedelbart
+- Status övergår till REVOKING när återkallelsen bekräftas (fram till dess rapporterar `get_assignment` den som `pending`)
 - Forgingsadress kan fortfarande forga under fördröjningsperiod
 - Blir REVOKED efter `nForgingRevocationDelay` block
 - Plotägare kan forga efter att återkallelse är effektiv
@@ -351,7 +367,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Felkoder**:
 - `RPC_WALLET_NOT_FOUND`: Ingen plånbok tillgänglig
 - `RPC_WALLET_UNLOCK_NEEDED`: Plånbok krypterad och låst
-- `RPC_WALLET_ERROR`: Transaktionsskapande misslyckades
+- `RPC_WALLET_ERROR`: Transaktionsskapande misslyckades (adress som inte är P2WPKH, inga coins på plotadressen, otillräckliga medel, avgiftsuppskattning, signering)
+- `RPC_TRANSACTION_REJECTED`: Den lokala mempoolen avvisade transaktionen (t.ex. `cannot-revoke-inactive`, `revocation-conflict`); plånboken överger den, så att plotens coin blir spenderbar igen
+
+Med `-walletbroadcast=0` registreras transaktionen bara i plånboken, den skickas inte in och ingen mempoolkontroll görs.
 
 **Exempel**:
 ```bash
@@ -360,7 +379,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Noteringar**:
-- Idempotent: kan återkalla även om ingen aktiv tilldelning
+- Endast en plot i ASSIGNED-status kan återkallas; i alla andra tillstånd misslyckas anropet med `RPC_TRANSACTION_REJECTED` och transaktionen överges
 - Kan inte avbryta återkallelse när skickad
 
 **Implementation**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -392,7 +411,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX-tillagda fält**:
-- `time_since_last_block` (numerisk) - Sekunder sedan föregående block (ersätter mediantime)
+- `time_since_last_block` (numerisk) - Sekunder sedan föregående block (läggs till vid sidan av mediantime)
 - `poc_time` (numerisk) - Tidsböjd forgningstid i sekunder
 - `base_target` (numerisk) - PoCX-svårighet basmål
 - `generation_signature` (sträng hex) - Generationssignatur
@@ -403,11 +422,11 @@ bitcoin-cli getdifficulty
   - `compression` (numerisk) - Skalningsnivå använd
   - `quality` (numerisk) - Hävdat kvalitetsvärde
 - `pubkey` (sträng hex) - Blocksignerarens publika nyckel (33 bytes)
-- `signer_address` (sträng) - Blocksignerarens adress
+- `signer_address` (sträng, valfri) - Blocksignerarens adress (finns endast om pubkey är giltig)
 - `signature` (sträng hex) - Blocksignatur (65 bytes)
 
 **PoCX-borttagna fält**:
-- `mediantime` - Borttagen (ersatt av time_since_last_block)
+- `nonce`, `bits`, `target` - Borttagna (PoW-specifika; `mediantime` behålls)
 
 **Exempel**:
 ```bash
@@ -442,7 +461,7 @@ bitcoin-cli getblock <blockhash> 2  # verbose med tx-detaljer
 - `difficulty` - Använder PoCX-beräkning (kapacitetsbaserad)
 
 **PoCX-borttagna fält**:
-- `mediantime` - Borttagen
+- `bits`, `target` - Borttagna (PoW-specifika; `mediantime` behålls)
 
 **Exempel**:
 ```bash
@@ -450,6 +469,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Implementation**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX-tillagda fält** (per chainstate):
+- `base_target` (numerisk) - PoCX-svårighet basmål
+- `generation_signature` (sträng hex) - PoCX-generationssignatur
+
+**PoCX-borttagna fält**:
+- `bits`, `target` - Borttagna (PoW-specifika)
+
+**Implementation**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX-tillagda fält**:
+- `pocx_type` (sträng, valfri) - `assignment` eller `revocation` om transaktionen bär en PoCX OP_RETURN-markör; saknas annars
+
+**Implementation**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -490,7 +531,7 @@ Följande PoW-specifika RPC:er är **inaktiverade** i PoCX-läge:
 - **Alternativ**: Använd `get_mining_info` (PoCX-specifik)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Status**: Tillgängliga som dolda kommandon (`generatetoaddress`, `generatetodescriptor`, `generateblock` fungerar i regtest för testning; `generate` är en stubbe som alltid returnerar `RPC_METHOD_NOT_FOUND`, som i Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

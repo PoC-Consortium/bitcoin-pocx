@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Adresų prefiksai** (Base58):
-- PUBKEY_ADDRESS: `85` (adresai prasideda 'P')
-- SCRIPT_ADDRESS: `90` (adresai prasideda 'R')
+- PUBKEY_ADDRESS: `85` (adresai prasideda 'b')
+- SCRIPT_ADDRESS: `90` (adresai prasideda 'd')
 - SECRET_KEY: `128`
 
 **Bloko laikymas**:
@@ -233,13 +233,14 @@ Pusė 3:  1.25000000 BTC  (blokai 3150000 - 4199999)
 - **Be priskyrimo**: Coinbase moka grafiko adresui (proof.account_id)
 - **Su priskyrimu**: Coinbase moka kalimo adresui (efektyvusis pasirašytojas)
 
-**Išvesties formatas**: Tik P2WPKH
-- Coinbase turi mokėti bech32 SegWit v0 adresui
-- Generuojamas iš efektyviojo pasirašytojo viešojo rakto
+**Išvesties formatas**: Pagal numatytuosius nustatymus P2WPKH
+- Numatytasis: viena P2WPKH (bech32 SegWit v0) išvestis efektyviajam pasirašytojui
+- Neprivalomas `coinbase_outputs` paskirstymas (žr. `submit_nonce`): pirmiausia apmokamos išvardytos išvestys, likutis atitenka efektyviajam pasirašytojui
+- Konsensusas to netikrina: bloko validacija coinbase gavėjo netikrina
 
 **Priskyrimo sprendimas**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Mastelio lygiai didėja **eksponentiniu grafiku** pagal pusės intervalus:
 
 **Validacijos taisyklės**:
 - Pateikti įrodymai turi turėti mastelio lygį ≥ minimalus
-- Įrodymai su masteliuoju > tikslas priimami, bet neefektyvūs
+- Įrodymai su masteliu > tikslas: atmesti (`bad-pocx-compression`); priimamas intervalas yra [minimumas, tikslas]
 - Įrodymai žemiau minimumo: atmesti (nepakankamas PoW)
 
 **Ribų gavimas**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Kontroliniai taškai
 
-**Pradinio bloko kontrolinis taškas**: Visada blokas 0
+**Kontroliniai taškai**: Nėra (Bitcoin Core v31 bazė neturi kontrolinių taškų mechanizmo)
 
-**Papildomi kontroliniai taškai**: Šiuo metu nekonfigūruota
-
-**Ateitis**: Kontroliniai taškai bus pridėti pagrindiniam tinklui progresuojant
+**Minimalus grandinės darbas / Assume-Valid**: `nMinimumChainWork` ir `defaultAssumeValid` pagrindiniame ir testiniame tinkle šiuo metu nenustatyti (nulis)
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Numatytasis katalogas
 
-**Vieta**: `.bitcoin/` (kaip Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Vieta**: `.bitcoin-pocx/` (atskirai nuo Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` naudojamas, jei jau egzistuoja)
 
 ### Katalogo turinys
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Blokų duomenys
 │   ├── blk*.dat        # Blokų failai
 │   ├── rev*.dat        # Atšaukimo duomenys

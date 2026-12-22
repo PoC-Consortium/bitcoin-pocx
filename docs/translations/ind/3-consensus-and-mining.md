@@ -104,7 +104,7 @@ Base target adalah kebalikan dari kesulitan - nilai lebih tinggi berarti penamba
 - Menggunakan rata-rata bergerak dari base target terbaru
 - Dibatasi untuk mencegah ayunan kesulitan ekstrem
 
-**Implementasi:** `src/consensus/params.h`, penyesuaian kesulitan dalam pembuatan blok
+**Implementasi:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (dihitung di `src/node/blockstorage.cpp` saat entri indeks blok dibuat dan di-cache sebagai `CBlockIndex::nNextBaseTarget`); ukuran jendela di `src/consensus/params.h`
 
 ### Tingkat Penskalaan
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Mempertahankan margin keamanan antara pembuatan plot dan biaya pencarian
 - Tingkat penskalaan maksimum: 255
 
-**Implementasi:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Implementasi:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Hanya field khusus PoCX yang ditampilkan. Respons juga memuat field `getmininginfo` standar: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings`, dan secara opsional `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Implementasi:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Catatan:**
-- Tidak ada kunci yang ditahan selama generasi respons
-- Akuisisi konteks menangani `cs_main` secara internal
-- `block_hash` disertakan untuk referensi tetapi tidak digunakan dalam validasi
+- `cs_main` ditahan selama panggilan berlangsung
+- `target_quality` selalu bernilai maksimum uint64 (tidak digunakan)
+- `block_hash` adalah hash tip; nilai ini harus dikirim kembali dalam `submit_nonce` dan merupakan indikator keusangan
 
 ### 2. Penambangan Eksternal
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Format File Plot:**
 - Berbasis format POC2 (Burstcoin)
 - Ditingkatkan dengan perbaikan keamanan dan peningkatan skalabilitas
-- Lihat atribusi di `CLAUDE.md`
 
 **Implementasi Miner:** Eksternal (contoh, berbasis Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parameter:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (opsional)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (opsional)
 ```
+
+- `raw_quality` bersifat informatif: node menghitung ulang kualitas dan tidak menggunakan nilai yang dikirimkan
+- `coinbase_outputs` adalah pembagian pembayaran pool opsional, berupa array `{address, amount_sat}`
+
+**Hasil:** `{ "raw_quality": ..., "poc_time": ... }` (kualitas yang dihitung dan waktu forge Time Bended dalam detik)
 
 **Alur Validasi (Urutan yang Dioptimalkan):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Pemeriksaan tinggi
 if (height != context.height) reject;
 
+// Pemeriksaan hash blok
+if (block_hash != context.block_hash) reject;
+
 // Pemeriksaan tanda tangan generasi
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### Langkah 4: Verifikasi Dompet
 ```cpp
 // Tentukan penanda tangan efektif (mempertimbangkan penugasan)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Periksa apakah node memiliki kunci privat untuk penanda tangan efektif
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Periksa setiap dompet yang dimuat untuk kunci privat penanda tangan efektif
+// haveAccountKey() mengembalikan Available, Locked, atau Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Dukungan Penugasan:** Pemilik plot dapat menugaskan hak forging ke alamat lain. Dompet harus memiliki kunci untuk penanda tangan efektif, tidak harus pemilik plot.
+**Dukungan Penugasan:** Pemilik plot dapat menugaskan hak forging ke alamat lain. Dompet harus memiliki kunci untuk penanda tangan efektif, tidak harus pemilik plot. Satu dompet dengan kunci yang tersedia sudah cukup; dompet yang terkunci dilaporkan secara terpisah agar operator dapat membukanya.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Algoritma:**
 1. Dekode tanda tangan generasi dari hex
 2. Calculate quality at specified compression level
-3. Validasi kualitas memenuhi persyaratan kesulitan
+3. Hitung deadline mentah = quality / base_target (tanpa pemeriksaan ambang batas)
 4. Kembalikan nilai kualitas mentah
 
 **Implementasi:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // pembagian pembayaran pool opsional (kosong = satu output)
 );
 ```
 
 **Desain Berbasis Antrian:**
-- Submission added to queue (rejected if queue full — `MAX_QUEUE_SIZE`)
+- Pengiriman ditambahkan ke antrian (ditolak jika antrian penuh — `MAX_QUEUE_SIZE` = 1000, kesalahan `"Submission queue is full, please try again later"`)
 - RPC segera kembali
 - Thread pekerja memproses secara asinkron
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Arsitektur:**
 - Thread pekerja persisten tunggal
 - Antrian pengiriman FIFO
-- Status forging bebas kunci (hanya thread pekerja)
-- Tidak ada kunci bersarang (pencegahan deadlock)
+- Status forging dilindungi oleh `m_forging_mutex` (ditulis oleh thread pekerja, dibaca oleh callback defensive-forge dari validasi)
+- `cs_main` hanya diambil sebentar, tidak pernah ditahan saat menunggu
 
 **Loop Utama Thread Pekerja:**
 ```cpp
 while (!shutdown) {
-    // 1. Periksa pengiriman yang diantri
+    // 1. Permintaan defensive forge (prioritas tertinggi)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Periksa pengiriman yang diantri
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Tunggu deadline atau pengiriman baru
+    // 3. Tunggu deadline atau pengiriman baru
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // terbangun setidaknya setiap 30 detik
     }
 }
 ```
+
+**Defensive Forging:** Ketika blok pesaing untuk tip yang sama tiba, validasi memanggil `TryDefensiveForge()` melalui callback yang terdaftar. Jika solusi lokal memiliki kualitas yang lebih baik (lebih rendah), thread pekerja langsung mem-forge alih-alih menunggu deadline-nya, dan blok yang masuk ditolak dengan `"pocx-defensive-forge"`. Lihat [Bab 5: Sinkronisasi Waktu dan Keamanan](5-timing-security.md#mekanisme-defensive-forging).
 
 **Logika ProcessSubmission:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Ketidakcocokan tanda tangan generasi -> buang
    - Hash blok tip berubah (reorg) -> reset status forging
 
-3. Quality comparison (lower = better):
-   - Jika quality >= current_best -> buang
-
-4. Hitung deadline Time Bended:
+3. Hitung deadline Time Bended:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Perbandingan kualitas (lebih rendah = lebih baik):
+   - Jika quality >= current_best untuk tip yang sama -> buang
 
 5. Perbarui status forging:
    - Batalkan forging yang ada (jika lebih baik ditemukan)
-   - Simpan: account_id, seed, nonce, quality, deadline
+   - Simpan: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Hitung: forge_time = block_time + deadline_seconds
    - Simpan hash tip untuk deteksi reorg
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Dapatkan konteks saat ini: GetNewBlockContext(*chainman)
 
-2. Validasi tinggi:
-   if (forging_height != current_height) {
+2. Validasi hash tip (mencakup tinggi, gen_sig, dan reorg):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Validasi tanda tangan generasi:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Kasus tepi base target:
+3. Kasus tepi base target:
    if (forging_base_target != current_base_target) {
        // Hitung ulang deadline dengan base target baru
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Tunggu lagi
    }
 
-5. Semua valid -> ForgeBlock()
+4. Semua valid -> ForgeBlock()
 ```
 
 **Proses ForgeBlock:**
 
 ```cpp
 1. Tentukan penanda tangan efektif (dukungan penugasan):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Buat skrip coinbase:
    coinbase_script = P2WPKH(effective_signer);  // Bayar penanda tangan efektif
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Buat template blok:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Tambahkan bukti PoCX:
+4. Pembagian pembayaran pool opsional:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // sisanya ke penanda tangan efektif
+
+5. Tambahkan bukti PoCX:
    block.pocxProof.account_id = plot_address;    // Alamat plot asli
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Hitung ulang merkle root:
+6. Hitung ulang merkle root:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Tandatangani blok:
+7. Hanya untuk defensive forging: majukan nTime ke deadline asli (sebelum penandatanganan)
+
+8. Tandatangani blok (wallet->signPoCXBlock):
    // Gunakan kunci penanda tangan efektif (mungkin berbeda dari pemilik plot)
+   block.vchPubKey = effective_signer_pubkey;    // diatur lebih dulu, hash blok mencakupnya
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Kirim ke rantai:
+9. Kirim ke rantai:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Penanganan hasil:
+10. Penanganan hasil:
    if (accepted) {
        log_success();
        reset_forging_state();  // Siap untuk blok berikutnya
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Implementasi:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Implementasi:**
+- Orkestrasi: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Langkah 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Penandatanganan: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Keputusan Desain Utama:**
-- Coinbase membayar penanda tangan efektif (menghormati penugasan)
+- Coinbase secara default membayar penanda tangan efektif (satu output, menghormati penugasan); pembagian `coinbase_outputs` opsional membayar output yang tercantum dan mengirim sisanya ke penanda tangan efektif. Tujuan coinbase tidak ditegakkan oleh konsensus
 - Bukti berisi alamat plot asli (untuk validasi)
 - Tanda tangan dari kunci penanda tangan efektif (bukti kepemilikan)
 - Pembuatan template menyertakan transaksi mempool secara otomatis
@@ -449,15 +480,16 @@ Ketika blok diterima dari jaringan atau dikirim secara lokal, ia menjalani valid
 **Validasi Bebas Konteks:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**Validasi PoCX (ketika ENABLE_POCX didefinisikan):**
+**Validasi PoCX (ketika ENABLE_POCX didefinisikan, fCheckPOW diatur, dan tinggi > 0):**
 ```cpp
 if (block.nHeight > 0 && fCheckPOW) {
     // Validasi tanda tangan dasar (belum ada dukungan penugasan)
@@ -466,6 +498,13 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 }
 ```
+
+1. **Validasi Tanda Tangan**: Verifikasi tanda tangan blok via `VerifyPoCXBlockCompactSignature()` (kesalahan: `"bad-pocx-sig"`)
+2. **Pemeriksaan Rentang Kompresi**: Verifikasi `compression` berada dalam batas dari `GetPoCXCompressionBounds()` (kesalahan: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Validasi bukti PoC penuh via `ValidateProofOfCapacity()` (kesalahan: `"bad-pocx-proof"`)
+4. **Kecocokan Kualitas**: Kualitas yang dikirimkan harus cocok dengan kualitas yang dihitung (kesalahan: `"bad-pocx-quality-mismatch"`)
+
+Langkah 3 dan 4 dilewati ketika `skip_pocx_proof` diatur, yaitu ketika bukti header sudah divalidasi (validasi batch selama sinkronisasi header, `src/pocx/consensus/batch_validation.cpp`). Di regtest, bukti sintetis deterministik diterima sebagai gantinya (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
 **Validasi Tanda Tangan Dasar:**
 1. Periksa keberadaan field pubkey dan tanda tangan
@@ -500,8 +539,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +550,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Langkah 4: Stempel waktu tidak terlalu jauh di masa depan (MAX_FUTURE_BLOCK_TIME = 15 detik)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Langkah 5: Stempel waktu tidak mundur
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Langkah 6: Verifikasi waktu deadline (deadline time-bended <= waktu yang berlalu)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Langkah 7: Defensive forging (bukan aturan validitas, peer tidak dihukum)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +577,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Batas Masa Depan:** Stempel waktu paling banyak 15 detik di depan jam lokal
+5. **Waktu Monoton:** Stempel waktu tidak lebih awal dari stempel waktu blok sebelumnya
+6. **Waktu Deadline:** Deadline time-bended harus ≤ waktu yang berlalu
+7. **Defensive Forging:** Blok ditolak jika forger lokal memegang solusi yang lebih baik untuk tip yang sama (lihat [Bab 5](5-timing-security.md#mekanisme-defensive-forging))
 
 **Implementasi:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +592,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Validasi tanda tangan yang diperluas dengan dukungan penugasan
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +603,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Validasi Tanda Tangan yang Diperluas:**
 1. Lakukan validasi tanda tangan dasar
 2. Ekstrak ID akun dari pubkey yang dipulihkan
-3. Dapatkan penanda tangan efektif untuk alamat plot: `GetEffectiveSigner(plot_address, height, view)`
+3. Dapatkan penanda tangan efektif untuk alamat plot: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Verifikasi akun pubkey cocok dengan penanda tangan efektif
 
 **Logika Penugasan:**
 ```cpp
+// Fungsi murni: pemanggil menyelesaikan penugasan melalui
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) dan meneruskannya
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Kembalikan penanda tangan yang ditugaskan
     }
@@ -645,16 +703,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Membuktikan kepemilikan alamat plot
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // satu push 44 byte (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Aturan Validasi:**
-1. Input harus ditandatangani oleh pemilik plot (membuktikan kepemilikan)
+1. Input harus ditandatangani oleh pemilik plot (membuktikan kepemilikan): input P2WPKH dari alamat plot yang ditandatangani dengan SIGHASH_ALL biasa
 2. OP_RETURN berisi data penugasan yang valid
 3. Plot harus UNASSIGNED atau REVOKED
-4. Tidak ada penugasan duplikat yang tertunda di mempool
+4. Tidak ada penugasan duplikat yang tertunda di mempool, dan paling banyak satu penugasan per plot dalam satu blok
 5. Biaya transaksi minimum dibayar
 
 **Aktivasi:**
@@ -671,10 +729,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Membuktikan kepemilikan alamat plot
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // satu push 24 byte (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Aturan Validasi:**
+1. Bukti kepemilikan yang sama seperti untuk penugasan
+2. Plot harus ASSIGNED (kesalahan: `"cannot-revoke-inactive"`); penugasan yang masih dalam penundaan aktivasi tidak dapat dicabut
+3. Paling banyak satu pencabutan per plot dalam satu blok, dan tidak dalam blok yang sama dengan penugasan untuk plot tersebut
 
 **Efek:**
 - Transisi status segera ke REVOKED
@@ -686,11 +749,11 @@ Transaction {
 **Penentuan Penanda Tangan Efektif:**
 ```cpp
 // Dalam validasi submit_nonce
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Dalam forging blok
-coinbase_script = P2WPKH(effective_signer);  // Hadiah masuk ke sini
+coinbase_script = P2WPKH(effective_signer);  // Secara default hadiah masuk ke sini
 
 // Dalam tanda tangan blok
 signature = effective_signer_key.SignCompact(hash);  // Harus menandatangani dengan penanda tangan efektif
@@ -699,7 +762,7 @@ signature = effective_signer_key.SignCompact(hash);  // Harus menandatangani den
 **Validasi Blok:**
 ```cpp
 // Dalam VerifyPoCXBlockCompactSignature (diperluas)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -707,7 +770,7 @@ if (pubkey_account != effective_signer) reject;
 **Properti Utama:**
 - Bukti selalu berisi alamat plot asli
 - Tanda tangan harus dari penanda tangan efektif
-- Coinbase membayar penanda tangan efektif
+- Coinbase secara default membayar penanda tangan efektif (pembagian `coinbase_outputs` opsional, sisanya ke penanda tangan efektif; tidak ditegakkan oleh konsensus)
 - Validasi menggunakan status penugasan pada tinggi blok
 
 ---
@@ -719,7 +782,7 @@ if (pubkey_account != effective_signer) reject;
 **Protokol P2P Bitcoin Standar:**
 1. Blok yang di-forge dikirim via `ProcessNewBlock()`
 2. Blok divalidasi dan ditambahkan ke rantai
-3. Notifikasi jaringan: `GetMainSignals().BlockConnected()`
+3. Notifikasi jaringan: `m_options.signals->BlockConnected()`
 4. Lapisan P2P menyiarkan blok ke peer
 
 **Implementasi:** net_processing Bitcoin Core standar
@@ -765,14 +828,15 @@ Thread B: cs_wallet -> cs_main
 ```
 
 **Solusi:**
-1. **submit_nonce:** Nol penggunaan cs_main
+1. **submit_nonce:** `cs_main` diambil sebentar dua kali, tidak pernah ditahan selama validasi bukti
    - `GetNewBlockContext()` menangani penguncian secara internal
+   - Akuisisi singkat kedua untuk pencarian penugasan
    - Semua validasi sebelum pengiriman forger
 
 2. **Forger:** Arsitektur berbasis antrian
    - Thread pekerja tunggal (tidak ada thread join)
    - Konteks segar pada setiap akses
-   - Tidak ada kunci bersarang
+   - `cs_main` hanya diambil untuk pencarian tip yang singkat, tidak pernah saat menahan `cs_wallet`
 
 3. **Pemeriksaan dompet:** Dilakukan sebelum operasi mahal
    - Penolakan awal jika tidak ada kunci tersedia
@@ -791,7 +855,7 @@ Thread B: cs_wallet -> cs_main
 **Pengambilan Konteks Tunggal:**
 - Satu panggilan `GetNewBlockContext()` per pengiriman
 - Cache hasil untuk beberapa pemeriksaan
-- Tidak ada akuisisi cs_main berulang
+- Satu akuisisi cs_main singkat tambahan (pencarian penugasan di RPC, waktu tip di forger)
 
 **Efisiensi Antrian:**
 - Struktur pengiriman ringan
@@ -801,7 +865,7 @@ Thread B: cs_wallet -> cs_main
 ### Penanganan Keusangan
 
 **Desain Forger "Bodoh":**
-- Tidak ada langganan event blockchain
+- Tidak ada langganan event validation-interface (satu-satunya hook adalah callback defensive-forge yang dipanggil dari validasi header)
 - Validasi malas saat diperlukan
 - Pembuangan diam untuk pengiriman usang
 
@@ -811,8 +875,7 @@ Thread B: cs_wallet -> cs_main
 - Robust terhadap kasus tepi
 
 **Kasus Tepi yang Ditangani:**
-- Perubahan tinggi -> buang
-- Perubahan tanda tangan generasi -> buang
+- Perubahan hash tip (blok baru, tinggi baru, tanda tangan generasi baru) -> buang
 - Perubahan base target -> hitung ulang deadline
 - Reorg -> reset status forging
 
@@ -900,8 +963,8 @@ di mana:
 1. Hasilkan scoop dari tanda tangan generasi dan tinggi
 2. Baca data plot untuk scoop yang dihitung
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Uji tingkat penskalaan dari min ke max
-5. Kembalikan kualitas terbaik yang ditemukan
+4. Hasilkan scoop pada tingkat penskalaan yang diklaim (XOR dari 2^level nonce dasar)
+5. Kembalikan kualitasnya
 
 **Penskalaan:**
 - Level X0: Baseline POC2 (teoritis)
@@ -920,10 +983,16 @@ di mana:
 **Formula:**
 ```
 avg_base_target = moving_average(base target terbaru)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // tidak pernah lebih mudah dari genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Blok setelah genesis menggunakan base target genesis tanpa perubahan.
 
 ---
 

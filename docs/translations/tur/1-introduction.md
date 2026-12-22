@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Bitcoin Core ile Aynı**:
 - **CPU**: Modern x86_64 işlemci
 - **Bellek**: 4-8 GB RAM
-- **Depolama**: Yeni zincir, şu anda boş (2 dakikalık bloklar ve atama veritabanı nedeniyle Bitcoin'den ~5× daha hızlı büyüyebilir)
+- **Depolama**: Yeni zincir, henüz küçük (2 dakikalık bloklar ve atama veritabanı nedeniyle Bitcoin'den ~5× daha hızlı büyüyebilir)
 - **Ağ**: Kararlı internet bağlantısı
 - **Saat**: Optimum işletim için NTP senkronizasyonu önerilir
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Derleme (bitcoin-qt için -DBUILD_GUI=ON gerekir)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

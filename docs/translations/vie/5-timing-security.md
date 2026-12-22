@@ -142,9 +142,9 @@ Khi thợ đào khác publish khối ở cùng độ cao bạn đang đào:
 1. **Phát hiện**: Node của bạn nhận diện cạnh tranh cùng độ cao
 2. **Xác thực**: Trích xuất và xác thực chất lượng khối cạnh tranh
 3. **So sánh**: Kiểm tra xem chất lượng của bạn có tốt hơn không
-4. **Phản hồi**: Nếu tốt hơn, forge khối của bạn ngay lập tức
+4. **Phản hồi**: Nếu tốt hơn, từ chối khối cạnh tranh ở phía cục bộ (`pocx-defensive-forge`, không trừng phạt peer) và forge khối của bạn ngay lập tức
 
-**Kết quả:** Mạng nhận được cả hai khối và chọn khối có chất lượng tốt hơn thông qua giải quyết fork tiêu chuẩn.
+**Kết quả:** Phần còn lại của mạng nhận được cả hai khối và chọn khối có chất lượng tốt hơn thông qua giải quyết fork tiêu chuẩn.
 
 ### Cách Hoạt động
 
@@ -157,9 +157,11 @@ Thời gian 150s: Thợ đào B (đồng hồ +10s) forge với chất lượng 
 Thời gian 150s: Node của bạn nhận khối của Thợ đào B
            → Phát hiện: cùng độ cao, chất lượng 1000
            → Bạn có: chất lượng 800 (tốt hơn!)
-           → Hành động: Forge ngay lập tức với timestamp đúng (150s)
+           → Hành động: Từ chối khối của Thợ đào B ở phía cục bộ, forge ngay lập tức
+           → Timestamp khối được đẩy tới thêm phần deadline còn lại để
+             kiểm tra deadline được thông qua (phải nằm trong dung sai 15s)
 
-Thời gian 152s: Mạng xác thực cả hai khối
+Thời gian 152s: Các node khác xác thực cả hai khối
            → Cả hai hợp lệ (trong dung sai 15s)
            → Chất lượng 800 thắng (thấp hơn = tốt hơn)
            → Khối của bạn trở thành đỉnh chuỗi
@@ -215,7 +217,7 @@ Thời gian 152s: Mạng xác thực cả hai khối
 **Sử dụng Tài nguyên:** Tối thiểu
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Tái sử dụng cơ sở hạ tầng xác thực hiện có
-- Một lần lấy khóa
+- Hai lần lấy mutex ngắn
 
 **Tương thích:** Đầy đủ
 - Không thay đổi quy tắc đồng thuận
@@ -365,7 +367,7 @@ Một node **>15 giây sau** là thảm họa:
 - PoCX cố tình tránh dựa vào nguồn thời gian nội mạng
 - Đồng hồ hệ thống đáng tin cậy hơn đồng thuận peer
 - Người vận hành nên đồng bộ sử dụng NTP hoặc nguồn thời gian bên ngoài tương đương
-- Node giám sát lệch của chính họ và phát cảnh báo nếu đồng hồ cục bộ lệch khỏi timestamp khối gần đây
+- Node giám sát lệch của chính họ và phát cảnh báo nếu đồng hồ cục bộ lệch hơn 10 giây so với độ lệch thời gian trung vị do các peer outbound báo cáo (chỉ cảnh báo, đồng hồ không bao giờ bị điều chỉnh)
 
 ---
 
@@ -376,7 +378,7 @@ Một node **>15 giây sau** là thảm họa:
 - Hằng số dung sai tương lai: `src/chain.h`
 - Ngưỡng cảnh báo: `src/node/timeoffsets.h`
 - Giám sát độ lệch thời gian: `src/node/timeoffsets.cpp`
-- Forging phòng thủ: `src/pocx/mining/scheduler.cpp`
+- Forging phòng thủ: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Tài liệu Liên quan**:
 - Thuật toán Time Bending: [Chương 3: Đồng thuận và Đào](3-consensus-and-mining.md#tính-toán-time-bending)

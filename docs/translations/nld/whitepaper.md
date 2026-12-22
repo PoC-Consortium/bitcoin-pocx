@@ -209,17 +209,17 @@ Het bewijs bedt alle consensus-relevante informatie in die validators nodig hebb
 
 ### 4.2 Generatiehandtekeningketen
 
-De generatiehandtekening biedt de onvoorspelbaarheid vereist voor veilige Proof of Capacity-mining. Elk blok leidt zijn generatiehandtekening af van de handtekening en ondertekenaar van het vorige blok, waardoor miners toekomstige uitdagingen niet kunnen anticiperen of voordelige plotregio's kunnen voorberekenen:
+De generatiehandtekening biedt de onvoorspelbaarheid vereist voor veilige Proof of Capacity-mining. Elk blok leidt zijn generatiehandtekening af van de generatiehandtekening en het plotaccount van het vorige blok, waardoor miners toekomstige uitdagingen niet kunnen anticiperen of voordelige plotregio's kunnen voorberekenen:
 
-`generatieHandtekening[n] = SHA256(generatieHandtekening[n-1] || miner_pubkey[n-1])`
+`generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Dit produceert een reeks cryptografisch sterke, miner-afhankelijke entropiewaarden. Omdat de publieke sleutel van een miner onbekend is tot het vorige blok is gepubliceerd, kan geen deelnemer toekomstige scoopselecties voorspellen. Dit voorkomt selectieve voorberekening of strategisch plotten en zorgt ervoor dat elk blok echt vers miningwerk introduceert.
+Waarbij `account_id` het plotaccount is dat in het bewijs van het vorige blok is vastgelegd - de 20-byte HASH160 van de publieke sleutel van de ploteigenaar, onafhankelijk van een eventuele forging-toewijzing. Dit produceert een reeks cryptografisch sterke, miner-afhankelijke entropiewaarden. Omdat de account-ID van een miner onbekend is tot het vorige blok is gepubliceerd, kan geen deelnemer toekomstige scoopselecties voorspellen. Dit voorkomt selectieve voorberekening of strategisch plotten en zorgt ervoor dat elk blok echt vers miningwerk introduceert.
 
 ### 4.3 Forgingproces
 
 Mining in PoCX bestaat uit het transformeren van opgeslagen gegevens naar een bewijs volledig gedreven door de generatiehandtekening. Hoewel het proces deterministisch is, zorgt de onvoorspelbaarheid van de handtekening ervoor dat miners niet van tevoren kunnen voorbereiden en herhaaldelijk hun opgeslagen plots moeten benaderen.
 
-**Uitdagingsafleiding (Scoopselectie):** De miner hasht de huidige generatiehandtekening met de blokhoogte om een scoop-index te verkrijgen in het bereik 0-4095. Deze index bepaalt welk 64-byte segment van elke opgeslagen nonce deelneemt aan het bewijs. Omdat de generatiehandtekening afhangt van de ondertekenaar van het vorige blok, wordt scoopselectie pas bekend op het moment van blokpublicatie.
+**Uitdagingsafleiding (Scoopselectie):** De miner hasht de huidige generatiehandtekening met de blokhoogte om een scoop-index te verkrijgen in het bereik 0-4095. Deze index bepaalt welk 64-byte segment van elke opgeslagen nonce deelneemt aan het bewijs. Omdat de generatiehandtekening afhangt van het plotaccount van het vorige blok, wordt scoopselectie pas bekend op het moment van blokpublicatie.
 
 **Bewijsevaluatie (Kwaliteitsberekening):** Voor elke nonce in een plot haalt de miner de geselecteerde scoop op en hasht deze samen met de generatiehandtekening om een kwaliteit te verkrijgen - een 64-bit waarde waarvan de grootte de competitiviteit van de miner bepaalt. Lagere kwaliteit komt overeen met een beter bewijs.
 
@@ -245,13 +245,13 @@ PoCX reguleert blokproductie met de base target, een inverse moeilijkheidsmaat. 
 
 Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
 
-De aanpassing volgt twee leidende beperkingen: **Geleidelijkheid** - per-blokwijzigingen zijn begrensd (maximaal +-20%) om oscillaties of manipulatie te voorkomen; **Verharding** - de base target kan zijn genesiswaarde niet overschrijden, wat voorkomt dat het netwerk ooit moeilijkheid verlaagt onder de oorspronkelijke beveiligingsaannames.
+De aanpassing volgt twee leidende beperkingen: **Geleidelijkheid** - de gemeten tijdsduur wordt beperkt tot tussen de helft en het dubbele van zijn doelwaarde, en per-blokwijzigingen zijn begrensd (maximaal +-20%) om oscillaties of manipulatie te voorkomen; **Verharding** - de base target kan zijn genesiswaarde niet overschrijden, wat voorkomt dat het netwerk ooit moeilijkheid verlaagt onder de oorspronkelijke beveiligingsaannames.
 
 ### 4.6 Blokgeldigheid
 
 Een blok in PoCX is geldig wanneer het een verifieerbaar opslag-afgeleid bewijs presenteert consistent met de consensusstatus. Validators herberekenen onafhankelijk de scoopselectie, leiden de verwachte kwaliteit af uit de ingediende nonce en plotmetadata, passen de Time Bending-transformatie toe, en bevestigen dat de miner in aanmerking kwam om het blok te forgen op de gedeclareerde tijd.
 
-Specifiek vereist een geldig blok: de deadline is verstreken sinds het ouderblok; de ingediende kwaliteit komt overeen met de berekende kwaliteit voor het bewijs; het schaalniveau voldoet aan het netwerkminimum; de generatiehandtekening komt overeen met de verwachte waarde; de base target komt overeen met de verwachte waarde; de blokhandtekening komt van de effectieve ondertekenaar; en de coinbase betaalt aan het adres van de effectieve ondertekenaar.
+Specifiek vereist een geldig blok: de deadline is verstreken sinds het ouderblok; de ingediende kwaliteit komt overeen met de berekende kwaliteit voor het bewijs; het schaalniveau ligt binnen het geaccepteerde bereik (het netwerkminimum of een niveau daarboven); de generatiehandtekening komt overeen met de verwachte waarde; de base target komt overeen met de verwachte waarde; en de blokhandtekening komt van de effectieve ondertekenaar. De coinbase-bestemming maakt geen deel uit van deze regels: standaard betaalt de forgende node een enkele uitvoer aan de effectieve ondertekenaar, en een pool kan in plaats daarvan een uitbetalingsverdeling opgeven waarvan het restant naar de effectieve ondertekenaar gaat.
 
 ---
 
@@ -261,9 +261,9 @@ Specifiek vereist een geldig blok: de deadline is verstreken sinds het ouderblok
 
 Forging-toewijzingen stellen ploteigenaren in staat om blok-forgingautoriteit te delegeren zonder ooit eigenaarschap van hun plots af te staan. Dit mechanisme maakt pool-mining en cold-storage-setups mogelijk terwijl de beveiligingsgaranties van PoCX behouden blijven.
 
-Bij pool-mining kunnen ploteigenaren een pool autoriseren om blokken namens hen te forgen. De pool assembleert blokken en distribueert beloningen, maar krijgt nooit custody over de plots zelf. Delegatie is op elk moment reversibel, en ploteigenaren blijven vrij om een pool te verlaten of configuraties te wijzigen zonder opnieuw te plotten.
+Bij pool-mining kunnen ploteigenaren een pool autoriseren om blokken namens hen te forgen. De pool assembleert blokken en distribueert beloningen, maar krijgt nooit custody over de plots zelf. Delegatie is reversibel zodra de toewijzing actief is, en ploteigenaren blijven vrij om een pool te verlaten of configuraties te wijzigen zonder opnieuw te plotten.
 
-Toewijzingen ondersteunen ook een schone scheiding tussen koude en warme sleutels. De privesleutel die het plot controleert kan offline blijven, terwijl een aparte forgingsleutel - opgeslagen op een online machine - blokken produceert. Een compromittering van de forgingsleutel compromitteert daarom alleen forgingautoriteit, niet eigenaarschap. Het plot blijft veilig en de toewijzing kan worden ingetrokken, wat de beveiligingskloof onmiddellijk sluit.
+Toewijzingen ondersteunen ook een schone scheiding tussen koude en warme sleutels. De privesleutel die het plot controleert kan offline blijven, terwijl een aparte forgingsleutel - opgeslagen op een online machine - blokken produceert. Een compromittering van de forgingsleutel compromitteert daarom alleen forgingautoriteit, niet eigenaarschap. Het plot blijft veilig en de toewijzing kan worden ingetrokken, wat de autoriteit van de forgingsleutel beeindigt zodra de intrekkingsvertraging is verstreken.
 
 Forging-toewijzingen bieden dus operationele flexibiliteit terwijl het principe wordt gehandhaafd dat controle over opgeslagen capaciteit nooit moet worden overgedragen aan intermediairs.
 
@@ -279,11 +279,11 @@ De toewijzingsstatus wordt bijgehouden in een consensuslaagstructuur parallel aa
 
 ### 5.3 Validatieregels
 
-Voor elk blok bepalen validators de effectieve ondertekenaar - het adres dat het blok moet ondertekenen en de coinbase-beloning moet ontvangen. Deze ondertekenaar hangt uitsluitend af van de toewijzingsstatus op de hoogte van het blok.
+Voor elk blok bepalen validators de effectieve ondertekenaar - het adres dat het blok moet ondertekenen en dat standaard de coinbase-beloning ontvangt. Deze ondertekenaar hangt uitsluitend af van de toewijzingsstatus op de hoogte van het blok.
 
 Als geen toewijzing bestaat of de toewijzing zijn activeringsfase nog niet heeft voltooid, blijft de ploteigenaar de effectieve ondertekenaar. Zodra een toewijzing actief wordt, moet het toegewezen forgingadres ondertekenen. Tijdens intrekking blijft het forgingadres ondertekenen tot de intrekkingsvertraging verstrijkt. Pas dan keert autoriteit terug naar de ploteigenaar.
 
-Validators handhaven dat de blokhandtekening wordt geproduceerd door de effectieve ondertekenaar, dat de coinbase aan hetzelfde adres betaalt, en dat alle overgangen de voorgeschreven activerings- en intrekkingsvertragingen volgen. Alleen de ploteigenaar kan toewijzingen creeren of intrekken; forgingsleutels kunnen hun eigen machtigingen niet wijzigen of uitbreiden.
+Validators handhaven dat de blokhandtekening wordt geproduceerd door de effectieve ondertekenaar en dat alle overgangen de voorgeschreven activerings- en intrekkingsvertragingen volgen. De coinbase-bestemming wordt niet door consensus afgedwongen: standaard betaalt de forgende node een enkele uitvoer aan de effectieve ondertekenaar, en een optionele uitbetalingsverdeling kan verdere uitvoer opgeven, waarbij een eventueel restant naar de effectieve ondertekenaar gaat. Alleen de ploteigenaar kan toewijzingen creeren of intrekken; forgingsleutels kunnen hun eigen machtigingen niet wijzigen of uitbreiden.
 
 Forging-toewijzingen introduceren dus flexibele delegatie zonder vertrouwen. Eigenaarschap van de onderliggende capaciteit blijft altijd cryptografisch verankerd aan de ploteigenaar, terwijl forgingautoriteit kan worden gedelegeerd, gerouleerd of ingetrokken naarmate operationele behoeften evolueren.
 
@@ -310,7 +310,7 @@ De multiplicatorkolom wordt uitgedrukt ten opzichte van de niet-verharde **POC2*
 
 Miners kunnen optioneel plots voorbereiden die het huidige minimum met een niveau overschrijden, waardoor ze vooruit kunnen plannen en onmiddellijke upgrades kunnen voorkomen wanneer het netwerk overgaat naar de volgende epoch. Deze optionele stap biedt geen aanvullend voordeel in termen van blokwaarschijnlijkheid - het staat alleen een soepelere operationele transitie toe.
 
-Blokken die bewijzen bevatten onder het minimum schaalniveau voor hun hoogte worden als ongeldig beschouwd. Validators controleren het gedeclareerde schaalniveau in het bewijs tegen de huidige netwerkvereiste tijdens consensusvalidatie, waardoor alle deelnemende miners aan de evoluerende beveiligingsverwachtingen voldoen.
+Blokken die bewijzen bevatten onder het minimum schaalniveau voor hun hoogte, of meer dan een niveau daarboven, worden als ongeldig beschouwd. Validators controleren het gedeclareerde schaalniveau in het bewijs tegen de huidige netwerkvereiste tijdens consensusvalidatie, waardoor alle deelnemende miners aan de evoluerende beveiligingsverwachtingen voldoen.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX scheidt consensus-kritieke operaties van de resource-intensieve taken van m
 
 ### 7.1 Mining RPC-interface
 
-Miners interageren met de node via een minimale set RPC-aanroepen. De get_mining_info RPC biedt de huidige blokhoogte, generatiehandtekening, base target, doeldeadline, en het acceptabele bereik van plotschaalniveaus. Met deze informatie berekenen miners kandidaat-nonces. De submit_nonce RPC stelt miners in staat een voorgestelde oplossing in te dienen, inclusief de plotidentificator, nonce-index, schaalniveau en miner-account. De node evalueert de indiening en reageert met de berekende deadline als het bewijs geldig is.
+Miners interageren met de node via een minimale set RPC-aanroepen. De get_mining_info RPC biedt de huidige blokhoogte, generatiehandtekening, base target, doelkwaliteit, de hash van de huidige ketentip, en het acceptabele bereik van plotschaalniveaus. Met deze informatie berekenen miners kandidaat-nonces. De submit_nonce RPC stelt miners in staat een voorgestelde oplossing in te dienen, inclusief de plotidentificator, nonce-index, schaalniveau en miner-account. De node evalueert de indiening en reageert met de berekende kwaliteit en time-bended deadline als het bewijs geldig is.
 
 ### 7.2 Forging-scheduler
 
-De node onderhoudt een forging-scheduler, die binnenkomende indieningen bijhoudt en alleen de beste oplossing voor elke blokhoogte behoudt. Ingediende nonces worden in de wachtrij geplaatst met ingebouwde beschermingen tegen indieningsoverstroming of denial-of-service-aanvallen. De scheduler wacht tot de berekende deadline verstrijkt of een superieure oplossing arriveert, waarna het een blok assembleert, ondertekent met de effectieve forgingsleutel, en publiceert naar het netwerk.
+De node onderhoudt een forging-scheduler, die binnenkomende indieningen bijhoudt en alleen de beste oplossing voor de huidige ketentip behoudt. Ingediende nonces worden in de wachtrij geplaatst met ingebouwde beschermingen tegen indieningsoverstroming of denial-of-service-aanvallen. De scheduler wacht tot de berekende deadline verstrijkt of een superieure oplossing arriveert, waarna het een blok assembleert, ondertekent met de effectieve forgingsleutel, en publiceert naar het netwerk.
 
 ### 7.3 Defensief forgen
 
@@ -356,7 +356,7 @@ Ten slotte is capaciteit veel moeilijker te huren dan hashkracht. GPU-compute ka
 
 Timing speelt een kritiekere rol in Proof of Capacity dan in Proof of Work. In PoW beinvloeden tijdstempels voornamelijk moeilijkheidsaanpassing; in PoC bepalen ze of de deadline van een miner is verstreken en dus of een blok in aanmerking komt voor forging. Deadlines worden gemeten ten opzichte van de tijdstempel van het ouderblok, maar de lokale klok van een node wordt gebruikt om te beoordelen of een binnenkomend blok te ver in de toekomst ligt. Om deze reden handhaaft PoCX een strakke tijdstempeltolerantie: blokken mogen niet meer dan 15 seconden afwijken van de lokale klok van de node (vergeleken met Bitcoin's 2-uur venster). Deze limiet werkt in beide richtingen - blokken te ver in de toekomst worden afgewezen, en nodes met trage klokken kunnen ten onrechte geldige binnenkomende blokken afwijzen.
 
-Nodes moeten daarom hun klokken synchroniseren met NTP of een equivalente tijdbron. PoCX vermijdt opzettelijk vertrouwen op netwerk-interne tijdbronnen om te voorkomen dat aanvallers waargenomen netwerktijd manipuleren. Nodes monitoren hun eigen verschuiving en geven waarschuwingen als de lokale klok begint af te wijken van recente bloktijdstempels.
+Nodes moeten daarom hun klokken synchroniseren met NTP of een equivalente tijdbron. PoCX vermijdt opzettelijk vertrouwen op netwerk-interne tijdbronnen om te voorkomen dat aanvallers waargenomen netwerktijd manipuleren. Nodes monitoren hun eigen verschuiving en geven een waarschuwing als de lokale klok meer dan 10 seconden afwijkt van de mediaan van de klokken van hun peers; deze vergelijking is uitsluitend adviserend en past de voor validatie gebruikte tijd nooit aan.
 
 Klokversnelling - een snelle lokale klok draaien om iets eerder te forgen - biedt slechts marginaal voordeel. Binnen de toegestane tolerantie zorgt defensief forgen (Sectie 7.3) ervoor dat een miner met een betere oplossing onmiddellijk zal publiceren bij het zien van een inferieur vroeg blok. Een snelle klok helpt een miner alleen een reeds-winnende oplossing een paar seconden eerder te publiceren; het kan een inferieur bewijs niet omzetten in een winnend bewijs.
 

@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Pareho sa Bitcoin Core**:
 - **CPU**: Modernong x86_64 processor
 - **Memorya**: 4-8 GB RAM
-- **Storage**: Bagong chain, kasalukuyang walang laman (maaaring lumaki ng ~5× na mas mabilis kaysa Bitcoin dahil sa 2-minutong mga block at assignment database)
+- **Storage**: Bagong chain, maliit pa (maaaring lumaki ng ~5× na mas mabilis kaysa Bitcoin dahil sa 2-minutong mga block at assignment database)
 - **Network**: Matatag na koneksyon sa internet
 - **Orasan**: Inirerekomenda ang NTP synchronization para sa optimal na operasyon
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (kailangan ang -DBUILD_GUI=ON para sa bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

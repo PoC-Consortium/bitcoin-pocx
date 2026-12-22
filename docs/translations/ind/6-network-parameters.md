@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Prefiks Alamat** (Base58):
-- PUBKEY_ADDRESS: `85` (alamat dimulai dengan 'P')
-- SCRIPT_ADDRESS: `90` (alamat dimulai dengan 'R')
+- PUBKEY_ADDRESS: `85` (alamat dimulai dengan 'b')
+- SCRIPT_ADDRESS: `90` (alamat dimulai dengan 'd')
 - SECRET_KEY: `128`
 
 **Waktu Blok**:
@@ -233,13 +233,14 @@ Halving 3:  1.25000000 BTC  (blok 3150000 - 4199999)
 - **Tanpa Penugasan**: Coinbase membayar alamat plot (proof.account_id)
 - **Dengan Penugasan**: Coinbase membayar alamat forging (penanda tangan efektif)
 
-**Format Output**: Hanya P2WPKH
-- Coinbase harus membayar ke alamat SegWit v0 bech32
-- Dihasilkan dari kunci publik penanda tangan efektif
+**Format Output**: P2WPKH secara default
+- Default: satu output P2WPKH (SegWit v0 bech32) ke penanda tangan efektif
+- Pembagian `coinbase_outputs` opsional (lihat `submit_nonce`): output yang tercantum dibayar lebih dulu, sisanya masuk ke penanda tangan efektif
+- Tidak ditegakkan oleh konsensus: validasi blok tidak memeriksa tujuan coinbase
 
 **Resolusi Penugasan**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Tingkat penskalaan meningkat pada **jadwal eksponensial** berdasarkan interval h
 
 **Aturan Validasi**:
 - Bukti yang dikirim harus memiliki tingkat penskalaan >= minimum
-- Bukti dengan penskalaan > target diterima tetapi tidak efisien
+- Bukti dengan penskalaan > target: ditolak (`bad-pocx-compression`); rentang yang diterima adalah [minimum, target]
 - Bukti di bawah minimum: ditolak (PoW tidak cukup)
 
 **Pengambilan Batas**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoint
 
-**Checkpoint Genesis**: Selalu blok 0
+**Checkpoint**: Tidak ada (basis Bitcoin Core v31 tidak memiliki mekanisme checkpoint)
 
-**Checkpoint Tambahan**: Tidak ada yang dikonfigurasi saat ini
-
-**Masa Depan**: Checkpoint akan ditambahkan seiring mainnet berkembang
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` dan `defaultAssumeValid` saat ini tidak diatur (nol) di mainnet dan testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Direktori Default
 
-**Lokasi**: `.bitcoin/` (sama dengan Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Lokasi**: `.bitcoin-pocx/` (terpisah dari Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` digunakan jika sudah ada)
 
 ### Isi Direktori
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Data blok
 │   ├── blk*.dat        # File blok
 │   ├── rev*.dat        # Data undo

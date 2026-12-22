@@ -209,17 +209,17 @@ Dowód osadza wszystkie informacje istotne dla konsensusu potrzebne walidatorom 
 
 ### 4.2 Łańcuch sygnatur generacji
 
-Sygnatura generacji zapewnia nieprzewidywalność wymaganą dla bezpiecznego wydobycia Proof of Capacity. Każdy blok wywodzi swoją sygnaturę generacji z sygnatury i podpisującego poprzedniego bloku, zapewniając że górnicy nie mogą przewidywać przyszłych wyzwań ani wstępnie obliczać korzystnych regionów plotu:
+Sygnatura generacji zapewnia nieprzewidywalność wymaganą dla bezpiecznego wydobycia Proof of Capacity. Każdy blok wywodzi swoją sygnaturę generacji z sygnatury generacji i konta plotu poprzedniego bloku, zapewniając że górnicy nie mogą przewidywać przyszłych wyzwań ani wstępnie obliczać korzystnych regionów plotu:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. To produkuje sekwencję kryptograficznie silnych, zależnych od górnika wartości entropii. Ponieważ klucz publiczny górnika jest nieznany aż poprzedni blok zostanie opublikowany, żaden uczestnik nie może przewidzieć przyszłych wyborów scoopów. To zapobiega selektywnemu wstępnemu obliczaniu lub strategicznemu plottingowi i zapewnia że każdy blok wprowadza prawdziwie świeżą pracę wydobywczą.
+Gdzie `account_id` to konto plotu zapisane w dowodzie poprzedniego bloku — 20-bajtowy HASH160 klucza publicznego właściciela plotu, niezależny od jakiegokolwiek przydziału kucia. To produkuje sekwencję kryptograficznie silnych, zależnych od górnika wartości entropii. Ponieważ klucz publiczny górnika jest nieznany aż poprzedni blok zostanie opublikowany, żaden uczestnik nie może przewidzieć przyszłych wyborów scoopów. To zapobiega selektywnemu wstępnemu obliczaniu lub strategicznemu plottingowi i zapewnia że każdy blok wprowadza prawdziwie świeżą pracę wydobywczą.
 
 ### 4.3 Proces kucia
 
 Wydobycie w PoCX polega na transformowaniu przechowanych danych w dowód kierowany całkowicie przez sygnaturę generacji. Chociaż proces jest deterministyczny, nieprzewidywalność sygnatury zapewnia że górnicy nie mogą się przygotować z wyprzedzeniem i muszą wielokrotnie uzyskiwać dostęp do swoich przechowanych plotów.
 
-**Wywodzenie wyzwania (wybór scoopa):** Górnik haszuje aktualną sygnaturę generacji z wysokością bloku, aby uzyskać indeks scoopa w zakresie 0–4095. Ten indeks określa, który 64-bajtowy segment każdego przechowywanego nonce'a uczestniczy w dowodzie. Ponieważ sygnatura generacji zależy od podpisującego poprzedni blok, wybór scoopa staje się znany dopiero w momencie publikacji bloku.
+**Wywodzenie wyzwania (wybór scoopa):** Górnik haszuje aktualną sygnaturę generacji z wysokością bloku, aby uzyskać indeks scoopa w zakresie 0–4095. Ten indeks określa, który 64-bajtowy segment każdego przechowywanego nonce'a uczestniczy w dowodzie. Ponieważ sygnatura generacji zależy od konta plotu poprzedniego bloku, wybór scoopa staje się znany dopiero w momencie publikacji bloku.
 
 **Ewaluacja dowodu (obliczenie jakości):** Dla każdego nonce'a w plotie, górnik pobiera wybrany scoop i haszuje go razem z sygnaturą generacji, aby uzyskać jakość — 64-bitową wartość, której wielkość określa konkurencyjność górnika. Niższa jakość odpowiada lepszemu dowodowi.
 
@@ -245,13 +245,13 @@ PoCX reguluje produkcję bloków używając base target, odwrotnej miary trudno�
 
 Trudność dostosowuje się przy każdym bloku używając zmierzonego czasu między ostatnimi blokami w porównaniu z docelowym interwałem. To częste dostosowanie jest konieczne ponieważ pojemność pamięci może być szybko dodawana lub usuwana — w przeciwieństwie do mocy haszującej Bitcoina, która zmienia się wolniej.
 
-Dostosowanie podlega dwóm ograniczającym warunkom: **Stopniowość** — zmiany na blok są ograniczone (maksymalnie ±20%), aby uniknąć oscylacji lub manipulacji; **Hartowanie** — base target nie może przekroczyć swojej wartości genesis, uniemożliwiając sieci obniżenie trudności poniżej oryginalnych założeń bezpieczeństwa.
+Dostosowanie podlega dwóm ograniczającym warunkom: **Stopniowość** — zmierzony przedział czasu jest ograniczony do zakresu od połowy do dwukrotności wartości docelowej, a zmiany na blok są ograniczone (maksymalnie ±20%), aby uniknąć oscylacji lub manipulacji; **Hartowanie** — base target nie może przekroczyć swojej wartości genesis, uniemożliwiając sieci obniżenie trudności poniżej oryginalnych założeń bezpieczeństwa.
 
 ### 4.6 Ważność bloku
 
 Blok w PoCX jest ważny gdy przedstawia weryfikowalny dowód wywiedziony z pamięci, spójny ze stanem konsensusu. Walidatorzy niezależnie przeliczają wybór scoopa, wywodzą oczekiwaną jakość z zgłoszonego nonce'a i metadanych plotu, aplikują transformację Time Bending i potwierdzają że górnik był uprawniony do wykucia bloku w zadeklarowanym czasie.
 
-W szczególności ważny blok wymaga: deadline upłynął od bloku rodzica; zgłoszona jakość pasuje do obliczonej jakości dla dowodu; poziom skalowania spełnia minimum sieciowe; sygnatura generacji pasuje do oczekiwanej wartości; base target pasuje do oczekiwanej wartości; sygnatura bloku pochodzi od efektywnego podpisującego; a coinbase płaci na adres efektywnego podpisującego.
+W szczególności ważny blok wymaga: deadline upłynął od bloku rodzica; zgłoszona jakość pasuje do obliczonej jakości dla dowodu; poziom skalowania mieści się w akceptowanym zakresie (minimum sieciowe lub jeden poziom powyżej); sygnatura generacji pasuje do oczekiwanej wartości; base target pasuje do oczekiwanej wartości; a sygnatura bloku pochodzi od efektywnego podpisującego. Miejsce docelowe coinbase nie jest częścią tych reguł: domyślnie kujący węzeł wypłaca jedno wyjście efektywnemu podpisującemu, a pula może zamiast tego określić podział wypłaty, którego reszta trafia do efektywnego podpisującego.
 
 ---
 
@@ -261,9 +261,9 @@ W szczególności ważny blok wymaga: deadline upłynął od bloku rodzica; zgł
 
 Przydziały kucia pozwalają właścicielom plotów delegować uprawnienia kucia bloków bez rezygnacji z własności swoich plotów. Ten mechanizm umożliwia wydobycie w puli i konfiguracje zimnego przechowywania przy zachowaniu gwarancji bezpieczeństwa PoCX.
 
-W wydobyciu w puli właściciele plotów mogą autoryzować pulę do kucia bloków w ich imieniu. Pula składa bloki i dystrybuuje nagrody, ale nigdy nie uzyskuje powiernictwa nad samymi plotami. Delegacja jest odwracalna w dowolnym momencie, a właściciele plotów pozostają wolni do opuszczenia puli lub zmiany konfiguracji bez replottingu.
+W wydobyciu w puli właściciele plotów mogą autoryzować pulę do kucia bloków w ich imieniu. Pula składa bloki i dystrybuuje nagrody, ale nigdy nie uzyskuje powiernictwa nad samymi plotami. Delegacja jest odwracalna, gdy tylko przydział stanie się aktywny, a właściciele plotów pozostają wolni do opuszczenia puli lub zmiany konfiguracji bez replottingu.
 
-Przydziały wspierają również czyste rozdzielenie między zimnymi a gorącymi kluczami. Klucz prywatny kontrolujący plot może pozostać offline, podczas gdy oddzielny klucz kucia — przechowywany na maszynie online — produkuje bloki. Kompromitacja klucza kucia kompromituje więc tylko uprawnienia kucia, nie własność. Plot pozostaje bezpieczny, a przydział może być cofnięty, zamykając lukę bezpieczeństwa natychmiast.
+Przydziały wspierają również czyste rozdzielenie między zimnymi a gorącymi kluczami. Klucz prywatny kontrolujący plot może pozostać offline, podczas gdy oddzielny klucz kucia — przechowywany na maszynie online — produkuje bloki. Kompromitacja klucza kucia kompromituje więc tylko uprawnienia kucia, nie własność. Plot pozostaje bezpieczny, a przydział może być cofnięty, co kończy uprawnienia klucza kucia po upływie opóźnienia cofnięcia.
 
 Przydziały kucia zapewniają więc elastyczność operacyjną przy zachowaniu zasady, że kontrola nad przechowaną pojemnością nigdy nie może być przekazana pośrednikom.
 
@@ -279,11 +279,11 @@ Stan przydziału jest utrzymywany w strukturze warstwy konsensusu równoległej 
 
 ### 5.3 Reguły walidacji
 
-Dla każdego bloku walidatorzy określają efektywnego podpisującego — adres który musi podpisać blok i otrzymać nagrodę coinbase. Ten podpisujący zależy wyłącznie od stanu przydziału przy wysokości bloku.
+Dla każdego bloku walidatorzy określają efektywnego podpisującego — adres który musi podpisać blok i który domyślnie otrzymuje nagrodę coinbase. Ten podpisujący zależy wyłącznie od stanu przydziału przy wysokości bloku.
 
 Jeśli nie istnieje przydział lub przydział nie zakończył jeszcze fazy aktywacji, właściciel plotu pozostaje efektywnym podpisującym. Gdy przydział staje się aktywny, przydzielony adres kucia musi podpisywać. Podczas cofnięcia adres kucia kontynuuje podpisywanie do upływu opóźnienia cofnięcia. Dopiero wtedy uprawnienia wracają do właściciela plotu.
 
-Walidatorzy wymuszają że sygnatura bloku jest wyprodukowana przez efektywnego podpisującego, że coinbase płaci na ten sam adres, i że wszystkie przejścia podlegają przepisanym opóźnieniom aktywacji i cofnięcia. Tylko właściciel plotu może tworzyć lub cofać przydziały; klucze kucia nie mogą modyfikować ani rozszerzać własnych uprawnień.
+Walidatorzy wymuszają że sygnatura bloku jest wyprodukowana przez efektywnego podpisującego i że wszystkie przejścia podlegają przepisanym opóźnieniom aktywacji i cofnięcia. Miejsce docelowe coinbase nie jest wymuszane przez konsensus: domyślnie kujący węzeł wypłaca jedno wyjście efektywnemu podpisującemu, a opcjonalny podział wypłaty może wymieniać dalsze wyjścia, przy czym ewentualna reszta trafia do efektywnego podpisującego. Tylko właściciel plotu może tworzyć lub cofać przydziały; klucze kucia nie mogą modyfikować ani rozszerzać własnych uprawnień.
 
 Przydziały kucia wprowadzają więc elastyczną delegację bez wprowadzania zaufania. Własność podstawowej pojemności zawsze pozostaje kryptograficznie zakotwiczona u właściciela plotu, podczas gdy uprawnienia kucia mogą być delegowane, rotowane lub cofane w miarę ewolucji potrzeb operacyjnych.
 
@@ -310,7 +310,7 @@ Kolumna mnożnika jest wyrażona względem niezahartowanej bazy **POC2**. Poniew
 
 Górnicy mogą opcjonalnie przygotować ploty przekraczające aktualne minimum o jeden poziom, pozwalając im planować z wyprzedzeniem i unikać natychmiastowych aktualizacji gdy sieć przechodzi do następnej epoki. Ten opcjonalny krok nie daje dodatkowej przewagi pod względem prawdopodobieństwa bloku — jedynie pozwala na płynniejsze przejście operacyjne.
 
-Bloki zawierające dowody poniżej minimalnego poziomu skalowania dla ich wysokości są uważane za nieprawidłowe. Walidatorzy sprawdzają zadeklarowany poziom skalowania w dowodzie względem aktualnego wymagania sieci podczas walidacji konsensusu, zapewniając że wszyscy uczestniczący górnicy spełniają ewoluujące oczekiwania bezpieczeństwa.
+Bloki zawierające dowody poniżej minimalnego poziomu skalowania dla ich wysokości lub więcej niż jeden poziom powyżej niego są uważane za nieprawidłowe. Walidatorzy sprawdzają zadeklarowany poziom skalowania w dowodzie względem aktualnego wymagania sieci podczas walidacji konsensusu, zapewniając że wszyscy uczestniczący górnicy spełniają ewoluujące oczekiwania bezpieczeństwa.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX rozdziela operacje krytyczne dla konsensusu od zasobochłonnych zadań wydo
 
 ### 7.1 Interfejs RPC wydobycia
 
-Górnicy interagują z węzłem przez minimalny zestaw wywołań RPC. RPC get_mining_info dostarcza aktualną wysokość bloku, sygnaturę generacji, base target, docelowy deadline i akceptowalny zakres poziomów skalowania plotu. Używając tych informacji, górnicy obliczają kandydujące nonce'y. RPC submit_nonce pozwala górnikom zgłosić proponowane rozwiązanie, zawierające identyfikator plotu, indeks nonce'a, poziom skalowania i konto górnika. Węzeł ewaluuje zgłoszenie i odpowiada obliczonym deadline'em jeśli dowód jest prawidłowy.
+Górnicy interagują z węzłem przez minimalny zestaw wywołań RPC. RPC get_mining_info dostarcza aktualną wysokość bloku, sygnaturę generacji, base target, docelową jakość, hash aktualnej końcówki łańcucha i akceptowalny zakres poziomów skalowania plotu. Używając tych informacji, górnicy obliczają kandydujące nonce'y. RPC submit_nonce pozwala górnikom zgłosić proponowane rozwiązanie, zawierające identyfikator plotu, indeks nonce'a, poziom skalowania i konto górnika. Węzeł ewaluuje zgłoszenie i odpowiada obliczoną jakością i zgiętym czasowo deadline'em jeśli dowód jest prawidłowy.
 
 ### 7.2 Harmonogram kucia
 
-Węzeł utrzymuje harmonogram kucia, który śledzi przychodzące zgłoszenia i zachowuje tylko najlepsze rozwiązanie dla każdej wysokości bloku. Zgłoszone nonce'y są kolejkowane z wbudowanymi zabezpieczeniami przed zalewaniem zgłoszeniami lub atakami denial-of-service. Harmonogram czeka aż obliczony deadline upłynie lub pojawi się lepsze rozwiązanie, po czym składa blok, podpisuje go używając efektywnego klucza kucia i publikuje do sieci.
+Węzeł utrzymuje harmonogram kucia, który śledzi przychodzące zgłoszenia i zachowuje tylko najlepsze rozwiązanie dla aktualnej końcówki łańcucha. Zgłoszone nonce'y są kolejkowane z wbudowanymi zabezpieczeniami przed zalewaniem zgłoszeniami lub atakami denial-of-service. Harmonogram czeka aż obliczony deadline upłynie lub pojawi się lepsze rozwiązanie, po czym składa blok, podpisuje go używając efektywnego klucza kucia i publikuje do sieci.
 
 ### 7.3 Kucie obronne
 
@@ -356,7 +356,7 @@ Na koniec, ataki pojemnościowe są znacznie trudniejsze do wynajęcia niż atak
 
 Czas odgrywa bardziej krytyczną rolę w Proof of Capacity niż w Proof of Work. W PoW znaczniki czasu wpływają głównie na dostosowanie trudności; w PoC określają czy deadline górnika upłynął i tym samym czy blok jest kwalifikowany do kucia. Deadline'y są mierzone względem znacznika czasu bloku rodzica, ale lokalny zegar węzła jest używany do oceny czy przychodzący blok leży zbyt daleko w przyszłości. Z tego powodu PoCX wymusza ścisłą tolerancję znaczników czasu: bloki nie mogą odbiegać więcej niż 15 sekund od lokalnego zegara węzła (w porównaniu z 2-godzinnym oknem Bitcoina). Ten limit działa w obu kierunkach — bloki zbyt daleko w przyszłości są odrzucane, a węzły z wolnymi zegarami mogą nieprawidłowo odrzucać ważne przychodzące bloki.
 
-Węzły powinny więc synchronizować swoje zegary używając NTP lub równoważnego źródła czasu. PoCX celowo unika polegania na wewnętrznych źródłach czasu sieci, aby uniemożliwić atakującym manipulowanie postrzeganym czasem sieci. Węzły monitorują własny dryf i emitują ostrzeżenia jeśli lokalny zegar zaczyna odbiegać od ostatnich znaczników czasu bloków.
+Węzły powinny więc synchronizować swoje zegary używając NTP lub równoważnego źródła czasu. PoCX celowo unika polegania na wewnętrznych źródłach czasu sieci, aby uniemożliwić atakującym manipulowanie postrzeganym czasem sieci. Węzły monitorują własny dryf i emitują ostrzeżenie jeśli lokalny zegar różni się o więcej niż 10 sekund od mediany zegarów ich peerów; to porównanie ma charakter wyłącznie doradczy i nigdy nie koryguje czasu używanego do walidacji.
 
 Przyspieszanie zegara — uruchamianie szybkiego lokalnego zegara do nieco wcześniejszego kucia — zapewnia tylko marginalną korzyść. W granicach dozwolonej tolerancji, kucie obronne (Sekcja 7.3) zapewnia że górnik z lepszym rozwiązaniem natychmiast opublikuje przy zobaczeniu gorszego wczesnego bloku. Szybki zegar pomaga górnikom publikować już wygrywające rozwiązanie kilka sekund wcześniej; nie może przekształcić gorszego dowodu w wygrywający.
 

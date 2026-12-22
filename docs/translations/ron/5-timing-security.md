@@ -142,9 +142,9 @@ Când un alt miner publică un bloc la aceeași înălțime pe care o minați:
 1. **Detectare**: Nodul dvs. identifică competiția la aceeași înălțime
 2. **Validare**: Extrage și validează calitatea blocului concurent
 3. **Comparare**: Verifică dacă calitatea dvs. este mai bună
-4. **Răspuns**: Dacă este mai bună, forjează imediat blocul dvs.
+4. **Răspuns**: Dacă este mai bună, respinge local blocul concurent (`pocx-defensive-forge`, fără penalizare) și forjează imediat blocul dvs.
 
-**Rezultat:** Rețeaua primește ambele blocuri și alege pe cel cu calitate mai bună prin rezoluția standard a fork-urilor.
+**Rezultat:** Restul rețelei primește ambele blocuri și alege pe cel cu calitate mai bună prin rezoluția standard a fork-urilor.
 
 ### Cum funcționează
 
@@ -157,9 +157,11 @@ Timp 150s: Minerul B (ceas +10s) forjează cu calitate 1000
 Timp 150s: Nodul dvs. primește blocul Minerului B
            → Detectează: aceeași înălțime, calitate 1000
            → Aveți: calitate 800 (mai bună!)
-           → Acțiune: Forjează imediat cu timestamp corect (150s)
+           → Acțiune: Respinge local blocul Minerului B, forjează imediat
+           → Timestamp-ul blocului este avansat cu deadline-ul rămas, astfel încât
+             verificarea deadline-ului să treacă (trebuie să rămână în toleranța de 15s)
 
-Timp 152s: Rețeaua validează ambele blocuri
+Timp 152s: Celelalte noduri validează ambele blocuri
            → Ambele valide (în toleranța de 15s)
            → Calitatea 800 câștigă (mai mică = mai bună)
            → Blocul dvs. devine vârful lanțului
@@ -215,7 +217,7 @@ Timp 152s: Rețeaua validează ambele blocuri
 **Utilizare resurse:** Minimă
 - ~20 linii de logică de bază
 - Reutilizează infrastructura existentă de validare
-- O singură achiziție de blocare
+- Două achiziții scurte de mutex
 
 **Compatibilitate:** Completă
 - Fără modificări ale regulilor de consens
@@ -365,7 +367,7 @@ Un nod **>15s în urmă** este catastrofal:
 - PoCX evită în mod deliberat să se bazeze pe surse de timp interne rețelei
 - Ceasul sistemului este mai de încredere decât consensul peer-ilor
 - Operatorii ar trebui să sincronizeze folosind NTP sau sursă externă de timp echivalentă
-- Nodurile își monitorizează propria derivă și emit avertizări dacă ceasul local se abate de la timestamp-urile blocurilor recente
+- Nodurile își monitorizează propria derivă și emit avertizări dacă ceasul local se abate cu mai mult de 10 secunde de la mediana decalajului de timp raportat de peer-ii outbound (doar avertizare, ceasul nu este ajustat niciodată)
 
 ---
 
@@ -376,7 +378,7 @@ Un nod **>15s în urmă** este catastrofal:
 - Constantă toleranță viitor: `src/chain.h`
 - Prag avertizare: `src/node/timeoffsets.h`
 - Monitorizare offset timp: `src/node/timeoffsets.cpp`
-- Forjare defensivă: `src/pocx/mining/scheduler.cpp`
+- Forjare defensivă: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentație conexă**:
 - Algoritmul Time Bending: [Capitolul 3: Consens și minerit](3-consensus-and-mining.md#calculul-time-bending)

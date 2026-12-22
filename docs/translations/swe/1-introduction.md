@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Samma som Bitcoin Core**:
 - **CPU**: Modern x86_64-processor
 - **Minne**: 4-8 GB RAM
-- **Lagring**: Ny kedja, för närvarande tom (kan växa ~5× snabbare än Bitcoin på grund av 2-minutersblock och tilldelningsdatabas)
+- **Lagring**: Ny kedja, fortfarande liten (kan växa ~5× snabbare än Bitcoin på grund av 2-minutersblock och tilldelningsdatabas)
 - **Nätverk**: Stabil internetanslutning
 - **Klocka**: NTP-synkronisering rekommenderas för optimal drift
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Bygg (-DBUILD_GUI=ON krävs för bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

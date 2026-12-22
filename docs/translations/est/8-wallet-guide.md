@@ -71,11 +71,11 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
 | Ühik | Satoshid | Kuvamine |
 |------|----------|----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI seaded**: Eelistused -> Kuva -> Ühik
+**GUI seaded**: Seaded -> Valikud… -> Kuva -> Ühik, milles summasid näidata (macOS: Eelistused)
 
 ---
 
@@ -113,7 +113,7 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
    - Mainnet/Testnet: 30 plokki (~1 tund)
    - Regtest: 4 plokki (~8 minutit 120s sammuga)
 
-**Tehingutasu**: Vaikimisi 10× `minRelayFee` (kohandatav)
+**Tehingutasu**: GUI-s fikseeritud 10× `minRelayFee`; RPC-d `create_assignment` / `revoke_assignment` aktsepteerivad valikulist `fee_rate` parameetrit
 
 **Tehingu struktuur**:
 - Sisend: UTXO graafiku aadressilt (tõestab omandi)
@@ -152,7 +152,7 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
 
 **Eesmärk**: Päri praegust ülesande olekut mis tahes graafiku aadressi jaoks.
 
-**Nõuded**: Puuduvad (ainult lugemiseks, rahakotti pole vaja)
+**Nõuded**: Laetud rahakott (ainult lugemiseks, privaatvõtmeid ega lukust avamist pole vaja). Ilma rahakotita kasuta `bitcoin-cli get_assignment`.
 
 **Sammud**:
 1. Vali "Kontrolli ülesande staatust" režiim
@@ -187,18 +187,18 @@ Aktiveeritud kõrgusel: 12030
 ```
 REVOKING - Tühistamine ootel
 Sepistamise aadress: pocx1qforger... (endiselt aktiivne)
-Ülesanne loodud kõrgusel: 12000
+Ülesanne loodud: 12000, aktiveeritud: 12030
 Tühistatud kõrgusel: 12300
-Tühistamine jõustub kõrgusel: 13020 (50 plokki jäänud)
+Tühistamine jõustub: 13020 (50 plokki jäänud)
 ```
 
 **Punane - REVOKED (Tühistatud)**
 ```
 REVOKED - Ülesanne tühistatud
 Varem määratud: pocx1qforger...
-Ülesanne loodud kõrgusel: 12000
+Ülesanne loodud: 12000, aktiveeritud: 12030
 Tühistatud kõrgusel: 12300
-Tühistamine jõustus kõrgusel: 13020
+Tühistamine jõustus: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Tühistamine jõustus kõrgusel: 13020
 
 **Detailid** (klikkides):
 - Tehingu ID
-- Graafiku aadress
-- Sepistamise aadress (parsitud OP_RETURN-ist)
-- Loodud kõrgusel
-- Aktiveerimise kõrgus
+- Ülesande graafiku aadress
+- Ülesande sepistamise aadress (parsitud OP_RETURN-ist)
+- Ülesande aktiveerimise kõrgus ("Pending confirmation" kuni kinnitamiseni)
 - Tehingutasu
 - Ajatempel
 
@@ -234,8 +233,7 @@ Tühistamine jõustus kõrgusel: 13020
 
 **Detailid** (klikkides):
 - Tehingu ID
-- Graafiku aadress
-- Tühistatud kõrgusel
+- Tühistamise graafiku aadress
 - Tühistamise jõustumise kõrgus
 - Tehingutasu
 - Ajatempel
@@ -245,7 +243,7 @@ Tühistamine jõustus kõrgusel: 13020
 **Saadaolevad filtrid**:
 - "Kõik" (vaikimisi, sisaldab ülesandeid/tühistamisi)
 - Kuupäevavahemik
-- Summavahemik
+- Minimaalne summa
 - Otsing aadressi järgi
 - Otsing tehingu ID järgi
 - Otsing sildi järgi (kui aadress on sildistatud)
@@ -273,9 +271,9 @@ Tühistamine jõustus kõrgusel: 13020
 - 20-baidine võtme räsi
 
 **EI toetata**:
-- P2PKH (pärand, algab "1"-ga)
-- P2SH (mähitud SegWit, algab "3"-ga)
-- P2TR (Taproot, algab "bc1p"-ga)
+- P2PKH (pärand, algab mainnet'is "b"-ga)
+- P2SH (mähitud SegWit, algab mainnet'is "d"-ga)
+- P2TR (Taproot, algab "pocx1p"-ga)
 
 **Põhjendus**: PoCX ploki allkirjad nõuavad spetsiifilist witness v0 vormingut tõestuse valideerimiseks.
 
@@ -301,7 +299,7 @@ Tühistamine jõustus kõrgusel: 13020
 - "Graafiku aadressil pole münte. Ei saa tõestada omandi."
 - "Ei saa luua tehinguid ainult vaatamise rahakotiga"
 - "Rahakott pole saadaval"
-- "Rahakott lukustatud" (RPC-st)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC-st)
 
 ---
 
@@ -397,6 +395,7 @@ server=1
 
 ### Levinud probleemid
 
+- Impordi privaatvõti `importdescriptors` RPC kaudu (nt `wpkh(<WIF>)` deskriptor)
 - Or use different plot address owned by wallet
 
 #### "Sellele graafikule on juba ülesanne"
@@ -407,21 +406,21 @@ server=1
 2. Oota tühistamise viivitust (720 blocks mainnet/testnet))
 3. Loo uus ülesanne
 
-#### "Aadressi vorming pole toetatud"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Põhjus**: Aadress pole P2WPKH bech32
 **Lahendus**:
 - Kasuta aadresse, mis algavad "pocx1q" (mainnet) või "tpocx1q" (testnet)
 - Vajadusel genereeri uus aadress: `getnewaddress "" "bech32"`
 
-#### "Tehingutasu liiga madal"
+#### "min relay fee not met"
 
 **Põhjus**: Võrgu mempool'i ülekoormus või tasu liiga madal edastamiseks
 **Lahendus**:
 - Suurenda tasumäära parameetrit
 - Oota mempool'i tühjendamist
 
-#### "Ülesanne pole veel aktiivne"
+#### "ASSIGNING - Assignment pending activation"
 
 **Põhjus**: Aktiveerimise viivitus pole veel möödunud
 **Lahendus**:
@@ -456,7 +455,7 @@ server=1
 2. **Verifitseeri aadressi omand**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Kontrolli: "iswatchonly": false, "ismine": true
+   # Kontrolli: "ismine": true, "solvable": true
    ```
 
 3. **Kontrolli ülesande staatust**:
@@ -487,9 +486,8 @@ server=1
 - Ainult graafikuomanik saab luua/tühistada ülesandeid
 
 **Varundamine**:
-- Varunda rahakotti regulaarselt (`dumpwallet` või `backupwallet`)
+- Varunda rahakotti regulaarselt (`backupwallet`)
 - Hoia wallet.dat turvalises kohas
-- Salvesta taastefraasid, kui kasutad HD rahakotti
 
 ### Sepistamise aadressi delegeerimine
 

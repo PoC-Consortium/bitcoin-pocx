@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **HRP של Bech32**: `pocx`
 
 **קידומות כתובות** (Base58):
-- PUBKEY_ADDRESS: `85` (כתובות מתחילות ב-'P')
-- SCRIPT_ADDRESS: `90` (כתובות מתחילות ב-'R')
+- PUBKEY_ADDRESS: `85` (כתובות מתחילות ב-'b')
+- SCRIPT_ADDRESS: `90` (כתובות מתחילות ב-'d')
 - SECRET_KEY: `128`
 
 **תזמון בלוק**:
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **ללא הקצאה**: Coinbase משלם לכתובת plot (proof.account_id)
 - **עם הקצאה**: Coinbase משלם לכתובת כרייה (חותם אפקטיבי)
 
-**פורמט פלט**: P2WPKH בלבד
-- Coinbase חייב לשלם לכתובת bech32 SegWit v0
-- נוצר ממפתח הציבורי של החותם האפקטיבי
+**פורמט פלט**: P2WPKH כברירת מחדל
+- ברירת מחדל: פלט P2WPKH יחיד (bech32 SegWit v0) לחותם האפקטיבי
+- פיצול `coinbase_outputs` אופציונלי (ראו `submit_nonce`): הפלטים הרשומים משולמים תחילה, והיתרה עוברת לחותם האפקטיבי
+- לא נאכף בקונצנזוס: אימות הבלוק אינו בודק את יעד ה-coinbase
 
 **פתרון הקצאה**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **כללי אימות**:
 - הוכחות מוגשות חייבות לכלול רמת סילום ≥ מינימום
-- הוכחות עם סילום > יעד מתקבלות אך לא יעילות
+- הוכחות עם סילום > יעד: נדחות (`bad-pocx-compression`); הטווח המתקבל הוא [מינימום, יעד]
 - הוכחות מתחת למינימום: נדחות (PoW לא מספיק)
 
 **אחזור גבולות**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### נקודות בקרה
 
-**נקודת בקרה בראשית**: תמיד בלוק 0
+**נקודות בקרה**: אין (לבסיס Bitcoin Core v31 אין מנגנון נקודות בקרה)
 
-**נקודות בקרה נוספות**: לא מוגדרות כרגע
-
-**עתיד**: נקודות בקרה יתווספו ככל ש-mainnet מתקדם
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` ו-`defaultAssumeValid` אינם מוגדרים כרגע (אפס) ב-mainnet וב-testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### ספרייה ברירת מחדל
 
-**מיקום**: `.bitcoin/` (זהה ל-Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**מיקום**: `.bitcoin-pocx/` (נפרד מ-Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (נעשה שימוש ב-`%APPDATA%\Bitcoin-PocX\` אם היא כבר קיימת)
 
 ### תכני ספרייה
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # נתוני בלוק
 │   ├── blk*.dat        # קובצי בלוק
 │   ├── rev*.dat        # נתוני undo

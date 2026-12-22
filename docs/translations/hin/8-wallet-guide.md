@@ -71,11 +71,11 @@ Bitcoin-PoCX **BTCX** मुद्रा इकाई का उपयोग क
 | इकाई | सातोशी | प्रदर्शन |
 |------|--------|----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI सेटिंग्स**: Preferences → Display → Unit
+**GUI सेटिंग्स**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX **BTCX** मुद्रा इकाई का उपयोग क
    - Mainnet/Testnet: 30 ब्लॉक (~1 घंटा)
    - Regtest: 4 ब्लॉक (120s अंतराल पर ~8 मिनट)
 
-**लेनदेन शुल्क**: डिफ़ॉल्ट 10× `minRelayFee` (अनुकूलन योग्य)
+**लेनदेन शुल्क**: GUI में 10× `minRelayFee` पर स्थिर; `create_assignment` / `revoke_assignment` RPCs एक वैकल्पिक `fee_rate` स्वीकार करते हैं
 
 **लेनदेन संरचना**:
 - इनपुट: Plot पते से UTXO (स्वामित्व का प्रमाण)
@@ -153,7 +153,7 @@ Bitcoin-PoCX **BTCX** मुद्रा इकाई का उपयोग क
 
 **उद्देश्य**: किसी भी plot पते के लिए वर्तमान assignment स्थिति पूछें।
 
-**आवश्यकताएँ**: कोई नहीं (केवल पढ़ने के लिए, वॉलेट की आवश्यकता नहीं)
+**आवश्यकताएँ**: लोड किया गया वॉलेट (केवल पढ़ने के लिए, निजी कुंजियों या अनलॉक की आवश्यकता नहीं)। वॉलेट के बिना `bitcoin-cli get_assignment` का उपयोग करें।
 
 **चरण**:
 1. "Check Assignment Status" मोड चुनें
@@ -188,18 +188,18 @@ Activated at height: 12030
 ```
 REVOKING - Revocation लंबित
 Forging Address: pocx1qforger... (अभी भी सक्रिय)
-Assignment created at height: 12000
+Assignment created: 12000, activated: 12030
 Revoked at height: 12300
-Revocation effective at height: 13020 (50 ब्लॉक शेष)
+Revocation becomes effective at: 13020 (50 ब्लॉक शेष)
 ```
 
 **लाल - REVOKED**
 ```
 REVOKED - Assignment रद्द
 Previously assigned to: pocx1qforger...
-Assignment created at height: 12000
+Assignment created: 12000, activated: 12030
 Revoked at height: 12300
-Revocation effective at height: 13020
+Revocation effective: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Revocation effective at height: 13020
 
 **विवरण** (क्लिक करने पर):
 - लेनदेन ID
-- Plot पता
-- Forging पता (OP_RETURN से पार्स किया गया)
-- बनाया गया ऊँचाई पर
-- सक्रियण ऊँचाई
+- Assignment plot पता
+- Assignment forging पता (OP_RETURN से पार्स किया गया)
+- Assignment सक्रियण ऊँचाई (पुष्टि होने तक "Pending confirmation")
 - लेनदेन शुल्क
 - टाइमस्टैम्प
 
@@ -235,8 +234,7 @@ Revocation effective at height: 13020
 
 **विवरण** (क्लिक करने पर):
 - लेनदेन ID
-- Plot पता
-- रद्द किया गया ऊँचाई पर
+- Revocation plot पता
 - Revocation प्रभावी ऊँचाई
 - लेनदेन शुल्क
 - टाइमस्टैम्प
@@ -246,7 +244,7 @@ Revocation effective at height: 13020
 **उपलब्ध फ़िल्टर**:
 - "All" (डिफ़ॉल्ट, assignments/revocations शामिल)
 - तिथि सीमा
-- राशि सीमा
+- न्यूनतम राशि
 - पते द्वारा खोज
 - लेनदेन ID द्वारा खोज
 - लेबल द्वारा खोज (यदि पता लेबल किया गया है)
@@ -274,9 +272,9 @@ Revocation effective at height: 13020
 - 20-बाइट key hash
 
 **समर्थित नहीं**:
-- P2PKH (लीगेसी, "1" से शुरू)
-- P2SH (रैप्ड SegWit, "3" से शुरू)
-- P2TR (Taproot, "bc1p" से शुरू)
+- P2PKH (लीगेसी, mainnet पर "b" से शुरू)
+- P2SH (रैप्ड SegWit, mainnet पर "d" से शुरू)
+- P2TR (Taproot, "pocx1p" से शुरू)
 
 **तर्क**: PoCX ब्लॉक हस्ताक्षरों के लिए प्रूफ सत्यापन हेतु विशिष्ट witness v0 प्रारूप आवश्यक है।
 
@@ -302,7 +300,7 @@ Revocation effective at height: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Wallet locked" (RPC से)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC से)
 
 ---
 
@@ -402,7 +400,7 @@ server=1
 
 **कारण**: वॉलेट पते का स्वामी नहीं है
 **समाधान**:
-- `importprivkey` RPC के माध्यम से निजी कुंजी आयात करें
+- `importdescriptors` RPC के माध्यम से निजी कुंजी आयात करें (जैसे `wpkh(<WIF>)` descriptor)
 - या वॉलेट के स्वामित्व वाला अन्य plot पता उपयोग करें
 
 #### "Cannot create assignment: plot is in ... state"
@@ -413,21 +411,21 @@ server=1
 2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
 3. Create new assignment
 
-#### "Address format not supported"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **कारण**: पता P2WPKH bech32 नहीं है
 **समाधान**:
 - "pocx1q" (mainnet) या "tpocx1q" (testnet) से शुरू होने वाले पते उपयोग करें
 - यदि आवश्यक हो तो नया पता जनरेट करें: `getnewaddress "" "bech32"`
 
-#### "Transaction fee too low"
+#### "min relay fee not met"
 
 **कारण**: नेटवर्क mempool भीड़भाड़ या relay के लिए शुल्क बहुत कम
 **समाधान**:
 - शुल्क दर पैरामीटर बढ़ाएँ
 - Mempool खाली होने की प्रतीक्षा करें
 
-#### "Assignment not yet active"
+#### "ASSIGNING - Assignment pending activation"
 
 **कारण**: सक्रियण विलंब अभी तक समाप्त नहीं हुआ
 **समाधान**:
@@ -457,7 +455,7 @@ server=1
 2. **पता स्वामित्व सत्यापित करें**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # जाँचें: "iswatchonly": false, "ismine": true
+   # जाँचें: "ismine": true, "solvable": true
    ```
 
 3. **Assignment स्थिति जाँचें**:
@@ -488,9 +486,8 @@ server=1
 - केवल plot स्वामी assignments बना/रद्द कर सकता है
 
 **बैकअप**:
-- नियमित रूप से वॉलेट बैकअप करें (`dumpwallet` या `backupwallet`)
+- नियमित रूप से वॉलेट बैकअप करें (`backupwallet`)
 - wallet.dat को सुरक्षित स्थान पर संग्रहित करें
-- HD वॉलेट का उपयोग करने पर रिकवरी वाक्यांश रिकॉर्ड करें
 
 ### Forging पता प्रत्यायोजन
 

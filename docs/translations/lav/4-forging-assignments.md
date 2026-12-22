@@ -26,9 +26,9 @@
 
 ```
 Ievades:
-  [0]: Jebkurš UTXO, ko kontrolē plotfaila īpašnieks (pierāda īpašumtiesības + maksā maksu)
-       Jābūt parakstītam ar plotfaila īpašnieka privāto atslēgu
-  [1+]: Neobligātas papildu ievades maksas segšanai
+  Vismaz vienai ievadei jātērē plotfaila adreses P2WPKH izvade, un tai jābūt
+  parakstītai ar vienkāršu SIGHASH_ALL (pierāda īpašumtiesības + maksā maksu).
+  Maciņš novieto šo ievadi pirmo; papildu ievades var segt maksu.
 
 Izvades:
   [0]: OP_RETURN (POCX marķieris + plotfaila adrese + kalšanas adrese)
@@ -45,9 +45,9 @@ Izvades:
 
 ```
 Ievades:
-  [0]: Jebkurš UTXO, ko kontrolē plotfaila īpašnieks (pierāda īpašumtiesības + maksā maksu)
-       Jābūt parakstītam ar plotfaila īpašnieka privāto atslēgu
-  [1+]: Neobligātas papildu ievades maksas segšanai
+  Vismaz vienai ievadei jātērē plotfaila adreses P2WPKH izvade, un tai jābūt
+  parakstītai ar vienkāršu SIGHASH_ALL (pierāda īpašumtiesības + maksā maksu).
+  Maciņš novieto šo ievadi pirmo; papildu ievades var segt maksu.
 
 Izvades:
   [0]: OP_RETURN (XCOP marķieris + plotfaila adrese)
@@ -71,7 +71,7 @@ Izvades:
 
 - Standarta Bitcoin darījumi (nav protokola izmaiņu)
 - OP_RETURN izvades ir pierādāmi neizmantojamas (nekad netiek pievienotas UTXO kopai)
-- Plotfaila īpašumtiesības pierādītas ar parakstu uz input[0] no plotfaila adreses
+- Plotfaila īpašumtiesības pierādītas ar SIGHASH_ALL parakstu uz jebkuras ievades, kas tērē no plotfaila adreses
 - Zemas izmaksas (~200 baiti, parasti <0.0001 BTC maksa)
 - Maciņš automātiski izvēlas lielāko UTXO no plotfaila adreses, lai pierādītu īpašumtiesības
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' prefikss: COutPoint → Coin
 │
 └─ Piešķīrumu stāvoklis (PoCX papildinājumi)
-   └─ 'A' prefikss: (plot_address, assignment_txid) → ForgingAssignment
+   └─ 'A' prefikss: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Pilna vēsture: visi piešķīrumi katram plotfailam laika gaitā
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Pārbaudīt plotfaila stāvokli (jābūt UNASSIGNED vai REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Ne vairāk kā viens piešķīrums uz plotfailu blokā
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Izveidot jaunu piešķīrumu
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Ne vairāk kā viena atsaukšana uz plotfailu blokā, un neviena
+            // plotfailam, kas piešķirts tajā pašā blokā
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Saglabāt veco stāvokli atsaukšanai
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Pārbaudīt, vai vismaz viena ievade ir parakstīta ar plotfaila īpašnieku
+    // Pārbaudīt, vai vismaz viena ievade ir parakstīta ar plotfaila īpašnieku, izmantojot vienkāršu SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH liecība ir <signature> <pubkey>; paraksta pēdējais
+            // baits ir hash tips. Pašu parakstu pārbauda skripta validācija.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Marķieri autorizē tikai vienkāršs `SIGHASH_ALL`: `NONE` un `SINGLE` neaptver OP_RETURN izvadi, un `ALL|ANYONECANPAY` ir izslēgts kā apzināti stingrāks noteikums.
 
 **Implementācija:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Piešķīrumiem un atsaukšanām ir konfigurējamas aktivizācijas aizkaves, lai
 
 ```cpp
 // Konsensa parametri (konfigurējami katram tīklam)
-// Piemērs: 30 bloki = ~1 stunda ar 2 minūšu bloka laiku
-consensus.nForgingAssignmentDelay;   // Piešķīruma aktivizācijas aizkave
-consensus.nForgingRevocationDelay;   // Atsaukšanas aktivizācijas aizkave
+// Mainnet/testnet vērtības (2 minūšu bloka laiks); regtest izmanto 4 un 8
+consensus.nForgingAssignmentDelay = 30;    // Piešķīruma aktivizācijas aizkave (~1 stunda)
+consensus.nForgingRevocationDelay = 720;   // Atsaukšanas aktivizācijas aizkave (~1 diena)
 ```
 
 **Stāvokļa pārejas:**
@@ -288,17 +306,25 @@ Veiktas `src/validation.cpp` ar pilnu ķēdes stāvokļa un mempool piekļuvi:
 
 #### Piešķīruma validācija
 
-1. **Plotfaila īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku
+1. **Plotfaila īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku (vienkāršs SIGHASH_ALL)
 2. **Plotfaila stāvoklis:** Plotfailam jābūt UNASSIGNED (0) vai REVOKED (4)
-3. **Mempool konflikti:** Nav cita piešķīruma šim plotfailam mempool (pirmais redzētais uzvar)
+3. **Mempool konflikti:** Nav cita piešķīruma šim plotfailam mempool (`assignment-conflict`), ja vien šis darījums to neaizstāj ar RBF
 
 #### Atsaukšanas validācija
 
-1. **Plotfaila īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku
+1. **Plotfaila īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku (vienkāršs SIGHASH_ALL)
 2. **Aktīvs piešķīrums:** Plotfailam jābūt tikai ASSIGNED (2) stāvoklī
-3. **Mempool konflikti:** Nav citas atsaukšanas šim plotfailam mempool
+3. **Mempool konflikti:** Nav citas atsaukšanas šim plotfailam mempool (`revocation-conflict`), ja vien šis darījums to neaizstāj ar RBF
+
+Maciņa veidotie piešķīrumu un atsaukšanas darījumi signalizē RBF, tāpēc iestrēgušam darījumam var paaugstināt maksu. Pakotnes tiek pārbaudītas tāpat: divi darījumi vienā pakotnē nedrīkst attiekties uz vienu un to pašu plotfailu (`package-assignment-conflict`).
 
 **Implementācija:** `src/validation.cpp:PreChecks()`
+
+### Izstumšana no mempool
+
+Pēc bloka savienošanas vai reorganizācijas pabeigšanas `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` izstumj piešķīrumu un atsaukšanas darījumus, kurus plotfaila stāvoklis nākamajā augstumā vairs nepieļauj (piemēram, otru piešķīrumu plotfailam, kas tikko tika piešķirts blokā).
+
+**Implementācija:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Validācijas plūsma
 
@@ -363,50 +389,25 @@ Bloka validācija paliek autoritatīva konsensam.
 Kad `view.Flush()` tiek izsaukts bloka savienošanas laikā:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Rakstīt monētu izmaiņas uz bāzi
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Rakstīt piešķīrumu izmaiņas atomāri
-    if (fOk && !dirtyPlots.empty()) {
-        // Savākt netīros piešķīrumus
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Rakstīt uz datu bāzi
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Savākt visu netīro plotfailu piešķīrumu ierakstus
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Viens izsaukums nodod bāzes skatam monētas, piešķīrumu ierakstus un dzēšanas atzīmes
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite kļūmes gadījumā izmet izņēmumu, tāpēc šeit rakstīšana jau ir apņemta
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Datu bāzes partijas rakstīšana
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Viena LevelDB partija
-
-    // 1. Atzīmēt pārejas stāvokli
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Rakstīt visas monētu izmaiņas
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Atzīmēt konsekventu stāvokli
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMĀRA APŅEMŠANA
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Piešķīrumi rakstīti atsevišķi, bet tajā pašā datu bāzes transakcijas kontekstā
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Atzīmēt pārejas stāvokli
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Rakstīt visas monētu izmaiņas (lielas skalošanas tiek sadalītas vairākās partijās)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Pievienot piešķīrumu izmaiņas pēdējai partijai
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Atzīmēt konsekventu stāvokli
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. APŅEMŠANA (kļūmes gadījumā izmet izņēmumu)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // (plot, height, txid) ierakstu atslēgu kopa
+{
+    // Rakstīt vēstures ierakstus, izlaižot ierakstus, kas tūlīt tiks dzēsti
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Dzēst ar dzēšanas atzīmi atzīmētos ierakstus; katra atzīme norāda savu fizisko ierakstu
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementācija:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementācija:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Atomitātes garantijas
 
-✅ **Kas ir atomārs:**
-- Visas monētu izmaiņas blokā tiek rakstītas atomāri
-- Visas piešķīrumu izmaiņas blokā tiek rakstītas atomāri
-- Datu bāze paliek konsekventa pēc avārijām
-
-⚠️ **Pašreizējais ierobežojums:**
-- Monētas un piešķīrumi tiek rakstīti **atsevišķās** LevelDB partijas operācijās
-- Abas operācijas notiek `view.Flush()` laikā, bet ne vienā atomārā rakstīšanā
-- Praksē: Abas partijas pabeidzas ātri pirms diska fsync
-- Risks ir minimāls: Abas būtu jāatkārto no tā paša bloka avārijas atgūšanas laikā
-
-**Piezīme:** Tas atšķiras no sākotnējā arhitektūras plāna, kas paredzēja vienu apvienotu partiju. Pašreizējā implementācija izmanto divas partijas, bet saglabā konsekvenci caur Bitcoin Core esošajiem avārijas atgūšanas mehānismiem (DB_HEAD_BLOCKS marķieris).
+- Piešķīrumu ieraksti un dzēšanas nonāk pēdējā monētu partijā un tiek apņemti atomāri kopā ar `DB_BEST_BLOCK` marķieri
+- Monētas un piešķīrumi nekad netiek rakstīti atsevišķās operācijās
+- Ja skalošana tiek pārtraukta, Bitcoin Core `DB_HEAD_BLOCKS` avārijas atgūšana atkārto skartos blokus, atjaunojot gan monētas, gan piešķīrumus no bloku datiem (`ApplyAssignmentEffectsForReplay` failā `src/pocx/assignments/replay.cpp`)
 
 ## Reorganizāciju apstrāde
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Piešķīrumu kešatmiņas
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plotfails → gaidošie piešķīrumu ieraksti
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Izsekot modificētos plotfailus
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Izsekot dzēšanas
-    mutable size_t cachedAssignmentsUsage{0};  // Atmiņas izsekošana
+    mutable DeletedAssignmentsSet deletedAssignments;      // Dzēšanas atzīmes: ieraksti (plot, height, txid), kas jādzēš skalošanas laikā
+    mutable size_t cachedAssignmentsUsage{0};              // Atmiņas izsekošana
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Atcelt dzēšanas atzīmi tam pašam fiziskajam ierakstam (darījums atkārtoti iekļauts blokā tajā pašā augstumā)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Izņemt ierakstu no pendingAssignments, ja tas tur ir
+        // 2. Ar dzēšanas atzīmi atzīmēt katru jau noskaloto ierakstu ar šo txid pēc tā fiziskās atslēgas
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Ierakstīt žurnālā brīdinājumu, ja piešķīrums nav atrasts nevienā no abām vietām
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Aizstāt esošo gaidošo ierakstu ar šo txid uz vietas (saglabā vienu
+        // ierakstu uz plotfailu un txid); pievienot tikai tad, ja tāda nav
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Atgriež pašreizējo piešķīruma statusu plotfaila adresei:
+Atgriež apstiprināto piešķīruma statusu plotfaila adresei pašreizējā virsotnē vai neobligātajā augstumā `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Atgriež pašreizējo piešķīruma statusu plotfaila adresei:
 }
 ```
 
+- Atsauktam piešķīrumam papildus tiek norādīti `revocation_txid`, `revocation_height` un `revocation_effective_height`
+- Plotfailam bez piešķīruma tiek atgriezts `has_assignment: false`, `state: "UNASSIGNED"` un tukšs `forging_address`
+- Ja `height` nav norādīts un mempool satur neapstiprinātu piešķīrumu vai atsaukšanu šim plotfailam, tiek pievienots `pending` objekts: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` tikai piešķīrumiem). Visi pārējie lauki joprojām atspoguļo apstiprināto stāvokli.
+
 **Implementācija:** `src/pocx/rpc/assignments.cpp`
 
 ### Maciņa komandas (nepieciešams maciņš)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Izveido piešķīruma darījumu:
 - Automātiski izvēlas lielāko UTXO no plotfaila adreses, lai pierādītu īpašumtiesības
-- Veido darījumu ar OP_RETURN + atlikuma izvadi
+- Veido darījumu ar OP_RETURN + atlikuma izvadi (atlikums tiek izlaists, ja tas būtu putekļi)
 - Paraksta ar plotfaila īpašnieka atslēgu
 - Pārraida tīklā
+
+Atgriež `txid`, `hex`, `plot_address` un `forging_address`. Neobligātais `fee_rate` ir norādīts BTCX/kvB.
 
 **Implementācija:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Izveido atsaukšanas darījumu:
 - Automātiski izvēlas lielāko UTXO no plotfaila adreses, lai pierādītu īpašumtiesības
-- Veido darījumu ar OP_RETURN + atlikuma izvadi
+- Veido darījumu ar OP_RETURN + atlikuma izvadi (atlikums tiek izlaists, ja tas būtu putekļi)
 - Paraksta ar plotfaila īpašnieka atslēgu
 - Pārraida tīklā
 
+Atgriež `txid`, `hex` un `plot_address`.
+
 **Implementācija:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Noraidītie darījumi
+
+Ja lokālais mempool darījumu nepieņem (piemēram, `plot-not-available-for-assignment`, `cannot-revoke-inactive` vai mempool konflikts), abas komandas beidzas ar kļūdu `RPC_TRANSACTION_REJECTED` un maciņš darījumu pamet (abandon), tāpēc tā ievades atkal ir tērējamas un tas vēlāk netiek iesniegts atkārtoti. Ar `-walletbroadcast=0` darījums tiek tikai ierakstīts maciņā un pārbaude netiek veikta.
 
 ### Maciņa darījumu izveide
 
@@ -653,18 +660,18 @@ Maciņa darījumu izveides process:
 
 ```cpp
 1. Parsēt un validēt adreses (jābūt P2WPKH bech32)
-2. Atrast lielāko UTXO no plotfaila adreses (pierāda īpašumtiesības)
-3. Izveidot pagaidu darījumu ar fiktīvu izvadi
-4. Parakstīt darījumu (iegūt precīzu izmēru ar liecības datiem)
-5. Aizvietot fiktīvo izvadi ar OP_RETURN
-6. Pielāgot maksas proporcionāli, balstoties uz izmēra izmaiņām
-7. Atkārtoti parakstīt gala darījumu
-8. Pārraidīt tīklā
+2. Izveidot OP_RETURN izvadi
+3. Noteikt maksas likmi; tiek izmantotas tikai apstiprinātas monētas
+4. Sākt ar lielāko UTXO no plotfaila adreses (pierāda īpašumtiesības)
+5. Pievienot papildu plotfaila ievades, pēc tam citas maciņa ievades, līdz maksa ir segta
+6. Pievienot atlikuma izvadi vai iztikt bez atlikuma, ja tas būtu putekļi
+7. Parakstīt vienreiz ar SIGHASH_ALL
+8. RPC apņem (commit) un pārraida darījumu
 ```
 
 **Galvenā atziņa:** Maciņam jātērē no plotfaila adreses, lai pierādītu īpašumtiesības, tāpēc tas automātiski piespiež monētu izvēli no šīs adreses.
 
-**Implementācija:** `src/pocx/assignments/transactions.cpp`
+**Implementācija:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Failu struktūra
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Piešķīrumu efektu reorganizācija/atkārtošana
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorganizācijas ceļš)
     │   ├── transactions.h         # Maciņa darījumu izveides API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment maciņa funkcijas
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Mezgla RPC komandas (bez maciņa)
@@ -731,19 +738,6 @@ Kur n = piešķīrumu skaits plotfailam (parasti mazs, < 10)
 
 ## Pašreizējie ierobežojumi un nākotnes darbs
 
-### Atomitātes ierobežojums
-
-**Pašreizējais:** Monētas un piešķīrumi tiek rakstīti atsevišķās LevelDB partijās `view.Flush()` laikā
-
-**Ietekme:** Teorētisks nekonsekvences risks, ja avārija notiek starp partijām
-
-**Mazināšana:**
-- Abas partijas pabeidzas ātri pirms fsync
-- Bitcoin Core avārijas atgūšana izmanto DB_HEAD_BLOCKS marķieri
-- Praksē: Nekad nav novērots testēšanā
-
-**Nākotnes uzlabojums:** Apvienot vienā LevelDB partijas operācijā
-
 ### Piešķīrumu vēstures apgriešana
 
 **Pašreizējais:** Visi piešķīrumi tiek glabāti bezgalīgi
@@ -777,22 +771,23 @@ Kur n = piešķīrumu skaits plotfailam (parasti mazs, < 10)
 
 ### Piešķīruma izveides noteikumi
 
-1. **Īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku
+1. **Īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku (P2WPKH ievade no plotfaila adreses, vienkāršs SIGHASH_ALL)
 2. **Stāvoklis:** Plotfailam jābūt UNASSIGNED vai REVOKED stāvoklī
 3. **Formāts:** Derīgs OP_RETURN ar POCX marķieri + 2x 20 baitu adreses
-4. **Unikalitāte:** Viens aktīvs piešķīrums uz plotfailu vienlaicīgi
+4. **Unikalitāte:** Viens aktīvs piešķīrums uz plotfailu vienlaicīgi, un ne vairāk kā viens piešķīrums uz plotfailu blokā
 
 ### Atsaukšanas noteikumi
 
-1. **Īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku
-2. **Eksistence:** Piešķīrumam jāeksistē un nav jābūt jau atsauktam
+1. **Īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku (P2WPKH ievade no plotfaila adreses, vienkāršs SIGHASH_ALL)
+2. **Stāvoklis:** Plotfailam jābūt ASSIGNED stāvoklī (nevis ASSIGNING, REVOKING vai REVOKED)
 3. **Formāts:** Derīgs OP_RETURN ar XCOP marķieri + 20 baitu adrese
+4. **Unikalitāte:** Ne vairāk kā viena atsaukšana uz plotfailu blokā, un neviena plotfailam, kas piešķirts tajā pašā blokā
 
 ### Aktivizācijas noteikumi
 
 - **Piešķīruma aktivizācija:** `assignment_height + nForgingAssignmentDelay`
 - **Atsaukšanas aktivizācija:** `revocation_height + nForgingRevocationDelay`
-- **Aizkaves:** Konfigurējamas katram tīklam (piem., 30 bloki = ~1 stunda ar 2 minūšu bloka laiku)
+- **Aizkaves:** Konfigurējamas katram tīklam (mainnet/testnet: 30 bloki ≈ 1 stunda piešķīrumiem, 720 bloki ≈ 1 diena atsaukšanām; regtest: 4 un 8)
 
 ### Bloka validācija
 

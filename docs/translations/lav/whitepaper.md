@@ -209,17 +209,17 @@ Apliecinājums iegulst visu konsensusa ziņā būtisko informāciju, kas nepieci
 
 ### 4.2 Ģenerēšanas parakstu ķēde
 
-Ģenerēšanas paraksts nodrošina neprognozējamību, kas nepieciešama drošai Proof of Capacity rakšanai. Katrs bloks iegūst savu ģenerēšanas parakstu no iepriekšējā bloka paraksta un parakstītāja, nodrošinot, ka raktuvnieki nevar paredzēt nākotnes izaicinājumus vai iepriekš aprēķināt izdevīgus plota reģionus:
+Ģenerēšanas paraksts nodrošina neprognozējamību, kas nepieciešama drošai Proof of Capacity rakšanai. Katrs bloks iegūst savu ģenerēšanas parakstu no iepriekšējā bloka ģenerēšanas paraksta un plota konta, nodrošinot, ka raktuvnieki nevar paredzēt nākotnes izaicinājumus vai iepriekš aprēķināt izdevīgus plota reģionus:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Tas rada secību kriptogrāfiski stipru, no raktuvnieka atkarīgu entropijas vērtību. Tā kā raktuvnieka account ID nav zināma, līdz iepriekšējais bloks ir publicēts, neviens dalībnieks nevar paredzēt nākotnes scoop izvēles. Tas novērš selektīvu iepriekšaprēķināšanu vai stratēģisku plotēšanu un nodrošina, ka katrs bloks ievieš patiesi svaigu rakšanas darbu.
+Kur `account_id` ir iepriekšējā bloka apliecinājumā ierakstītais plota konts — plota īpašnieka publiskās atslēgas 20 baitu HASH160, kas nav atkarīgs no kalšanas piešķiršanas. Tas rada secību kriptogrāfiski stipru, no raktuvnieka atkarīgu entropijas vērtību. Tā kā raktuvnieka account ID nav zināma, līdz iepriekšējais bloks ir publicēts, neviens dalībnieks nevar paredzēt nākotnes scoop izvēles. Tas novērš selektīvu iepriekšaprēķināšanu vai stratēģisku plotēšanu un nodrošina, ka katrs bloks ievieš patiesi svaigu rakšanas darbu.
 
 ### 4.3 Kalšanas process
 
 Rakšana PoCX sastāv no saglabāto datu pārveidošanas apliecinājumā, kas pilnībā vadīts no ģenerēšanas paraksta. Lai gan process ir deterministisks, paraksta neprognozējamība nodrošina, ka raktuvnieki nevar sagatavoties iepriekš un tiem atkārtoti jāpiekļūst saviem saglabātajiem plotiem.
 
-**Izaicinājuma atvasināšana (Scoop izvēle):** Raktuvnieks hešē pašreizējo ģenerēšanas parakstu ar bloka augstumu, lai iegūtu scoop indeksu diapazonā 0–4095. Šis indekss nosaka, kurš 64 baitu segments no katra saglabātā nonce piedalās apliecinājumā. Tā kā ģenerēšanas paraksts ir atkarīgs no iepriekšējā bloka parakstītāja, scoop izvēle kļūst zināma tikai bloka publicēšanas brīdī.
+**Izaicinājuma atvasināšana (Scoop izvēle):** Raktuvnieks hešē pašreizējo ģenerēšanas parakstu ar bloka augstumu, lai iegūtu scoop indeksu diapazonā 0–4095. Šis indekss nosaka, kurš 64 baitu segments no katra saglabātā nonce piedalās apliecinājumā. Tā kā ģenerēšanas paraksts ir atkarīgs no iepriekšējā bloka plota konta, scoop izvēle kļūst zināma tikai bloka publicēšanas brīdī.
 
 **Apliecinājuma novērtēšana (Kvalitātes aprēķins):** Katram nonce plotā raktuvnieks izgūst izvēlēto scoop un hešē to kopā ar ģenerēšanas parakstu, lai iegūtu kvalitāti — 64 bitu vērtību, kuras lielums nosaka raktuvnieka konkurētspēju. Zemāka kvalitāte atbilst labākam apliecinājumam.
 
@@ -245,13 +245,13 @@ PoCX regulē bloku ražošanu, izmantojot bāzes mērķi — apgrieztu sarežģ�
 
 Sarežģītība tiek pielāgota katrā blokā, izmantojot izmērīto laiku starp nesenajiem blokiem salīdzinājumā ar mērķa intervālu. Šī biežā pielāgošana ir nepieciešama, jo krātuves ietilpību var pievienot vai noņemt ātri — atšķirībā no Bitcoin heš jaudas, kas mainās lēnāk.
 
-Pielāgošana seko diviem vadošajiem ierobežojumiem: **Pakāpeniskums** — katram blokam izmaiņas ir ierobežotas (±20% maksimums), lai izvairītos no svārstībām vai manipulācijām; **Nostiprināšana** — bāzes mērķis nevar pārsniegt savu ģenēzes vērtību, novēršot tīkla sarežģītības pazemināšanu zem sākotnējiem drošības pieņēmumiem.
+Pielāgošana seko diviem vadošajiem ierobežojumiem: **Pakāpeniskums** — izmērītais laika posms tiek ierobežots robežās no puses līdz divkāršam mērķa laika posmam, un katram blokam izmaiņas ir ierobežotas (±20% maksimums), lai izvairītos no svārstībām vai manipulācijām; **Nostiprināšana** — bāzes mērķis nevar pārsniegt savu ģenēzes vērtību, novēršot tīkla sarežģītības pazemināšanu zem sākotnējiem drošības pieņēmumiem.
 
 ### 4.6 Bloka derīgums
 
 Bloks PoCX ir derīgs, kad tas uzrāda verificējamu no krātuves iegūtu apliecinājumu, kas saskan ar konsensusa stāvokli. Validatori neatkarīgi pārrēķina scoop izvēli, iegūst paredzamo kvalitāti no iesniegtā nonce un plota metadatiem, pielieto Time Bending transformāciju un apstiprina, ka raktuvniekam bija tiesības kalt bloku deklarētajā laikā.
 
-Konkrēti, derīgam blokam nepieciešams: termiņš kopš vecākbloka ir beidzies; iesniegtā kvalitāte sakrīt ar aprēķināto kvalitāti apliecinājumam; mērogošanas līmenis atbilst tīkla minimumam; ģenerēšanas paraksts sakrīt ar paredzamo vērtību; bāzes mērķis sakrīt ar paredzamo vērtību; bloka paraksts nāk no efektīvā parakstītāja; un coinbase maksā uz efektīvā parakstītāja adresi.
+Konkrēti, derīgam blokam nepieciešams: termiņš kopš vecākbloka ir beidzies; iesniegtā kvalitāte sakrīt ar aprēķināto kvalitāti apliecinājumam; mērogošanas līmenis ir pieņemtajā diapazonā (tīkla minimums vai vienu līmeni augstāk); ģenerēšanas paraksts sakrīt ar paredzamo vērtību; bāzes mērķis sakrīt ar paredzamo vērtību; un bloka paraksts nāk no efektīvā parakstītāja. Coinbase saņēmējs nav šo noteikumu daļa: pēc noklusējuma kalšanas mezgls maksā vienu izvadi efektīvajam parakstītājam, un pūls tā vietā var norādīt izmaksu sadalījumu, kura atlikums nonāk pie efektīvā parakstītāja.
 
 ---
 
@@ -261,9 +261,9 @@ Konkrēti, derīgam blokam nepieciešams: termiņš kopš vecākbloka ir beidzie
 
 Kalšanas piešķiršana ļauj plotu īpašniekiem deleģēt bloku kalšanas pilnvaras, nekad nenododot savu plotu īpašumtiesības. Šis mehānisms nodrošina pūla rakšanu un aukstās krātuves iestatījumus, vienlaikus saglabājot PoCX drošības garantijas.
 
-Pūla rakšanā plotu īpašnieki var pilnvarot pūlu kalt blokus viņu vārdā. Pūls komplektē blokus un sadala atlīdzības, bet tas nekad neiegūst turējuma tiesības pār pašiem plotiem. Deleģēšana ir atceļama jebkurā laikā, un plotu īpašnieki paliek brīvi pamest pūlu vai mainīt konfigurācijas bez plotēšanas atkārtošanas.
+Pūla rakšanā plotu īpašnieki var pilnvarot pūlu kalt blokus viņu vārdā. Pūls komplektē blokus un sadala atlīdzības, bet tas nekad neiegūst turējuma tiesības pār pašiem plotiem. Deleģēšana ir atceļama, tiklīdz piešķiršana ir aktīva, un plotu īpašnieki paliek brīvi pamest pūlu vai mainīt konfigurācijas bez plotēšanas atkārtošanas.
 
-Piešķiršana arī atbalsta skaidru nodalījumu starp aukstajām un karstajām atslēgām. Privātā atslēga, kas kontrolē plotu, var palikt bezsaistē, kamēr atsevišķa kalšanas atslēga — kas glabājas tiešsaistes mašīnā — veido blokus. Tādējādi kalšanas atslēgas kompromitēšana apdraud tikai kalšanas pilnvaras, nevis īpašumtiesības. Plots paliek drošībā, un piešķiršanu var atsaukt, nekavējoties aizverot drošības plaisu.
+Piešķiršana arī atbalsta skaidru nodalījumu starp aukstajām un karstajām atslēgām. Privātā atslēga, kas kontrolē plotu, var palikt bezsaistē, kamēr atsevišķa kalšanas atslēga — kas glabājas tiešsaistes mašīnā — veido blokus. Tādējādi kalšanas atslēgas kompromitēšana apdraud tikai kalšanas pilnvaras, nevis īpašumtiesības. Plots paliek drošībā, un piešķiršanu var atsaukt, un tas izbeidz kalšanas atslēgas pilnvaras, tiklīdz ir pagājusi atsaukšanas aizkave.
 
 Tādējādi kalšanas piešķiršana nodrošina operacionālu elastību, vienlaikus uzturot principu, ka kontrole pār saglabāto ietilpību nekad nedrīkst tikt nodota starpniekiem.
 
@@ -279,11 +279,11 @@ Piešķiršanas stāvoklis tiek uzturēts konsensusa slāņa struktūrā paralē
 
 ### 5.3 Validācijas noteikumi
 
-Katram blokam validatori nosaka efektīvo parakstītāju — adresi, kurai jāparaksta bloks un jāsaņem coinbase atlīdzība. Šis parakstītājs ir atkarīgs tikai no piešķiršanas stāvokļa bloka augstumā.
+Katram blokam validatori nosaka efektīvo parakstītāju — adresi, kurai jāparaksta bloks un kura pēc noklusējuma saņem coinbase atlīdzību. Šis parakstītājs ir atkarīgs tikai no piešķiršanas stāvokļa bloka augstumā.
 
 Ja piešķiršana nepastāv vai piešķiršana vēl nav pabeigusi savu aktivizācijas fāzi, plota īpašnieks paliek efektīvais parakstītājs. Kad piešķiršana kļūst aktīva, piešķirtajai kalšanas adresei ir jāparaksta. Atsaukšanas laikā kalšanas adrese turpina parakstīt, līdz atsaukšanas aizkave beidzas. Tikai tad pilnvaras atgriežas pie plota īpašnieka.
 
-Validatori nodrošina, ka bloka paraksts ir izveidots no efektīvā parakstītāja, ka coinbase maksā uz to pašu adresi un ka visas pārejas seko noteiktajām aktivizācijas un atsaukšanas aizkavēm. Tikai plota īpašnieks var izveidot vai atsaukt piešķiršanas; kalšanas atslēgas nevar modificēt vai paplašināt savas atļaujas.
+Validatori nodrošina, ka bloka paraksts ir izveidots no efektīvā parakstītāja un ka visas pārejas seko noteiktajām aktivizācijas un atsaukšanas aizkavēm. Coinbase saņēmēju konsenss nepārbauda: pēc noklusējuma kalšanas mezgls maksā vienu izvadi efektīvajam parakstītājam, un neobligāts izmaksu sadalījums var uzskaitīt papildu izvades, bet atlikums nonāk pie efektīvā parakstītāja. Tikai plota īpašnieks var izveidot vai atsaukt piešķiršanas; kalšanas atslēgas nevar modificēt vai paplašināt savas atļaujas.
 
 Tādējādi kalšanas piešķiršana ievieš elastīgu deleģēšanu bez uzticēšanās ieviešanas. Pamatā esošās ietilpības īpašumtiesības vienmēr paliek kriptogrāfiski piesaistītas plota īpašniekam, kamēr kalšanas pilnvaras var tikt deleģētas, rotētas vai atsauktas atbilstoši operacionālajām vajadzībām.
 
@@ -310,7 +310,7 @@ Reizinātāja kolonna ir izteikta attiecībā pret nenostiprināto **POC2** bāz
 
 Raktuvnieki pēc izvēles var sagatavot plotus, kas pārsniedz pašreizējo minimumu par vienu līmeni, ļaujot viņiem plānot uz priekšu un izvairīties no tūlītējiem jauninājumiem, kad tīkls pāriet uz nākamo ēru. Šis neobligātais solis nesniedz papildu priekšrocības bloka varbūtības ziņā — tas tikai ļauj gludāku operacionālu pāreju.
 
-Bloki, kas satur apliecinājumus zem minimālā mērogošanas līmeņa to augstumam, tiek uzskatīti par nederīgiem. Validatori pārbauda deklarēto mērogošanas līmeni apliecinājumā pret pašreizējo tīkla prasību konsensusa validācijas laikā, nodrošinot, ka visi iesaistītie raktuvnieki atbilst mainīgajām drošības prasībām.
+Bloki, kas satur apliecinājumus zem minimālā mērogošanas līmeņa to augstumam vai vairāk nekā vienu līmeni virs tā, tiek uzskatīti par nederīgiem. Validatori pārbauda deklarēto mērogošanas līmeni apliecinājumā pret pašreizējo tīkla prasību konsensusa validācijas laikā, nodrošinot, ka visi iesaistītie raktuvnieki atbilst mainīgajām drošības prasībām.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX nodala konsensusa kritiskās operācijas no resursu ietilpīgajiem rakšana
 
 ### 7.1 Rakšanas RPC saskarne
 
-Raktuvnieki mijiedarbojas ar mezglu caur minimālu RPC izsaukumu kopu. get_mining_info RPC nodrošina pašreizējo bloka augstumu, ģenerēšanas parakstu, bāzes mērķi, mērķa termiņu un pieņemamo plota mērogošanas līmeņu diapazonu. Izmantojot šo informāciju, raktuvnieki aprēķina kandidātu nonce. submit_nonce RPC ļauj raktuvniekiem iesniegt ierosinātus risinājumus, ietverot plota identifikatoru, nonce indeksu, mērogošanas līmeni un raktuvnieka kontu. Mezgls novērtē iesniegumu un atbild ar aprēķināto termiņu, ja apliecinājums ir derīgs.
+Raktuvnieki mijiedarbojas ar mezglu caur minimālu RPC izsaukumu kopu. get_mining_info RPC nodrošina pašreizējo bloka augstumu, ģenerēšanas parakstu, bāzes mērķi, mērķa kvalitāti, pašreizējās ķēdes virsotnes hešu un pieņemamo plota mērogošanas līmeņu diapazonu. Izmantojot šo informāciju, raktuvnieki aprēķina kandidātu nonce. submit_nonce RPC ļauj raktuvniekiem iesniegt ierosinātus risinājumus, ietverot plota identifikatoru, nonce indeksu, mērogošanas līmeni un raktuvnieka kontu. Mezgls novērtē iesniegumu un atbild ar aprēķināto kvalitāti un ar Time Bending pārveidoto termiņu, ja apliecinājums ir derīgs.
 
 ### 7.2 Kalšanas plānotājs
 
-Mezgls uztur kalšanas plānotāju, kas seko ienākošajiem iesniegumiem un saglabā tikai labāko risinājumu katram bloka augstumam. Iesniegtie nonce tiek rindoti ar iebūvētām aizsardzībām pret iesniegumu pārpludināšanu vai pakalpojuma atteikuma uzbrukumiem. Plānotājs gaida, līdz aprēķinātais termiņš beidzas vai pienāk labāks risinājums, kurā brīdī tas komplektē bloku, paraksta to ar efektīvo kalšanas atslēgu un publicē to tīklā.
+Mezgls uztur kalšanas plānotāju, kas seko ienākošajiem iesniegumiem un saglabā tikai labāko risinājumu pašreizējai ķēdes virsotnei. Iesniegtie nonce tiek rindoti ar iebūvētām aizsardzībām pret iesniegumu pārpludināšanu vai pakalpojuma atteikuma uzbrukumiem. Plānotājs gaida, līdz aprēķinātais termiņš beidzas vai pienāk labāks risinājums, kurā brīdī tas komplektē bloku, paraksta to ar efektīvo kalšanas atslēgu un publicē to tīklā.
 
 ### 7.3 Aizsardzības kalšana
 
@@ -356,7 +356,7 @@ Visbeidzot, ietilpības uzbrukumus ir krietni grūtāk īrēt nekā heš jaudas 
 
 Laiks spēlē kritiskāku lomu Proof of Capacity nekā Proof of Work. PoW laika zīmogi galvenokārt ietekmē sarežģītības pielāgošanu; PoC tie nosaka, vai raktuvnieka termiņš ir beidzies un tādējādi vai bloks ir tiesīgs kalšanai. Termiņi tiek mērīti attiecībā pret vecākbloka laika zīmogu, bet mezgla lokālais pulkstenis tiek izmantots, lai spriestu, vai ienākošais bloks ir pārāk tālu nākotnē. Šī iemesla dēļ PoCX uzliek stingru laika zīmogu toleranci: bloki nedrīkst atšķirties vairāk par 15 sekundēm no mezgla lokālā pulksteņa (salīdzinājumā ar Bitcoin 2 stundu logu). Šis ierobežojums darbojas abos virzienos — bloki pārāk tālu nākotnē tiek noraidīti, un mezgli ar lēniem pulksteņiem var nepareizi noraidīt derīgus ienākošos blokus.
 
-Tāpēc mezgliem vajadzētu sinhronizēt savus pulksteņus, izmantojot NTP vai līdzvērtīgu laika avotu. PoCX apzināti izvairās no paļaušanās uz tīkla iekšējiem laika avotiem, lai neļautu uzbrucējiem manipulēt uztverto tīkla laiku. Mezgli uzrauga savu nobīdi un izdod brīdinājumus, ja lokālais pulkstenis sāk novirzīties no neseno bloku laika zīmogiem.
+Tāpēc mezgliem vajadzētu sinhronizēt savus pulksteņus, izmantojot NTP vai līdzvērtīgu laika avotu. PoCX apzināti izvairās no paļaušanās uz tīkla iekšējiem laika avotiem, lai neļautu uzbrucējiem manipulēt uztverto tīkla laiku. Mezgli uzrauga savu nobīdi un izdod brīdinājumu, ja lokālais pulkstenis par vairāk nekā 10 sekundēm atšķiras no vienaudžu pulksteņu mediānas; šis salīdzinājums ir tikai informatīvs un nekad nekoriģē validācijā izmantoto laiku.
 
 Pulksteņa paātrināšana — ātra lokālā pulksteņa palaišana, lai kaltu nedaudz agrāk — sniedz tikai marginālu labumu. Atļautās tolerances robežās aizsardzības kalšana (7.3. sadaļa) nodrošina, ka raktuvnieks ar labāku risinājumu nekavējoties publicēs, ieraugot zemāku agrīnu bloku. Ātrs pulkstenis palīdz raktuvniekam publicēt jau uzvarošu risinājumu dažas sekundes agrāk; tas nevar pārvērst zemāku apliecinājumu uzvarošā.
 

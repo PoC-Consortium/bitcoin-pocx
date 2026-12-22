@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Tương tự Bitcoin Core**:
 - **CPU**: Bộ xử lý x86_64 hiện đại
 - **Bộ nhớ**: 4-8 GB RAM
-- **Lưu trữ**: Chuỗi mới, hiện đang trống (có thể tăng ~4 lần nhanh hơn Bitcoin do khối 2 phút và cơ sở dữ liệu ủy quyền)
+- **Lưu trữ**: Chuỗi mới, vẫn còn nhỏ (có thể tăng ~5 lần nhanh hơn Bitcoin do khối 2 phút và cơ sở dữ liệu ủy quyền)
 - **Mạng**: Kết nối internet ổn định
 - **Đồng hồ**: Khuyến nghị đồng bộ NTP để hoạt động tối ưu
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (cần -DBUILD_GUI=ON cho bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

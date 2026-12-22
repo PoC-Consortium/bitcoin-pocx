@@ -209,17 +209,17 @@ Uthibitisho unaingiza taarifa zote muhimu za makubaliano zinazohitajika na wathi
 
 ### 4.2 Mnyororo wa Generation Signature
 
-Saini ya uzalishaji inatoa kutotabirika kunakohitajika kwa uchimbaji salama wa Proof of Capacity. Kila block inapata saini yake ya uzalishaji kutoka kwa saini na msainiaji wa block iliyotangulia, kuhakikisha kuwa wachimbaji hawawezi kutabiri changamoto za baadaye au kuhesabu mapema maeneo ya plot yenye faida:
+Saini ya uzalishaji inatoa kutotabirika kunakohitajika kwa uchimbaji salama wa Proof of Capacity. Kila block inapata saini yake ya uzalishaji kutoka kwa saini ya uzalishaji na akaunti ya plot ya block iliyotangulia, kuhakikisha kuwa wachimbaji hawawezi kutabiri changamoto za baadaye au kuhesabu mapema maeneo ya plot yenye faida:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Hii inazalisha mfuatano wa thamani za entropy zenye nguvu za kriptografia, zinazotegemea mchimbaji. Kwa sababu funguo ya umma ya mchimbaji haijulikani hadi block iliyotangulia ichapishwe, hakuna mshiriki anayeweza kutabiri uchaguzi wa scoop za baadaye. Hii inazuia kuhesabu mapema kwa kuchagua au kupanga plot kwa kimkakati na inahakikisha kuwa kila block inaanzisha kazi ya uchimbaji mpya kweli.
+Ambapo `account_id` ni akaunti ya plot iliyorekodiwa katika uthibitisho wa block iliyotangulia—HASH160 ya baiti 20 ya funguo ya umma ya mmiliki wa plot, isiyotegemea ugawaji wowote wa uundaji. Hii inazalisha mfuatano wa thamani za entropy zenye nguvu za kriptografia, zinazotegemea mchimbaji. Kwa sababu funguo ya umma ya mchimbaji haijulikani hadi block iliyotangulia ichapishwe, hakuna mshiriki anayeweza kutabiri uchaguzi wa scoop za baadaye. Hii inazuia kuhesabu mapema kwa kuchagua au kupanga plot kwa kimkakati na inahakikisha kuwa kila block inaanzisha kazi ya uchimbaji mpya kweli.
 
 ### 4.3 Mchakato wa Uundaji
 
 Uchimbaji katika PoCX unajumuisha kubadilisha data iliyohifadhiwa kuwa uthibitisho unaodhibitiwa kabisa na saini ya uzalishaji. Ingawa mchakato unabainishwa, kutotabirika kwa saini kunahakikisha kuwa wachimbaji hawawezi kujiandaa mapema na lazima wapate tena na tena plot zao zilizohifadhiwa.
 
-**Upatikanaji wa Changamoto (Uchaguzi wa Scoop):** Mchimbaji anahesabu hash ya saini ya sasa ya uzalishaji na urefu wa block kupata fahirisi ya scoop katika mipaka ya 0–4095. Fahirisi hii inabainisha ni sehemu ipi ya baiti 64 ya kila nonce iliyohifadhiwa inayoshiriki katika uthibitisho. Kwa sababu saini ya uzalishaji inategemea msainiaji wa block iliyotangulia, uchaguzi wa scoop unajulikana tu wakati wa kuchapishwa kwa block.
+**Upatikanaji wa Changamoto (Uchaguzi wa Scoop):** Mchimbaji anahesabu hash ya saini ya sasa ya uzalishaji na urefu wa block kupata fahirisi ya scoop katika mipaka ya 0–4095. Fahirisi hii inabainisha ni sehemu ipi ya baiti 64 ya kila nonce iliyohifadhiwa inayoshiriki katika uthibitisho. Kwa sababu saini ya uzalishaji inategemea akaunti ya plot ya block iliyotangulia, uchaguzi wa scoop unajulikana tu wakati wa kuchapishwa kwa block.
 
 **Tathmini ya Uthibitisho (Hesabu ya Ubora):** Kwa kila nonce katika plot, mchimbaji anapata scoop iliyochaguliwa na kuihesabu pamoja na saini ya uzalishaji kupata ubora—thamani ya biti 64 ambayo ukubwa wake unabainisha ushindani wa mchimbaji. Ubora mdogo unalingana na uthibitisho bora.
 
@@ -245,13 +245,13 @@ PoCX inadhibiti uzalishaji wa block kwa kutumia lengo la msingi, kipimo cha ugum
 
 Ugumu unarekebisha kila block kwa kutumia muda uliohesabiwa kati ya block za karibuni ikilinganishwa na muda wa lengo. Urekebishaji huu wa mara kwa mara ni muhimu kwa sababu uwezo wa kuhifadhi unaweza kuongezwa au kuondolewa haraka—tofauti na nguvu ya hash ya Bitcoin, inayobadilika polepole zaidi.
 
-Urekebishaji unafuata vikwazo viwili vya kuongoza: **Taratibu**—mabadiliko kwa kila block yamepunguzwa (±20% upeo) ili kuepuka oscillation au udanganyifu; **Uimarishaji**—lengo la msingi haliwezi kuzidi thamani yake ya genesis, kuzuia mtandao kupunguza kamwe ugumu chini ya mawazo ya awali ya usalama.
+Urekebishaji unafuata vikwazo viwili vya kuongoza: **Taratibu**—muda uliopimwa unawekewa mipaka kati ya nusu na mara mbili ya lengo lake, na mabadiliko kwa kila block yamepunguzwa (±20% upeo) ili kuepuka oscillation au udanganyifu; **Uimarishaji**—lengo la msingi haliwezi kuzidi thamani yake ya genesis, kuzuia mtandao kupunguza kamwe ugumu chini ya mawazo ya awali ya usalama.
 
 ### 4.6 Uhalali wa Block
 
 Block katika PoCX ni halali inapotoa uthibitisho unaotokana na kuhifadhi unaothibitishika kulingana na hali ya makubaliano. Wathibitishaji wanahesabu upya kwa uhuru uchaguzi wa scoop, wanapata ubora unaotarajiwa kutoka kwa nonce iliyowasilishwa na metadata ya plot, wanatumia mabadiliko ya Time Bending, na wanathibitisha kuwa mchimbaji alikuwa na haki ya kuunda block wakati uliotangazwa.
 
-Kwa usahihi, block halali inahitaji: tarehe ya mwisho imepita tangu block ya mzazi; ubora uliowasilishwa unalingana na ubora uliohesabiwa kwa uthibitisho; kiwango cha ukadiriaji kinakidhi kiwango cha chini cha mtandao; saini ya uzalishaji inalingana na thamani inayotarajiwa; lengo la msingi linalingana na thamani inayotarajiwa; saini ya block inatoka kwa msainiaji anayefanya kazi; na coinbase inalipa kwa anwani ya msainiaji anayefanya kazi.
+Kwa usahihi, block halali inahitaji: tarehe ya mwisho imepita tangu block ya mzazi; ubora uliowasilishwa unalingana na ubora uliohesabiwa kwa uthibitisho; kiwango cha ukadiriaji kiko ndani ya mipaka inayokubalika (kiwango cha chini cha mtandao au kiwango kimoja juu yake); saini ya uzalishaji inalingana na thamani inayotarajiwa; lengo la msingi linalingana na thamani inayotarajiwa; na saini ya block inatoka kwa msainiaji anayefanya kazi. Mahali coinbase inapolipwa si sehemu ya sheria hizi: kwa chaguo-msingi node inayounda inalipa tokeo moja kwa msainiaji anayefanya kazi, na pool inaweza badala yake kubainisha mgawanyo wa malipo ambao salio lake linakwenda kwa msainiaji anayefanya kazi.
 
 ---
 
@@ -261,9 +261,9 @@ Kwa usahihi, block halali inahitaji: tarehe ya mwisho imepita tangu block ya mza
 
 Ugawaji wa uundaji unaruhusu wamiliki wa plot kuwakalisha mamlaka ya kuunda block bila kuachia kamwe umiliki wa plot zao. Utaratibu huu unawezesha uchimbaji wa pool na usanidi wa kuhifadhi baridi huku ukihifadhi dhamana za usalama za PoCX.
 
-Katika uchimbaji wa pool, wamiliki wa plot wanaweza kuidhinisha pool kuunda block kwa niaba yao. Pool inapanga block na kusambaza zawadi, lakini kamwe haipati uhifadhi wa plot zenyewe. Uwakilishaji unaweza kubatilishwa wakati wowote, na wamiliki wa plot wanabaki huru kuondoka kwenye pool au kubadilisha usanidi bila kuunda upya plot.
+Katika uchimbaji wa pool, wamiliki wa plot wanaweza kuidhinisha pool kuunda block kwa niaba yao. Pool inapanga block na kusambaza zawadi, lakini kamwe haipati uhifadhi wa plot zenyewe. Uwakilishaji unaweza kubatilishwa mara tu ugawaji unapokuwa hai, na wamiliki wa plot wanabaki huru kuondoka kwenye pool au kubadilisha usanidi bila kuunda upya plot.
 
-Ugawaji pia unasaidia utengano safi kati ya funguo baridi na moto. Funguo ya kibinafsi inayodhibiti plot inaweza kubaki nje ya mtandao, wakati funguo tofauti ya uundaji—iliyohifadhiwa kwenye mashine ya mtandaoni—inazalisha block. Kuvunjwa kwa funguo ya uundaji kwa hivyo kunavunja tu mamlaka ya uundaji, si umiliki. Plot inabaki salama na ugawaji unaweza kubatilishwa, kufunga pengo la usalama mara moja.
+Ugawaji pia unasaidia utengano safi kati ya funguo baridi na moto. Funguo ya kibinafsi inayodhibiti plot inaweza kubaki nje ya mtandao, wakati funguo tofauti ya uundaji—iliyohifadhiwa kwenye mashine ya mtandaoni—inazalisha block. Kuvunjwa kwa funguo ya uundaji kwa hivyo kunavunja tu mamlaka ya uundaji, si umiliki. Plot inabaki salama na ugawaji unaweza kubatilishwa, jambo linalokomesha mamlaka ya funguo ya uundaji mara ucheleweshaji wa ubatilishaji unapopita.
 
 Ugawaji wa uundaji kwa hivyo unatoa kubadilika kwa uendeshaji huku ukihifadhi kanuni kwamba udhibiti wa uwezo wa kuhifadhi hauwezi kamwe kuhamishwa kwa waamuzi.
 
@@ -279,11 +279,11 @@ Hali ya ugawaji inahifadhiwa katika muundo wa tabaka la makubaliano sambamba na 
 
 ### 5.3 Sheria za Uthibitishaji
 
-Kwa kila block, wathibitishaji wanabainisha msainiaji anayefanya kazi—anwani ambayo lazima isaini block na kupokea zawadi ya coinbase. Msainiaji huyu anategemea pekee hali ya ugawaji katika urefu wa block.
+Kwa kila block, wathibitishaji wanabainisha msainiaji anayefanya kazi—anwani ambayo lazima isaini block na ambayo kwa chaguo-msingi inapokea zawadi ya coinbase. Msainiaji huyu anategemea pekee hali ya ugawaji katika urefu wa block.
 
 Ikiwa hakuna ugawaji au ugawaji haujamalizisha bado awamu yake ya uanzishaji, mmiliki wa plot anabaki msainiaji anayefanya kazi. Mara tu ugawaji unapokuwa hai, anwani ya uundaji iliyogawiwa lazima isaini. Wakati wa ubatilishaji, anwani ya uundaji inaendelea kusaini hadi ucheleweshaji wa ubatilishaji umalizike. Tu ndipo mamlaka yanarudishwa kwa mmiliki wa plot.
 
-Wathibitishaji wanatekeleza kuwa saini ya block inazalishwa na msainiaji anayefanya kazi, kuwa coinbase inalipa kwa anwani hiyo hiyo, na kuwa mabadiliko yote yanafuata ucheleweshaji wa uanzishaji na ubatilishaji uliowekwa. Mmiliki wa plot pekee anaweza kuunda au kubatilisha ugawaji; funguo za uundaji haziwezi kurekebisha au kupanua ruhusa zao wenyewe.
+Wathibitishaji wanatekeleza kuwa saini ya block inazalishwa na msainiaji anayefanya kazi na kuwa mabadiliko yote yanafuata ucheleweshaji wa uanzishaji na ubatilishaji uliowekwa. Mahali coinbase inapolipwa hapatekelezwi na makubaliano: kwa chaguo-msingi node inayounda inalipa tokeo moja kwa msainiaji anayefanya kazi, na mgawanyo wa hiari wa malipo unaweza kuorodhesha matokeo zaidi, huku salio lolote likienda kwa msainiaji anayefanya kazi. Mmiliki wa plot pekee anaweza kuunda au kubatilisha ugawaji; funguo za uundaji haziwezi kurekebisha au kupanua ruhusa zao wenyewe.
 
 Ugawaji wa uundaji kwa hivyo unaanzisha uwakilishaji unaobadilika bila kuanzisha uaminifu. Umiliki wa uwezo wa msingi daima unabaki kuunganishwa kwa kriptografia na mmiliki wa plot, wakati mamlaka ya uundaji yanaweza kuwakilishwa, kubadilishwa, au kubatilishwa kadri mahitaji ya uendeshaji yanavyobadilika.
 
@@ -310,7 +310,7 @@ Safu ya kizidishio imeonyeshwa ikilinganishwa na msingi wa **POC2** usioimarishw
 
 Wachimbaji wanaweza kwa hiari kuandaa plot zinazozidi kiwango cha sasa cha chini kwa kiwango kimoja, kuwaruhusu kupanga mapema na kuepuka maboresho ya mara moja wakati mtandao unapohamia epoch inayofuata. Hatua hii ya hiari haitoi faida ya ziada kulingana na uwezekano wa block—inaruhusu tu mpito laini wa uendeshaji.
 
-Block zenye uthibitisho chini ya kiwango cha chini cha ukadiriaji kwa urefu wao zinachukuliwa kuwa batili. Wathibitishaji wanaangalia kiwango cha ukadiriaji kilichotangazwa katika uthibitisho dhidi ya mahitaji ya sasa ya mtandao wakati wa uthibitishaji wa makubaliano, kuhakikisha kuwa wachimbaji wote wanaoshiriki wanakidhi matarajio ya usalama yanayobadilika.
+Block zenye uthibitisho chini ya kiwango cha chini cha ukadiriaji kwa urefu wao, au zaidi ya kiwango kimoja juu yake, zinachukuliwa kuwa batili. Wathibitishaji wanaangalia kiwango cha ukadiriaji kilichotangazwa katika uthibitisho dhidi ya mahitaji ya sasa ya mtandao wakati wa uthibitishaji wa makubaliano, kuhakikisha kuwa wachimbaji wote wanaoshiriki wanakidhi matarajio ya usalama yanayobadilika.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX inatenganisha operesheni muhimu za makubaliano kutoka kwa kazi zenye rasili
 
 ### 7.1 Kiolesura cha RPC cha Uchimbaji
 
-Wachimbaji wanaingiliana na node kupitia seti ndogo ya wito wa RPC. RPC ya get_mining_info inatoa urefu wa sasa wa block, saini ya uzalishaji, lengo la msingi, tarehe ya mwisho ya lengo, na mipaka inayokubalika ya viwango vya ukadiriaji wa plot. Kwa kutumia taarifa hii, wachimbaji wanahesabu nonce wagombea. RPC ya submit_nonce inaruhusu wachimbaji kuwasilisha suluhisho lililopendekezwa, ikiwa ni pamoja na kitambulisho cha plot, fahirisi ya nonce, kiwango cha ukadiriaji, na akaunti ya mchimbaji. Node inatathmini uwasilishaji na kujibu na tarehe ya mwisho iliyohesabiwa ikiwa uthibitisho ni halali.
+Wachimbaji wanaingiliana na node kupitia seti ndogo ya wito wa RPC. RPC ya get_mining_info inatoa urefu wa sasa wa block, saini ya uzalishaji, lengo la msingi, ubora lengwa, hash ya ncha ya sasa ya mnyororo, na mipaka inayokubalika ya viwango vya ukadiriaji wa plot. Kwa kutumia taarifa hii, wachimbaji wanahesabu nonce wagombea. RPC ya submit_nonce inaruhusu wachimbaji kuwasilisha suluhisho lililopendekezwa, ikiwa ni pamoja na kitambulisho cha plot, fahirisi ya nonce, kiwango cha ukadiriaji, na akaunti ya mchimbaji. Node inatathmini uwasilishaji na kujibu na ubora uliohesabiwa na tarehe ya mwisho iliyopindwa kwa Time Bending ikiwa uthibitisho ni halali.
 
 ### 7.2 Kipanga Ratiba cha Uundaji
 
-Node inahifadhi kipanga ratiba cha uundaji, kinachofuatilia uwasilishaji unaoingia na kuhifadhi suluhisho bora pekee kwa kila urefu wa block. Nonce zilizowasilishwa zinapangwa kwa ulinzi uliojengwa ndani dhidi ya mafuriko ya uwasilishaji au mashambulizi ya kukataa huduma. Kipanga ratiba kinasubiri hadi tarehe ya mwisho iliyohesabiwa ipite au suluhisho bora zaidi lifike, wakati huo kinapanga block, kuisaini kwa kutumia funguo ya uundaji inayofanya kazi, na kuichapisha kwenye mtandao.
+Node inahifadhi kipanga ratiba cha uundaji, kinachofuatilia uwasilishaji unaoingia na kuhifadhi suluhisho bora pekee kwa ncha ya sasa ya mnyororo. Nonce zilizowasilishwa zinapangwa kwa ulinzi uliojengwa ndani dhidi ya mafuriko ya uwasilishaji au mashambulizi ya kukataa huduma. Kipanga ratiba kinasubiri hadi tarehe ya mwisho iliyohesabiwa ipite au suluhisho bora zaidi lifike, wakati huo kinapanga block, kuisaini kwa kutumia funguo ya uundaji inayofanya kazi, na kuichapisha kwenye mtandao.
 
 ### 7.3 Uundaji wa Kujilinda
 
@@ -356,7 +356,7 @@ Hatimaye, mashambulizi ya uwezo ni magumu zaidi kukodisha kuliko mashambulizi ya
 
 Wakati una jukumu muhimu zaidi katika Proof of Capacity kuliko katika Proof of Work. Katika PoW, timestamp zinaathiri hasa urekebishaji wa ugumu; katika PoC, zinabainisha kama tarehe ya mwisho ya mchimbaji imepita na hivyo kama block ina haki ya kuundwa. Tarehe za mwisho zinahesabiwa kulingana na timestamp ya block ya mzazi, lakini saa ya ndani ya node inatumika kuhukumu kama block inayoingia iko mbali sana katika wakati ujao. Kwa sababu hii PoCX inatekeleza uvumilivu mdogo wa timestamp: block haziwezi kupotoka zaidi ya sekunde 15 kutoka kwa saa ya ndani ya node (ikilinganishwa na dirisha la masaa 2 la Bitcoin). Kikomo hiki kinafanya kazi kwa pande zote mbili—block zilizo mbali sana katika wakati ujao zinakataliwa, na node zenye saa polepole zinaweza kukataa kwa makosa block halali zinazoingia.
 
-Kwa hivyo node zinapaswa kusawazisha saa zao kwa kutumia NTP au chanzo sawa cha wakati. PoCX kwa makusudi inaepuka kutegemea vyanzo vya wakati vya ndani ya mtandao ili kuzuia washambuliaji kudanganya wakati unaofahamika wa mtandao. Node zinafuatilia mwelekeo wao wenyewe na kutoa onyo ikiwa saa ya ndani inaanza kupotoka kutoka kwa timestamp za block za karibuni.
+Kwa hivyo node zinapaswa kusawazisha saa zao kwa kutumia NTP au chanzo sawa cha wakati. PoCX kwa makusudi inaepuka kutegemea vyanzo vya wakati vya ndani ya mtandao ili kuzuia washambuliaji kudanganya wakati unaofahamika wa mtandao. Node zinafuatilia mwelekeo wao wenyewe na kutoa onyo ikiwa saa ya ndani inatofautiana kwa zaidi ya sekunde 10 na wastani wa kati (median) wa saa za wenzao wa mtandao; ulinganisho huu ni wa ushauri tu na kamwe haurekebishi wakati unaotumika kwa uthibitishaji.
 
 Kuharakisha saa—kuendesha saa ya ndani ya haraka kuunda mapema kidogo—kunatoa faida ndogo tu. Ndani ya uvumilivu unaoruhusiwa, uundaji wa kujilinda (Sehemu ya 7.3) unahakikisha kuwa mchimbaji mwenye suluhisho bora atachapisha mara moja akiona block duni ya mapema. Saa ya haraka inasaidia tu mchimbaji kuchapisha suluhisho linaloshinda tayari sekunde chache mapema; haiwezi kubadilisha uthibitisho duni kuwa wa kushinda.
 

@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Zelfde als Bitcoin Core**:
 - **CPU**: Moderne x86_64-processor
 - **Geheugen**: 4-8 GB RAM
-- **Opslag**: Nieuwe keten, momenteel leeg (kan ~5x sneller groeien dan Bitcoin door 2-minuten blokken en toewijzingsdatabase)
+- **Opslag**: Nieuwe keten, nog klein (kan ~5x sneller groeien dan Bitcoin door 2-minuten blokken en toewijzingsdatabase)
 - **Netwerk**: Stabiele internetverbinding
 - **Klok**: NTP-synchronisatie aanbevolen voor optimale werking
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (-DBUILD_GUI=ON is nodig voor bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

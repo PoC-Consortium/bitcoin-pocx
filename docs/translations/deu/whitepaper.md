@@ -209,17 +209,17 @@ Der Beweis bettet alle konsensrelevanten Informationen ein, die Validatoren ben�
 
 ### 4.2 Generierungssignaturkette
 
-Die Generierungssignatur liefert die für sicheres Proof of Capacity Mining erforderliche Unvorhersagbarkeit. Jeder Block leitet seine Generierungssignatur von der Signatur und dem Unterzeichner des vorherigen Blocks ab, sodass Miner zukünftige Herausforderungen nicht voraussehen oder vorteilhafte Plot-Regionen vorberechnen können:
+Die Generierungssignatur liefert die für sicheres Proof of Capacity Mining erforderliche Unvorhersagbarkeit. Jeder Block leitet seine Generierungssignatur von der Generierungssignatur und dem Plot-Konto des vorherigen Blocks ab, sodass Miner zukünftige Herausforderungen nicht voraussehen oder vorteilhafte Plot-Regionen vorberechnen können:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Dies erzeugt eine Sequenz kryptografisch starker, minerabhängiger Entropiewerte. Da der öffentliche Schlüssel eines Miners erst bei Veröffentlichung des vorherigen Blocks bekannt wird, kann kein Teilnehmer zukünftige Scoop-Auswahlen vorhersagen. Dies verhindert selektive Vorberechnung oder strategisches Plotten und stellt sicher, dass jeder Block wirklich frische Mining-Arbeit einführt.
+Dabei ist `account_id` das im Beweis des vorherigen Blocks verzeichnete Plot-Konto – der 20-Byte-HASH160 des öffentlichen Schlüssels des Plotbesitzers, unabhängig von einer etwaigen Forging-Zuweisung. Dies erzeugt eine Sequenz kryptografisch starker, minerabhängiger Entropiewerte. Da der öffentliche Schlüssel eines Miners erst bei Veröffentlichung des vorherigen Blocks bekannt wird, kann kein Teilnehmer zukünftige Scoop-Auswahlen vorhersagen. Dies verhindert selektive Vorberechnung oder strategisches Plotten und stellt sicher, dass jeder Block wirklich frische Mining-Arbeit einführt.
 
 ### 4.3 Forging-Prozess
 
 Mining in PoCX besteht aus der Transformation gespeicherter Daten in einen Beweis, der vollständig durch die Generierungssignatur gesteuert wird. Obwohl der Prozess deterministisch ist, stellt die Unvorhersagbarkeit der Signatur sicher, dass Miner sich nicht im Voraus vorbereiten können und wiederholt auf ihre gespeicherten Plots zugreifen müssen.
 
-**Herausforderungsableitung (Scoop-Auswahl):** Der Miner hasht die aktuelle Generierungssignatur mit der Blockhöhe, um einen Scoop-Index im Bereich 0–4095 zu erhalten. Dieser Index bestimmt, welches 64-Byte-Segment jeder gespeicherten Nonce am Beweis teilnimmt. Da die Generierungssignatur vom Unterzeichner des vorherigen Blocks abhängt, wird die Scoop-Auswahl erst zum Zeitpunkt der Blockveröffentlichung bekannt.
+**Herausforderungsableitung (Scoop-Auswahl):** Der Miner hasht die aktuelle Generierungssignatur mit der Blockhöhe, um einen Scoop-Index im Bereich 0–4095 zu erhalten. Dieser Index bestimmt, welches 64-Byte-Segment jeder gespeicherten Nonce am Beweis teilnimmt. Da die Generierungssignatur vom Plot-Konto des vorherigen Blocks abhängt, wird die Scoop-Auswahl erst zum Zeitpunkt der Blockveröffentlichung bekannt.
 
 **Beweisauswertung (Qualitätsberechnung):** Für jede Nonce in einem Plot ruft der Miner den ausgewählten Scoop ab und hasht ihn zusammen mit der Generierungssignatur, um eine Qualität zu erhalten – einen 64-Bit-Wert, dessen Größe die Wettbewerbsfähigkeit des Miners bestimmt. Niedrigere Qualität entspricht einem besseren Beweis.
 
@@ -245,13 +245,13 @@ PoCX reguliert die Blockproduktion mittels des Basisziels, einem inversen Schwie
 
 Die Schwierigkeit wird bei jedem Block angepasst, basierend auf der gemessenen Zeit zwischen den letzten Blöcken im Vergleich zum Zielintervall. Diese häufige Anpassung ist notwendig, weil Speicherkapazität schnell hinzugefügt oder entfernt werden kann – anders als Bitcoins Hashpower, die sich langsamer ändert.
 
-Die Anpassung folgt zwei leitenden Beschränkungen: **Gradualität** – Änderungen pro Block sind begrenzt (maximal ±20%), um Oszillationen oder Manipulation zu vermeiden; **Härtung** – das Basisziel kann seinen Genesis-Wert nicht überschreiten, was verhindert, dass das Netzwerk die Schwierigkeit jemals unter die ursprünglichen Sicherheitsannahmen senkt.
+Die Anpassung folgt zwei leitenden Beschränkungen: **Gradualität** – die gemessene Zeitspanne wird auf die Hälfte bis das Doppelte ihres Zielwerts begrenzt, und Änderungen pro Block sind begrenzt (maximal ±20%), um Oszillationen oder Manipulation zu vermeiden; **Härtung** – das Basisziel kann seinen Genesis-Wert nicht überschreiten, was verhindert, dass das Netzwerk die Schwierigkeit jemals unter die ursprünglichen Sicherheitsannahmen senkt.
 
 ### 4.6 Blockgültigkeit
 
 Ein Block in PoCX ist gültig, wenn er einen verifizierbaren speicherabgeleiteten Beweis präsentiert, der mit dem Konsenszustand konsistent ist. Validatoren berechnen unabhängig die Scoop-Auswahl nach, leiten die erwartete Qualität aus der übermittelten Nonce und den Plot-Metadaten ab, wenden die Time-Bending-Transformation an und bestätigen, dass der Miner berechtigt war, den Block zur deklarierten Zeit zu schmieden.
 
-Konkret erfordert ein gültiger Block: die Deadline ist seit dem Elternblock verstrichen; die übermittelte Qualität entspricht der berechneten Qualität für den Beweis; die Skalierungsstufe erfüllt das Netzwerk-Minimum; die Generierungssignatur entspricht dem erwarteten Wert; das Basisziel entspricht dem erwarteten Wert; die Blocksignatur stammt vom effektiven Unterzeichner; und die Coinbase zahlt an die Adresse des effektiven Unterzeichners.
+Konkret erfordert ein gültiger Block: die Deadline ist seit dem Elternblock verstrichen; die übermittelte Qualität entspricht der berechneten Qualität für den Beweis; die Skalierungsstufe liegt im akzeptierten Bereich (das Netzwerk-Minimum oder eine Stufe darüber); die Generierungssignatur entspricht dem erwarteten Wert; das Basisziel entspricht dem erwarteten Wert; und die Blocksignatur stammt vom effektiven Unterzeichner. Das Coinbase-Ziel ist nicht Teil dieser Regeln: Standardmäßig zahlt der schmiedende Node eine einzelne Ausgabe an den effektiven Unterzeichner, und ein Pool kann stattdessen eine Auszahlungsaufteilung angeben, deren Rest an den effektiven Unterzeichner geht.
 
 ---
 
@@ -261,9 +261,9 @@ Konkret erfordert ein gültiger Block: die Deadline ist seit dem Elternblock ver
 
 Forging-Zuweisungen ermöglichen Plotbesitzern, Block-Schmiedeautorität zu delegieren, ohne jemals das Eigentum an ihren Plots aufzugeben. Dieser Mechanismus ermöglicht Pool-Mining und Cold-Storage-Konfigurationen bei Beibehaltung der Sicherheitsgarantien von PoCX.
 
-Beim Pool-Mining können Plotbesitzer einen Pool autorisieren, in ihrem Namen Blöcke zu schmieden. Der Pool assembliert Blöcke und verteilt Belohnungen, erlangt aber niemals Verwahrung über die Plots selbst. Die Delegation ist jederzeit widerrufbar, und Plotbesitzer bleiben frei, einen Pool zu verlassen oder Konfigurationen zu ändern, ohne neu zu plotten.
+Beim Pool-Mining können Plotbesitzer einen Pool autorisieren, in ihrem Namen Blöcke zu schmieden. Der Pool assembliert Blöcke und verteilt Belohnungen, erlangt aber niemals Verwahrung über die Plots selbst. Die Delegation ist widerrufbar, sobald die Zuweisung aktiv ist, und Plotbesitzer bleiben frei, einen Pool zu verlassen oder Konfigurationen zu ändern, ohne neu zu plotten.
 
-Zuweisungen unterstützen auch eine saubere Trennung zwischen Cold- und Hot-Keys. Der private Schlüssel, der den Plot kontrolliert, kann offline bleiben, während ein separater Forging-Schlüssel – auf einer Online-Maschine gespeichert – Blöcke produziert. Ein Kompromiss des Forging-Schlüssels kompromittiert daher nur Forging-Autorität, nicht Eigentum. Der Plot bleibt sicher und die Zuweisung kann widerrufen werden, was die Sicherheitslücke sofort schließt.
+Zuweisungen unterstützen auch eine saubere Trennung zwischen Cold- und Hot-Keys. Der private Schlüssel, der den Plot kontrolliert, kann offline bleiben, während ein separater Forging-Schlüssel – auf einer Online-Maschine gespeichert – Blöcke produziert. Ein Kompromiss des Forging-Schlüssels kompromittiert daher nur Forging-Autorität, nicht Eigentum. Der Plot bleibt sicher und die Zuweisung kann widerrufen werden, was die Autorität des Forging-Schlüssels beendet, sobald die Widerrufsverzögerung abgelaufen ist.
 
 Forging-Zuweisungen bieten somit betriebliche Flexibilität bei Beibehaltung des Prinzips, dass Kontrolle über gespeicherte Kapazität niemals an Intermediäre übertragen werden darf.
 
@@ -279,11 +279,11 @@ Der Zuweisungszustand wird in einer Konsensschicht-Struktur parallel zum UTXO-Se
 
 ### 5.3 Validierungsregeln
 
-Für jeden Block bestimmen Validatoren den effektiven Unterzeichner – die Adresse, die den Block signieren und die Coinbase-Belohnung erhalten muss. Dieser Unterzeichner hängt ausschließlich vom Zuweisungszustand bei der Blockhöhe ab.
+Für jeden Block bestimmen Validatoren den effektiven Unterzeichner – die Adresse, die den Block signieren muss und die standardmäßig die Coinbase-Belohnung erhält. Dieser Unterzeichner hängt ausschließlich vom Zuweisungszustand bei der Blockhöhe ab.
 
 Wenn keine Zuweisung existiert oder die Zuweisung ihre Aktivierungsphase noch nicht abgeschlossen hat, bleibt der Plotbesitzer der effektive Unterzeichner. Sobald eine Zuweisung aktiv wird, muss die zugewiesene Forging-Adresse signieren. Während des Widerrufs signiert die Forging-Adresse weiterhin, bis die Widerrufsverzögerung abläuft. Erst dann kehrt die Autorität zum Plotbesitzer zurück.
 
-Validatoren erzwingen, dass die Blocksignatur vom effektiven Unterzeichner produziert wird, dass die Coinbase an dieselbe Adresse zahlt und dass alle Übergänge die vorgeschriebenen Aktivierungs- und Widerrufsverzögerungen befolgen. Nur der Plotbesitzer kann Zuweisungen erstellen oder widerrufen; Forging-Schlüssel können ihre eigenen Berechtigungen nicht modifizieren oder erweitern.
+Validatoren erzwingen, dass die Blocksignatur vom effektiven Unterzeichner produziert wird und dass alle Übergänge die vorgeschriebenen Aktivierungs- und Widerrufsverzögerungen befolgen. Das Coinbase-Ziel wird nicht per Konsens erzwungen: Standardmäßig zahlt der schmiedende Node eine einzelne Ausgabe an den effektiven Unterzeichner, und eine optionale Auszahlungsaufteilung kann weitere Ausgaben aufführen, wobei ein etwaiger Rest an den effektiven Unterzeichner geht. Nur der Plotbesitzer kann Zuweisungen erstellen oder widerrufen; Forging-Schlüssel können ihre eigenen Berechtigungen nicht modifizieren oder erweitern.
 
 Forging-Zuweisungen führen somit flexible Delegation ohne Vertrauen ein. Eigentum an der zugrundeliegenden Kapazität bleibt immer kryptografisch beim Plotbesitzer verankert, während Forging-Autorität delegiert, rotiert oder widerrufen werden kann, wie es die betrieblichen Bedürfnisse erfordern.
 
@@ -310,7 +310,7 @@ Die Multiplikatorspalte ist relativ zur ungehärteten **POC2**-Basislinie ausged
 
 Miner können optional Plots vorbereiten, die das aktuelle Minimum um eine Stufe überschreiten, was ihnen ermöglicht, vorauszuplanen und sofortige Upgrades zu vermeiden, wenn das Netzwerk zur nächsten Epoche wechselt. Dieser optionale Schritt bietet keinen zusätzlichen Vorteil in Bezug auf Blockwahrscheinlichkeit – er ermöglicht lediglich einen reibungsloseren betrieblichen Übergang.
 
-Blöcke mit Beweisen unterhalb der minimalen Skalierungsstufe für ihre Höhe gelten als ungültig. Validatoren prüfen die deklarierte Skalierungsstufe im Beweis gegen die aktuelle Netzwerkanforderung während der Konsensvalidierung und stellen sicher, dass alle teilnehmenden Miner die sich entwickelnden Sicherheitserwartungen erfüllen.
+Blöcke mit Beweisen unterhalb der minimalen Skalierungsstufe für ihre Höhe oder mehr als eine Stufe darüber gelten als ungültig. Validatoren prüfen die deklarierte Skalierungsstufe im Beweis gegen die aktuelle Netzwerkanforderung während der Konsensvalidierung und stellen sicher, dass alle teilnehmenden Miner die sich entwickelnden Sicherheitserwartungen erfüllen.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX trennt konsenskritische Operationen von den ressourcenintensiven Aufgaben d
 
 ### 7.1 Mining-RPC-Schnittstelle
 
-Miner interagieren mit dem Node über einen minimalen Satz von RPC-Aufrufen. Der get_mining_info-RPC liefert die aktuelle Blockhöhe, Generierungssignatur, Basisziel, Ziel-Deadline und den akzeptablen Bereich von Plot-Skalierungsstufen. Mit diesen Informationen berechnen Miner Kandidaten-Nonces. Der submit_nonce-RPC ermöglicht Minern, eine vorgeschlagene Lösung einzureichen, einschließlich Plot-Identifikator, Nonce-Index, Skalierungsstufe und Miner-Konto. Der Node wertet die Einreichung aus und antwortet mit der berechneten Deadline, wenn der Beweis gültig ist.
+Miner interagieren mit dem Node über einen minimalen Satz von RPC-Aufrufen. Der get_mining_info-RPC liefert die aktuelle Blockhöhe, Generierungssignatur, Basisziel, Zielqualität, den Hash des aktuellen Chain-Tips und den akzeptablen Bereich von Plot-Skalierungsstufen. Mit diesen Informationen berechnen Miner Kandidaten-Nonces. Der submit_nonce-RPC ermöglicht Minern, eine vorgeschlagene Lösung einzureichen, einschließlich Plot-Identifikator, Nonce-Index, Skalierungsstufe und Miner-Konto. Der Node wertet die Einreichung aus und antwortet mit der berechneten Qualität und der Time-Bended Deadline, wenn der Beweis gültig ist.
 
 ### 7.2 Forging-Scheduler
 
-Der Node pflegt einen Forging-Scheduler, der eingehende Einreichungen verfolgt und nur die beste Lösung für jede Blockhöhe behält. Eingereichte Nonces werden mit eingebauten Schutzmaßnahmen gegen Einreichungsflutung oder Denial-of-Service-Angriffe in die Warteschlange gestellt. Der Scheduler wartet, bis die berechnete Deadline abläuft oder eine überlegene Lösung eintrifft, woraufhin er einen Block assembliert, ihn mit dem effektiven Forging-Schlüssel signiert und im Netzwerk veröffentlicht.
+Der Node pflegt einen Forging-Scheduler, der eingehende Einreichungen verfolgt und nur die beste Lösung für den aktuellen Chain-Tip behält. Eingereichte Nonces werden mit eingebauten Schutzmaßnahmen gegen Einreichungsflutung oder Denial-of-Service-Angriffe in die Warteschlange gestellt. Der Scheduler wartet, bis die berechnete Deadline abläuft oder eine überlegene Lösung eintrifft, woraufhin er einen Block assembliert, ihn mit dem effektiven Forging-Schlüssel signiert und im Netzwerk veröffentlicht.
 
 ### 7.3 Defensives Forging
 
@@ -356,7 +356,7 @@ Schließlich sind Kapazitätsangriffe weit schwieriger zu mieten als Hashpower-A
 
 Timing spielt bei Proof of Capacity eine kritischere Rolle als bei Proof of Work. Bei PoW beeinflussen Zeitstempel primär die Schwierigkeitsanpassung; bei PoC bestimmen sie, ob die Deadline eines Miners abgelaufen ist und ob ein Block somit zum Schmieden berechtigt ist. Deadlines werden relativ zum Zeitstempel des Elternblocks gemessen, aber die lokale Uhr eines Nodes wird verwendet, um zu beurteilen, ob ein eingehender Block zu weit in der Zukunft liegt. Aus diesem Grund erzwingt PoCX eine enge Zeitstempeltoleranz: Blöcke dürfen nicht mehr als 15 Sekunden von der lokalen Uhr des Nodes abweichen (im Vergleich zu Bitcoins 2-Stunden-Fenster). Dieses Limit wirkt in beide Richtungen – Blöcke zu weit in der Zukunft werden abgelehnt, und Nodes mit langsamen Uhren können gültige eingehende Blöcke fälschlicherweise ablehnen.
 
-Nodes sollten daher ihre Uhren mittels NTP oder einer gleichwertigen Zeitquelle synchronisieren. PoCX vermeidet bewusst die Abhängigkeit von netzwerkinternen Zeitquellen, um zu verhindern, dass Angreifer die wahrgenommene Netzwerkzeit manipulieren. Nodes überwachen ihre eigene Drift und geben Warnungen aus, wenn die lokale Uhr beginnt, von den letzten Blockzeitstempeln abzuweichen.
+Nodes sollten daher ihre Uhren mittels NTP oder einer gleichwertigen Zeitquelle synchronisieren. PoCX vermeidet bewusst die Abhängigkeit von netzwerkinternen Zeitquellen, um zu verhindern, dass Angreifer die wahrgenommene Netzwerkzeit manipulieren. Nodes überwachen ihre eigene Drift und geben eine Warnung aus, wenn die lokale Uhr um mehr als 10 Sekunden vom Median der Uhren ihrer Peers abweicht; dieser Vergleich ist rein informativ und passt die für die Validierung verwendete Zeit niemals an.
 
 Uhrenbeschleunigung – eine schnelle lokale Uhr zu betreiben, um etwas früher zu schmieden – bietet nur marginalen Vorteil. Innerhalb der erlaubten Toleranz stellt defensives Forging (Abschnitt 7.3) sicher, dass ein Miner mit einer besseren Lösung sofort veröffentlicht, wenn er einen unterlegenen frühen Block sieht. Eine schnelle Uhr hilft einem Miner nur, eine bereits gewinnende Lösung einige Sekunden früher zu veröffentlichen; sie kann einen unterlegenen Beweis nicht in einen gewinnenden verwandeln.
 

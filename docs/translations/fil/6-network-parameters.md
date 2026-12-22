@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Mga Address Prefix** (Base58):
-- PUBKEY_ADDRESS: `85` (mga address na nagsisimula sa 'P')
-- SCRIPT_ADDRESS: `90` (mga address na nagsisimula sa 'R')
+- PUBKEY_ADDRESS: `85` (mga address na nagsisimula sa 'b')
+- SCRIPT_ADDRESS: `90` (mga address na nagsisimula sa 'd')
 - SECRET_KEY: `128`
 
 **Block Timing**:
@@ -233,13 +233,14 @@ Halving 3:  1.25000000 BTC  (block 3150000 - 4199999)
 - **Walang Assignment**: Ang coinbase ay nagbabayad sa plot address (proof.account_id)
 - **May Assignment**: Ang coinbase ay nagbabayad sa forging address (effective signer)
 
-**Format ng Output**: P2WPKH lamang
-- Ang coinbase ay dapat magbayad sa bech32 SegWit v0 address
-- Ginawa mula sa public key ng effective signer
+**Format ng Output**: P2WPKH bilang default
+- Default: isang P2WPKH (bech32 SegWit v0) output sa effective signer
+- Opsyonal na `coinbase_outputs` split (tingnan ang `submit_nonce`): unang binabayaran ang mga nakalistang output, ang natitira ay napupunta sa effective signer
+- Hindi ipinapatupad ng consensus: hindi sinusuri ng block validation ang destinasyon ng coinbase
 
 **Assignment Resolution**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Ang mga scaling level ay tumataas sa **exponential na iskedyul** batay sa mga ha
 
 **Mga Patakaran sa Validation**:
 - Ang mga isinumiteng proof ay dapat may scaling level ≥ minimum
-- Ang mga proof na may scaling > target ay tinatanggap ngunit hindi mahusay
+- Ang mga proof na may scaling > target: ni-reject (`bad-pocx-compression`); ang tinatanggap na saklaw ay [minimum, target]
 - Ang mga proof na mas mababa sa minimum: ni-reject (hindi sapat na PoW)
 
 **Pagkuha ng Bound**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Mga Checkpoint
 
-**Genesis Checkpoint**: Laging block 0
+**Mga Checkpoint**: Wala (ang Bitcoin Core v31 base ay walang mekanismo ng checkpoint)
 
-**Mga Karagdagang Checkpoint**: Wala pang nako-configure
-
-**Hinaharap**: Ang mga checkpoint ay idadagdag habang umuunlad ang mainnet
+**Minimum Chain Work / Assume-Valid**: Ang `nMinimumChainWork` at `defaultAssumeValid` ay kasalukuyang hindi nakatakda (zero) sa mainnet at testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Default na Direktoryo
 
-**Lokasyon**: `.bitcoin/` (pareho sa Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Lokasyon**: `.bitcoin-pocx/` (hiwalay sa Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (ginagamit ang `%APPDATA%\Bitcoin-PocX\` kung umiiral na ito)
 
 ### Nilalaman ng Direktoryo
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Block data
 │   ├── blk*.dat        # Mga block file
 │   ├── rev*.dat        # Undo data

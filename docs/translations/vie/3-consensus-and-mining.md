@@ -104,7 +104,7 @@ Mục tiêu cơ sở là nghịch đảo của độ khó - giá trị cao hơn 
 - Sử dụng trung bình trượt của các mục tiêu cơ sở gần đây
 - Được giới hạn để ngăn dao động độ khó cực đoan
 
-**Triển khai:** `src/consensus/params.h`, logic điều chỉnh độ khó trong tạo khối
+**Triển khai:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (được tính trong `src/node/blockstorage.cpp` khi một mục chỉ mục khối được tạo và được lưu đệm dưới dạng `CBlockIndex::nNextBaseTarget`); kích thước cửa sổ trong `src/consensus/params.h`
 
 ### Các Cấp độ Mở rộng
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Duy trì biên độ an toàn giữa chi phí tạo plot và chi phí tra cứu
 - Cấp độ mở rộng tối đa: 255
 
-**Triển khai:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Triển khai:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Chỉ các trường đặc thù PoCX được hiển thị. Phản hồi cũng chứa các trường `getmininginfo` tiêu chuẩn: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings`, và tùy chọn `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Triển khai:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Lưu ý:**
-- Không giữ khóa trong quá trình tạo phản hồi
-- Việc lấy ngữ cảnh xử lý `cs_main` nội bộ
-- `block_hash` được bao gồm để tham chiếu nhưng không được sử dụng trong xác thực
+- `cs_main` được giữ trong suốt thời gian của lệnh gọi
+- `target_quality` luôn là giá trị uint64 tối đa (không được sử dụng)
+- `block_hash` là hash của đỉnh chuỗi; nó phải được gửi lại trong `submit_nonce` và là chỉ báo lỗi thời
 
 ### 2. Đào Bên ngoài
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Định dạng Tệp Plot:**
 - Dựa trên định dạng POC2 (Burstcoin)
 - Được cải tiến với các bản sửa bảo mật và cải thiện khả năng mở rộng
-- Xem ghi nhận trong `CLAUDE.md`
 
 **Triển khai Thợ đào:** Bên ngoài (ví dụ, dựa trên Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Tham số:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (tùy chọn)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (tùy chọn)
 ```
+
+- `raw_quality` chỉ mang tính tham khảo: node tính lại chất lượng và không sử dụng giá trị được gửi
+- `coinbase_outputs` là phần chia thanh toán pool tùy chọn, một mảng `{address, amount_sat}`
+
+**Kết quả:** `{ "raw_quality": ..., "poc_time": ... }` (chất lượng đã tính và thời gian forge Time Bended tính bằng giây)
 
 **Luồng Xác thực (Thứ tự Tối ưu):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Kiểm tra chiều cao
 if (height != context.height) reject;
 
+// Kiểm tra hash khối
+if (block_hash != context.block_hash) reject;
+
 // Kiểm tra chữ ký sinh
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### Bước 4: Xác minh Ví
 ```cpp
 // Xác định người ký hiệu quả (xem xét ủy quyền)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Kiểm tra xem node có khóa riêng cho người ký hiệu quả
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Kiểm tra mọi ví đã tải để tìm khóa riêng của người ký hiệu quả
+// haveAccountKey() trả về Available, Locked hoặc Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Hỗ trợ Ủy quyền:** Chủ sở hữu plot có thể ủy quyền quyền forging cho địa chỉ khác. Ví phải có khóa cho người ký hiệu quả, không nhất thiết là chủ sở hữu plot.
+**Hỗ trợ Ủy quyền:** Chủ sở hữu plot có thể ủy quyền quyền forging cho địa chỉ khác. Ví phải có khóa cho người ký hiệu quả, không nhất thiết là chủ sở hữu plot. Chỉ cần một ví có khóa khả dụng là đủ; ví bị khóa được báo cáo riêng để người vận hành có thể mở khóa.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Thuật toán:**
 1. Giải mã chữ ký sinh từ hex
 2. Calculate quality at specified compression level
-3. Xác thực chất lượng đáp ứng yêu cầu độ khó
+3. Tính deadline thô = quality / base_target (không kiểm tra ngưỡng)
 4. Trả về giá trị chất lượng thô
 
 **Triển khai:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // phần chia thanh toán pool tùy chọn (rỗng = một đầu ra duy nhất)
 );
 ```
 
 **Thiết kế Dựa trên Hàng đợi:**
-- Submission added to queue (rejected if queue full — `MAX_QUEUE_SIZE`)
+- Submission được thêm vào hàng đợi (bị từ chối nếu hàng đợi đầy — `MAX_QUEUE_SIZE` = 1000, lỗi `"Submission queue is full, please try again later"`)
 - RPC trả về ngay lập tức
 - Thread worker xử lý bất đồng bộ
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Kiến trúc:**
 - Thread worker đơn liên tục
 - Hàng đợi gửi FIFO
-- Trạng thái forging không khóa (chỉ thread worker)
-- Không có khóa lồng nhau (ngăn ngừa deadlock)
+- Trạng thái forging được bảo vệ bởi `m_forging_mutex` (được ghi bởi thread worker, được đọc bởi callback forge phòng thủ từ quá trình xác thực)
+- `cs_main` chỉ được lấy trong thời gian ngắn, không bao giờ được giữ trong khi chờ
 
 **Vòng lặp Chính Thread Worker:**
 ```cpp
 while (!shutdown) {
-    // 1. Kiểm tra submission đã xếp hàng
+    // 1. Yêu cầu forge phòng thủ (ưu tiên cao nhất)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Kiểm tra submission đã xếp hàng
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Chờ deadline hoặc submission mới
+    // 3. Chờ deadline hoặc submission mới
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // thức dậy ít nhất mỗi 30 giây
     }
 }
 ```
+
+**Forging Phòng thủ:** Khi một khối cạnh tranh cho cùng đỉnh chuỗi đến, quá trình xác thực gọi `TryDefensiveForge()` thông qua một callback đã đăng ký. Nếu lời giải cục bộ có chất lượng tốt hơn (thấp hơn), worker forge ngay lập tức thay vì chờ deadline của nó, và khối đến bị từ chối với `"pocx-defensive-forge"`. Xem [Chương 5: Đồng bộ Thời gian và Bảo mật](5-timing-security.md#cơ-chế-forging-phòng-thủ).
 
 **Logic ProcessSubmission:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Không khớp chữ ký sinh → loại bỏ
    - Hash khối đỉnh thay đổi (reorg) → đặt lại trạng thái forging
 
-3. Quality comparison (lower = better):
-   - Nếu quality >= current_best → loại bỏ
-
-4. Tính deadline Time Bended:
+3. Tính deadline Time Bended:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. So sánh chất lượng (thấp hơn = tốt hơn):
+   - Nếu quality >= current_best cho cùng đỉnh chuỗi → loại bỏ
 
 5. Cập nhật trạng thái forging:
    - Hủy forging hiện tại (nếu tìm thấy tốt hơn)
-   - Lưu: account_id, seed, nonce, quality, deadline
+   - Lưu: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Tính: forge_time = block_time + deadline_seconds
    - Lưu hash đỉnh để phát hiện reorg
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Lấy ngữ cảnh hiện tại: GetNewBlockContext(*chainman)
 
-2. Xác thực chiều cao:
-   if (forging_height != current_height) {
+2. Xác thực hash đỉnh chuỗi (bao gồm chiều cao, gen_sig và reorg):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Xác thực chữ ký sinh:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Trường hợp biên base target:
+3. Trường hợp biên base target:
    if (forging_base_target != current_base_target) {
        // Tính lại deadline với base target mới
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Chờ lại
    }
 
-5. Tất cả hợp lệ → ForgeBlock()
+4. Tất cả hợp lệ → ForgeBlock()
 ```
 
 **Quy trình ForgeBlock:**
 
 ```cpp
 1. Xác định người ký hiệu quả (hỗ trợ ủy quyền):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Tạo coinbase script:
    coinbase_script = P2WPKH(effective_signer);  // Trả cho người ký hiệu quả
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Tạo block template:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Thêm bằng chứng PoCX:
+4. Phần chia thanh toán pool tùy chọn:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // phần còn lại cho người ký hiệu quả
+
+5. Thêm bằng chứng PoCX:
    block.pocxProof.account_id = plot_address;    // Địa chỉ plot gốc
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Tính lại merkle root:
+6. Tính lại merkle root:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Ký khối:
+7. Chỉ với forging phòng thủ: đẩy nTime tới deadline ban đầu (trước khi ký)
+
+8. Ký khối (wallet->signPoCXBlock):
    // Sử dụng khóa người ký hiệu quả (có thể khác chủ sở hữu plot)
+   block.vchPubKey = effective_signer_pubkey;    // đặt trước, vì hash khối bao gồm nó
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Gửi vào chuỗi:
+9. Gửi vào chuỗi:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Xử lý kết quả:
+10. Xử lý kết quả:
    if (accepted) {
        log_success();
        reset_forging_state();  // Sẵn sàng cho khối tiếp theo
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Triển khai:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Triển khai:**
+- Điều phối: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Bước 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Ký: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Quyết định Thiết kế Quan trọng:**
-- Coinbase trả cho người ký hiệu quả (tôn trọng ủy quyền)
+- Coinbase mặc định trả cho người ký hiệu quả (một đầu ra, tôn trọng ủy quyền); phần chia `coinbase_outputs` tùy chọn trả cho các đầu ra được liệt kê và gửi phần còn lại cho người ký hiệu quả. Đích đến của coinbase không được đồng thuận thực thi
 - Bằng chứng chứa địa chỉ plot gốc (để xác thực)
 - Chữ ký từ khóa người ký hiệu quả (bằng chứng sở hữu)
 - Tạo template tự động bao gồm các giao dịch mempool
@@ -449,33 +480,25 @@ Khi một khối được nhận từ mạng hoặc gửi cục bộ, nó trải
 **Xác thực Không cần Ngữ cảnh:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**Xác thực PoCX (khi ENABLE_POCX được định nghĩa):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Xác thực chữ ký cơ bản (chưa có hỗ trợ ủy quyền)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**Xác thực PoCX (khi ENABLE_POCX được định nghĩa, fCheckPOW được đặt và chiều cao > 0):**
 
-**Xác thực Chữ ký Cơ bản:**
-1. Kiểm tra sự hiện diện của các trường pubkey và signature
-2. Xác thực kích thước pubkey (33 byte nén)
-3. Xác thực kích thước chữ ký (65 byte compact)
-4. Khôi phục pubkey từ chữ ký: `pubkey.RecoverCompact(hash, signature)`
-5. Xác minh pubkey khôi phục khớp pubkey đã lưu
+1. **Xác thực Chữ ký**: Xác minh chữ ký khối qua `VerifyPoCXBlockCompactSignature()` (lỗi: `"bad-pocx-sig"`)
+2. **Kiểm tra Phạm vi Nén**: Xác minh `compression` nằm trong giới hạn từ `GetPoCXCompressionBounds()` (lỗi: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Xác thực bằng chứng PoC đầy đủ qua `ValidateProofOfCapacity()` (lỗi: `"bad-pocx-proof"`)
+4. **Khớp Chất lượng**: Chất lượng được gửi phải khớp với chất lượng đã tính (lỗi: `"bad-pocx-quality-mismatch"`)
 
-**Triển khai:** `src/validation.cpp:CheckBlockHeader()`
-**Logic Chữ ký:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+Các bước 3 và 4 được bỏ qua khi `skip_pocx_proof` được đặt, tức là bằng chứng của header đã được xác thực (xác thực batch trong quá trình đồng bộ header, `src/pocx/consensus/batch_validation.cpp`). Trên regtest, một bằng chứng tổng hợp tất định được chấp nhận thay cho chúng (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**Triển khai:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Giai đoạn 2: Xác thực Khối (CheckBlock)
 
@@ -494,36 +517,54 @@ if (block.nHeight > 0 && fCheckPOW) {
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Bước 1: Xác thực chiều cao khối
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    // Bước 2: Xác thực chữ ký sinh
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Bước 3: Xác thực base target
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Bước 4: Timestamp không quá xa trong tương lai (MAX_FUTURE_BLOCK_TIME = 15 giây)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Bước 5: Timestamp không lùi về trước
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Bước 6: Xác minh thời gian deadline (deadline time-bended <= thời gian đã trôi qua)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Bước 7: Forging phòng thủ (không phải quy tắc hợp lệ, peer không bị phạt)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+**Các bước Xác thực:**
+1. **Chiều cao:** Phải bằng chiều cao trước đó + 1
+2. **Chữ ký Sinh:** Phải khớp với giá trị được tính từ khối trước
+3. **Base Target:** Phải khớp với giá trị được tính trước từ khối trước
+4. **Giới hạn Tương lai:** Timestamp đi trước đồng hồ cục bộ tối đa 15 giây
+5. **Thời gian Đơn điệu:** Timestamp không sớm hơn timestamp của khối trước
+6. **Thời gian Deadline:** Deadline time-bended phải ≤ thời gian đã trôi qua
+7. **Forging Phòng thủ:** Khối bị từ chối nếu forger cục bộ đang giữ lời giải tốt hơn cho cùng đỉnh chuỗi (xem [Chương 5](5-timing-security.md#cơ-chế-forging-phòng-thủ))
 
 **Triển khai:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +576,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Xác thực chữ ký mở rộng với hỗ trợ ủy quyền
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +587,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Xác thực Chữ ký Mở rộng:**
 1. Thực hiện xác thực chữ ký cơ bản
 2. Trích xuất account ID từ pubkey khôi phục
-3. Lấy người ký hiệu quả cho địa chỉ plot: `GetEffectiveSigner(plot_address, height, view)`
+3. Lấy người ký hiệu quả cho địa chỉ plot: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Xác minh pubkey account khớp người ký hiệu quả
 
 **Logic Ủy quyền:**
 ```cpp
+// Hàm thuần túy: bên gọi phân giải ủy quyền qua
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) và truyền nó vào
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Trả về người ký được ủy quyền
     }
@@ -645,16 +687,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Chứng minh quyền sở hữu địa chỉ plot
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // một push 44 byte (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Quy tắc Xác thực:**
-1. Input phải được ký bởi chủ sở hữu plot (chứng minh quyền sở hữu)
+1. Input phải được ký bởi chủ sở hữu plot (chứng minh quyền sở hữu): một input P2WPKH từ địa chỉ plot, được ký với SIGHASH_ALL thuần
 2. OP_RETURN chứa dữ liệu ủy quyền hợp lệ
 3. Plot phải là UNASSIGNED hoặc REVOKED
-4. Không có ủy quyền đang chờ trùng lặp trong mempool
+4. Không có ủy quyền đang chờ trùng lặp trong mempool, và tối đa một ủy quyền cho mỗi plot trong một khối
 5. Phí giao dịch tối thiểu đã được thanh toán
 
 **Kích hoạt:**
@@ -671,10 +713,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Chứng minh quyền sở hữu địa chỉ plot
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // một push 24 byte (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Quy tắc Xác thực:**
+1. Cùng bằng chứng quyền sở hữu như đối với ủy quyền
+2. Plot phải là ASSIGNED (lỗi: `"cannot-revoke-inactive"`); một ủy quyền vẫn đang trong khoảng trễ kích hoạt thì không thể thu hồi
+3. Tối đa một thu hồi cho mỗi plot trong một khối, và không nằm trong cùng khối với một ủy quyền cho plot đó
 
 **Hiệu quả:**
 - State transitions to REVOKING
@@ -687,11 +734,11 @@ Transaction {
 **Xác định Người ký Hiệu quả:**
 ```cpp
 // Trong xác thực submit_nonce
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Trong forging khối
-coinbase_script = P2WPKH(effective_signer);  // Phần thưởng đến đây
+coinbase_script = P2WPKH(effective_signer);  // Mặc định phần thưởng đến đây
 
 // Trong chữ ký khối
 signature = effective_signer_key.SignCompact(hash);  // Phải ký với người ký hiệu quả
@@ -700,7 +747,7 @@ signature = effective_signer_key.SignCompact(hash);  // Phải ký với ngườ
 **Xác thực Khối:**
 ```cpp
 // Trong VerifyPoCXBlockCompactSignature (mở rộng)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -708,7 +755,7 @@ if (pubkey_account != effective_signer) reject;
 **Các Thuộc tính Chính:**
 - Bằng chứng luôn chứa địa chỉ plot gốc
 - Chữ ký phải từ người ký hiệu quả
-- Coinbase trả cho người ký hiệu quả
+- Coinbase mặc định trả cho người ký hiệu quả (phần chia `coinbase_outputs` tùy chọn, phần còn lại cho người ký hiệu quả; không được đồng thuận thực thi)
 - Xác thực sử dụng trạng thái ủy quyền tại chiều cao khối
 
 ---
@@ -720,7 +767,7 @@ if (pubkey_account != effective_signer) reject;
 **Giao thức P2P Bitcoin Tiêu chuẩn:**
 1. Khối đã forge được gửi qua `ProcessNewBlock()`
 2. Khối được xác thực và thêm vào chuỗi
-3. Thông báo mạng: `GetMainSignals().BlockConnected()`
+3. Thông báo mạng: `m_options.signals->BlockConnected()`
 4. Lớp P2P phát sóng khối đến các peer
 
 **Triển khai:** Standard Bitcoin Core net_processing
@@ -766,14 +813,15 @@ Thread B: cs_wallet → cs_main
 ```
 
 **Giải pháp:**
-1. **submit_nonce:** Không sử dụng cs_main
+1. **submit_nonce:** `cs_main` được lấy hai lần trong thời gian ngắn, không bao giờ được giữ trong khi xác thực bằng chứng
    - `GetNewBlockContext()` xử lý khóa nội bộ
+   - Lần lấy ngắn thứ hai để tra cứu ủy quyền
    - Tất cả xác thực trước khi gửi forger
 
 2. **Forger:** Kiến trúc dựa trên hàng đợi
    - Thread worker đơn (không thread join)
    - Ngữ cảnh mới cho mỗi truy cập
-   - Không có khóa lồng nhau
+   - `cs_main` chỉ được lấy cho các lần tra cứu đỉnh chuỗi ngắn, không bao giờ trong khi đang giữ `cs_wallet`
 
 3. **Kiểm tra Ví:** Thực hiện trước các hoạt động tốn kém
    - Từ chối sớm nếu không có khóa khả dụng
@@ -792,7 +840,7 @@ Thread B: cs_wallet → cs_main
 **Một lần Lấy Ngữ cảnh:**
 - Một lệnh `GetNewBlockContext()` cho mỗi submission
 - Cache kết quả cho nhiều kiểm tra
-- Không lấy cs_main lặp lại
+- Thêm một lần lấy cs_main ngắn nữa (tra cứu ủy quyền trong RPC, thời gian đỉnh chuỗi trong forger)
 
 **Hiệu quả Hàng đợi:**
 - Cấu trúc submission nhẹ
@@ -802,7 +850,7 @@ Thread B: cs_wallet → cs_main
 ### Xử lý Lỗi thời
 
 **Thiết kế Forger "Đơn giản":**
-- Không đăng ký sự kiện blockchain
+- Không đăng ký sự kiện validation-interface (hook duy nhất là callback forge phòng thủ được gọi từ quá trình xác thực header)
 - Xác thực lazy khi cần
 - Loại bỏ âm thầm các submission lỗi thời
 
@@ -812,8 +860,7 @@ Thread B: cs_wallet → cs_main
 - Mạnh mẽ với các trường hợp biên
 
 **Các Trường hợp Biên được Xử lý:**
-- Thay đổi chiều cao → loại bỏ
-- Thay đổi chữ ký sinh → loại bỏ
+- Thay đổi hash đỉnh chuỗi (khối mới, chiều cao mới, chữ ký sinh mới) → loại bỏ
 - Thay đổi base target → tính lại deadline
 - Reorg → đặt lại trạng thái forging
 
@@ -901,8 +948,8 @@ trong đó:
 1. Sinh scoop từ chữ ký sinh và chiều cao
 2. Đọc dữ liệu plot cho scoop đã tính
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Kiểm tra các cấp độ mở rộng từ min đến max
-5. Trả về chất lượng tốt nhất tìm được
+4. Sinh scoop ở cấp độ mở rộng được khai báo (XOR của 2^level nonce cơ sở)
+5. Trả về chất lượng của nó
 
 **Mở rộng:**
 - Cấp độ X0: POC2 baseline (lý thuyết)
@@ -924,11 +971,16 @@ avg_base_target = moving_average(recent base targets)
 
 // Hybrid correction: wall-clock time adjusted by bended deadlines
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // không bao giờ dễ hơn genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Khối ngay sau genesis sử dụng base target của genesis mà không thay đổi.
 
 ---
 

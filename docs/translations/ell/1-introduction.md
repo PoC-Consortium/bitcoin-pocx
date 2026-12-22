@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Ίδιες με το Bitcoin Core**:
 - **CPU**: Σύγχρονος επεξεργαστής x86_64
 - **Μνήμη**: 4-8 GB RAM
-- **Αποθήκευση**: Νέα αλυσίδα, αυτή τη στιγμή κενή (μπορεί να αυξηθεί ~5× πιο γρήγορα από το Bitcoin λόγω blocks 2 λεπτών και βάσης δεδομένων αναθέσεων)
+- **Αποθήκευση**: Νέα αλυσίδα, ακόμη μικρή (μπορεί να αυξηθεί ~5× πιο γρήγορα από το Bitcoin λόγω blocks 2 λεπτών και βάσης δεδομένων αναθέσεων)
 - **Δίκτυο**: Σταθερή σύνδεση στο διαδίκτυο
 - **Ρολόι**: Συνιστάται συγχρονισμός NTP για βέλτιστη λειτουργία
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (το -DBUILD_GUI=ON χρειάζεται για το bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

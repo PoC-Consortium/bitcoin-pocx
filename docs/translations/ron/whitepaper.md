@@ -209,17 +209,17 @@ Dovada încorporează toate informațiile relevante pentru consens necesare vali
 
 ### 4.2 Lanțul semnăturilor de generare
 
-Semnătura de generare furnizează imprevizibilitatea necesară pentru mineritul Proof of Capacity sigur. Fiecare bloc derivă semnătura sa de generare din semnătura și semnatarul blocului anterior, asigurând că minerii nu pot anticipa provocările viitoare sau precalcula regiuni de plot avantajoase:
+Semnătura de generare furnizează imprevizibilitatea necesară pentru mineritul Proof of Capacity sigur. Fiecare bloc derivă semnătura sa de generare din semnătura de generare și contul de plot ale blocului anterior, asigurând că minerii nu pot anticipa provocările viitoare sau precalcula regiuni de plot avantajoase:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Aceasta produce o secvență de valori de entropie puternice criptografic, dependente de miner. Deoarece cheia publică a unui miner este necunoscută până când blocul anterior este publicat, niciun participant nu poate prezice selecțiile de scoop viitoare. Aceasta previne precalcularea selectivă sau crearea strategică de plot-uri și asigură că fiecare bloc introduce muncă de minerit cu adevărat proaspătă.
+Unde `account_id` este contul de plot înregistrat în dovada blocului anterior - HASH160-ul de 20 de octeți al cheii publice a proprietarului plot-ului, independent de orice atribuire de forjare. Aceasta produce o secvență de valori de entropie puternice criptografic, dependente de miner. Deoarece cheia publică a unui miner este necunoscută până când blocul anterior este publicat, niciun participant nu poate prezice selecțiile de scoop viitoare. Aceasta previne precalcularea selectivă sau crearea strategică de plot-uri și asigură că fiecare bloc introduce muncă de minerit cu adevărat proaspătă.
 
 ### 4.3 Procesul de forjare
 
 Mineritul în PoCX constă în transformarea datelor stocate într-o dovadă condusă în întregime de semnătura de generare. Deși procesul este determinist, imprevizibilitatea semnăturii asigură că minerii nu se pot pregăti în avans și trebuie să acceseze repetat plot-urile lor stocate.
 
-**Derivarea provocării (selecția scoop-ului):** Minerul hash-uiește semnătura de generare curentă cu înălțimea blocului pentru a obține un index de scoop în intervalul 0-4095. Acest index determină care segment de 64 de octeți din fiecare nonce stocat participă la dovadă. Deoarece semnătura de generare depinde de semnatarul blocului anterior, selecția scoop-ului devine cunoscută doar în momentul publicării blocului.
+**Derivarea provocării (selecția scoop-ului):** Minerul hash-uiește semnătura de generare curentă cu înălțimea blocului pentru a obține un index de scoop în intervalul 0-4095. Acest index determină care segment de 64 de octeți din fiecare nonce stocat participă la dovadă. Deoarece semnătura de generare depinde de contul de plot al blocului anterior, selecția scoop-ului devine cunoscută doar în momentul publicării blocului.
 
 **Evaluarea dovezii (calculul calității):** Pentru fiecare nonce dintr-un plot, minerul preia scoop-ul selectat și îl hash-uiește împreună cu semnătura de generare pentru a obține o calitate - o valoare pe 64 de biți a cărei magnitudine determină competitivitatea minerului. Calitatea mai mică corespunde unei dovezi mai bune.
 
@@ -245,13 +245,13 @@ PoCX reglează producția de blocuri folosind ținta de bază, o măsură invers
 
 Dificultatea se ajustează la fiecare bloc folosind timpul măsurat între blocurile recente comparativ cu intervalul țintă. Această ajustare frecventă este necesară deoarece capacitatea de stocare poate fi adăugată sau eliminată rapid - spre deosebire de puterea de hash a Bitcoin, care se schimbă mai lent.
 
-Ajustarea urmează două constrângeri directoare: **Gradualitate** - modificările per-bloc sunt limitate (maximum ±20%) pentru a evita oscilațiile sau manipularea; **Întărire** - ținta de bază nu poate depăși valoarea sa genesis, prevenind rețeaua să scadă vreodată dificultatea sub ipotezele de securitate originale.
+Ajustarea urmează două constrângeri directoare: **Gradualitate** - intervalul de timp măsurat este limitat între jumătate și dublul țintei sale, iar modificările per-bloc sunt limitate (maximum ±20%) pentru a evita oscilațiile sau manipularea; **Întărire** - ținta de bază nu poate depăși valoarea sa genesis, prevenind rețeaua să scadă vreodată dificultatea sub ipotezele de securitate originale.
 
 ### 4.6 Validitatea blocului
 
 Un bloc în PoCX este valid când prezintă o dovadă verificabilă derivată din stocare, consistentă cu starea consensului. Validatorii recalculează independent selecția scoop-ului, derivă calitatea așteptată din nonce-ul trimis și metadatele plot-ului, aplică transformarea Time Bending și confirmă că minerul era eligibil să forjeze blocul la momentul declarat.
 
-Concret, un bloc valid necesită: deadline-ul a trecut de la blocul părinte; calitatea trimisă corespunde calității calculate pentru dovadă; nivelul de scalare îndeplinește minimul rețelei; semnătura de generare corespunde valorii așteptate; ținta de bază corespunde valorii așteptate; semnătura blocului provine de la semnatarul efectiv; și coinbase-ul plătește la adresa semnatarului efectiv.
+Concret, un bloc valid necesită: deadline-ul a trecut de la blocul părinte; calitatea trimisă corespunde calității calculate pentru dovadă; nivelul de scalare se află în intervalul acceptat (minimul rețelei sau un nivel peste acesta); semnătura de generare corespunde valorii așteptate; ținta de bază corespunde valorii așteptate; și semnătura blocului provine de la semnatarul efectiv. Destinația coinbase nu face parte din aceste reguli: implicit, nodul care forjează plătește o singură ieșire către semnatarul efectiv, iar un pool poate specifica în schimb o împărțire a plăților al cărei rest merge către semnatarul efectiv.
 
 ---
 
@@ -261,9 +261,9 @@ Concret, un bloc valid necesită: deadline-ul a trecut de la blocul părinte; ca
 
 Atribuirile de forjare permit proprietarilor de plot-uri să delege autoritatea de forjare a blocurilor fără a renunța vreodată la proprietatea plot-urilor lor. Acest mecanism permite mineritul în pool și configurările de stocare la rece păstrând în același timp garanțiile de securitate ale PoCX.
 
-În mineritul în pool, proprietarii de plot-uri pot autoriza un pool să forjeze blocuri în numele lor. Pool-ul asamblează blocuri și distribuie recompense, dar nu câștigă niciodată custodia asupra plot-urilor în sine. Delegarea este reversibilă oricând, iar proprietarii de plot-uri rămân liberi să părăsească un pool sau să schimbe configurațiile fără a face plot-uri noi.
+În mineritul în pool, proprietarii de plot-uri pot autoriza un pool să forjeze blocuri în numele lor. Pool-ul asamblează blocuri și distribuie recompense, dar nu câștigă niciodată custodia asupra plot-urilor în sine. Delegarea este reversibilă odată ce atribuirea este activă, iar proprietarii de plot-uri rămân liberi să părăsească un pool sau să schimbe configurațiile fără a face plot-uri noi.
 
-Atribuirile suportă de asemenea o separare clară între cheile reci și cele calde. Cheia privată care controlează plot-ul poate rămâne offline, în timp ce o cheie de forjare separată - stocată pe o mașină online - produce blocuri. Un compromis al cheii de forjare compromite astfel doar autoritatea de forjare, nu proprietatea. Plot-ul rămâne în siguranță și atribuirea poate fi revocată, închizând imediat breșa de securitate.
+Atribuirile suportă de asemenea o separare clară între cheile reci și cele calde. Cheia privată care controlează plot-ul poate rămâne offline, în timp ce o cheie de forjare separată - stocată pe o mașină online - produce blocuri. Un compromis al cheii de forjare compromite astfel doar autoritatea de forjare, nu proprietatea. Plot-ul rămâne în siguranță și atribuirea poate fi revocată, ceea ce pune capăt autorității cheii de forjare odată ce întârzierea de revocare a trecut.
 
 Atribuirile de forjare oferă astfel flexibilitate operațională menținând în același timp principiul că controlul asupra capacității stocate nu trebuie niciodată transferat intermediarilor.
 
@@ -279,11 +279,11 @@ Starea atribuirii este menținută într-o structură la nivelul consensului par
 
 ### 5.3 Reguli de validare
 
-Pentru fiecare bloc, validatorii determină semnatarul efectiv - adresa care trebuie să semneze blocul și să primească recompensa coinbase. Acest semnatar depinde exclusiv de starea atribuirii la înălțimea blocului.
+Pentru fiecare bloc, validatorii determină semnatarul efectiv - adresa care trebuie să semneze blocul și care primește implicit recompensa coinbase. Acest semnatar depinde exclusiv de starea atribuirii la înălțimea blocului.
 
 Dacă nu există atribuire sau atribuirea nu și-a completat încă faza de activare, proprietarul plot-ului rămâne semnatarul efectiv. Odată ce o atribuire devine activă, adresa de forjare atribuită trebuie să semneze. În timpul revocării, adresa de forjare continuă să semneze până când întârzierea de revocare expiră. Abia atunci autoritatea revine la proprietarul plot-ului.
 
-Validatorii impun ca semnătura blocului să fie produsă de semnatarul efectiv, ca coinbase-ul să plătească la aceeași adresă și ca toate tranzițiile să urmeze întârzierile prescrise de activare și revocare. Doar proprietarul plot-ului poate crea sau revoca atribuiri; cheile de forjare nu pot modifica sau extinde propriile lor permisiuni.
+Validatorii impun ca semnătura blocului să fie produsă de semnatarul efectiv și ca toate tranzițiile să urmeze întârzierile prescrise de activare și revocare. Destinația coinbase nu este impusă de consens: implicit, nodul care forjează plătește o singură ieșire către semnatarul efectiv, iar o împărțire opțională a plăților poate lista ieșiri suplimentare, orice rest mergând către semnatarul efectiv. Doar proprietarul plot-ului poate crea sau revoca atribuiri; cheile de forjare nu pot modifica sau extinde propriile lor permisiuni.
 
 Atribuirile de forjare introduc astfel delegare flexibilă fără a introduce încredere. Proprietatea capacității subiacente rămâne întotdeauna ancorată criptografic de proprietarul plot-ului, în timp ce autoritatea de forjare poate fi delegată, rotită sau revocată pe măsură ce nevoile operaționale evoluează.
 
@@ -310,7 +310,7 @@ Coloana multiplicatorului este exprimată în raport cu linia de bază **POC2** 
 
 Minerii pot opțional pregăti plot-uri care depășesc minimul curent cu un nivel, permițându-le să planifice în avans și să evite actualizări imediate când rețeaua tranziționează la următoarea epocă. Acest pas opțional nu conferă avantaj suplimentar în termeni de probabilitate de bloc - permite doar o tranziție operațională mai lină.
 
-Blocurile care conțin dovezi sub nivelul minim de scalare pentru înălțimea lor sunt considerate invalide. Validatorii verifică nivelul de scalare declarat în dovadă față de cerința curentă a rețelei în timpul validării consensului, asigurând că toți minerii participanți îndeplinesc așteptările de securitate în evoluție.
+Blocurile care conțin dovezi sub nivelul minim de scalare pentru înălțimea lor, sau cu mai mult de un nivel peste acesta, sunt considerate invalide. Validatorii verifică nivelul de scalare declarat în dovadă față de cerința curentă a rețelei în timpul validării consensului, asigurând că toți minerii participanți îndeplinesc așteptările de securitate în evoluție.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX separă operațiunile critice pentru consens de sarcinile intensive de resu
 
 ### 7.1 Interfața RPC de minerit
 
-Minerii interacționează cu nodul printr-un set minimal de apeluri RPC. RPC-ul get_mining_info furnizează înălțimea curentă a blocului, semnătura de generare, ținta de bază, deadline-ul țintă și intervalul acceptabil al nivelurilor de scalare a plot-urilor. Folosind aceste informații, minerii calculează nonce-urile candidate. RPC-ul submit_nonce permite minerilor să trimită o soluție propusă, incluzând identificatorul plot-ului, indexul nonce-ului, nivelul de scalare și contul minerului. Nodul evaluează trimiterea și răspunde cu deadline-ul calculat dacă dovada este validă.
+Minerii interacționează cu nodul printr-un set minimal de apeluri RPC. RPC-ul get_mining_info furnizează înălțimea curentă a blocului, semnătura de generare, ținta de bază, calitatea țintă, hash-ul vârfului curent al lanțului și intervalul acceptabil al nivelurilor de scalare a plot-urilor. Folosind aceste informații, minerii calculează nonce-urile candidate. RPC-ul submit_nonce permite minerilor să trimită o soluție propusă, incluzând identificatorul plot-ului, indexul nonce-ului, nivelul de scalare și contul minerului. Nodul evaluează trimiterea și răspunde cu calitatea calculată și deadline-ul time-bended dacă dovada este validă.
 
 ### 7.2 Planificatorul de forjare
 
-Nodul menține un planificator de forjare, care urmărește trimiterile primite și reține doar cea mai bună soluție pentru fiecare înălțime de bloc. Nonce-urile trimise sunt puse în coadă cu protecții încorporate împotriva flood-ului de trimiteri sau atacurilor de denial-of-service. Planificatorul așteaptă până când deadline-ul calculat expiră sau o soluție superioară sosește, moment în care asamblează un bloc, îl semnează folosind cheia de forjare efectivă și îl publică în rețea.
+Nodul menține un planificator de forjare, care urmărește trimiterile primite și reține doar cea mai bună soluție pentru vârful curent al lanțului. Nonce-urile trimise sunt puse în coadă cu protecții încorporate împotriva flood-ului de trimiteri sau atacurilor de denial-of-service. Planificatorul așteaptă până când deadline-ul calculat expiră sau o soluție superioară sosește, moment în care asamblează un bloc, îl semnează folosind cheia de forjare efectivă și îl publică în rețea.
 
 ### 7.3 Forjare defensivă
 
@@ -356,7 +356,7 @@ Chiar dacă hardware-ul viitor ar permite scanarea aproape instantanee a plot-ur
 
 Sincronizarea joacă un rol mai critic în Proof of Capacity decât în Proof of Work. În PoW, timestamp-urile influențează în principal ajustarea dificultății; în PoC, ele determină dacă deadline-ul unui miner a trecut și astfel dacă un bloc este eligibil pentru forjare. Deadline-urile sunt măsurate relativ la timestamp-ul blocului părinte, dar ceasul local al unui nod este folosit pentru a judeca dacă un bloc primit este prea mult în viitor. Din acest motiv, PoCX impune o toleranță strictă a timestamp-ului: blocurile nu pot devia mai mult de 15 secunde de la ceasul local al nodului (comparativ cu fereastra de 2 ore a Bitcoin). Această limită funcționează în ambele direcții - blocurile prea mult în viitor sunt respinse, iar nodurile cu ceasuri lente pot respinge incorect blocurile primite valide.
 
-Nodurile ar trebui astfel să-și sincronizeze ceasurile folosind NTP sau o sursă de timp echivalentă. PoCX evită în mod deliberat să se bazeze pe surse de timp interne rețelei pentru a preveni atacatorii să manipuleze timpul perceput al rețelei. Nodurile își monitorizează propria derivă și emit avertizări dacă ceasul local începe să se abată de la timestamp-urile blocurilor recente.
+Nodurile ar trebui astfel să-și sincronizeze ceasurile folosind NTP sau o sursă de timp echivalentă. PoCX evită în mod deliberat să se bazeze pe surse de timp interne rețelei pentru a preveni atacatorii să manipuleze timpul perceput al rețelei. Nodurile își monitorizează propria derivă și emit o avertizare dacă ceasul local diferă cu mai mult de 10 secunde de mediana ceasurilor peer-ilor lor; această comparație este doar orientativă și nu ajustează niciodată timpul folosit pentru validare.
 
 Accelerarea ceasului - rularea unui ceas local rapid pentru a forja puțin mai devreme - oferă doar un beneficiu marginal. În cadrul toleranței permise, forjarea defensivă (Secțiunea 7.3) asigură că un miner cu o soluție mai bună va publica imediat la vederea unui bloc devreme inferior. Un ceas rapid ajută doar un miner să publice o soluție deja câștigătoare cu câteva secunde mai devreme; nu poate converti o dovadă inferioară într-una câștigătoare.
 

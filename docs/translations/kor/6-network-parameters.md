@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **주소 접두사** (Base58):
-- PUBKEY_ADDRESS: `85` (주소가 'P'로 시작)
-- SCRIPT_ADDRESS: `90` (주소가 'R'로 시작)
+- PUBKEY_ADDRESS: `85` (주소가 'b'로 시작)
+- SCRIPT_ADDRESS: `90` (주소가 'd'로 시작)
 - SECRET_KEY: `128`
 
 **블록 타이밍**:
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **할당 없음**: 코인베이스가 플롯 주소(proof.account_id)에 지급
 - **할당 있음**: 코인베이스가 포징 주소(유효 서명자)에 지급
 
-**출력 형식**: P2WPKH만
-- 코인베이스는 bech32 SegWit v0 주소에 지급해야 함
-- 유효 서명자의 공개키에서 생성됨
+**출력 형식**: 기본적으로 P2WPKH
+- 기본: 유효 서명자에게 지급하는 하나의 P2WPKH (bech32 SegWit v0) 출력
+- 선택적 `coinbase_outputs` 분할 (`submit_nonce` 참조): 나열된 출력에 먼저 지급하고, 나머지는 유효 서명자에게 지급
+- 합의로 강제되지 않음: 블록 검증은 코인베이스 지급 대상을 확인하지 않음
 
 **할당 해결**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **검증 규칙**:
 - 제출된 증명은 스케일링 레벨 >= 최소여야 함
-- 목표보다 높은 스케일링의 증명은 허용되나 비효율적
+- 목표보다 높은 스케일링의 증명: 거부됨 (`bad-pocx-compression`); 허용 범위는 [최소, 목표]
 - 최소 미만의 증명: 거부됨 (불충분한 PoW)
 
 **범위 조회**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### 체크포인트
 
-**제네시스 체크포인트**: 항상 블록 0
+**체크포인트**: 없음 (Bitcoin Core v31 기반에는 체크포인트 메커니즘이 없음)
 
-**추가 체크포인트**: 현재 구성되지 않음
-
-**향후**: 메인넷 진행에 따라 체크포인트 추가 예정
+**최소 체인 작업 / Assume-Valid**: `nMinimumChainWork`와 `defaultAssumeValid`는 현재 메인넷과 테스트넷에서 설정되지 않음 (0)
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### 기본 디렉토리
 
-**위치**: `.bitcoin/` (Bitcoin Core와 동일)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**위치**: `.bitcoin-pocx/` (Bitcoin Core와 분리됨)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\`가 이미 존재하면 그것을 사용)
 
 ### 디렉토리 내용
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # 블록 데이터
 │   ├── blk*.dat        # 블록 파일
 │   ├── rev*.dat        # 실행 취소 데이터

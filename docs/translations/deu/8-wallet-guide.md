@@ -71,11 +71,11 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 | Einheit     | Satoshis  | Anzeige          |
 |-------------|-----------|------------------|
 | **BTCX**    | 100000000 | 1,00000000 BTCX  |
-| **mBTCX**   | 100000    | 1000,00 mBTCX    |
-| **µBTCX**   | 100       | 1000000,00 µBTCX |
+| **mBTCX**   | 100000    | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100  | 1,000,000.00 bits |
 | **satoshi** | 1         | 100000000 sat    |
 
-**GUI-Einstellungen**: Einstellungen → Anzeige → Einheit
+**GUI-Einstellungen**: Einstellungen → Konfiguration… → Anzeige → Einheit der Beträge (macOS: Einstellungen)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
    - Mainnet/Testnet: 30 Blöcke (~1 Stunde)
    - Regtest: 4 Blöcke (~8 Minuten bei 120s-Abstand)
 
-**Transaktionsgebühr**: Standard 10× `minRelayFee` (anpassbar)
+**Transaktionsgebühr**: In der GUI fest auf 10× `minRelayFee` eingestellt; die RPCs `create_assignment` / `revoke_assignment` akzeptieren eine optionale `fee_rate`
 
 **Transaktionsstruktur**:
 - Eingabe: UTXO von Plot-Adresse (beweist Eigentum)
@@ -153,7 +153,7 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 
 **Zweck**: Aktuellen Zuweisungszustand für beliebige Plot-Adresse abfragen.
 
-**Anforderungen**: Keine (nur-lesen, kein Wallet erforderlich)
+**Anforderungen**: Geladenes Wallet (nur-lesen, keine privaten Schlüssel und kein Entsperren erforderlich). Ohne Wallet `bitcoin-cli get_assignment` verwenden.
 
 **Schritte**:
 1. Modus "Zuweisungsstatus prüfen" wählen
@@ -188,18 +188,18 @@ Aktiviert bei Höhe: 12030
 ```
 REVOKING - Widerruf ausstehend
 Forging-Adresse: pocx1qforger... (noch aktiv)
-Zuweisung erstellt bei Höhe: 12000
+Zuweisung erstellt: 12000, aktiviert: 12030
 Widerrufen bei Höhe: 12300
-Widerruf wirksam bei Höhe: 13020 (50 Blöcke verbleibend)
+Widerruf wird wirksam bei: 13020 (50 Blöcke verbleibend)
 ```
 
 **Rot - REVOKED**
 ```
 REVOKED - Zuweisung widerrufen
 Vorher zugewiesen an: pocx1qforger...
-Zuweisung erstellt bei Höhe: 12000
+Zuweisung erstellt: 12000, aktiviert: 12030
 Widerrufen bei Höhe: 12300
-Widerruf wirksam bei Höhe: 13020
+Widerruf wirksam: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Widerruf wirksam bei Höhe: 13020
 
 **Details** (bei Klick):
 - Transaktions-ID
-- Plot-Adresse
-- Forging-Adresse (aus OP_RETURN geparst)
-- Erstellt bei Höhe
-- Aktivierungshöhe
+- Plot-Adresse der Zuweisung
+- Forging-Adresse der Zuweisung (aus OP_RETURN geparst)
+- Aktivierungshöhe der Zuweisung ("Pending confirmation" bis zur Bestätigung)
 - Transaktionsgebühr
 - Zeitstempel
 
@@ -235,8 +234,7 @@ Widerruf wirksam bei Höhe: 13020
 
 **Details** (bei Klick):
 - Transaktions-ID
-- Plot-Adresse
-- Widerrufen bei Höhe
+- Plot-Adresse des Widerrufs
 - Widerruf-Wirksamkeitshöhe
 - Transaktionsgebühr
 - Zeitstempel
@@ -246,7 +244,7 @@ Widerruf wirksam bei Höhe: 13020
 **Verfügbare Filter**:
 - "Alle" (Standard, enthält Zuweisungen/Widerrufe)
 - Datumsbereich
-- Betragsbereich
+- Mindestbetrag
 - Suche nach Adresse
 - Suche nach Transaktions-ID
 - Suche nach Label (falls Adresse beschriftet)
@@ -274,9 +272,9 @@ Widerruf wirksam bei Höhe: 13020
 - 20-Byte-Schlüssel-Hash
 
 **NICHT unterstützt**:
-- P2PKH (Legacy, beginnend mit "1")
-- P2SH (Wrapped SegWit, beginnend mit "3")
-- P2TR (Taproot, beginnend mit "bc1p")
+- P2PKH (Legacy, beginnend mit "b" auf Mainnet)
+- P2SH (Wrapped SegWit, beginnend mit "d" auf Mainnet)
+- P2TR (Taproot, beginnend mit "pocx1p")
 
 **Begründung**: PoCX-Blocksignaturen erfordern spezifisches Witness v0 Format für Beweisvalidierung.
 
@@ -302,7 +300,7 @@ Widerruf wirksam bei Höhe: 13020
 - "Keine Coins an der Plot-Adresse verfügbar. Eigentum kann nicht bewiesen werden."
 - "Kann keine Transaktionen mit Watch-Only-Wallet erstellen"
 - "Wallet nicht verfügbar"
-- "Wallet gesperrt" (von RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (von RPC)
 
 ---
 
@@ -398,6 +396,7 @@ server=1
 
 ### Häufige Probleme
 
+- Privaten Schlüssel über den RPC `importdescriptors` importieren (z.B. ein `wpkh(<WIF>)`-Deskriptor)
 - Or use different plot address owned by wallet
 
 #### "Zuweisung existiert bereits für diesen Plot"
@@ -408,21 +407,21 @@ server=1
 2. Auf Widerrufsverzögerung warten (720 blocks mainnet/testnet))
 3. Neue Zuweisung erstellen
 
-#### "Adressformat wird nicht unterstützt"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Ursache**: Adresse nicht P2WPKH bech32
 **Lösung**:
 - Adressen verwenden, die mit "pocx1q" (Mainnet) oder "tpocx1q" (Testnet) beginnen
 - Bei Bedarf neue Adresse generieren: `getnewaddress "" "bech32"`
 
-#### "Transaktionsgebühr zu niedrig"
+#### "min relay fee not met"
 
 **Ursache**: Netzwerk-Mempool-Überlastung oder zu niedrige Relay-Gebühr
 **Lösung**:
 - Gebührenraten-Parameter erhöhen
 - Auf Mempool-Entlastung warten
 
-#### "Zuweisung noch nicht aktiv"
+#### "ASSIGNING - Assignment pending activation"
 
 **Ursache**: Aktivierungsverzögerung noch nicht abgelaufen
 **Lösung**:
@@ -447,7 +446,7 @@ server=1
 2. **Adresseigentum verifizieren**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Prüfen: "iswatchonly": false, "ismine": true
+   # Prüfen: "ismine": true, "solvable": true
    ```
 
 3. **Zuweisungsstatus prüfen**:
@@ -478,9 +477,8 @@ server=1
 - Nur Plotbesitzer kann Zuweisungen erstellen/widerrufen
 
 **Backup**:
-- Wallet regelmäßig sichern (`dumpwallet` oder `backupwallet`)
+- Wallet regelmäßig sichern (`backupwallet`)
 - wallet.dat an sicherem Ort aufbewahren
-- Wiederherstellungsphrasen aufzeichnen bei HD-Wallet
 
 ### Forging-Adress-Delegation
 

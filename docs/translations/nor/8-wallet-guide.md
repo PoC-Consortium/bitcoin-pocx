@@ -71,11 +71,11 @@ Bitcoin-PoCX bruker **BTCX**-valutaenhet (ikke BTC):
 | Enhet | Satoshis | Visning |
 |-------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI-innstillinger**: Innstillinger → Visning → Enhet
+**GUI-innstillinger**: Innstillinger → Alternativer… → Visning → Enhet for visning av beløp (macOS: Preferanser)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX bruker **BTCX**-valutaenhet (ikke BTC):
    - Mainnet/Testnett: 30 blokker (~1 time)
    - Regtest: 4 blokker (~8 minutter ved 120s-intervall)
 
-**Transaksjonsgebyr**: Standard 10× `minRelayFee` (kan tilpasses)
+**Transaksjonsgebyr**: Fast på 10× `minRelayFee` i GUI-et; RPC-ene `create_assignment` / `revoke_assignment` godtar en valgfri `fee_rate`
 
 **Transaksjonsstruktur**:
 - Input: UTXO fra plotadresse (beviser eierskap)
@@ -153,7 +153,7 @@ Bitcoin-PoCX bruker **BTCX**-valutaenhet (ikke BTC):
 
 **Formål**: Spør gjeldende tildelingstilstand for enhver plotadresse.
 
-**Krav**: Ingen (skrivebeskyttet, ingen lommebok nødvendig)
+**Krav**: Lastet lommebok (skrivebeskyttet, ingen private nøkler eller opplåsing nødvendig). Uten lommebok brukes `bitcoin-cli get_assignment`.
 
 **Trinn**:
 1. Velg «Sjekk tildelingsstatus»-modus
@@ -188,18 +188,18 @@ Aktivert ved høyde: 12030
 ```
 REVOKING - Oppheving ventende
 Forging-adresse: pocx1qforger... (fortsatt aktiv)
-Tildeling opprettet ved høyde: 12000
+Tildeling opprettet: 12000, aktivert: 12030
 Opphevet ved høyde: 12300
-Oppheving effektiv ved høyde: 13020 (50 blokker gjenstår)
+Oppheving blir effektiv ved: 13020 (50 blokker gjenstår)
 ```
 
 **Rød - REVOKED**
 ```
 REVOKED - Tildeling opphevet
 Tidligere tildelt til: pocx1qforger...
-Tildeling opprettet ved høyde: 12000
+Tildeling opprettet: 12000, aktivert: 12030
 Opphevet ved høyde: 12300
-Oppheving effektiv ved høyde: 13020
+Oppheving effektiv: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Oppheving effektiv ved høyde: 13020
 
 **Detaljer** (når klikket):
 - Transaksjons-ID
-- Plotadresse
-- Forging-adresse (parset fra OP_RETURN)
-- Opprettet ved høyde
-- Aktiveringshøyde
+- Plotadresse for tildelingen
+- Forging-adresse for tildelingen (parset fra OP_RETURN)
+- Aktiveringshøyde for tildelingen («Venter på bekreftelse» inntil bekreftet)
 - Transaksjonsgebyr
 - Tidsstempel
 
@@ -235,8 +234,7 @@ Oppheving effektiv ved høyde: 13020
 
 **Detaljer** (når klikket):
 - Transaksjons-ID
-- Plotadresse
-- Opphevet ved høyde
+- Plotadresse for opphevingen
 - Oppheving effektiv høyde
 - Transaksjonsgebyr
 - Tidsstempel
@@ -246,7 +244,7 @@ Oppheving effektiv ved høyde: 13020
 **Tilgjengelige filtre**:
 - «Alle» (standard, inkluderer tildelinger/opphevinger)
 - Datoområde
-- Beløpsområde
+- Minimumsbeløp
 - Søk etter adresse
 - Søk etter transaksjons-ID
 - Søk etter etikett (hvis adresse er merket)
@@ -274,9 +272,9 @@ Oppheving effektiv ved høyde: 13020
 - 20-byte nøkkelhash
 
 **IKKE støttet**:
-- P2PKH (legacy, starter med «1»)
-- P2SH (wrapped SegWit, starter med «3»)
-- P2TR (Taproot, starter med «bc1p»)
+- P2PKH (legacy, starter med «b» på mainnet)
+- P2SH (wrapped SegWit, starter med «d» på mainnet)
+- P2TR (Taproot, starter med «pocx1p»)
 
 **Begrunnelse**: PoCX-blokksignaturer krever spesifikt witness v0-format for bevisvalidering.
 
@@ -302,7 +300,7 @@ Oppheving effektiv ved høyde: 13020
 - «Ingen mynter tilgjengelig på plotadressen. Kan ikke bevise eierskap.»
 - «Kan ikke opprette transaksjoner med watch-only lommebok»
 - «Lommebok ikke tilgjengelig»
-- «Lommebok låst» (fra RPC)
+- «Error: Please enter the wallet passphrase with walletpassphrase first.» (fra RPC)
 
 ---
 
@@ -402,7 +400,7 @@ server=1
 
 **Årsak**: Lommebok eier ikke adressen
 **Løsning**:
-- Importer privat nøkkel via `importprivkey` RPC
+- Importer privat nøkkel via `importdescriptors` RPC (f.eks. en `wpkh(<WIF>)`-deskriptor)
 - Eller bruk annen plotadresse eid av lommebok
 
 #### «Tildeling eksisterer allerede for dette plottet»
@@ -413,21 +411,21 @@ server=1
 2. Vent på opphevingsforsinkelse (720 blokker testnett)
 3. Opprett ny tildeling
 
-#### «Adresseformat ikke støttet»
+#### «Plotadresse må være P2WPKH (bech32)» / «Forging-adresse må være P2WPKH (bech32)»
 
 **Årsak**: Adresse ikke P2WPKH bech32
 **Løsning**:
 - Bruk adresser som starter med «pocx1q» (mainnet) eller «tpocx1q» (testnett)
 - Generer ny adresse om nødvendig: `getnewaddress "" "bech32"`
 
-#### «Transaksjonsgebyr for lavt»
+#### «min relay fee not met»
 
 **Årsak**: Nettverks mempool-overbelastning eller gebyr for lavt for relé
 **Løsning**:
 - Øk gebyrrate-parameter
 - Vent på mempool-tømming
 
-#### «Tildeling ikke ennå aktiv»
+#### «ASSIGNING - Tildeling venter på aktivering»
 
 **Årsak**: Aktiveringsforsinkelse ikke ennå utløpt
 **Løsning**:
@@ -462,7 +460,7 @@ server=1
 2. **Verifiser adresseeierskap**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Sjekk: "iswatchonly": false, "ismine": true
+   # Sjekk: "ismine": true, "solvable": true
    ```
 
 3. **Sjekk tildelingsstatus**:
@@ -493,9 +491,8 @@ server=1
 - Kun ploteier kan opprette/oppheve tildelinger
 
 **Sikkerhetskopiering**:
-- Sikkerhetskopier lommebok regelmessig (`dumpwallet` eller `backupwallet`)
+- Sikkerhetskopier lommebok regelmessig (`backupwallet`)
 - Lagre wallet.dat på sikker plassering
-- Registrer gjenopprettingsfraser hvis HD-lommebok brukes
 
 ### Forging-adressedelegering
 

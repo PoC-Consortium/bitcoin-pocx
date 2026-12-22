@@ -209,17 +209,17 @@ Bukti menanamkan semua informasi yang relevan konsensus yang diperlukan oleh val
 
 ### 4.2 Rantai Tanda Tangan Generasi
 
-Tanda tangan generasi menyediakan ketidakprediktabilan yang diperlukan untuk penambangan Proof of Capacity yang aman. Setiap blok menurunkan tanda tangan generasinya dari tanda tangan dan penanda tangan blok sebelumnya, memastikan bahwa penambang tidak dapat mengantisipasi tantangan masa depan atau melakukan prakomputasi wilayah plot yang menguntungkan:
+Tanda tangan generasi menyediakan ketidakprediktabilan yang diperlukan untuk penambangan Proof of Capacity yang aman. Setiap blok menurunkan tanda tangan generasinya dari tanda tangan generasi dan akun plot blok sebelumnya, memastikan bahwa penambang tidak dapat mengantisipasi tantangan masa depan atau melakukan prakomputasi wilayah plot yang menguntungkan:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Ini menghasilkan urutan nilai entropi yang kuat secara kriptografis dan bergantung pada penambang. Karena account ID penambang tidak diketahui sampai blok sebelumnya dipublikasikan, tidak ada peserta yang dapat memprediksi pemilihan scoop masa depan. Ini mencegah prakomputasi selektif atau plotting strategis dan memastikan bahwa setiap blok memperkenalkan pekerjaan penambangan yang benar-benar segar.
+Di mana `account_id` adalah akun plot yang tercatat dalam bukti blok sebelumnya—HASH160 20-byte dari kunci publik pemilik plot, terlepas dari penugasan forging apa pun. Ini menghasilkan urutan nilai entropi yang kuat secara kriptografis dan bergantung pada penambang. Karena account ID penambang tidak diketahui sampai blok sebelumnya dipublikasikan, tidak ada peserta yang dapat memprediksi pemilihan scoop masa depan. Ini mencegah prakomputasi selektif atau plotting strategis dan memastikan bahwa setiap blok memperkenalkan pekerjaan penambangan yang benar-benar segar.
 
 ### 4.3 Proses Forging
 
 Penambangan di PoCX terdiri dari mengubah data yang disimpan menjadi bukti yang sepenuhnya didorong oleh tanda tangan generasi. Meskipun prosesnya deterministik, ketidakprediktabilan tanda tangan memastikan bahwa penambang tidak dapat mempersiapkan sebelumnya dan harus berulang kali mengakses plot yang disimpan.
 
-**Derivasi Tantangan (Pemilihan Scoop):** Penambang melakukan hash tanda tangan generasi saat ini dengan tinggi blok untuk mendapatkan indeks scoop dalam rentang 0-4095. Indeks ini menentukan segmen 64-byte mana dari setiap nonce yang disimpan yang berpartisipasi dalam bukti. Karena tanda tangan generasi bergantung pada penanda tangan blok sebelumnya, pemilihan scoop menjadi diketahui hanya pada saat publikasi blok.
+**Derivasi Tantangan (Pemilihan Scoop):** Penambang melakukan hash tanda tangan generasi saat ini dengan tinggi blok untuk mendapatkan indeks scoop dalam rentang 0-4095. Indeks ini menentukan segmen 64-byte mana dari setiap nonce yang disimpan yang berpartisipasi dalam bukti. Karena tanda tangan generasi bergantung pada akun plot blok sebelumnya, pemilihan scoop menjadi diketahui hanya pada saat publikasi blok.
 
 **Evaluasi Bukti (Kalkulasi Kualitas):** Untuk setiap nonce dalam plot, penambang mengambil scoop yang dipilih dan melakukan hash bersama dengan tanda tangan generasi untuk mendapatkan kualitas—nilai 64-bit yang besarnya menentukan daya saing penambang. Kualitas lebih rendah sesuai dengan bukti yang lebih baik.
 
@@ -245,13 +245,13 @@ PoCX mengatur produksi blok menggunakan base target, ukuran kesulitan terbalik. 
 
 Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
 
-Penyesuaian mengikuti dua batasan panduan: **Gradualitas**—perubahan per-blok dibatasi (maksimum +-20%) untuk menghindari osilasi atau manipulasi; **Pengerasan**—base target tidak dapat melebihi nilai genesisnya, mencegah jaringan dari pernah menurunkan kesulitan di bawah asumsi keamanan asli.
+Penyesuaian mengikuti dua batasan panduan: **Gradualitas**—rentang waktu yang terukur dibatasi antara setengah dan dua kali targetnya, dan perubahan per-blok dibatasi (maksimum +-20%) untuk menghindari osilasi atau manipulasi; **Pengerasan**—base target tidak dapat melebihi nilai genesisnya, mencegah jaringan dari pernah menurunkan kesulitan di bawah asumsi keamanan asli.
 
 ### 4.6 Validitas Blok
 
 Blok di PoCX valid ketika menyajikan bukti turunan penyimpanan yang dapat diverifikasi yang konsisten dengan status konsensus. Validator secara independen menghitung ulang pemilihan scoop, menurunkan kualitas yang diharapkan dari nonce yang dikirim dan metadata plot, menerapkan transformasi Time Bending, dan mengkonfirmasi bahwa penambang berhak mem-forge blok pada waktu yang dinyatakan.
 
-Secara spesifik, blok yang valid memerlukan: deadline telah berlalu sejak blok induk; kualitas yang dikirim cocok dengan kualitas yang dihitung untuk bukti; tingkat penskalaan memenuhi minimum jaringan; tanda tangan generasi cocok dengan nilai yang diharapkan; base target cocok dengan nilai yang diharapkan; tanda tangan blok berasal dari penanda tangan efektif; dan coinbase membayar ke alamat penanda tangan efektif.
+Secara spesifik, blok yang valid memerlukan: deadline telah berlalu sejak blok induk; kualitas yang dikirim cocok dengan kualitas yang dihitung untuk bukti; tingkat penskalaan berada dalam rentang yang diterima (minimum jaringan atau satu tingkat di atasnya); tanda tangan generasi cocok dengan nilai yang diharapkan; base target cocok dengan nilai yang diharapkan; dan tanda tangan blok berasal dari penanda tangan efektif. Tujuan coinbase bukan bagian dari aturan ini: secara default node yang mem-forge membayar satu output ke penanda tangan efektif, dan pool dapat menentukan pembagian pembayaran yang sisanya masuk ke penanda tangan efektif.
 
 ---
 
@@ -261,9 +261,9 @@ Secara spesifik, blok yang valid memerlukan: deadline telah berlalu sejak blok i
 
 Penugasan forging memungkinkan pemilik plot untuk mendelegasikan otoritas forging blok tanpa pernah melepaskan kepemilikan plot mereka. Mekanisme ini memungkinkan penambangan pool dan setup penyimpanan dingin sambil mempertahankan jaminan keamanan PoCX.
 
-Dalam penambangan pool, pemilik plot dapat mengotorisasi pool untuk mem-forge blok atas nama mereka. Pool menyusun blok dan mendistribusikan hadiah, tetapi tidak pernah mendapatkan kustodi atas plot itu sendiri. Delegasi dapat dibatalkan kapan saja, dan pemilik plot tetap bebas untuk meninggalkan pool atau mengubah konfigurasi tanpa plotting ulang.
+Dalam penambangan pool, pemilik plot dapat mengotorisasi pool untuk mem-forge blok atas nama mereka. Pool menyusun blok dan mendistribusikan hadiah, tetapi tidak pernah mendapatkan kustodi atas plot itu sendiri. Delegasi dapat dibatalkan setelah penugasan aktif, dan pemilik plot tetap bebas untuk meninggalkan pool atau mengubah konfigurasi tanpa plotting ulang.
 
-Penugasan juga mendukung pemisahan bersih antara kunci dingin dan panas. Kunci privat yang mengontrol plot dapat tetap offline, sementara kunci forging terpisah—disimpan di mesin online—menghasilkan blok. Kompromi kunci forging oleh karena itu hanya mengkompromikan otoritas forging, bukan kepemilikan. Plot tetap aman dan penugasan dapat dicabut, menutup celah keamanan segera.
+Penugasan juga mendukung pemisahan bersih antara kunci dingin dan panas. Kunci privat yang mengontrol plot dapat tetap offline, sementara kunci forging terpisah—disimpan di mesin online—menghasilkan blok. Kompromi kunci forging oleh karena itu hanya mengkompromikan otoritas forging, bukan kepemilikan. Plot tetap aman dan penugasan dapat dicabut, yang mengakhiri otoritas kunci forging setelah penundaan pencabutan berlalu.
 
 Penugasan forging dengan demikian memberikan fleksibilitas operasional sambil mempertahankan prinsip bahwa kontrol atas kapasitas yang disimpan tidak boleh ditransfer ke perantara.
 
@@ -279,11 +279,11 @@ Status penugasan dipertahankan dalam struktur lapisan konsensus yang paralel den
 
 ### 5.3 Aturan Validasi
 
-Untuk setiap blok, validator menentukan penanda tangan efektif—alamat yang harus menandatangani blok dan menerima hadiah coinbase. Penanda tangan ini hanya bergantung pada status penugasan pada tinggi blok.
+Untuk setiap blok, validator menentukan penanda tangan efektif—alamat yang harus menandatangani blok dan yang secara default menerima hadiah coinbase. Penanda tangan ini hanya bergantung pada status penugasan pada tinggi blok.
 
 Jika tidak ada penugasan atau penugasan belum menyelesaikan fase aktivasinya, pemilik plot tetap menjadi penanda tangan efektif. Setelah penugasan menjadi aktif, alamat forging yang ditugaskan harus menandatangani. Selama pencabutan, alamat forging terus menandatangani sampai penundaan pencabutan berakhir. Hanya setelah itu otoritas kembali ke pemilik plot.
 
-Validator menegakkan bahwa tanda tangan blok diproduksi oleh penanda tangan efektif, bahwa coinbase membayar ke alamat yang sama, dan bahwa semua transisi mengikuti penundaan aktivasi dan pencabutan yang ditentukan. Hanya pemilik plot yang dapat membuat atau mencabut penugasan; kunci forging tidak dapat memodifikasi atau memperpanjang izin mereka sendiri.
+Validator menegakkan bahwa tanda tangan blok diproduksi oleh penanda tangan efektif dan bahwa semua transisi mengikuti penundaan aktivasi dan pencabutan yang ditentukan. Tujuan coinbase tidak ditegakkan oleh konsensus: secara default node yang mem-forge membayar satu output ke penanda tangan efektif, dan pembagian pembayaran opsional dapat mencantumkan output lain, dengan sisanya masuk ke penanda tangan efektif. Hanya pemilik plot yang dapat membuat atau mencabut penugasan; kunci forging tidak dapat memodifikasi atau memperpanjang izin mereka sendiri.
 
 Penugasan forging oleh karena itu memperkenalkan delegasi fleksibel tanpa memperkenalkan kepercayaan. Kepemilikan kapasitas yang mendasarinya selalu tetap tertambat secara kriptografis ke pemilik plot, sementara otoritas forging dapat didelegasikan, dirotasi, atau dicabut sesuai kebutuhan operasional yang berkembang.
 
@@ -310,7 +310,7 @@ Kolom pengali dinyatakan relatif terhadap baseline **POC2** yang tidak diperkera
 
 Penambang secara opsional dapat mempersiapkan plot yang melebihi minimum saat ini sebanyak satu tingkat, memungkinkan mereka untuk merencanakan ke depan dan menghindari upgrade segera ketika jaringan bertransisi ke epoch berikutnya. Langkah opsional ini tidak memberikan keuntungan tambahan dalam hal probabilitas blok—ini hanya memungkinkan transisi operasional yang lebih mulus.
 
-Blok yang berisi bukti di bawah tingkat penskalaan minimum untuk tinggi mereka dianggap tidak valid. Validator memeriksa tingkat penskalaan yang dideklarasikan dalam bukti terhadap persyaratan jaringan saat ini selama validasi konsensus, memastikan bahwa semua penambang yang berpartisipasi memenuhi ekspektasi keamanan yang berkembang.
+Blok yang berisi bukti di bawah tingkat penskalaan minimum untuk tinggi mereka, atau lebih dari satu tingkat di atasnya, dianggap tidak valid. Validator memeriksa tingkat penskalaan yang dideklarasikan dalam bukti terhadap persyaratan jaringan saat ini selama validasi konsensus, memastikan bahwa semua penambang yang berpartisipasi memenuhi ekspektasi keamanan yang berkembang.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX memisahkan operasi kritis konsensus dari tugas intensif sumber daya penamba
 
 ### 7.1 Antarmuka RPC Penambangan
 
-Penambang berinteraksi dengan node melalui set panggilan RPC minimal. RPC get_mining_info menyediakan tinggi blok saat ini, tanda tangan generasi, base target, deadline target, dan rentang tingkat penskalaan plot yang dapat diterima. Menggunakan informasi ini, penambang menghitung nonce kandidat. RPC submit_nonce memungkinkan penambang untuk mengirim solusi yang diusulkan, termasuk identifier plot, indeks nonce, tingkat penskalaan, dan akun penambang. Node mengevaluasi pengiriman dan merespons dengan deadline yang dihitung jika bukti valid.
+Penambang berinteraksi dengan node melalui set panggilan RPC minimal. RPC get_mining_info menyediakan tinggi blok saat ini, tanda tangan generasi, base target, kualitas target, hash chain tip saat ini, dan rentang tingkat penskalaan plot yang dapat diterima. Menggunakan informasi ini, penambang menghitung nonce kandidat. RPC submit_nonce memungkinkan penambang untuk mengirim solusi yang diusulkan, termasuk identifier plot, indeks nonce, tingkat penskalaan, dan akun penambang. Node mengevaluasi pengiriman dan merespons dengan kualitas yang dihitung dan deadline time-bended jika bukti valid.
 
 ### 7.2 Scheduler Forging
 
-Node mempertahankan scheduler forging, yang melacak pengiriman masuk dan hanya menyimpan solusi terbaik untuk setiap tinggi blok. Nonce yang dikirim diantri dengan perlindungan bawaan terhadap flooding pengiriman atau serangan denial-of-service. Scheduler menunggu sampai deadline yang dihitung berakhir atau solusi superior tiba, pada titik mana ia menyusun blok, menandatanganinya menggunakan kunci forging efektif, dan mempublikasikannya ke jaringan.
+Node mempertahankan scheduler forging, yang melacak pengiriman masuk dan hanya menyimpan solusi terbaik untuk chain tip saat ini. Nonce yang dikirim diantri dengan perlindungan bawaan terhadap flooding pengiriman atau serangan denial-of-service. Scheduler menunggu sampai deadline yang dihitung berakhir atau solusi superior tiba, pada titik mana ia menyusun blok, menandatanganinya menggunakan kunci forging efektif, dan mempublikasikannya ke jaringan.
 
 ### 7.3 Defensive Forging
 
@@ -356,7 +356,7 @@ Akhirnya, serangan kapasitas jauh lebih sulit untuk disewa daripada serangan has
 
 Waktu memainkan peran yang lebih kritis dalam Proof of Capacity daripada dalam Proof of Work. Dalam PoW, timestamp terutama mempengaruhi penyesuaian kesulitan; dalam PoC, mereka menentukan apakah deadline penambang telah berlalu dan dengan demikian apakah blok memenuhi syarat untuk forging. Deadline diukur relatif terhadap timestamp blok induk, tetapi jam lokal node digunakan untuk menilai apakah blok masuk terlalu jauh di masa depan. Untuk alasan ini PoCX menegakkan toleransi timestamp yang ketat: blok tidak boleh menyimpang lebih dari 15 detik dari jam lokal node (dibandingkan dengan jendela 2 jam Bitcoin). Batas ini bekerja di kedua arah—blok terlalu jauh di masa depan ditolak, dan node dengan jam lambat mungkin salah menolak blok masuk yang valid.
 
-Node oleh karena itu harus menyinkronkan jam mereka menggunakan NTP atau sumber waktu yang setara. PoCX dengan sengaja menghindari mengandalkan sumber waktu internal jaringan untuk mencegah penyerang memanipulasi waktu jaringan yang dipersepsikan. Node memantau penyimpangan mereka sendiri dan mengeluarkan peringatan jika jam lokal mulai menyimpang dari timestamp blok terbaru.
+Node oleh karena itu harus menyinkronkan jam mereka menggunakan NTP atau sumber waktu yang setara. PoCX dengan sengaja menghindari mengandalkan sumber waktu internal jaringan untuk mencegah penyerang memanipulasi waktu jaringan yang dipersepsikan. Node memantau penyimpangan mereka sendiri dan mengeluarkan peringatan jika jam lokal berbeda lebih dari 10 detik dari median jam peer mereka; perbandingan ini hanya bersifat informatif dan tidak pernah menyesuaikan waktu yang digunakan untuk validasi.
 
 Akselerasi jam—menjalankan jam lokal cepat untuk mem-forge sedikit lebih awal—hanya memberikan manfaat marjinal. Dalam toleransi yang diizinkan, defensive forging (Bagian 7.3) memastikan bahwa penambang dengan solusi lebih baik akan segera mempublikasikan setelah melihat blok awal yang inferior. Jam cepat hanya membantu penambang mempublikasikan solusi yang sudah menang beberapa detik lebih awal; itu tidak dapat mengubah bukti inferior menjadi yang menang.
 

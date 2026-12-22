@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Samat kuin Bitcoin Corella**:
 - **Prosessori**: Moderni x86_64-prosessori
 - **Muisti**: 4-8 GB RAM
-- **Tallennustila**: Uusi ketju, tällä hetkellä tyhjä (voi kasvaa ~5× nopeammin kuin Bitcoin 2 minuutin lohkojen ja delegointitietokannan vuoksi)
+- **Tallennustila**: Uusi ketju, vielä pieni (voi kasvaa ~5× nopeammin kuin Bitcoin 2 minuutin lohkojen ja delegointitietokannan vuoksi)
 - **Verkko**: Vakaa internet-yhteys
 - **Kello**: NTP-synkronointi suositeltava optimaaliseen toimintaan
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Rakenna (-DBUILD_GUI=ON tarvitaan bitcoin-qt:tä varten)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

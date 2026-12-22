@@ -26,9 +26,9 @@ Acest document descrie sistemul de atribuire a forjării PoCX **implementat**, f
 
 ```
 Intrări:
-  [0]: Orice UTXO controlat de proprietarul plot-ului (demonstrează proprietatea + plătește taxe)
-       Trebuie semnat cu cheia privată a proprietarului plot-ului
-  [1+]: Intrări suplimentare opționale pentru acoperirea taxelor
+  Cel puțin o intrare trebuie să cheltuiască o ieșire P2WPKH a adresei plot-ului,
+  semnată cu SIGHASH_ALL simplu (demonstrează proprietatea + plătește taxe).
+  Portofelul plasează această intrare prima; alte intrări pot acoperi taxele.
 
 Ieșiri:
   [0]: OP_RETURN (marker POCX + adresă plot + adresă forjare)
@@ -45,9 +45,9 @@ Ieșiri:
 
 ```
 Intrări:
-  [0]: Orice UTXO controlat de proprietarul plot-ului (demonstrează proprietatea + plătește taxe)
-       Trebuie semnat cu cheia privată a proprietarului plot-ului
-  [1+]: Intrări suplimentare opționale pentru acoperirea taxelor
+  Cel puțin o intrare trebuie să cheltuiască o ieșire P2WPKH a adresei plot-ului,
+  semnată cu SIGHASH_ALL simplu (demonstrează proprietatea + plătește taxe).
+  Portofelul plasează această intrare prima; alte intrări pot acoperi taxele.
 
 Ieșiri:
   [0]: OP_RETURN (marker XCOP + adresă plot)
@@ -71,7 +71,7 @@ Ieșiri:
 
 - Tranzacții Bitcoin standard (fără modificări de protocol)
 - Ieșirile OP_RETURN sunt demonstrabil necheltuibile (niciodată adăugate în setul UTXO)
-- Proprietatea plot-ului demonstrată prin semnătura pe input[0] de la adresa plot-ului
+- Proprietatea plot-ului demonstrată printr-o semnătură SIGHASH_ALL pe orice intrare care cheltuiește de la adresa plot-ului
 - Cost scăzut (~200 octeți, de obicei <0,0001 BTC taxă)
 - Portofelul selectează automat cel mai mare UTXO de la adresa plot-ului pentru a demonstra proprietatea
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ prefix 'C': COutPoint → Coin
 │
 └─ Stare atribuiri (adăugiri PoCX)
-   └─ prefix 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ prefix 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Istoric complet: toate atribuirile per plot în timp
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Verifică starea plot-ului (trebuie să fie UNASSIGNED sau REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Cel mult o atribuire per plot per bloc
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Creează atribuire nouă
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Cel mult o revocare per plot per bloc și niciuna pentru un
+            // plot atribuit în același bloc
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Stochează starea veche pentru anulare
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Verifică că cel puțin o intrare este semnată de proprietarul plot-ului
+    // Verifică că cel puțin o intrare este semnată de proprietarul plot-ului cu SIGHASH_ALL simplu
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // Witness-ul P2WPKH este <signature> <pubkey>; ultimul octet al
+            // semnăturii este tipul de hash. Validarea scripturilor verifică semnătura însăși.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Doar `SIGHASH_ALL` simplu autorizează markerul: `NONE` și `SINGLE` nu angajează ieșirea OP_RETURN, iar `ALL|ANYONECANPAY` este exclus ca regulă deliberat mai strictă.
 
 **Implementare:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Atribuirile și revocările au întârzieri de activare configurabile pentru a p
 
 ```cpp
 // Parametri de consens (configurabili per rețea)
-// Exemplu: 30 blocuri = ~1 oră cu timp de bloc de 2 minute
-consensus.nForgingAssignmentDelay;   // Întârziere activare atribuire
-consensus.nForgingRevocationDelay;   // Întârziere activare revocare
+// Valori mainnet/testnet (timp de bloc de 2 minute); regtest folosește 4 și 8
+consensus.nForgingAssignmentDelay = 30;    // Întârziere activare atribuire (~1 oră)
+consensus.nForgingRevocationDelay = 720;   // Întârziere activare revocare (~1 zi)
 ```
 
 **Tranziții de stare:**
@@ -288,17 +306,25 @@ Efectuate în `src/validation.cpp` cu acces complet la starea lanțului și memp
 
 #### Validarea atribuirii
 
-1. **Proprietatea plot-ului:** Tranzacția trebuie semnată de proprietarul plot-ului
+1. **Proprietatea plot-ului:** Tranzacția trebuie semnată de proprietarul plot-ului (SIGHASH_ALL simplu)
 2. **Starea plot-ului:** Plot-ul trebuie să fie UNASSIGNED (0) sau REVOKED (4)
-3. **Conflicte mempool:** Nicio altă atribuire pentru acest plot în mempool (primul văzut câștigă)
+3. **Conflicte mempool:** Nicio altă atribuire pentru acest plot în mempool (`assignment-conflict`), cu excepția cazului în care această tranzacție o înlocuiește prin RBF
 
 #### Validarea revocării
 
-1. **Proprietatea plot-ului:** Tranzacția trebuie semnată de proprietarul plot-ului
+1. **Proprietatea plot-ului:** Tranzacția trebuie semnată de proprietarul plot-ului (SIGHASH_ALL simplu)
 2. **Atribuire activă:** Plot-ul trebuie să fie doar în starea ASSIGNED (2)
-3. **Conflicte mempool:** Nicio altă revocare pentru acest plot în mempool
+3. **Conflicte mempool:** Nicio altă revocare pentru acest plot în mempool (`revocation-conflict`), cu excepția cazului în care această tranzacție o înlocuiește prin RBF
+
+Tranzacțiile de atribuire și revocare construite de portofel semnalizează RBF, astfel încât taxa uneia blocate poate fi majorată. Pachetele sunt verificate în același mod: două tranzacții din același pachet nu pot viza același plot (`package-assignment-conflict`).
 
 **Implementare:** `src/validation.cpp:PreChecks()`
+
+### Evacuarea din mempool
+
+După ce un bloc este conectat sau o reorganizare se încheie, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` elimină tranzacțiile de atribuire și revocare pe care starea plot-ului nu le mai permite la înălțimea următoare (de exemplu, o a doua atribuire pentru un plot care tocmai a fost atribuit în bloc).
+
+**Implementare:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Fluxul de validare
 
@@ -363,50 +389,25 @@ Validarea blocului rămâne autoritativă pentru consens.
 Când `view.Flush()` este apelat în timpul conectării blocului:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Scrie modificările coin la bază
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Scrie modificările atribuirilor atomic
-    if (fOk && !dirtyPlots.empty()) {
-        // Colectează atribuirile dirty
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Scrie în baza de date
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Colectează rândurile de atribuire ale tuturor plot-urilor dirty
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Un singur apel predă vederii de bază coin-urile, scrierile de atribuiri și tombstone-urile
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite aruncă o excepție la eșec, deci ajungerea aici înseamnă că scrierea a fost comisă
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Scrierea batch în baza de date
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Un singur batch LevelDB
-
-    // 1. Marchează starea de tranziție
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Scrie toate modificările coin
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Marchează starea consistentă
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. COMMIT ATOMIC
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Atribuirile scrise separat dar în același context de tranzacție bază de date
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Marchează starea de tranziție
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Scrie toate modificările coin (flush-urile mari sunt împărțite în mai multe batch-uri)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Adaugă modificările atribuirilor în batch-ul final
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Marchează starea consistentă
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (aruncă o excepție la eșec)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // set de chei de rând (plot, height, txid)
+{
+    // Scrie rândurile de istoric, sărind peste rândurile care urmează să fie șterse
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Șterge rândurile marcate cu tombstone; fiecare tombstone își numește rândul fizic
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementare:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementare:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Garanții de atomicitate
 
-✅ **Ce este atomic:**
-- Toate modificările coin dintr-un bloc sunt scrise atomic
-- Toate modificările atribuirilor dintr-un bloc sunt scrise atomic
-- Baza de date rămâne consistentă în caz de căderi
-
-⚠️ **Limitare curentă:**
-- Coin-urile și atribuirile sunt scrise în operații batch LevelDB **separate**
-- Ambele operații au loc în timpul `view.Flush()`, dar nu într-o singură scriere atomică
-- În practică: Ambele batch-uri se completează rapid înainte de fsync pe disc
-- Riscul este minim: Ambele ar trebui reluate din același bloc în timpul recuperării după cădere
-
-**Notă:** Aceasta diferă de planul arhitectural original care solicita un singur batch unificat. Implementarea curentă folosește două batch-uri dar menține consistența prin mecanismele existente de recuperare după cădere ale Bitcoin Core (marker DB_HEAD_BLOCKS).
+- Scrierile și ștergerile de atribuiri intră în batch-ul final de coin-uri și sunt comise atomic împreună cu markerul `DB_BEST_BLOCK`
+- Coin-urile și atribuirile nu sunt niciodată scrise în operații separate
+- Dacă un flush este întrerupt, recuperarea după cădere `DB_HEAD_BLOCKS` a Bitcoin Core reia blocurile afectate, reconstruind atât coin-urile, cât și atribuirile din datele blocurilor (`ApplyAssignmentEffectsForReplay` în `src/pocx/assignments/replay.cpp`)
 
 ## Gestionarea reorganizărilor
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Cache-uri de atribuiri
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → rânduri de atribuire în așteptare
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Urmărește plot-urile modificate
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Urmărește ștergerile
-    mutable size_t cachedAssignmentsUsage{0};  // Urmărire memorie
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstone-uri: rânduri (plot, height, txid) de șters la flush
+    mutable size_t cachedAssignmentsUsage{0};              // Urmărire memorie
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Anulează un tombstone pentru același rând fizic (tx minată din nou la aceeași înălțime)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Elimină rândul din pendingAssignments dacă este prezent
+        // 2. Marchează cu tombstone, prin cheia sa fizică, fiecare rând deja scris cu acest txid
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Înregistrează un avertisment în log dacă atribuirea nu a fost găsită în niciunul dintre locuri
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Înlocuiește pe loc un rând în așteptare existent pentru acest txid (păstrează
+        // un singur rând per plot și txid); adaugă la sfârșit doar dacă nu există niciunul
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Returnează starea curentă a atribuirii pentru o adresă de plot:
+Returnează starea confirmată a atribuirii pentru o adresă de plot, la vârful curent sau la `height`-ul opțional:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Returnează starea curentă a atribuirii pentru o adresă de plot:
 }
 ```
 
+- O atribuire revocată raportează suplimentar `revocation_txid`, `revocation_height` și `revocation_effective_height`
+- Un plot fără atribuire returnează `has_assignment: false`, `state: "UNASSIGNED"` și un `forging_address` gol
+- Când `height` este omis și mempool-ul conține o atribuire sau o revocare neconfirmată pentru plot, se adaugă un obiect `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` doar pentru atribuiri). Toate celelalte câmpuri rămân vederea confirmată.
+
 **Implementare:** `src/pocx/rpc/assignments.cpp`
 
 ### Comenzi portofel (portofel necesar)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Creează o tranzacție de atribuire:
 - Selectează automat cel mai mare UTXO de la adresa plot-ului pentru a demonstra proprietatea
-- Construiește tranzacția cu OP_RETURN + ieșire rest
+- Construiește tranzacția cu OP_RETURN + ieșire rest (restul este omis dacă ar fi praf)
 - Semnează cu cheia proprietarului plot-ului
 - Difuzează în rețea
+
+Returnează `txid`, `hex`, `plot_address` și `forging_address`. Parametrul opțional `fee_rate` este exprimat în BTCX/kvB.
 
 **Implementare:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Creează o tranzacție de revocare:
 - Selectează automat cel mai mare UTXO de la adresa plot-ului pentru a demonstra proprietatea
-- Construiește tranzacția cu OP_RETURN + ieșire rest
+- Construiește tranzacția cu OP_RETURN + ieșire rest (restul este omis dacă ar fi praf)
 - Semnează cu cheia proprietarului plot-ului
 - Difuzează în rețea
 
+Returnează `txid`, `hex` și `plot_address`.
+
 **Implementare:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Tranzacții respinse
+
+Dacă mempool-ul local nu acceptă tranzacția (de exemplu `plot-not-available-for-assignment`, `cannot-revoke-inactive` sau un conflict în mempool), ambele comenzi eșuează cu `RPC_TRANSACTION_REJECTED`, iar portofelul abandonează tranzacția, astfel încât intrările ei pot fi cheltuite din nou și tranzacția nu este retrimisă ulterior. Cu `-walletbroadcast=0` tranzacția este doar înregistrată în portofel și nu se face nicio verificare.
 
 ### Crearea tranzacției de portofel
 
@@ -653,18 +660,18 @@ Procesul de creare a tranzacției de portofel:
 
 ```cpp
 1. Parsează și validează adresele (trebuie să fie P2WPKH bech32)
-2. Găsește cel mai mare UTXO de la adresa plot-ului (demonstrează proprietatea)
-3. Creează tranzacție temporară cu ieșire dummy
-4. Semnează tranzacția (obține dimensiunea precisă cu datele witness)
-5. Înlocuiește ieșirea dummy cu OP_RETURN
-6. Ajustează taxele proporțional pe baza schimbării dimensiunii
-7. Re-semnează tranzacția finală
-8. Difuzează în rețea
+2. Construiește ieșirea OP_RETURN
+3. Determină rata taxei; sunt folosite doar coin-uri confirmate
+4. Începe cu cel mai mare UTXO de la adresa plot-ului (demonstrează proprietatea)
+5. Adaugă alte intrări de la adresa plot-ului, apoi alte intrări din portofel, până când taxa este acoperită
+6. Adaugă o ieșire de rest sau renunță la rest dacă acesta ar fi praf
+7. Semnează o singură dată cu SIGHASH_ALL
+8. RPC-ul comite și difuzează tranzacția
 ```
 
 **Înțelegere cheie:** Portofelul trebuie să cheltuiască de la adresa plot-ului pentru a demonstra proprietatea, deci forțează automat selecția coin-urilor de la acea adresă.
 
-**Implementare:** `src/pocx/assignments/transactions.cpp`
+**Implementare:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Structura fișierelor
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/replay al efectelor atribuirilor
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (calea de reorg)
     │   ├── transactions.h         # API creare tranzacții portofel
-    │   └── transactions.cpp       # Funcții portofel create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Comenzi RPC nod (fără portofel)
@@ -731,19 +738,6 @@ Unde n = numărul de atribuiri pentru un plot (de obicei mic, < 10)
 
 ## Limitări curente și lucrări viitoare
 
-### Limitare de atomicitate
-
-**Curent:** Coin-urile și atribuirile sunt scrise în batch-uri LevelDB separate în timpul `view.Flush()`
-
-**Impact:** Risc teoretic de inconsistență dacă apare o cădere între batch-uri
-
-**Mitigare:**
-- Ambele batch-uri se completează rapid înainte de fsync
-- Recuperarea după cădere a Bitcoin Core folosește markerul DB_HEAD_BLOCKS
-- În practică: Niciodată observat în testare
-
-**Îmbunătățire viitoare:** Unificare într-o singură operație batch LevelDB
-
 ### Curățarea istoricului atribuirilor
 
 **Curent:** Toate atribuirile stocate pe termen nedefinit
@@ -777,22 +771,23 @@ Unde n = numărul de atribuiri pentru un plot (de obicei mic, < 10)
 
 ### Reguli creare atribuire
 
-1. **Proprietate:** Tranzacția trebuie semnată de proprietarul plot-ului
+1. **Proprietate:** Tranzacția trebuie semnată de proprietarul plot-ului (intrare P2WPKH de la adresa plot-ului, SIGHASH_ALL simplu)
 2. **Stare:** Plot-ul trebuie să fie în starea UNASSIGNED sau REVOKED
 3. **Format:** OP_RETURN valid cu marker POCX + 2× adrese de 20 octeți
-4. **Unicitate:** O singură atribuire activă per plot la un moment dat
+4. **Unicitate:** O singură atribuire activă per plot la un moment dat și cel mult o atribuire per plot per bloc
 
 ### Reguli revocare
 
-1. **Proprietate:** Tranzacția trebuie semnată de proprietarul plot-ului
-2. **Existență:** Atribuirea trebuie să existe și să nu fie deja revocată
+1. **Proprietate:** Tranzacția trebuie semnată de proprietarul plot-ului (intrare P2WPKH de la adresa plot-ului, SIGHASH_ALL simplu)
+2. **Stare:** Plot-ul trebuie să fie în starea ASSIGNED (nu ASSIGNING, REVOKING sau REVOKED)
 3. **Format:** OP_RETURN valid cu marker XCOP + adresă de 20 octeți
+4. **Unicitate:** Cel mult o revocare per plot per bloc și niciuna pentru un plot atribuit în același bloc
 
 ### Reguli activare
 
 - **Activare atribuire:** `assignment_height + nForgingAssignmentDelay`
 - **Activare revocare:** `revocation_height + nForgingRevocationDelay`
-- **Întârzieri:** Configurabile per rețea (ex. 30 blocuri = ~1 oră cu timp de bloc de 2 minute)
+- **Întârzieri:** Configurabile per rețea (mainnet/testnet: 30 blocuri ≈ 1 oră pentru atribuiri, 720 blocuri ≈ 1 zi pentru revocări; regtest: 4 și 8)
 
 ### Validarea blocurilor
 

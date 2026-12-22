@@ -26,9 +26,9 @@ Tài liệu này mô tả hệ thống ủy quyền forging PoCX **đã triển 
 
 ```
 Inputs:
-  [0]: Bất kỳ UTXO nào được kiểm soát bởi chủ sở hữu plot (chứng minh quyền sở hữu + trả phí)
-       Phải được ký với khóa riêng của chủ sở hữu plot
-  [1+]: Input bổ sung tùy chọn để chi trả phí
+  Ít nhất một input phải chi tiêu một đầu ra P2WPKH của địa chỉ plot,
+  được ký với SIGHASH_ALL thuần (chứng minh quyền sở hữu + trả phí).
+  Ví đặt input này ở vị trí đầu tiên; các input khác có thể chi trả phí.
 
 Outputs:
   [0]: OP_RETURN (POCX marker + địa chỉ plot + địa chỉ forge)
@@ -45,9 +45,9 @@ Outputs:
 
 ```
 Inputs:
-  [0]: Bất kỳ UTXO nào được kiểm soát bởi chủ sở hữu plot (chứng minh quyền sở hữu + trả phí)
-       Phải được ký với khóa riêng của chủ sở hữu plot
-  [1+]: Input bổ sung tùy chọn để chi trả phí
+  Ít nhất một input phải chi tiêu một đầu ra P2WPKH của địa chỉ plot,
+  được ký với SIGHASH_ALL thuần (chứng minh quyền sở hữu + trả phí).
+  Ví đặt input này ở vị trí đầu tiên; các input khác có thể chi trả phí.
 
 Outputs:
   [0]: OP_RETURN (XCOP marker + địa chỉ plot)
@@ -71,7 +71,7 @@ Outputs:
 
 - Giao dịch Bitcoin tiêu chuẩn (không thay đổi giao thức)
 - Đầu ra OP_RETURN chứng minh không thể chi tiêu (không bao giờ được thêm vào tập UTXO)
-- Quyền sở hữu plot được chứng minh bằng chữ ký trên input[0] từ địa chỉ plot
+- Quyền sở hữu plot được chứng minh bằng chữ ký SIGHASH_ALL trên bất kỳ input nào chi tiêu từ địa chỉ plot
 - Chi phí thấp (~200 byte, thường <0.0001 BTC phí)
 - Ví tự động chọn UTXO lớn nhất từ địa chỉ plot để chứng minh quyền sở hữu
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ Tiền tố 'C': COutPoint → Coin
 │
 └─ Trạng thái Ủy quyền (bổ sung PoCX)
-   └─ Tiền tố 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ Tiền tố 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Lịch sử đầy đủ: tất cả ủy quyền cho mỗi plot theo thời gian
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Kiểm tra trạng thái plot (phải là UNASSIGNED hoặc REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Tối đa một ủy quyền cho mỗi plot trong mỗi khối
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Tạo ủy quyền mới
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Tối đa một thu hồi cho mỗi plot trong mỗi khối, và không có thu hồi nào
+            // cho plot được ủy quyền trong cùng khối
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Lưu trạng thái cũ cho undo
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Kiểm tra ít nhất một input được ký bởi chủ sở hữu plot
+    // Kiểm tra ít nhất một input được ký bởi chủ sở hữu plot với SIGHASH_ALL thuần
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // Witness P2WPKH là <signature> <pubkey>; byte cuối cùng của chữ ký
+            // là hash type. Xác thực script tự kiểm tra chữ ký.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Chỉ `SIGHASH_ALL` thuần mới cho phép marker: `NONE` và `SINGLE` không cam kết với đầu ra OP_RETURN, còn `ALL|ANYONECANPAY` bị loại trừ như một quy tắc cố ý chặt chẽ hơn.
 
 **Triển khai:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // Tham số đồng thuận (có thể cấu hình cho mỗi mạng)
-// Ví dụ: 30 khối = ~1 giờ với thời gian khối 2 phút
-consensus.nForgingAssignmentDelay;   // Độ trễ kích hoạt ủy quyền
-consensus.nForgingRevocationDelay;   // Độ trễ kích hoạt thu hồi
+// Giá trị mainnet/testnet (thời gian khối 2 phút); regtest dùng 4 và 8
+consensus.nForgingAssignmentDelay = 30;    // Độ trễ kích hoạt ủy quyền (~1 giờ)
+consensus.nForgingRevocationDelay = 720;   // Độ trễ kích hoạt thu hồi (~1 ngày)
 ```
 
 **Chuyển đổi Trạng thái:**
@@ -288,17 +306,25 @@ Thực hiện trong `src/validation.cpp` với truy cập đầy đủ trạng t
 
 #### Xác thực Ủy quyền
 
-1. **Quyền sở hữu Plot:** Giao dịch phải được ký bởi chủ sở hữu plot
+1. **Quyền sở hữu Plot:** Giao dịch phải được ký bởi chủ sở hữu plot (SIGHASH_ALL thuần)
 2. **Trạng thái Plot:** Plot phải là UNASSIGNED (0) hoặc REVOKED (4)
-3. **Xung đột Mempool:** Không có ủy quyền khác cho plot này trong mempool (first-seen wins)
+3. **Xung đột Mempool:** Không có ủy quyền khác cho plot này trong mempool (`assignment-conflict`), trừ khi giao dịch này thay thế nó qua RBF
 
 #### Xác thực Thu hồi
 
-1. **Quyền sở hữu Plot:** Giao dịch phải được ký bởi chủ sở hữu plot
+1. **Quyền sở hữu Plot:** Giao dịch phải được ký bởi chủ sở hữu plot (SIGHASH_ALL thuần)
 2. **Ủy quyền Hoạt động:** Plot phải ở trạng thái ASSIGNED (2) chỉ
-3. **Xung đột Mempool:** Không có thu hồi khác cho plot này trong mempool
+3. **Xung đột Mempool:** Không có thu hồi khác cho plot này trong mempool (`revocation-conflict`), trừ khi giao dịch này thay thế nó qua RBF
+
+Các giao dịch ủy quyền và thu hồi do ví tạo đều báo hiệu RBF, nên một giao dịch bị kẹt có thể được tăng phí. Các package được kiểm tra theo cùng cách: hai giao dịch trong một package không được nhắm đến cùng một plot (`package-assignment-conflict`).
 
 **Triển khai:** `src/validation.cpp:PreChecks()`
+
+### Loại bỏ khỏi Mempool
+
+Sau khi một khối được kết nối hoặc một reorg hoàn tất, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` loại bỏ các giao dịch ủy quyền và thu hồi mà trạng thái plot không còn cho phép ở chiều cao tiếp theo (ví dụ, một ủy quyền thứ hai cho plot vừa được ủy quyền trong khối).
+
+**Triển khai:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Luồng Xác thực
 
@@ -363,50 +389,25 @@ Xác thực khối vẫn có thẩm quyền cho đồng thuận.
 Khi `view.Flush()` được gọi trong khi kết nối khối:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Ghi thay đổi coin vào base
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Ghi thay đổi ủy quyền nguyên tử
-    if (fOk && !dirtyPlots.empty()) {
-        // Thu thập ủy quyền dirty
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Ghi vào cơ sở dữ liệu
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Thu thập các hàng ủy quyền của tất cả plot dirty
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Một lệnh gọi chuyển coin, các ghi ủy quyền và tombstone cho base view
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite ném ngoại lệ khi thất bại, nên đến được đây nghĩa là ghi đã commit
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Ghi Batch Cơ sở Dữ liệu
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Batch LevelDB đơn
-
-    // 1. Đánh dấu trạng thái chuyển tiếp
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Ghi tất cả thay đổi coin
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Đánh dấu trạng thái nhất quán
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. COMMIT NGUYÊN TỬ
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Ủy quyền được ghi riêng nhưng trong cùng ngữ cảnh giao dịch cơ sở dữ liệu
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Đánh dấu trạng thái chuyển tiếp
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Ghi tất cả thay đổi coin (các lần flush lớn được chia thành nhiều batch)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Thêm thay đổi ủy quyền vào batch cuối cùng
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Đánh dấu trạng thái nhất quán
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (ném ngoại lệ khi thất bại)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // tập các khóa hàng (plot, height, txid)
+{
+    // Ghi các hàng lịch sử, bỏ qua những hàng sắp bị xóa
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Xóa các hàng bị tombstone; mỗi tombstone chỉ định hàng vật lý của nó
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Triển khai:** `src/txdb.cpp:BatchWriteAssignments()`
+**Triển khai:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Đảm bảo Nguyên tử
 
-Những gì là nguyên tử:
-- Tất cả thay đổi coin trong một khối được ghi nguyên tử
-- Tất cả thay đổi ủy quyền trong một khối được ghi nguyên tử
-- Cơ sở dữ liệu vẫn nhất quán qua các lần crash
-
-Hạn chế hiện tại:
-- Coin và ủy quyền được ghi trong các hoạt động batch LevelDB **riêng biệt**
-- Cả hai hoạt động xảy ra trong `view.Flush()`, nhưng không phải trong một ghi nguyên tử đơn
-- Trong thực tế: Cả hai batch hoàn thành nhanh chóng trước khi fsync đĩa
-- Rủi ro tối thiểu: Cả hai sẽ cần được replay từ cùng khối trong quá trình khôi phục crash
-
-**Lưu ý:** Điều này khác với kế hoạch kiến trúc ban đầu gọi cho một batch thống nhất đơn. Triển khai hiện tại sử dụng hai batch nhưng duy trì tính nhất quán thông qua cơ chế khôi phục crash hiện có của Bitcoin Core (marker DB_HEAD_BLOCKS).
+- Các ghi và xóa ủy quyền được đưa vào batch coin cuối cùng và commit nguyên tử cùng với marker `DB_BEST_BLOCK`
+- Coin và ủy quyền không bao giờ được ghi trong các hoạt động riêng biệt
+- Nếu một lần flush bị gián đoạn, cơ chế khôi phục crash `DB_HEAD_BLOCKS` của Bitcoin Core sẽ replay các khối bị ảnh hưởng, xây dựng lại cả coin và ủy quyền từ dữ liệu khối (`ApplyAssignmentEffectsForReplay` trong `src/pocx/assignments/replay.cpp`)
 
 ## Xử lý Reorg
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Cache ủy quyền
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → các hàng ủy quyền đang chờ
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Theo dõi plot đã sửa đổi
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Theo dõi xóa
-    mutable size_t cachedAssignmentsUsage{0};  // Theo dõi bộ nhớ
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstone: các hàng (plot, height, txid) cần xóa khi flush
+    mutable size_t cachedAssignmentsUsage{0};              // Theo dõi bộ nhớ
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Hủy tombstone cho cùng hàng vật lý (tx được đào lại ở cùng chiều cao)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Bỏ hàng khỏi pendingAssignments nếu có
+        // 2. Đặt tombstone cho mọi hàng đã flush có txid này theo khóa vật lý của nó
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Ghi log cảnh báo nếu không tìm thấy ủy quyền ở cả hai nơi
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Thay thế tại chỗ một hàng đang chờ hiện có cho txid này (giữ một
+        // hàng cho mỗi plot và txid); chỉ thêm vào cuối nếu chưa có
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Trả về trạng thái ủy quyền hiện tại cho địa chỉ plot:
+Trả về trạng thái ủy quyền đã xác nhận cho địa chỉ plot, tại đỉnh chuỗi hiện tại hoặc tại `height` tùy chọn:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Trả về trạng thái ủy quyền hiện tại cho địa chỉ plot:
 }
 ```
 
+- Một ủy quyền đã thu hồi còn báo cáo thêm `revocation_txid`, `revocation_height` và `revocation_effective_height`
+- Một plot không có ủy quyền trả về `has_assignment: false`, `state: "UNASSIGNED"` và `forging_address` rỗng
+- Khi bỏ qua `height` và mempool đang giữ một ủy quyền hoặc thu hồi chưa xác nhận cho plot, một đối tượng `pending` được thêm vào: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` chỉ có với ủy quyền). Tất cả các trường khác vẫn là góc nhìn đã xác nhận.
+
 **Triển khai:** `src/pocx/rpc/assignments.cpp`
 
 ### Lệnh Ví (Yêu cầu Ví)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Tạo giao dịch ủy quyền:
 - Tự động chọn UTXO lớn nhất từ địa chỉ plot để chứng minh quyền sở hữu
-- Xây dựng giao dịch với OP_RETURN + đầu ra tiền thừa
+- Xây dựng giao dịch với OP_RETURN + đầu ra tiền thừa (tiền thừa được bỏ qua nếu nó là dust)
 - Ký với khóa chủ sở hữu plot
 - Phát sóng đến mạng
+
+Trả về `txid`, `hex`, `plot_address` và `forging_address`. `fee_rate` tùy chọn tính bằng BTCX/kvB.
 
 **Triển khai:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Tạo giao dịch thu hồi:
 - Tự động chọn UTXO lớn nhất từ địa chỉ plot để chứng minh quyền sở hữu
-- Xây dựng giao dịch với OP_RETURN + đầu ra tiền thừa
+- Xây dựng giao dịch với OP_RETURN + đầu ra tiền thừa (tiền thừa được bỏ qua nếu nó là dust)
 - Ký với khóa chủ sở hữu plot
 - Phát sóng đến mạng
 
+Trả về `txid`, `hex` và `plot_address`.
+
 **Triển khai:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Giao dịch Bị từ chối
+
+Nếu mempool cục bộ không chấp nhận giao dịch (ví dụ `plot-not-available-for-assignment`, `cannot-revoke-inactive` hoặc một xung đột mempool), cả hai lệnh thất bại với `RPC_TRANSACTION_REJECTED` và ví từ bỏ giao dịch, nên các input của nó có thể chi tiêu trở lại và giao dịch không được gửi lại sau đó. Với `-walletbroadcast=0`, giao dịch chỉ được ghi lại trong ví và không có kiểm tra nào được thực hiện.
 
 ### Tạo Giao dịch Ví
 
@@ -653,18 +660,18 @@ Quy trình tạo giao dịch ví:
 
 ```cpp
 1. Phân tích và xác thực địa chỉ (phải là P2WPKH bech32)
-2. Tìm UTXO lớn nhất từ địa chỉ plot (chứng minh quyền sở hữu)
-3. Tạo giao dịch tạm thời với đầu ra giả
-4. Ký giao dịch (lấy kích thước chính xác với dữ liệu witness)
-5. Thay thế đầu ra giả bằng OP_RETURN
-6. Điều chỉnh phí tỷ lệ dựa trên thay đổi kích thước
-7. Ký lại giao dịch cuối cùng
-8. Phát sóng đến mạng
+2. Xây dựng đầu ra OP_RETURN
+3. Xác định mức phí; chỉ các coin đã xác nhận được sử dụng
+4. Bắt đầu với UTXO lớn nhất từ địa chỉ plot (chứng minh quyền sở hữu)
+5. Thêm các input plot khác, rồi các input ví khác, cho đến khi đủ chi trả phí
+6. Thêm đầu ra tiền thừa, hoặc không có tiền thừa nếu tiền thừa là dust
+7. Ký một lần với SIGHASH_ALL
+8. RPC commit và phát sóng giao dịch
 ```
 
 **Insight chính:** Ví phải chi tiêu từ địa chỉ plot để chứng minh quyền sở hữu, vì vậy nó tự động buộc chọn coin từ địa chỉ đó.
 
-**Triển khai:** `src/pocx/assignments/transactions.cpp`
+**Triển khai:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Cấu trúc Tệp
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Tổ chức lại/replay hiệu ứng ủy quyền
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (đường dẫn reorg)
     │   ├── transactions.h         # API tạo giao dịch ví
-    │   └── transactions.cpp       # Hàm ví create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Lệnh RPC node (không cần ví)
@@ -731,19 +738,6 @@ Trong đó n = số ủy quyền cho một plot (thường nhỏ, < 10)
 
 ## Hạn chế Hiện tại và Công việc Tương lai
 
-### Hạn chế Nguyên tử
-
-**Hiện tại:** Coin và ủy quyền được ghi trong các batch LevelDB riêng biệt trong `view.Flush()`
-
-**Tác động:** Rủi ro lý thuyết về không nhất quán nếu crash xảy ra giữa các batch
-
-**Giảm thiểu:**
-- Cả hai batch hoàn thành nhanh chóng trước fsync
-- Khôi phục crash của Bitcoin Core sử dụng marker DB_HEAD_BLOCKS
-- Trong thực tế: Chưa bao giờ quan sát được trong testing
-
-**Cải tiến tương lai:** Thống nhất thành một hoạt động batch LevelDB đơn
-
 ### Cắt tỉa Lịch sử Ủy quyền
 
 **Hiện tại:** Tất cả ủy quyền được lưu vô thời hạn
@@ -777,22 +771,23 @@ Trong đó n = số ủy quyền cho một plot (thường nhỏ, < 10)
 
 ### Quy tắc Tạo Ủy quyền
 
-1. **Quyền sở hữu:** Giao dịch phải được ký bởi chủ sở hữu plot
+1. **Quyền sở hữu:** Giao dịch phải được ký bởi chủ sở hữu plot (input P2WPKH từ địa chỉ plot, SIGHASH_ALL thuần)
 2. **Trạng thái:** Plot phải ở trạng thái UNASSIGNED hoặc REVOKED
 3. **Định dạng:** OP_RETURN hợp lệ với marker POCX + 2x địa chỉ 20-byte
-4. **Tính duy nhất:** Một ủy quyền hoạt động cho mỗi plot tại một thời điểm
+4. **Tính duy nhất:** Một ủy quyền hoạt động cho mỗi plot tại một thời điểm, và tối đa một ủy quyền cho mỗi plot trong mỗi khối
 
 ### Quy tắc Thu hồi
 
-1. **Quyền sở hữu:** Giao dịch phải được ký bởi chủ sở hữu plot
-2. **Tồn tại:** Ủy quyền phải tồn tại và chưa bị thu hồi
+1. **Quyền sở hữu:** Giao dịch phải được ký bởi chủ sở hữu plot (input P2WPKH từ địa chỉ plot, SIGHASH_ALL thuần)
+2. **Trạng thái:** Plot phải ở trạng thái ASSIGNED (không phải ASSIGNING, REVOKING hay REVOKED)
 3. **Định dạng:** OP_RETURN hợp lệ với marker XCOP + địa chỉ 20-byte
+4. **Tính duy nhất:** Tối đa một thu hồi cho mỗi plot trong mỗi khối, và không có thu hồi nào cho plot được ủy quyền trong cùng khối
 
 ### Quy tắc Kích hoạt
 
 - **Kích hoạt ủy quyền:** `assignment_height + nForgingAssignmentDelay`
 - **Kích hoạt thu hồi:** `revocation_height + nForgingRevocationDelay`
-- **Độ trễ:** Có thể cấu hình cho mỗi mạng (ví dụ, 30 khối = ~1 giờ với thời gian khối 2 phút)
+- **Độ trễ:** Có thể cấu hình cho mỗi mạng (mainnet/testnet: 30 khối ≈ 1 giờ cho ủy quyền, 720 khối ≈ 1 ngày cho thu hồi; regtest: 4 và 8)
 
 ### Xác thực Khối
 

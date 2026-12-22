@@ -169,7 +169,7 @@ bitcoin-pocx/
 **זהה ל-Bitcoin Core**:
 - **מעבד**: מעבד x86_64 מודרני
 - **זיכרון**: 4-8 GB RAM
-- **אחסון**: שרשרת חדשה, כרגע ריקה (יכולה לגדול ~5× מהר יותר מ-Bitcoin עקב בלוקים של 2 דקות ומסד נתוני הקצאות)
+- **אחסון**: שרשרת חדשה, עדיין קטנה (יכולה לגדול ~5× מהר יותר מ-Bitcoin עקב בלוקים של 2 דקות ומסד נתוני הקצאות)
 - **רשת**: חיבור אינטרנט יציב
 - **שעון**: סנכרון NTP מומלץ לפעולה אופטימלית
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# בנייה (-DBUILD_GUI=ON נדרש עבור bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

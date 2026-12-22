@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Prefixy adres** (Base58):
-- PUBKEY_ADDRESS: `85` (adresy začínají na 'P')
-- SCRIPT_ADDRESS: `90` (adresy začínají na 'R')
+- PUBKEY_ADDRESS: `85` (adresy začínají na 'b')
+- SCRIPT_ADDRESS: `90` (adresy začínají na 'd')
 - SECRET_KEY: `128`
 
 **Časování bloků**:
@@ -233,13 +233,14 @@ Halving 3:  1,25000000 BTC  (bloky 3150000 - 4199999)
 - **Bez přiřazení**: Coinbase platí na adresu plotu (proof.account_id)
 - **S přiřazením**: Coinbase platí na forging adresu (efektivní podpisující)
 
-**Formát výstupu**: Pouze P2WPKH
-- Coinbase musí platit na bech32 SegWit v0 adresu
-- Generováno z veřejného klíče efektivního podpisujícího
+**Formát výstupu**: Ve výchozím nastavení P2WPKH
+- Výchozí: jeden P2WPKH výstup (bech32 SegWit v0) efektivnímu podpisujícímu
+- Volitelné rozdělení `coinbase_outputs` (viz `submit_nonce`): nejprve jsou vyplaceny uvedené výstupy, zbytek jde efektivnímu podpisujícímu
+- Není vynucováno konsenzem: validace bloku cíl coinbase nekontroluje
 
 **Rozlišení přiřazení**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **Pravidla validace**:
 - Odeslané důkazy musí mít úroveň škálování ≥ minimum
-- Důkazy s škálováním > cíl jsou přijaty, ale neefektivní
+- Důkazy s škálováním > cíl: odmítnuty (`bad-pocx-compression`); přijímaný rozsah je [minimum, cíl]
 - Důkazy pod minimem: odmítnuty (nedostatečný PoW)
 
 **Získání hranic**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpointy
 
-**Genesis checkpoint**: Vždy blok 0
+**Checkpointy**: Žádné (základ Bitcoin Core v31 nemá mechanismus checkpointů)
 
-**Další checkpointy**: Aktuálně nekonfigurovány
-
-**Budoucnost**: Checkpointy budou přidány jak mainnet postupuje
+**Minimální chain work / Assume-Valid**: `nMinimumChainWork` a `defaultAssumeValid` jsou na mainnetu a testnetu aktuálně nenastaveny (nulové)
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Výchozí adresář
 
-**Umístění**: `.bitcoin/` (stejné jako Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Umístění**: `.bitcoin-pocx/` (oddělené od Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` se použije, pokud již existuje)
 
 ### Obsah adresáře
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Data bloků
 │   ├── blk*.dat        # Soubory bloků
 │   ├── rev*.dat        # Undo data

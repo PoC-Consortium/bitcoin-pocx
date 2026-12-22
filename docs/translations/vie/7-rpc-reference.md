@@ -23,7 +23,7 @@ Tham chiếu đầy đủ cho các lệnh RPC Bitcoin-PoCX, bao gồm các RPC �
 
 ### Mining RPCs
 
-Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+`get_mining_info` luôn khả dụng khi được biên dịch với `ENABLE_POCX=ON`; `submit_nonce` còn yêu cầu bản build có hỗ trợ ví (`ENABLE_WALLET`). Yêu cầu xác thực RPC tiêu chuẩn. Các RPC đào bị giới hạn tốc độ bởi dung lượng hàng đợi.
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -39,17 +39,26 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 **Giá trị Trả về**:
 ```json
 {
+  "blocks": 12344,                           // số, chiều cao khối hiện tại
+  "currentblockweight": 4000,                // số, tùy chọn (khối được lắp ráp gần nhất)
+  "currentblocktx": 0,                       // số, tùy chọn (khối được lắp ráp gần nhất)
+  "pooledtx": 3,                             // số, giao dịch trong mempool
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // tên mạng
+  "signet_challenge": "5121...",             // hex, chỉ signet
   "generation_signature": "abc123...",       // hex, 64 ký tự
   "base_target": 36650387592,                // số
   "height": 12345,                           // số, chiều cao khối tiếp theo
   "block_hash": "def456...",                 // hex, khối trước
   "target_quality": 18446744073709551615,    // uint64_max (tất cả lời giải được chấp nhận)
   "minimum_compression_level": 1,            // số
-  "target_compression_level": 2              // số
+  "target_compression_level": 2,             // số
+  "warnings": []                             // mảng chuỗi (cảnh báo mạng và blockchain)
 }
 ```
 
 **Mô tả Trường**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Các trường node chung, như trong `getmininginfo` của Bitcoin Core
 - `generation_signature`: Entropy đào xác định cho chiều cao khối này
 - `base_target`: Độ khó hiện tại (cao hơn = dễ hơn)
 - `height`: Chiều cao khối thợ đào nên nhắm đến
@@ -59,7 +68,7 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 - `target_compression_level`: Nén khuyến nghị cho đào tối ưu
 
 **Mã Lỗi**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node vẫn đang đồng bộ
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node đang import hoặc reindex khối (không phát sinh trong quá trình đồng bộ mạng thông thường)
 
 **Ví dụ**:
 ```bash
@@ -82,11 +91,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (chính xác 40 ký tự hex = 20 byte; không chấp nhận địa chỉ)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (chính xác 40 ký tự hex = 20 byte; không chấp nhận địa chỉ)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (mảng, tùy chọn) - Phần chia thanh toán pool `[{"address": "...", "amount_sat": n}, ...]`; phần còn lại (phần thưởng chưa phân bổ cộng toàn bộ phí) thuộc về người ký hiệu quả. Bỏ qua = một đầu ra duy nhất cho người ký hiệu quả
 
 **Giá trị Trả về** (thành công):
 ```json
@@ -116,9 +126,10 @@ Không có trường `accepted`. Khi bị từ chối, RPC **không** trả về
    - Khối sẽ được tạo tự động tại forge_time
 
 **Mã Lỗi** (được ném dưới dạng `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Định dạng không hợp lệ (account_id, seed) hoặc chiều cao không khớp (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Chữ ký sinh không khớp hoặc xác thực bằng chứng thất bại
-- `RPC_INVALID_ADDRESS_OR_KEY`: Không có khóa riêng cho người ký hiệu quả
+- `RPC_INVALID_PARAMETER`: Định dạng không hợp lệ (account_id, seed), chiều cao không khớp (`"Invalid height: expected X, got Y"`), cấp độ nén nằm ngoài [tối thiểu, target], hoặc mục `coinbase_outputs` sai định dạng
+- `RPC_VERIFY_REJECTED`: Hash khối không khớp, chữ ký sinh không khớp, base target không khớp, hoặc xác thực bằng chứng thất bại
+- `RPC_INVALID_ADDRESS_OR_KEY`: Không có khóa riêng cho người ký hiệu quả, hoặc địa chỉ không hợp lệ trong `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` nằm ngoài phạm vi trong `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Ví giữ khóa của người ký hiệu quả đang bị khóa (mở khóa bằng `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Hàng đợi submission đầy
 - `RPC_INTERNAL_ERROR`: Không thể khởi tạo PoCX scheduler
@@ -130,6 +141,8 @@ Không có trường `accepted`. Khi bị từ chối, RPC **không** trả về
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Ví dụ**:
 ```bash
@@ -174,7 +187,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -188,7 +202,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -209,6 +224,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Giá trị Trả về** (thao tác đang chờ trong mempool, được thêm vào bất kỳ trường hợp nào ở trên):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` chỉ xuất hiện khi không chỉ định `height` và mempool đang giữ một ủy quyền hoặc thu hồi chưa xác nhận cho plot. `type` là `"assignment"` hoặc `"revocation"`; `forging_address` chỉ có mặt với ủy quyền. Tất cả các trường khác vẫn là góc nhìn đã xác nhận.
 
 **Các Trạng thái Ủy quyền**:
 - `UNASSIGNED`: Không có ủy quyền
@@ -272,8 +305,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Mã Lỗi**:
 - `RPC_WALLET_NOT_FOUND`: Không có ví khả dụng
 - `RPC_WALLET_UNLOCK_NEEDED`: Ví được mã hóa và bị khóa
-- `RPC_WALLET_ERROR`: Tạo giao dịch thất bại
-- `RPC_INVALID_ADDRESS_OR_KEY`: Định dạng địa chỉ không hợp lệ
+- `RPC_WALLET_ERROR`: Tạo giao dịch thất bại (địa chỉ không phải P2WPKH, không có coin tại địa chỉ plot, không đủ tiền, ước tính phí, ký)
+- `RPC_TRANSACTION_REJECTED`: Mempool cục bộ từ chối giao dịch (ví dụ `plot-not-available-for-assignment`, `assignment-conflict`); ví từ bỏ giao dịch, nên coin của plot có thể chi tiêu trở lại
+
+Với `-walletbroadcast=0`, giao dịch chỉ được ghi lại trong ví, không được gửi đi, và không có kiểm tra mempool nào được thực hiện.
 
 **Ví dụ**:
 ```bash
@@ -317,7 +352,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Output: Tiền thừa trả về ví
 
 **Hiệu quả**:
-- Trạng thái chuyển sang REVOKING ngay lập tức
+- Trạng thái chuyển sang REVOKING khi thu hồi được xác nhận (cho đến lúc đó `get_assignment` báo cáo nó là `pending`)
 - Địa chỉ forging vẫn có thể forge trong khoảng độ trễ
 - Trở thành REVOKED sau `nForgingRevocationDelay` khối
 - Chủ sở hữu plot có thể forge sau khi thu hồi có hiệu lực
@@ -326,7 +361,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Mã Lỗi**:
 - `RPC_WALLET_NOT_FOUND`: Không có ví khả dụng
 - `RPC_WALLET_UNLOCK_NEEDED`: Ví được mã hóa và bị khóa
-- `RPC_WALLET_ERROR`: Tạo giao dịch thất bại
+- `RPC_WALLET_ERROR`: Tạo giao dịch thất bại (địa chỉ không phải P2WPKH, không có coin tại địa chỉ plot, không đủ tiền, ước tính phí, ký)
+- `RPC_TRANSACTION_REJECTED`: Mempool cục bộ từ chối giao dịch (ví dụ `cannot-revoke-inactive`, `revocation-conflict`); ví từ bỏ giao dịch, nên coin của plot có thể chi tiêu trở lại
+
+Với `-walletbroadcast=0`, giao dịch chỉ được ghi lại trong ví, không được gửi đi, và không có kiểm tra mempool nào được thực hiện.
 
 **Ví dụ**:
 ```bash
@@ -335,7 +373,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Lưu ý**:
-- Idempotent: có thể thu hồi ngay cả khi không có ủy quyền hoạt động
+- Chỉ plot ở trạng thái ASSIGNED mới có thể được thu hồi; ở bất kỳ trạng thái nào khác, lệnh gọi thất bại với `RPC_TRANSACTION_REJECTED` và giao dịch bị từ bỏ
 - Không thể hủy thu hồi một khi đã gửi
 
 **Triển khai**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -367,7 +405,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **Trường PoCX Được thêm**:
-- `time_since_last_block` (số) - Giây kể từ khối trước (thay thế mediantime)
+- `time_since_last_block` (số) - Giây kể từ khối trước (được thêm bên cạnh mediantime)
 - `poc_time` (số) - Thời gian forge time-bended tính bằng giây
 - `base_target` (số) - Base target độ khó PoCX
 - `generation_signature` (chuỗi hex) - Chữ ký sinh
@@ -378,11 +416,11 @@ bitcoin-cli getdifficulty
   - `compression` (số) - Cấp độ mở rộng sử dụng
   - `quality` (số) - Giá trị chất lượng khai báo
 - `pubkey` (chuỗi hex) - Khóa công khai người ký khối (33 byte)
-- `signer_address` (chuỗi) - Địa chỉ người ký khối
+- `signer_address` (chuỗi, tùy chọn) - Địa chỉ người ký khối (chỉ có mặt nếu pubkey hợp lệ)
 - `signature` (chuỗi hex) - Chữ ký khối (65 byte)
 
 **Trường PoCX Bị loại bỏ**:
-- `mediantime` - Bị loại bỏ (thay thế bởi time_since_last_block)
+- `nonce`, `bits`, `target` - Bị loại bỏ (đặc thù PoW; `mediantime` được giữ lại)
 
 **Ví dụ**:
 ```bash
@@ -417,7 +455,7 @@ bitcoin-cli getblock <blockhash> 2  # verbose với chi tiết tx
 - `difficulty` - Sử dụng tính toán PoCX (dựa trên dung lượng)
 
 **Trường PoCX Bị loại bỏ**:
-- `mediantime` - Bị loại bỏ
+- `bits`, `target` - Bị loại bỏ (đặc thù PoW; `mediantime` được giữ lại)
 
 **Ví dụ**:
 ```bash
@@ -425,6 +463,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Triển khai**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**Trường PoCX Được thêm** (cho mỗi chainstate):
+- `base_target` (số) - Base target độ khó PoCX
+- `generation_signature` (chuỗi hex) - Chữ ký sinh PoCX
+
+**Trường PoCX Bị loại bỏ**:
+- `bits`, `target` - Bị loại bỏ (đặc thù PoW)
+
+**Triển khai**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**Trường PoCX Được thêm**:
+- `pocx_type` (chuỗi, tùy chọn) - `assignment` hoặc `revocation` nếu giao dịch mang marker OP_RETURN PoCX; không có trong trường hợp khác
+
+**Triển khai**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -465,7 +525,7 @@ Các RPC đặc thù PoW sau đây bị **vô hiệu hóa** trong chế độ Po
 - **Thay thế**: Sử dụng `get_mining_info` (đặc thù PoCX)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Status**: Khả dụng dưới dạng lệnh ẩn (`generatetoaddress`, `generatetodescriptor`, `generateblock` hoạt động trong regtest để testing; `generate` là một stub luôn trả về `RPC_METHOD_NOT_FOUND`, như trong Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

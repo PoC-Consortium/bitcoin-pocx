@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Исто као Bitcoin Core**:
 - **CPU**: Модеран x86_64 процесор
 - **Меморија**: 4-8 GB RAM
-- **Складиштење**: Нови ланац, тренутно празан (може расти ~5× брже од Bitcoin-а због 2-минутних блокова и базе додељивања)
+- **Складиштење**: Нови ланац, још увек мали (може расти ~5× брже од Bitcoin-а због 2-минутних блокова и базе додељивања)
 - **Мрежа**: Стабилна интернет веза
 - **Сат**: NTP синхронизација се препоручује за оптималан рад
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (-DBUILD_GUI=ON је потребан за bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

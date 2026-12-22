@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Bitcoin Core와 동일**:
 - **CPU**: 최신 x86_64 프로세서
 - **메모리**: 4-8 GB RAM
-- **스토리지**: 새 체인, 현재 비어 있음 (2분 블록과 할당 데이터베이스로 인해 Bitcoin보다 ~4배 빠르게 성장 가능)
+- **스토리지**: 새 체인, 아직 작음 (2분 블록과 할당 데이터베이스로 인해 Bitcoin보다 ~5배 빠르게 성장 가능)
 - **네트워크**: 안정적인 인터넷 연결
 - **시계**: 최적의 운영을 위해 NTP 동기화 권장
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# 빌드 (bitcoin-qt에는 -DBUILD_GUI=ON 필요)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

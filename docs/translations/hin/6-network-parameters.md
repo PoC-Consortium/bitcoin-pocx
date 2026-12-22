@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **पता उपसर्ग** (Base58):
-- PUBKEY_ADDRESS: `85` (पते 'P' से शुरू)
-- SCRIPT_ADDRESS: `90` (पते 'R' से शुरू)
+- PUBKEY_ADDRESS: `85` (पते 'b' से शुरू)
+- SCRIPT_ADDRESS: `90` (पते 'd' से शुरू)
 - SECRET_KEY: `128`
 
 **ब्लॉक समय**:
@@ -233,13 +233,14 @@ Halving 3:  1.25000000 BTC  (ब्लॉक 3150000 - 4199999)
 - **कोई असाइनमेंट नहीं**: Coinbase plot पते (proof.account_id) को भुगतान करता है
 - **असाइनमेंट के साथ**: Coinbase फोर्जिंग पते (प्रभावी हस्ताक्षरकर्ता) को भुगतान करता है
 
-**आउटपुट प्रारूप**: केवल P2WPKH
-- Coinbase bech32 SegWit v0 पते को भुगतान करना चाहिए
-- प्रभावी हस्ताक्षरकर्ता की सार्वजनिक कुंजी से उत्पन्न
+**आउटपुट प्रारूप**: डिफ़ॉल्ट रूप से P2WPKH
+- डिफ़ॉल्ट: प्रभावी हस्ताक्षरकर्ता को एक P2WPKH (bech32 SegWit v0) आउटपुट
+- वैकल्पिक `coinbase_outputs` विभाजन (`submit_nonce` देखें): सूचीबद्ध आउटपुट को पहले भुगतान किया जाता है, शेष राशि प्रभावी हस्ताक्षरकर्ता को जाती है
+- सहमति द्वारा लागू नहीं: ब्लॉक सत्यापन coinbase गंतव्य की जांच नहीं करता
 
 **असाइनमेंट रिज़ॉल्यूशन**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **सत्यापन नियम**:
 - सबमिट किए गए proofs में स्केलिंग स्तर ≥ न्यूनतम होना चाहिए
-- स्केलिंग > target वाले Proofs स्वीकार लेकिन अक्षम
+- स्केलिंग > target वाले Proofs: अस्वीकृत (`bad-pocx-compression`); स्वीकृत सीमा [न्यूनतम, target] है
 - न्यूनतम से नीचे के Proofs: अस्वीकृत (अपर्याप्त PoW)
 
 **सीमाएं पुनर्प्राप्ति**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoints
 
-**Genesis Checkpoint**: हमेशा ब्लॉक 0
+**Checkpoints**: कोई नहीं (Bitcoin Core v31 बेस में कोई checkpoint तंत्र नहीं है)
 
-**अतिरिक्त Checkpoints**: वर्तमान में कोई कॉन्फ़िगर नहीं
-
-**भविष्य**: Mainnet प्रगति के साथ Checkpoints जोड़े जाएंगे
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` और `defaultAssumeValid` वर्तमान में mainnet और testnet पर सेट नहीं हैं (शून्य)
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### डिफ़ॉल्ट निर्देशिका
 
-**स्थान**: `.bitcoin/` (Bitcoin Core के समान)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**स्थान**: `.bitcoin-pocx/` (Bitcoin Core से अलग)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (यदि `%APPDATA%\Bitcoin-PocX\` पहले से मौजूद है तो उसका उपयोग किया जाता है)
 
 ### निर्देशिका सामग्री
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # ब्लॉक डेटा
 │   ├── blk*.dat        # ब्लॉक फ़ाइलें
 │   ├── rev*.dat        # Undo डेटा

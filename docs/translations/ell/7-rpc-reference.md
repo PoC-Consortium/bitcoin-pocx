@@ -63,17 +63,26 @@
 **Τιμές Επιστροφής**:
 ```json
 {
+  "blocks": 12344,                           // αριθμητικό, τρέχον ύψος block
+  "currentblockweight": 4000,                // αριθμητικό, προαιρετικό (τελευταίο συναρμολογημένο block)
+  "currentblocktx": 0,                       // αριθμητικό, προαιρετικό (τελευταίο συναρμολογημένο block)
+  "pooledtx": 3,                             // αριθμητικό, συναλλαγές mempool
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // όνομα δικτύου
+  "signet_challenge": "5121...",             // hex, μόνο signet
   "generation_signature": "abc123...",       // hex, 64 χαρακτήρες
   "base_target": 36650387592,                // αριθμητικό
   "height": 12345,                           // αριθμητικό, ύψος επόμενου block
   "block_hash": "def456...",                 // hex, προηγούμενο block
   "target_quality": 18446744073709551615,    // uint64_max (όλες οι λύσεις γίνονται αποδεκτές)
   "minimum_compression_level": 1,            // αριθμητικό
-  "target_compression_level": 2              // αριθμητικό
+  "target_compression_level": 2,             // αριθμητικό
+  "warnings": []                             // πίνακας από strings (προειδοποιήσεις δικτύου και blockchain)
 }
 ```
 
 **Περιγραφές Πεδίων**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Γενικά πεδία κόμβου, όπως στο `getmininginfo` του Bitcoin Core
 - `generation_signature`: Ντετερμινιστική εντροπία εξόρυξης για αυτό το ύψος block
 - `base_target`: Τρέχουσα δυσκολία (υψηλότερη = ευκολότερη)
 - `height`: Ύψος block που πρέπει να στοχεύσουν οι εξορύκτες
@@ -83,7 +92,7 @@
 - `target_compression_level`: Συνιστώμενη συμπίεση για βέλτιστη εξόρυξη
 
 **Κωδικοί Σφάλματος**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Ο κόμβος ακόμα συγχρονίζεται
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Ο κόμβος εισάγει ή επαναευρετηριάζει blocks (δεν προκύπτει κατά τον κανονικό συγχρονισμό δικτύου)
 
 **Παράδειγμα**:
 ```bash
@@ -107,11 +116,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (ακριβώς 40 χαρακτήρες hex = 20 bytes· διεύθυνση δεν γίνεται δεκτή)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (ακριβώς 40 χαρακτήρες hex = 20 bytes· διεύθυνση δεν γίνεται δεκτή)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (array, optional) - Επιμερισμός πληρωμών pool `[{"address": "...", "amount_sat": n}, ...]`· το υπόλοιπο (η μη κατανεμημένη ανταμοιβή συν όλα τα τέλη) πηγαίνει στον effective signer. Αν παραλειφθεί = μία έξοδος προς τον effective signer
 
 **Τιμές Επιστροφής** (επιτυχία):
 ```json
@@ -141,9 +151,10 @@ bitcoin-cli get_mining_info
    - Το block θα δημιουργηθεί αυτόματα στο forge_time
 
 **Κωδικοί Σφάλματος** (ρίχνονται ως `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Μη έγκυρη μορφή (account_id, seed) ή αναντιστοιχία ύψους (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Αναντιστοιχία generation signature ή αποτυχία επικύρωσης απόδειξης
-- `RPC_INVALID_ADDRESS_OR_KEY`: Δεν υπάρχει ιδιωτικό κλειδί για effective signer
+- `RPC_INVALID_PARAMETER`: Μη έγκυρη μορφή (account_id, seed), αναντιστοιχία ύψους (`"Invalid height: expected X, got Y"`), επίπεδο συμπίεσης εκτός του [ελάχιστο, target] ή κακοσχηματισμένη εγγραφή `coinbase_outputs`
+- `RPC_VERIFY_REJECTED`: Αναντιστοιχία block hash, αναντιστοιχία generation signature, αναντιστοιχία base target ή αποτυχία επικύρωσης απόδειξης
+- `RPC_INVALID_ADDRESS_OR_KEY`: Δεν υπάρχει ιδιωτικό κλειδί για effective signer, ή μη έγκυρη διεύθυνση στο `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` εκτός εύρους στο `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Το πορτοφόλι που κρατά το κλειδί του effective signer είναι κλειδωμένο (ξεκλειδώστε με `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Η ουρά υποβολής είναι γεμάτη
 - `RPC_INTERNAL_ERROR`: Αποτυχία αρχικοποίησης σχεδιαστή PoCX
@@ -155,6 +166,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Παράδειγμα**:
 ```bash
@@ -200,7 +213,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -214,7 +228,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -235,6 +250,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Τιμές Επιστροφής** (εκκρεμής ενέργεια στο mempool, προστίθεται σε οποιοδήποτε από τα παραπάνω):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+Το `pending` εμφανίζεται μόνο όταν δεν δίνεται `height` και το mempool περιέχει μια ανεπιβεβαίωτη ανάθεση ή ανάκληση για το plot. Το `type` είναι `"assignment"` ή `"revocation"`· το `forging_address` υπάρχει μόνο για ανάθεση. Όλα τα υπόλοιπα πεδία εξακολουθούν να δείχνουν την επιβεβαιωμένη κατάσταση.
 
 **Καταστάσεις Ανάθεσης**:
 - `UNASSIGNED`: Δεν υπάρχει ανάθεση
@@ -299,8 +332,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Κωδικοί Σφάλματος**:
 - `RPC_WALLET_NOT_FOUND`: Δεν υπάρχει διαθέσιμο πορτοφόλι
 - `RPC_WALLET_UNLOCK_NEEDED`: Το πορτοφόλι είναι κρυπτογραφημένο και κλειδωμένο
-- `RPC_WALLET_ERROR`: Αποτυχία δημιουργίας συναλλαγής
-- `RPC_INVALID_ADDRESS_OR_KEY`: Μη έγκυρη μορφή διεύθυνσης
+- `RPC_WALLET_ERROR`: Αποτυχία δημιουργίας συναλλαγής (διεύθυνση που δεν είναι P2WPKH, χωρίς coins στη διεύθυνση plot, ανεπαρκή κεφάλαια, εκτίμηση τέλους, υπογραφή)
+- `RPC_TRANSACTION_REJECTED`: Το τοπικό mempool απέρριψε τη συναλλαγή (π.χ. `plot-not-available-for-assignment`, `assignment-conflict`)· το πορτοφόλι την εγκαταλείπει, ώστε το coin του plot να είναι ξανά δαπανήσιμο
+
+Με `-walletbroadcast=0` η συναλλαγή απλώς καταγράφεται στο πορτοφόλι, δεν υποβάλλεται, και δεν γίνεται κανένας έλεγχος mempool.
 
 **Παράδειγμα**:
 ```bash
@@ -345,7 +380,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Έξοδος: Ρέστα επιστρέφονται στο πορτοφόλι
 
 **Αποτέλεσμα**:
-- Η κατάσταση μεταβαίνει σε REVOKING αμέσως
+- Η κατάσταση μεταβαίνει σε REVOKING μόλις επιβεβαιωθεί η ανάκληση (μέχρι τότε το `get_assignment` την αναφέρει ως `pending`)
 - Η διεύθυνση σφυρηλάτησης μπορεί ακόμα να σφυρηλατεί κατά τη διάρκεια της περιόδου καθυστέρησης
 - Γίνεται REVOKED μετά από `nForgingRevocationDelay` blocks
 - Ο ιδιοκτήτης plot μπορεί να σφυρηλατήσει μετά την ισχύ της ανάκλησης
@@ -354,7 +389,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Κωδικοί Σφάλματος**:
 - `RPC_WALLET_NOT_FOUND`: Δεν υπάρχει διαθέσιμο πορτοφόλι
 - `RPC_WALLET_UNLOCK_NEEDED`: Το πορτοφόλι είναι κρυπτογραφημένο και κλειδωμένο
-- `RPC_WALLET_ERROR`: Αποτυχία δημιουργίας συναλλαγής
+- `RPC_WALLET_ERROR`: Αποτυχία δημιουργίας συναλλαγής (διεύθυνση που δεν είναι P2WPKH, χωρίς coins στη διεύθυνση plot, ανεπαρκή κεφάλαια, εκτίμηση τέλους, υπογραφή)
+- `RPC_TRANSACTION_REJECTED`: Το τοπικό mempool απέρριψε τη συναλλαγή (π.χ. `cannot-revoke-inactive`, `revocation-conflict`)· το πορτοφόλι την εγκαταλείπει, ώστε το coin του plot να είναι ξανά δαπανήσιμο
+
+Με `-walletbroadcast=0` η συναλλαγή απλώς καταγράφεται στο πορτοφόλι, δεν υποβάλλεται, και δεν γίνεται κανένας έλεγχος mempool.
 
 **Παράδειγμα**:
 ```bash
@@ -363,7 +401,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Σημειώσεις**:
-- Idempotent: μπορεί να ανακαλέσει ακόμα και αν δεν υπάρχει ενεργή ανάθεση
+- Μόνο ένα plot σε κατάσταση ASSIGNED μπορεί να ανακληθεί· σε οποιαδήποτε άλλη κατάσταση η κλήση αποτυγχάνει με `RPC_TRANSACTION_REJECTED` και η συναλλαγή εγκαταλείπεται
 - Δεν μπορεί να ακυρώσει ανάκληση μόλις υποβληθεί
 
 **Υλοποίηση**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -395,7 +433,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **Προστιθέμενα Πεδία PoCX**:
-- `time_since_last_block` (αριθμητικό) - Δευτερόλεπτα από το προηγούμενο block (αντικαθιστά mediantime)
+- `time_since_last_block` (αριθμητικό) - Δευτερόλεπτα από το προηγούμενο block (προστίθεται δίπλα στο mediantime)
 - `poc_time` (αριθμητικό) - Time-bended χρόνος σφυρηλάτησης σε δευτερόλεπτα
 - `base_target` (αριθμητικό) - Base target δυσκολίας PoCX
 - `generation_signature` (string hex) - Generation signature
@@ -406,11 +444,11 @@ bitcoin-cli getdifficulty
   - `compression` (αριθμητικό) - Επίπεδο κλιμάκωσης που χρησιμοποιήθηκε
   - `quality` (αριθμητικό) - Δηλωμένη τιμή ποιότητας
 - `pubkey` (string hex) - Δημόσιο κλειδί υπογράφοντα block (33 bytes)
-- `signer_address` (string) - Διεύθυνση υπογράφοντα block
+- `signer_address` (string, προαιρετικό) - Διεύθυνση υπογράφοντα block (υπάρχει μόνο αν το pubkey είναι έγκυρο)
 - `signature` (string hex) - Υπογραφή block (65 bytes)
 
 **Αφαιρεθέντα Πεδία PoCX**:
-- `mediantime` - Αφαιρέθηκε (αντικαταστάθηκε από time_since_last_block)
+- `nonce`, `bits`, `target` - Αφαιρέθηκαν (ειδικά για PoW· το `mediantime` διατηρείται)
 
 **Παράδειγμα**:
 ```bash
@@ -445,7 +483,7 @@ bitcoin-cli getblock <blockhash> 2  # verbose με λεπτομέρειες tx
 - `difficulty` - Χρησιμοποιεί υπολογισμό PoCX (βάσει χωρητικότητας)
 
 **Αφαιρεθέντα Πεδία PoCX**:
-- `mediantime` - Αφαιρέθηκε
+- `bits`, `target` - Αφαιρέθηκαν (ειδικά για PoW· το `mediantime` διατηρείται)
 
 **Παράδειγμα**:
 ```bash
@@ -453,6 +491,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Υλοποίηση**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**Προστιθέμενα Πεδία PoCX** (ανά chainstate):
+- `base_target` (αριθμητικό) - Base target δυσκολίας PoCX
+- `generation_signature` (string hex) - Generation signature PoCX
+
+**Αφαιρεθέντα Πεδία PoCX**:
+- `bits`, `target` - Αφαιρέθηκαν (ειδικά για PoW)
+
+**Υλοποίηση**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**Προστιθέμενα Πεδία PoCX**:
+- `pocx_type` (string, προαιρετικό) - `assignment` ή `revocation` αν η συναλλαγή φέρει δείκτη PoCX OP_RETURN· αλλιώς απουσιάζει
+
+**Υλοποίηση**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -493,7 +553,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **Εναλλακτική**: Χρησιμοποιήστε `get_mining_info` (ειδικό για PoCX)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Κατάσταση**: Διαθέσιμα ως κρυφές εντολές (τα `generatetoaddress`, `generatetodescriptor`, `generateblock` λειτουργούν σε regtest για δοκιμές· το `generate` είναι stub που επιστρέφει πάντα `RPC_METHOD_NOT_FOUND`, όπως στο Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

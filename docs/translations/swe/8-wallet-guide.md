@@ -71,11 +71,11 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 | Enhet | Satoshis | Visning |
 |-------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI-inställningar**: Inställningar -> Visning -> Enhet
+**GUI-inställningar**: Settings -> Options… -> Display -> Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -113,7 +113,7 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
    - Mainnet/Testnet: 30 block (~1 timme)
    - Regtest: 4 block (~8 minuter vid 120s-avstånd)
 
-**Transaktionsavgift**: Standard 10× `minRelayFee` (anpassningsbar)
+**Transaktionsavgift**: Fast 10× `minRelayFee` i GUI:t; RPC:erna `create_assignment` / `revoke_assignment` accepterar en valfri `fee_rate`
 
 **Transaktionsstruktur**:
 - Input: UTXO från plotadress (bevisar ägarskap)
@@ -152,7 +152,7 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 
 **Syfte**: Fråga aktuell tilldelningsstatus för vilken plotadress som helst.
 
-**Krav**: Inga (skrivskyddad, ingen plånbok behövs)
+**Krav**: Laddad plånbok (skrivskyddad, inga privata nycklar eller upplåsning behövs). Utan plånbok, använd `bitcoin-cli get_assignment`.
 
 **Steg**:
 1. Välj läget "Kontrollera tilldelningsstatus"
@@ -187,18 +187,18 @@ Aktiverad vid höjd: 12030
 ```
 REVOKING - Återkallelse väntar
 Forgingsadress: pocx1qforger... (fortfarande aktiv)
-Tilldelning skapad vid höjd: 12000
+Tilldelning skapad: 12000, aktiverad: 12030
 Återkallad vid höjd: 12300
-Återkallelse effektiv vid höjd: 13020 (50 block kvar)
+Återkallelse träder i kraft vid: 13020 (50 block kvar)
 ```
 
 **Röd - REVOKED (Återkallad)**
 ```
 REVOKED - Tilldelning återkallad
 Tidigare tilldelad till: pocx1qforger...
-Tilldelning skapad vid höjd: 12000
+Tilldelning skapad: 12000, aktiverad: 12030
 Återkallad vid höjd: 12300
-Återkallelse effektiv vid höjd: 13020
+Återkallelse effektiv: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Tilldelning skapad vid höjd: 12000
 
 **Detaljer** (vid klick):
 - Transaktions-ID
-- Plotadress
-- Forgingsadress (tolkad från OP_RETURN)
-- Skapad vid höjd
-- Aktiveringshöjd
+- Tilldelningens plotadress
+- Tilldelningens forgingsadress (tolkad från OP_RETURN)
+- Tilldelningens aktiveringshöjd ("Pending confirmation" tills den är bekräftad)
 - Transaktionsavgift
 - Tidsstämpel
 
@@ -234,8 +233,7 @@ Tilldelning skapad vid höjd: 12000
 
 **Detaljer** (vid klick):
 - Transaktions-ID
-- Plotadress
-- Återkallad vid höjd
+- Återkallelsens plotadress
 - Återkallelseeffektiv höjd
 - Transaktionsavgift
 - Tidsstämpel
@@ -245,7 +243,7 @@ Tilldelning skapad vid höjd: 12000
 **Tillgängliga filter**:
 - "Alla" (standard, inkluderar tilldelningar/återkallelser)
 - Datumintervall
-- Beloppsintervall
+- Minsta belopp
 - Sök efter adress
 - Sök efter transaktions-ID
 - Sök efter etikett (om adress etiketterad)
@@ -273,9 +271,9 @@ Tilldelning skapad vid höjd: 12000
 - 20-byte nyckelhash
 
 **STÖDS INTE**:
-- P2PKH (legacy, börjar med "1")
-- P2SH (wrapped SegWit, börjar med "3")
-- P2TR (Taproot, börjar med "bc1p")
+- P2PKH (legacy, börjar med "b" på mainnet)
+- P2SH (wrapped SegWit, börjar med "d" på mainnet)
+- P2TR (Taproot, börjar med "pocx1p")
 
 **Motivering**: PoCX-blocksignaturer kräver specifikt witness v0-format för bevisvalidering.
 
@@ -301,7 +299,7 @@ Tilldelning skapad vid höjd: 12000
 - "Inga coins tillgängliga på plotadressen. Kan inte bevisa ägarskap."
 - "Kan inte skapa transaktioner med watch-only-plånbok"
 - "Plånbok inte tillgänglig"
-- "Plånbok låst" (från RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (från RPC)
 
 ---
 
@@ -396,7 +394,12 @@ server=1
 
 ### Vanliga problem
 
-- Or use different plot address owned by wallet
+#### "Cannot create transactions with watch-only wallet"
+
+**Orsak**: Plånboken importerade adressen utan privat nyckel
+**Lösning**:
+- Importera den privata nyckeln via RPC:n `importdescriptors` (t.ex. en `wpkh(<WIF>)`-deskriptor)
+- Eller använd en annan plotadress som plånboken äger
 
 #### "Tilldelning existerar redan för denna plot"
 
@@ -406,21 +409,21 @@ server=1
 2. Vänta på återkallelsefördröjning (720 blocks mainnet/testnet))
 3. Skapa ny tilldelning
 
-#### "Adressformat stöds inte"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Orsak**: Adress inte P2WPKH bech32
 **Lösning**:
 - Använd adresser som börjar med "pocx1q" (mainnet) eller "tpocx1q" (testnet)
 - Generera ny adress vid behov: `getnewaddress "" "bech32"`
 
-#### "Transaktionsavgift för låg"
+#### "min relay fee not met"
 
 **Orsak**: Nätverksmempoolträngsel eller avgift för låg för relä
 **Lösning**:
 - Öka avgiftsgradsparameter
 - Vänta på mempoolrensning
 
-#### "Tilldelning inte ännu aktiv"
+#### "ASSIGNING - Tilldelning väntar på aktivering"
 
 **Orsak**: Aktiveringsfördröjning har inte löpt ut ännu
 **Lösning**:
@@ -445,7 +448,7 @@ server=1
 2. **Verifiera adressägarskap**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Kontrollera: "iswatchonly": false, "ismine": true
+   # Kontrollera: "ismine": true, "solvable": true
    ```
 
 3. **Kontrollera tilldelningsstatus**:
@@ -476,9 +479,8 @@ server=1
 - Endast plotägare kan skapa/återkalla tilldelningar
 
 **Säkerhetskopiering**:
-- Säkerhetskopiera plånbok regelbundet (`dumpwallet` eller `backupwallet`)
+- Säkerhetskopiera plånbok regelbundet (`backupwallet`)
 - Lagra wallet.dat på säker plats
-- Anteckna återställningsfraser om HD-plånbok används
 
 ### Forgingsadressdelegering
 

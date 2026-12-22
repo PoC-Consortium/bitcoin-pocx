@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Sawa na Bitcoin Core**:
 - **CPU**: Processor ya kisasa ya x86_64
 - **Kumbukumbu**: 4-8 GB RAM
-- **Hifadhi**: Mtandao mpya, kwa sasa tupu (inaweza kukua ~5× haraka kuliko Bitcoin kutokana na bloku za dakika 2 na hifadhidata ya ugawaji)
+- **Hifadhi**: Mtandao mpya, bado mdogo (inaweza kukua ~5× haraka kuliko Bitcoin kutokana na bloku za dakika 2 na hifadhidata ya ugawaji)
 - **Mtandao**: Muunganisho wa mtandao imara
 - **Saa**: Usawazishaji wa NTP unapendekezwa kwa uendeshaji bora
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Jenga (-DBUILD_GUI=ON inahitajika kwa bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

@@ -71,11 +71,11 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 | Unidade | Satoshis | Exibição |
 |---------|----------|----------|
 | **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1000,00 mBTCX |
-| **µBTCX** | 100 | 1000000,00 µBTCX |
+| **mBTCX** | 100000 | 1.000,00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1.000.000,00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Configurações da GUI**: Preferências → Exibição → Unidade
+**Configurações da GUI**: Configurações → Opções… → Exibição → Unidade para mostrar valores (macOS: Preferências)
 
 ---
 
@@ -114,7 +114,7 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
    - Mainnet/Testnet: 30 blocos (~1 hora)
    - Regtest: 4 blocos (~8 minutos com espaçamento de 120s)
 
-**Taxa de Transação**: Padrão 10× `minRelayFee` (personalizável)
+**Taxa de Transação**: Fixa em 10× `minRelayFee` na GUI; os RPCs `create_assignment` / `revoke_assignment` aceitam um `fee_rate` opcional
 
 **Estrutura de Transação**:
 - Input: UTXO do endereço do plot (prova propriedade)
@@ -153,7 +153,7 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 
 **Propósito**: Consultar estado atual de atribuição para qualquer endereço de plot.
 
-**Requisitos**: Nenhum (somente leitura, sem carteira necessária)
+**Requisitos**: Carteira carregada (somente leitura, sem necessidade de chaves privadas ou desbloqueio). Sem carteira, use `bitcoin-cli get_assignment`.
 
 **Passos**:
 1. Selecione o modo "Verificar Status de Atribuição"
@@ -188,18 +188,18 @@ Ativada na altura: 12030
 ```
 REVOKING - Revogação pendente
 Endereço de Forja: pocx1qforger... (ainda ativo)
-Atribuição criada na altura: 12000
+Atribuição criada: 12000, ativada: 12030
 Revogada na altura: 12300
-Revogação efetiva na altura: 13020 (50 blocos restantes)
+Revogação torna-se efetiva em: 13020 (50 blocos restantes)
 ```
 
 **Vermelho - REVOKED**
 ```
 REVOKED - Atribuição revogada
 Anteriormente atribuído para: pocx1qforger...
-Atribuição criada na altura: 12000
+Atribuição criada: 12000, ativada: 12030
 Revogada na altura: 12300
-Revogação efetiva na altura: 13020
+Revogação efetiva: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Revogação efetiva na altura: 13020
 
 **Detalhes** (quando clicado):
 - ID da transação
-- Endereço do plot
-- Endereço de forja (parseado do OP_RETURN)
-- Criada na altura
-- Altura de ativação
+- Endereço do plot da atribuição
+- Endereço de forja da atribuição (parseado do OP_RETURN)
+- Altura de ativação da atribuição ("Confirmação pendente" até ser confirmada)
 - Taxa de transação
 - Timestamp
 
@@ -235,8 +234,7 @@ Revogação efetiva na altura: 13020
 
 **Detalhes** (quando clicado):
 - ID da transação
-- Endereço do plot
-- Revogada na altura
+- Endereço do plot da revogação
 - Altura efetiva de revogação
 - Taxa de transação
 - Timestamp
@@ -246,7 +244,7 @@ Revogação efetiva na altura: 13020
 **Filtros Disponíveis**:
 - "Todas" (padrão, inclui atribuições/revogações)
 - Intervalo de datas
-- Intervalo de valores
+- Valor mínimo
 - Busca por endereço
 - Busca por ID de transação
 - Busca por rótulo (se endereço rotulado)
@@ -274,9 +272,9 @@ Revogação efetiva na altura: 13020
 - Hash de chave de 20 bytes
 
 **NÃO Suportados**:
-- P2PKH (legado, começando com "1")
-- P2SH (SegWit encapsulado, começando com "3")
-- P2TR (Taproot, começando com "bc1p")
+- P2PKH (legado, começando com "b" na mainnet)
+- P2SH (SegWit encapsulado, começando com "d" na mainnet)
+- P2TR (Taproot, começando com "pocx1p")
 
 **Justificativa**: Assinaturas de bloco PoCX requerem formato específico witness v0 para validação de prova.
 
@@ -302,7 +300,7 @@ Revogação efetiva na altura: 13020
 - "Sem moedas disponíveis no endereço do plot. Não é possível provar propriedade."
 - "Não é possível criar transações com carteira somente observação"
 - "Carteira não disponível"
-- "Carteira bloqueada" (do RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (do RPC)
 
 ---
 
@@ -402,7 +400,7 @@ server=1
 
 **Causa**: Carteira não é dona do endereço
 **Solução**:
-- Importar chave privada via RPC `importprivkey`
+- Importar chave privada via RPC `importdescriptors` (ex: um descritor `wpkh(<WIF>)`)
 - Ou usar endereço de plot diferente que a carteira possui
 
 #### "Atribuição já existe para este plot"
@@ -413,21 +411,21 @@ server=1
 2. Aguardar atraso de revogação (720 blocos testnet)
 3. Criar nova atribuição
 
-#### "Formato de endereço não suportado"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Causa**: Endereço não é P2WPKH bech32
 **Solução**:
 - Usar endereços começando com "pocx1q" (mainnet) ou "tpocx1q" (testnet)
 - Gerar novo endereço se necessário: `getnewaddress "" "bech32"`
 
-#### "Taxa de transação muito baixa"
+#### "min relay fee not met"
 
 **Causa**: Congestionamento do mempool de rede ou taxa muito baixa para relay
 **Solução**:
 - Aumentar parâmetro de taxa
 - Aguardar limpeza do mempool
 
-#### "Atribuição ainda não ativa"
+#### "ASSIGNING - Atribuição pendente de ativação"
 
 **Causa**: Atraso de ativação ainda não expirou
 **Solução**:
@@ -462,7 +460,7 @@ server=1
 2. **Verificar Propriedade de Endereço**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Verificar: "iswatchonly": false, "ismine": true
+   # Verificar: "ismine": true, "solvable": true
    ```
 
 3. **Verificar Status de Atribuição**:
@@ -493,9 +491,8 @@ server=1
 - Apenas proprietário do plot pode criar/revogar atribuições
 
 **Backup**:
-- Fazer backup da carteira regularmente (`dumpwallet` ou `backupwallet`)
+- Fazer backup da carteira regularmente (`backupwallet`)
 - Armazenar wallet.dat em local seguro
-- Registrar frases de recuperação se usando carteira HD
 
 ### Delegação de Endereço de Forja
 

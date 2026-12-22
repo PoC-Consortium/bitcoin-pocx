@@ -71,11 +71,11 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 | Unidad | Satoshis | Visualización |
 |--------|----------|---------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Configuración de GUI**: Preferencias → Visualización → Unidad
+**Configuración de GUI**: Configuración → Opciones… → Visualización → Unidad en la que mostrar las cantidades (macOS: Preferencias)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
    - Mainnet/Testnet: 30 bloques (~1 hora)
    - Regtest: 4 bloques (~8 minutos con espaciado de 120s)
 
-**Comisión de transacción**: Por defecto 10× `minRelayFee` (personalizable)
+**Comisión de transacción**: Fija en 10× `minRelayFee` en la GUI; los RPCs `create_assignment` / `revoke_assignment` aceptan un `fee_rate` opcional
 
 **Estructura de transacción**:
 - Entrada: UTXO de la dirección de parcela (demuestra propiedad)
@@ -153,7 +153,7 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 
 **Propósito**: Consultar el estado actual de asignación para cualquier dirección de parcela.
 
-**Requisitos**: Ninguno (solo lectura, no requiere cartera)
+**Requisitos**: Cartera cargada (solo lectura, no se necesitan claves privadas ni desbloqueo). Sin cartera, use `bitcoin-cli get_assignment`.
 
 **Pasos**:
 1. Seleccionar modo "Verificar estado de asignación"
@@ -188,18 +188,18 @@ Activada en altura: 12030
 ```
 REVOKING - Revocación pendiente
 Dirección de forjado: pocx1qforger... (aún activa)
-Asignación creada en altura: 12000
+Asignación creada: 12000, activada: 12030
 Revocada en altura: 12300
-Revocación efectiva en altura: 13020 (50 bloques restantes)
+La revocación será efectiva en: 13020 (50 bloques restantes)
 ```
 
 **Rojo - REVOKED**
 ```
 REVOKED - Asignación revocada
 Previamente asignada a: pocx1qforger...
-Asignación creada en altura: 12000
+Asignación creada: 12000, activada: 12030
 Revocada en altura: 12300
-Revocación efectiva en altura: 13020
+Revocación efectiva: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Revocación efectiva en altura: 13020
 
 **Detalles** (al hacer clic):
 - ID de transacción
-- Dirección de parcela
-- Dirección de forjado (parseada del OP_RETURN)
-- Creada en altura
-- Altura de activación
+- Dirección de parcela de la asignación
+- Dirección de forjado de la asignación (parseada del OP_RETURN)
+- Altura de activación de la asignación ("Pendiente de confirmación" hasta que se confirme)
 - Comisión de transacción
 - Marca de tiempo
 
@@ -235,8 +234,7 @@ Revocación efectiva en altura: 13020
 
 **Detalles** (al hacer clic):
 - ID de transacción
-- Dirección de parcela
-- Revocada en altura
+- Dirección de parcela de la revocación
 - Altura efectiva de revocación
 - Comisión de transacción
 - Marca de tiempo
@@ -246,7 +244,7 @@ Revocación efectiva en altura: 13020
 **Filtros disponibles**:
 - "Todo" (predeterminado, incluye asignaciones/revocaciones)
 - Rango de fechas
-- Rango de cantidades
+- Cantidad mínima
 - Búsqueda por dirección
 - Búsqueda por ID de transacción
 - Búsqueda por etiqueta (si la dirección está etiquetada)
@@ -274,9 +272,9 @@ Revocación efectiva en altura: 13020
 - Hash de clave de 20 bytes
 
 **NO soportado**:
-- P2PKH (legacy, comenzando con "1")
-- P2SH (SegWit envuelto, comenzando con "3")
-- P2TR (Taproot, comenzando con "bc1p")
+- P2PKH (legacy, comenzando con "b" en mainnet)
+- P2SH (SegWit envuelto, comenzando con "d" en mainnet)
+- P2TR (Taproot, comenzando con "pocx1p")
 
 **Justificación**: Las firmas de bloque PoCX requieren formato witness v0 específico para validación de prueba.
 
@@ -302,7 +300,7 @@ Revocación efectiva en altura: 13020
 - "No hay monedas disponibles en la dirección de parcela. No se puede demostrar propiedad."
 - "No se pueden crear transacciones con cartera de solo observación"
 - "Cartera no disponible"
-- "Cartera bloqueada" (desde RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (desde RPC)
 
 ---
 
@@ -402,7 +400,7 @@ server=1
 
 **Causa**: La cartera no es propietaria de la dirección
 **Solución**:
-- Importar clave privada vía RPC `importprivkey`
+- Importar clave privada vía RPC `importdescriptors` (p. ej. un descriptor `wpkh(<WIF>)`)
 - O usar dirección de parcela diferente propiedad de la cartera
 
 #### "Ya existe asignación para esta parcela"
@@ -413,21 +411,21 @@ server=1
 2. Esperar retardo de revocación (720 bloques en testnet)
 3. Crear nueva asignación
 
-#### "Formato de dirección no soportado"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Causa**: La dirección no es P2WPKH bech32
 **Solución**:
 - Usar direcciones que comiencen con "pocx1q" (mainnet) o "tpocx1q" (testnet)
 - Generar nueva dirección si es necesario: `getnewaddress "" "bech32"`
 
-#### "Comisión de transacción muy baja"
+#### "min relay fee not met"
 
 **Causa**: Congestión del mempool de red o comisión muy baja para retransmisión
 **Solución**:
 - Aumentar parámetro de tasa de comisión
 - Esperar a que se despeje el mempool
 
-#### "Asignación aún no activa"
+#### "ASSIGNING - Assignment pending activation"
 
 **Causa**: El retardo de activación aún no ha expirado
 **Solución**:
@@ -462,7 +460,7 @@ server=1
 2. **Verificar propiedad de dirección**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Verificar: "iswatchonly": false, "ismine": true
+   # Verificar: "ismine": true, "solvable": true
    ```
 
 3. **Verificar estado de asignación**:
@@ -493,9 +491,8 @@ server=1
 - Solo el propietario de la parcela puede crear/revocar asignaciones
 
 **Respaldo**:
-- Respaldar cartera regularmente (`dumpwallet` o `backupwallet`)
+- Respaldar cartera regularmente (`backupwallet`)
 - Almacenar wallet.dat en ubicación segura
-- Registrar frases de recuperación si usa cartera HD
 
 ### Delegación de dirección de forjado
 

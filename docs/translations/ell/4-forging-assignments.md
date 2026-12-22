@@ -26,9 +26,9 @@
 
 ```
 Είσοδοι:
-  [0]: Οποιοδήποτε UTXO ελεγχόμενο από τον ιδιοκτήτη plot (αποδεικνύει ιδιοκτησία + πληρώνει τέλη)
-       Πρέπει να είναι υπογεγραμμένο με το ιδιωτικό κλειδί του ιδιοκτήτη plot
-  [1+]: Προαιρετικές πρόσθετες είσοδοι για κάλυψη τελών
+  Τουλάχιστον μία είσοδος πρέπει να δαπανά μια έξοδο P2WPKH της διεύθυνσης plot,
+  υπογεγραμμένη με απλό SIGHASH_ALL (αποδεικνύει ιδιοκτησία + πληρώνει τέλη).
+  Το πορτοφόλι τοποθετεί αυτή την είσοδο πρώτη· πρόσθετες είσοδοι μπορούν να καλύψουν τα τέλη.
 
 Έξοδοι:
   [0]: OP_RETURN (δείκτης POCX + διεύθυνση plot + διεύθυνση forge)
@@ -45,9 +45,9 @@
 
 ```
 Είσοδοι:
-  [0]: Οποιοδήποτε UTXO ελεγχόμενο από τον ιδιοκτήτη plot (αποδεικνύει ιδιοκτησία + πληρώνει τέλη)
-       Πρέπει να είναι υπογεγραμμένο με το ιδιωτικό κλειδί του ιδιοκτήτη plot
-  [1+]: Προαιρετικές πρόσθετες είσοδοι για κάλυψη τελών
+  Τουλάχιστον μία είσοδος πρέπει να δαπανά μια έξοδο P2WPKH της διεύθυνσης plot,
+  υπογεγραμμένη με απλό SIGHASH_ALL (αποδεικνύει ιδιοκτησία + πληρώνει τέλη).
+  Το πορτοφόλι τοποθετεί αυτή την είσοδο πρώτη· πρόσθετες είσοδοι μπορούν να καλύψουν τα τέλη.
 
 Έξοδοι:
   [0]: OP_RETURN (δείκτης XCOP + διεύθυνση plot)
@@ -71,7 +71,7 @@
 
 - Τυπικές συναλλαγές Bitcoin (χωρίς αλλαγές πρωτοκόλλου)
 - Οι έξοδοι OP_RETURN είναι αποδεδειγμένα μη-δαπανήσιμες (δεν προστίθενται ποτέ στο σύνολο UTXO)
-- Η ιδιοκτησία plot αποδεικνύεται από υπογραφή στην είσοδο[0] από τη διεύθυνση plot
+- Η ιδιοκτησία plot αποδεικνύεται από υπογραφή SIGHASH_ALL σε οποιαδήποτε είσοδο που δαπανά από τη διεύθυνση plot
 - Χαμηλό κόστος (~200 bytes, τυπικά <0.0001 BTC τέλος)
 - Το πορτοφόλι επιλέγει αυτόματα το μεγαλύτερο UTXO από τη διεύθυνση plot για απόδειξη ιδιοκτησίας
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ Πρόθεμα 'C': COutPoint → Coin
 │
 └─ Κατάσταση Ανάθεσης (προσθήκες PoCX)
-   └─ Πρόθεμα 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ Πρόθεμα 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Πλήρες ιστορικό: όλες οι αναθέσεις ανά plot με την πάροδο του χρόνου
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Έλεγχος κατάστασης plot (πρέπει να είναι UNASSIGNED ή REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Το πολύ μία ανάθεση ανά plot ανά block
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Δημιουργία νέας ανάθεσης
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Το πολύ μία ανάκληση ανά plot ανά block, και καμία για
+            // plot που ανατέθηκε στο ίδιο block
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Αποθήκευση παλιάς κατάστασης για αναίρεση
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Έλεγχος ότι τουλάχιστον μία είσοδος είναι υπογεγραμμένη από ιδιοκτήτη plot
+    // Έλεγχος ότι τουλάχιστον μία είσοδος είναι υπογεγραμμένη από ιδιοκτήτη plot με απλό SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // Το witness P2WPKH είναι <signature> <pubkey>· το τελευταίο byte της
+            // υπογραφής είναι ο τύπος hash. Την ίδια την υπογραφή την ελέγχει η επικύρωση script.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Μόνο το απλό `SIGHASH_ALL` εξουσιοδοτεί τον δείκτη: τα `NONE` και `SINGLE` δεν δεσμεύονται στην έξοδο OP_RETURN, ενώ το `ALL|ANYONECANPAY` αποκλείεται ως σκόπιμα αυστηρότερος κανόνας.
 
 **Υλοποίηση:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // Παράμετροι συναίνεσης (διαμορφώσιμες ανά δίκτυο)
-// Παράδειγμα: 30 blocks = ~1 ώρα με χρόνο block 2 λεπτών
-consensus.nForgingAssignmentDelay;   // Καθυστέρηση ενεργοποίησης ανάθεσης
-consensus.nForgingRevocationDelay;   // Καθυστέρηση ενεργοποίησης ανάκλησης
+// Τιμές mainnet/testnet (χρόνος block 2 λεπτών)· το regtest χρησιμοποιεί 4 και 8
+consensus.nForgingAssignmentDelay = 30;    // Καθυστέρηση ενεργοποίησης ανάθεσης (~1 ώρα)
+consensus.nForgingRevocationDelay = 720;   // Καθυστέρηση ενεργοποίησης ανάκλησης (~1 ημέρα)
 ```
 
 **Μεταβάσεις Κατάστασης:**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // Καθυστέρηση ενεργοπο�
 
 #### Επικύρωση Ανάθεσης
 
-1. **Ιδιοκτησία Plot:** Η συναλλαγή πρέπει να είναι υπογεγραμμένη από ιδιοκτήτη plot
+1. **Ιδιοκτησία Plot:** Η συναλλαγή πρέπει να είναι υπογεγραμμένη από ιδιοκτήτη plot (απλό SIGHASH_ALL)
 2. **Κατάσταση Plot:** Το plot πρέπει να είναι UNASSIGNED (0) ή REVOKED (4)
-3. **Συγκρούσεις Mempool:** Καμία άλλη ανάθεση για αυτό το plot στο mempool (κερδίζει η πρώτη)
+3. **Συγκρούσεις Mempool:** Καμία άλλη ανάθεση για αυτό το plot στο mempool (`assignment-conflict`), εκτός αν αυτή η συναλλαγή την αντικαθιστά μέσω RBF
 
 #### Επικύρωση Ανάκλησης
 
-1. **Ιδιοκτησία Plot:** Η συναλλαγή πρέπει να είναι υπογεγραμμένη από ιδιοκτήτη plot
+1. **Ιδιοκτησία Plot:** Η συναλλαγή πρέπει να είναι υπογεγραμμένη από ιδιοκτήτη plot (απλό SIGHASH_ALL)
 2. **Ενεργή Ανάθεση:** Το plot πρέπει να είναι σε κατάσταση ASSIGNED (2) μόνο
-3. **Συγκρούσεις Mempool:** Καμία άλλη ανάκληση για αυτό το plot στο mempool
+3. **Συγκρούσεις Mempool:** Καμία άλλη ανάκληση για αυτό το plot στο mempool (`revocation-conflict`), εκτός αν αυτή η συναλλαγή την αντικαθιστά μέσω RBF
+
+Οι συναλλαγές ανάθεσης και ανάκλησης που κατασκευάζει το πορτοφόλι σηματοδοτούν RBF, ώστε σε μια κολλημένη συναλλαγή να μπορεί να αυξηθεί το τέλος (fee bump). Τα packages ελέγχονται με τον ίδιο τρόπο: δύο συναλλαγές στο ίδιο package δεν επιτρέπεται να στοχεύουν το ίδιο plot (`package-assignment-conflict`).
 
 **Υλοποίηση:** `src/validation.cpp:PreChecks()`
+
+### Εκκαθάριση Mempool
+
+Αφού συνδεθεί ένα block ή ολοκληρωθεί ένα reorg, το `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` αφαιρεί από το mempool τις συναλλαγές ανάθεσης και ανάκλησης τις οποίες η κατάσταση του plot τους δεν επιτρέπει πλέον στο επόμενο ύψος (για παράδειγμα, μια δεύτερη ανάθεση για ένα plot που μόλις ανατέθηκε στο block).
+
+**Υλοποίηση:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Ροή Επικύρωσης
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 Όταν καλείται `view.Flush()` κατά τη σύνδεση block:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Εγγραφή αλλαγών coin στη βάση
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Ατομική εγγραφή αλλαγών ανάθεσης
-    if (fOk && !dirtyPlots.empty()) {
-        // Συλλογή dirty αναθέσεων
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Εγγραφή στη βάση δεδομένων
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Συλλογή των γραμμών ανάθεσης όλων των dirty plots
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Μία κλήση παραδίδει coins, εγγραφές αναθέσεων και tombstones στο base view
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // Το BatchWrite κάνει throw σε αποτυχία, άρα αν φτάσουμε εδώ η εγγραφή έχει δεσμευτεί
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Batch Write Βάσης Δεδομένων
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Μοναδικό batch LevelDB
-
-    // 1. Σήμανση κατάστασης μετάβασης
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Εγγραφή όλων των αλλαγών coin
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Σήμανση συνεπούς κατάστασης
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ΑΤΟΜΙΚΗ ΔΕΣΜΕΥΣΗ
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Αναθέσεις γράφονται ξεχωριστά αλλά στο ίδιο context συναλλαγής βάσης δεδομένων
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Σήμανση κατάστασης μετάβασης
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Εγγραφή όλων των αλλαγών coin (τα μεγάλα flushes χωρίζονται σε περισσότερα batches)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Προσθήκη των αλλαγών ανάθεσης στο τελικό batch
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Σήμανση συνεπούς κατάστασης
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. ΔΕΣΜΕΥΣΗ (κάνει throw σε αποτυχία)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // σύνολο κλειδιών γραμμής (plot, height, txid)
+{
+    // Εγγραφή γραμμών ιστορικού, παραλείποντας όσες πρόκειται να διαγραφούν
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Διαγραφή των γραμμών με tombstone· κάθε tombstone κατονομάζει τη φυσική του γραμμή
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Υλοποίηση:** `src/txdb.cpp:BatchWriteAssignments()`
+**Υλοποίηση:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Εγγυήσεις Ατομικότητας
 
-**Τι είναι ατομικό:**
-- Όλες οι αλλαγές coin εντός ενός block γράφονται ατομικά
-- Όλες οι αλλαγές ανάθεσης εντός ενός block γράφονται ατομικά
-- Η βάση δεδομένων παραμένει συνεπής σε περίπτωση κατάρρευσης
-
-**Τρέχων περιορισμός:**
-- Τα coins και οι αναθέσεις γράφονται σε **ξεχωριστές** λειτουργίες batch LevelDB
-- Και οι δύο λειτουργίες συμβαίνουν κατά τη διάρκεια του `view.Flush()`, αλλά όχι σε μία μόνο ατομική εγγραφή
-- Στην πράξη: Και τα δύο batches ολοκληρώνονται γρήγορα πριν το fsync δίσκου
-- Ο κίνδυνος είναι ελάχιστος: Και τα δύο θα χρειαστούν επανάληψη από το ίδιο block κατά την ανάκαμψη από κατάρρευση
-
-**Σημείωση:** Αυτό διαφέρει από το αρχικό αρχιτεκτονικό σχέδιο που απαιτούσε ένα μόνο ενοποιημένο batch. Η τρέχουσα υλοποίηση χρησιμοποιεί δύο batches αλλά διατηρεί τη συνέπεια μέσω των υπαρχόντων μηχανισμών ανάκαμψης από κατάρρευση του Bitcoin Core (δείκτης DB_HEAD_BLOCKS).
+- Οι εγγραφές και οι διαγραφές αναθέσεων μπαίνουν στο τελικό batch των coins και δεσμεύονται ατομικά μαζί με τον δείκτη `DB_BEST_BLOCK`
+- Τα coins και οι αναθέσεις δεν γράφονται ποτέ σε ξεχωριστές λειτουργίες
+- Αν ένα flush διακοπεί, η ανάκαμψη από κατάρρευση `DB_HEAD_BLOCKS` του Bitcoin Core επαναλαμβάνει τα επηρεαζόμενα blocks, ανακατασκευάζοντας τόσο τα coins όσο και τις αναθέσεις από τα δεδομένα των blocks (`ApplyAssignmentEffectsForReplay` στο `src/pocx/assignments/replay.cpp`)
 
 ## Χειρισμός Reorg
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Caches ανάθεσης
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → εκκρεμείς γραμμές ανάθεσης
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Παρακολούθηση τροποποιημένων plots
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Παρακολούθηση διαγραφών
-    mutable size_t cachedAssignmentsUsage{0};  // Παρακολούθηση μνήμης
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstones: γραμμές (plot, height, txid) προς διαγραφή στο flush
+    mutable size_t cachedAssignmentsUsage{0};              // Παρακολούθηση μνήμης
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Ακύρωση tombstone για την ίδια φυσική γραμμή (tx που εξορύχθηκε ξανά στο ίδιο ύψος)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Αφαίρεση της γραμμής από το pendingAssignments, αν υπάρχει
+        // 2. Tombstone για κάθε ήδη γραμμένη στη βάση (flushed) γραμμή με αυτό το txid, βάσει του φυσικού της κλειδιού
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Καταγραφή προειδοποίησης αν η ανάθεση δεν βρέθηκε σε κανένα από τα δύο
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Αντικατάσταση επί τόπου μιας υπάρχουσας εκκρεμούς γραμμής για αυτό το txid
+        // (διατηρεί μία γραμμή ανά plot και txid)· προσθήκη μόνο αν δεν υπάρχει καμία
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Επιστρέφει την τρέχουσα κατάσταση ανάθεσης για μια διεύθυνση plot:
+Επιστρέφει την επιβεβαιωμένη κατάσταση ανάθεσης για μια διεύθυνση plot, στο τρέχον tip ή στο προαιρετικό `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ bitcoin-cli get_assignment "pocx1qplot..."
 }
 ```
 
+- Μια ανακλημένη ανάθεση αναφέρει επιπλέον τα `revocation_txid`, `revocation_height` και `revocation_effective_height`
+- Ένα plot χωρίς ανάθεση επιστρέφει `has_assignment: false`, `state: "UNASSIGNED"` και κενό `forging_address`
+- Όταν το `height` παραλείπεται και το mempool περιέχει μια ανεπιβεβαίωτη ανάθεση ή ανάκληση για το plot, προστίθεται ένα αντικείμενο `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` μόνο για αναθέσεις). Όλα τα υπόλοιπα πεδία εξακολουθούν να δείχνουν την επιβεβαιωμένη κατάσταση.
+
 **Υλοποίηση:** `src/pocx/rpc/assignments.cpp`
 
 ### Εντολές Πορτοφολιού (Απαιτείται Πορτοφόλι)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Δημιουργεί συναλλαγή ανάθεσης:
 - Επιλέγει αυτόματα το μεγαλύτερο UTXO από τη διεύθυνση plot για απόδειξη ιδιοκτησίας
-- Κατασκευάζει συναλλαγή με OP_RETURN + έξοδο ρέστων
+- Κατασκευάζει συναλλαγή με OP_RETURN + έξοδο ρέστων (τα ρέστα παραλείπονται αν θα ήταν dust)
 - Υπογράφει με το κλειδί του ιδιοκτήτη plot
 - Μεταδίδει στο δίκτυο
+
+Επιστρέφει `txid`, `hex`, `plot_address` και `forging_address`. Το προαιρετικό `fee_rate` εκφράζεται σε BTCX/kvB.
 
 **Υλοποίηση:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Δημιουργεί συναλλαγή ανάκλησης:
 - Επιλέγει αυτόματα το μεγαλύτερο UTXO από τη διεύθυνση plot για απόδειξη ιδιοκτησίας
-- Κατασκευάζει συναλλαγή με OP_RETURN + έξοδο ρέστων
+- Κατασκευάζει συναλλαγή με OP_RETURN + έξοδο ρέστων (τα ρέστα παραλείπονται αν θα ήταν dust)
 - Υπογράφει με το κλειδί του ιδιοκτήτη plot
 - Μεταδίδει στο δίκτυο
 
+Επιστρέφει `txid`, `hex` και `plot_address`.
+
 **Υλοποίηση:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Απορριφθείσες Συναλλαγές
+
+Αν το τοπικό mempool δεν αποδεχτεί τη συναλλαγή (για παράδειγμα `plot-not-available-for-assignment`, `cannot-revoke-inactive` ή σύγκρουση mempool), και οι δύο εντολές αποτυγχάνουν με `RPC_TRANSACTION_REJECTED` και το πορτοφόλι εγκαταλείπει τη συναλλαγή, ώστε οι είσοδοί της να είναι ξανά δαπανήσιμες και να μην υποβληθεί εκ νέου αργότερα. Με `-walletbroadcast=0` η συναλλαγή απλώς καταγράφεται στο πορτοφόλι και δεν γίνεται κανένας έλεγχος.
 
 ### Δημιουργία Συναλλαγής Πορτοφολιού
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. Ανάλυση και επικύρωση διευθύνσεων (πρέπει να είναι P2WPKH bech32)
-2. Εύρεση μεγαλύτερου UTXO από διεύθυνση plot (αποδεικνύει ιδιοκτησία)
-3. Δημιουργία προσωρινής συναλλαγής με dummy έξοδο
-4. Υπογραφή συναλλαγής (λήψη ακριβούς μεγέθους με δεδομένα witness)
-5. Αντικατάσταση dummy εξόδου με OP_RETURN
-6. Αναλογική προσαρμογή τελών βάσει αλλαγής μεγέθους
-7. Επανυπογραφή τελικής συναλλαγής
-8. Μετάδοση στο δίκτυο
+2. Κατασκευή της εξόδου OP_RETURN
+3. Προσδιορισμός του fee rate· χρησιμοποιούνται μόνο επιβεβαιωμένα coins
+4. Εκκίνηση με το μεγαλύτερο UTXO από τη διεύθυνση plot (αποδεικνύει ιδιοκτησία)
+5. Προσθήκη επιπλέον εισόδων του plot και κατόπιν άλλων εισόδων του πορτοφολιού, μέχρι να καλυφθεί το τέλος
+6. Προσθήκη εξόδου ρέστων, ή χωρίς ρέστα αν αυτά θα ήταν dust
+7. Μία υπογραφή με SIGHASH_ALL
+8. Το RPC δεσμεύει και μεταδίδει τη συναλλαγή
 ```
 
 **Βασική γνώση:** Το πορτοφόλι πρέπει να δαπανήσει από τη διεύθυνση plot για απόδειξη ιδιοκτησίας, οπότε αναγκάζει αυτόματα την επιλογή coin από αυτή τη διεύθυνση.
 
-**Υλοποίηση:** `src/pocx/assignments/transactions.cpp`
+**Υλοποίηση:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Δομή Αρχείων
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/επανάληψη εφέ ανάθεσης
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (διαδρομή reorg)
     │   ├── transactions.h         # API δημιουργίας συναλλαγής πορτοφολιού
-    │   └── transactions.cpp       # Συναρτήσεις πορτοφολιού create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Εντολές RPC κόμβου (χωρίς πορτοφόλι)
@@ -731,19 +738,6 @@ src/
 
 ## Τρέχοντες Περιορισμοί και Μελλοντική Εργασία
 
-### Περιορισμός Ατομικότητας
-
-**Τρέχουσα:** Τα coins και οι αναθέσεις γράφονται σε ξεχωριστά batches LevelDB κατά τη διάρκεια του `view.Flush()`
-
-**Επίπτωση:** Θεωρητικός κίνδυνος ασυνέπειας αν συμβεί κατάρρευση μεταξύ των batches
-
-**Μετριασμός:**
-- Και τα δύο batches ολοκληρώνονται γρήγορα πριν το fsync
-- Η ανάκαμψη από κατάρρευση του Bitcoin Core χρησιμοποιεί δείκτη DB_HEAD_BLOCKS
-- Στην πράξη: Δεν παρατηρήθηκε ποτέ σε δοκιμές
-
-**Μελλοντική βελτίωση:** Ενοποίηση σε μία μόνο λειτουργία batch LevelDB
-
 ### Περικοπή Ιστορικού Ανάθεσης
 
 **Τρέχουσα:** Όλες οι αναθέσεις αποθηκεύονται επ' αόριστον
@@ -777,22 +771,23 @@ src/
 
 ### Κανόνες Δημιουργίας Ανάθεσης
 
-1. **Ιδιοκτησία:** Η συναλλαγή πρέπει να είναι υπογεγραμμένη από ιδιοκτήτη plot
+1. **Ιδιοκτησία:** Η συναλλαγή πρέπει να είναι υπογεγραμμένη από ιδιοκτήτη plot (είσοδος P2WPKH από τη διεύθυνση plot, απλό SIGHASH_ALL)
 2. **Κατάσταση:** Το plot πρέπει να είναι σε κατάσταση UNASSIGNED ή REVOKED
 3. **Μορφή:** Έγκυρο OP_RETURN με δείκτη POCX + 2x διευθύνσεις 20-byte
-4. **Μοναδικότητα:** Μία ενεργή ανάθεση ανά plot κάθε φορά
+4. **Μοναδικότητα:** Μία ενεργή ανάθεση ανά plot κάθε φορά, και το πολύ μία ανάθεση ανά plot ανά block
 
 ### Κανόνες Ανάκλησης
 
-1. **Ιδιοκτησία:** Η συναλλαγή πρέπει να είναι υπογεγραμμένη από ιδιοκτήτη plot
-2. **Ύπαρξη:** Η ανάθεση πρέπει να υπάρχει και να μην έχει ήδη ανακληθεί
+1. **Ιδιοκτησία:** Η συναλλαγή πρέπει να είναι υπογεγραμμένη από ιδιοκτήτη plot (είσοδος P2WPKH από τη διεύθυνση plot, απλό SIGHASH_ALL)
+2. **Κατάσταση:** Το plot πρέπει να είναι σε κατάσταση ASSIGNED (όχι ASSIGNING, REVOKING ή REVOKED)
 3. **Μορφή:** Έγκυρο OP_RETURN με δείκτη XCOP + διεύθυνση 20-byte
+4. **Μοναδικότητα:** Το πολύ μία ανάκληση ανά plot ανά block, και καμία για plot που ανατέθηκε στο ίδιο block
 
 ### Κανόνες Ενεργοποίησης
 
 - **Ενεργοποίηση ανάθεσης:** `assignment_height + nForgingAssignmentDelay`
 - **Ενεργοποίηση ανάκλησης:** `revocation_height + nForgingRevocationDelay`
-- **Καθυστερήσεις:** Διαμορφώσιμες ανά δίκτυο (π.χ., 30 blocks = ~1 ώρα με χρόνο block 2 λεπτών)
+- **Καθυστερήσεις:** Διαμορφώσιμες ανά δίκτυο (mainnet/testnet: 30 blocks ≈ 1 ώρα για αναθέσεις, 720 blocks ≈ 1 ημέρα για ανακλήσεις· regtest: 4 και 8)
 
 ### Επικύρωση Block
 

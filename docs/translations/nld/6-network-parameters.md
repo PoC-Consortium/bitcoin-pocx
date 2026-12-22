@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Adresvoorvoegsels** (Base58):
-- PUBKEY_ADDRESS: `85` (adressen beginnen met 'P')
-- SCRIPT_ADDRESS: `90` (adressen beginnen met 'R')
+- PUBKEY_ADDRESS: `85` (adressen beginnen met 'b')
+- SCRIPT_ADDRESS: `90` (adressen beginnen met 'd')
 - SECRET_KEY: `128`
 
 **Bloktiming**:
@@ -233,13 +233,14 @@ Halvering 3:  1,25000000 BTC  (blokken 3150000 - 4199999)
 - **Geen toewijzing**: Coinbase betaalt plotadres (proof.account_id)
 - **Met toewijzing**: Coinbase betaalt forgingadres (effectieve ondertekenaar)
 
-**Uitvoerformaat**: Alleen P2WPKH
-- Coinbase moet betalen aan bech32 SegWit v0-adres
-- Gegenereerd uit publieke sleutel van effectieve ondertekenaar
+**Uitvoerformaat**: Standaard P2WPKH
+- Standaard: een enkele P2WPKH-uitvoer (bech32 SegWit v0) naar de effectieve ondertekenaar
+- Optionele `coinbase_outputs`-verdeling (zie `submit_nonce`): de opgegeven uitvoer wordt eerst betaald, het restant gaat naar de effectieve ondertekenaar
+- Niet door consensus afgedwongen: blokvalidatie controleert de coinbase-bestemming niet
 
 **Toewijzingsresolutie**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Schaalniveaus nemen toe volgens **exponentieel schema** gebaseerd op halveringsi
 
 **Validatieregels**:
 - Ingediende bewijzen moeten schaalniveau >= minimum hebben
-- Bewijzen met schaling > doel worden geaccepteerd maar zijn inefficient
+- Bewijzen met schaling > doel: afgewezen (`bad-pocx-compression`); geaccepteerd bereik is [minimum, doel]
 - Bewijzen onder minimum: afgewezen (onvoldoende PoW)
 
 **Grenzenophaling**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoints
 
-**Genesischeckpoint**: Altijd blok 0
+**Checkpoints**: Geen (de Bitcoin Core v31-basis heeft geen checkpointmechanisme)
 
-**Aanvullende checkpoints**: Momenteel geen geconfigureerd
-
-**Toekomst**: Checkpoints worden toegevoegd naarmate mainnet vordert
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` en `defaultAssumeValid` zijn momenteel niet ingesteld (nul) op mainnet en testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Standaardmap
 
-**Locatie**: `.bitcoin/` (zelfde als Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Locatie**: `.bitcoin-pocx/` (gescheiden van Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` wordt gebruikt als die al bestaat)
 
 ### Mapinhoud
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Blokgegevens
 │   ├── blk*.dat        # Blokbestanden
 │   ├── rev*.dat        # Undo-gegevens

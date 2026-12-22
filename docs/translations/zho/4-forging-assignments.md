@@ -26,9 +26,9 @@
 
 ```
 输入：
-  [0]: 由绘图所有者控制的任意 UTXO（证明所有权 + 支付费用）
-       必须使用绘图所有者的私钥签名
-  [1+]: 可选的额外输入用于费用覆盖
+  至少一个输入必须花费绘图地址的 P2WPKH 输出，
+  并使用纯 SIGHASH_ALL 签名（证明所有权 + 支付费用）。
+  钱包将此输入放在首位；其他输入可用于支付费用。
 
 输出：
   [0]: OP_RETURN（POCX 标记 + 绘图地址 + 锻造地址）
@@ -45,9 +45,9 @@
 
 ```
 输入：
-  [0]: 由绘图所有者控制的任意 UTXO（证明所有权 + 支付费用）
-       必须使用绘图所有者的私钥签名
-  [1+]: 可选的额外输入用于费用覆盖
+  至少一个输入必须花费绘图地址的 P2WPKH 输出，
+  并使用纯 SIGHASH_ALL 签名（证明所有权 + 支付费用）。
+  钱包将此输入放在首位；其他输入可用于支付费用。
 
 输出：
   [0]: OP_RETURN（XCOP 标记 + 绘图地址）
@@ -71,7 +71,7 @@
 
 - 标准 Bitcoin 交易（无协议更改）
 - OP_RETURN 输出可证明不可花费（永远不会添加到 UTXO 集）
-- 绘图所有权通过来自绘图地址的 input[0] 签名证明
+- 绘图所有权通过任一花费绘图地址的输入上的 SIGHASH_ALL 签名证明
 - 低成本（约 200 字节，通常 <0.0001 BTC 费用）
 - 钱包自动从绘图地址选择最大 UTXO 以证明所有权
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB：
 │  └─ 'C' 前缀：COutPoint → Coin
 │
 └─ 委派状态（PoCX 添加）
-   └─ 'A' 前缀：(plot_address, assignment_txid) → ForgingAssignment
+   └─ 'A' 前缀：(plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ 完整历史：每个绘图随时间的所有委派
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // 检查绘图状态（必须是 UNASSIGNED 或 REVOKED）
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // 每个区块中每个绘图最多一个委派
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // 创建新委派
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // 每个区块中每个绘图最多一个撤销，且不得撤销
+            // 在同一区块中被委派的绘图
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // 存储旧状态用于撤销
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // 检查至少一个输入由绘图所有者签名
+    // 检查至少一个输入由绘图所有者使用纯 SIGHASH_ALL 签名
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH 见证为 <signature> <pubkey>；签名的最后一个
+            // 字节是哈希类型。签名本身由脚本验证检查。
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+只有纯 `SIGHASH_ALL` 才能授权该标记：`NONE` 和 `SINGLE` 不对 OP_RETURN 输出作出承诺，而 `ALL|ANYONECANPAY` 则作为一条有意更严格的规则被排除。
 
 **实现：** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // 共识参数（每个网络可配置）
-// 示例：30 个区块 = 2 分钟区块时间下约 1 小时
-consensus.nForgingAssignmentDelay;   // 委派激活延迟
-consensus.nForgingRevocationDelay;   // 撤销激活延迟
+// 主网/测试网取值（2 分钟区块时间）；regtest 使用 4 和 8
+consensus.nForgingAssignmentDelay = 30;    // 委派激活延迟（约 1 小时）
+consensus.nForgingRevocationDelay = 720;   // 撤销激活延迟（约 1 天）
 ```
 
 **状态转换：**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // 撤销激活延迟
 
 #### 委派验证
 
-1. **绘图所有权：** 交易必须由绘图所有者签名
+1. **绘图所有权：** 交易必须由绘图所有者签名（纯 SIGHASH_ALL）
 2. **绘图状态：** 绘图必须是 UNASSIGNED (0) 或 REVOKED (4)
-3. **内存池冲突：** 内存池中没有此绘图的其他委派（先到先得）
+3. **内存池冲突：** 内存池中没有此绘图的其他委派（`assignment-conflict`），除非本交易通过 RBF 替换它
 
 #### 撤销验证
 
-1. **绘图所有权：** 交易必须由绘图所有者签名
+1. **绘图所有权：** 交易必须由绘图所有者签名（纯 SIGHASH_ALL）
 2. **活跃委派：** 绘图必须仅处于 ASSIGNED (2) 状态
-3. **内存池冲突：** 内存池中没有此绘图的其他撤销
+3. **内存池冲突：** 内存池中没有此绘图的其他撤销（`revocation-conflict`），除非本交易通过 RBF 替换它
+
+钱包构建的委派和撤销交易会发出 RBF 信号，因此卡住的交易可以通过提高费用来加速。交易包以同样的方式检查：同一个包中的两笔交易不得针对同一绘图（`package-assignment-conflict`）。
 
 **实现：** `src/validation.cpp:PreChecks()`
+
+### 内存池驱逐
+
+在区块连接或重组完成后，`Chainstate::RemoveInvalidAssignmentTxsFromMempool()` 会驱逐那些在下一高度其绘图状态已不再允许的委派和撤销交易（例如，针对刚在该区块中被委派的绘图的第二个委派）。
+
+**实现：** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### 验证流程
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 当区块连接期间调用 `view.Flush()` 时：
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. 将 coin 变更写入基础
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. 原子写入委派变更
-    if (fOk && !dirtyPlots.empty()) {
-        // 收集脏委派
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // 写入数据库
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // 收集所有脏绘图的委派行
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // 一次调用即把 coins、委派写入和墓碑标记交给基础视图
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite 失败时会抛出异常，因此执行到这里意味着写入已提交
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### 数据库批量写入
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // 单个 LevelDB 批次
-
-    // 1. 标记过渡状态
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. 写入所有 coin 变更
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. 标记一致状态
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. 原子提交
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// 委派单独写入但在相同的数据库事务上下文中
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. 标记过渡状态
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. 写入所有 coin 变更（大型刷新会拆分为多个批次）
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. 将委派变更加入最后一个批次
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. 标记一致状态
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. 提交（失败时抛出异常）
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // (plot, height, txid) 行键的集合
+{
+    // 写入历史行，跳过即将被擦除的行
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // 擦除带墓碑标记的行；每个墓碑标记指明其物理行
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**实现：** `src/txdb.cpp:BatchWriteAssignments()`
+**实现：** `src/txdb.cpp:BatchWrite()`、`src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### 原子性保证
 
-✅ **原子的内容：**
-- 区块内的所有 coin 变更原子写入
-- 区块内的所有委派变更原子写入
-- 数据库在崩溃时保持一致
-
-⚠️ **当前限制：**
-- Coins 和委派在 `view.Flush()` 期间在**单独的** LevelDB 批量操作中写入
-- 两个操作都在 `view.Flush()` 期间发生，但不在单个原子写入中
-- 实际上：两个批次在磁盘 fsync 之前快速完成
-- 风险极小：两者都需要在崩溃恢复期间从同一区块重放
-
-**注意：** 这与原始架构计划不同，原计划要求单个统一批次。当前实现使用两个批次，但通过 Bitcoin Core 现有的崩溃恢复机制（DB_HEAD_BLOCKS 标记）保持一致性。
+- 委派的写入和擦除进入最后一个 coins 批次，并与 `DB_BEST_BLOCK` 标记一起原子提交
+- Coins 和委派绝不会在单独的操作中写入
+- 如果刷新被中断，Bitcoin Core 的 `DB_HEAD_BLOCKS` 崩溃恢复会重放受影响的区块，从区块数据重建 coins 和委派（`src/pocx/assignments/replay.cpp` 中的 `ApplyAssignmentEffectsForReplay`）
 
 ## 重组处理
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // 委派缓存
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // 绘图 → 待处理的委派行
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // 追踪修改的绘图
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // 追踪删除
-    mutable size_t cachedAssignmentsUsage{0};  // 内存追踪
+    mutable DeletedAssignmentsSet deletedAssignments;      // 墓碑标记：刷新时要擦除的行 (plot, height, txid)
+    mutable size_t cachedAssignmentsUsage{0};              // 内存追踪
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // 取消同一物理行的墓碑标记（交易在相同高度被重新打包）
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. 如果该行存在于 pendingAssignments 中，则将其移除
+        // 2. 按物理键为带有此 txid 的每个已刷新行加上墓碑标记
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. 如果两处都未找到该委派，则记录一条警告
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // 就地替换此 txid 已有的待处理行（保证每个绘图和 txid
+        // 只有一行）；仅在不存在时才追加
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-返回绘图地址的当前委派状态：
+返回绘图地址已确认的委派状态，可以是当前链顶端的状态，也可以是可选参数 `height` 处的状态：
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ bitcoin-cli get_assignment "pocx1qplot..."
 }
 ```
 
+- 已撤销的委派还会报告 `revocation_txid`、`revocation_height` 和 `revocation_effective_height`
+- 没有委派的绘图返回 `has_assignment: false`、`state: "UNASSIGNED"` 和空的 `forging_address`
+- 省略 `height` 且内存池中存在该绘图未确认的委派或撤销时，会添加一个 `pending` 对象：`{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}`（`forging_address` 仅用于委派）。所有其他字段仍为已确认的视图。
+
 **实现：** `src/pocx/rpc/assignments.cpp`
 
 ### 钱包命令（需要钱包）
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 创建委派交易：
 - 自动从绘图地址选择最大 UTXO 以证明所有权
-- 构建带 OP_RETURN + 找零输出的交易
+- 构建带 OP_RETURN + 找零输出的交易（如果找零为粉尘则省略）
 - 使用绘图所有者的密钥签名
 - 广播到网络
+
+返回 `txid`、`hex`、`plot_address` 和 `forging_address`。可选的 `fee_rate` 以 BTCX/kvB 为单位。
 
 **实现：** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 创建撤销交易：
 - 自动从绘图地址选择最大 UTXO 以证明所有权
-- 构建带 OP_RETURN + 找零输出的交易
+- 构建带 OP_RETURN + 找零输出的交易（如果找零为粉尘则省略）
 - 使用绘图所有者的密钥签名
 - 广播到网络
 
+返回 `txid`、`hex` 和 `plot_address`。
+
 **实现：** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### 被拒绝的交易
+
+如果本地内存池不接受该交易（例如 `plot-not-available-for-assignment`、`cannot-revoke-inactive` 或内存池冲突），两个命令都会以 `RPC_TRANSACTION_REJECTED` 失败，钱包会放弃该交易，因此其输入可以再次花费，且之后不会重新提交。使用 `-walletbroadcast=0` 时，交易只记录在钱包中，不进行任何检查。
 
 ### 钱包交易创建
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. 解析并验证地址（必须是 P2WPKH bech32）
-2. 从绘图地址找到最大 UTXO（证明所有权）
-3. 创建带虚拟输出的临时交易
-4. 签名交易（获取带见证数据的准确大小）
-5. 用 OP_RETURN 替换虚拟输出
-6. 根据大小变化按比例调整费用
-7. 重新签名最终交易
-8. 广播到网络
+2. 构建 OP_RETURN 输出
+3. 确定费率；仅使用已确认的币
+4. 从绘图地址的最大 UTXO 开始（证明所有权）
+5. 继续添加绘图地址的输入，然后是钱包的其他输入，直到费用得到覆盖
+6. 添加找零输出；如果找零为粉尘则不设找零
+7. 使用 SIGHASH_ALL 签名一次
+8. 由 RPC 提交并广播交易
 ```
 
 **关键洞察：** 钱包必须从绘图地址花费以证明所有权，因此它自动强制从该地址进行币选择。
 
-**实现：** `src/pocx/assignments/transactions.cpp`
+**实现：** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`、`CreateForgingRevocationTransaction()`
 
 ## 文件结构
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # 委派效果的重组/重放
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay（重组路径）
     │   ├── transactions.h         # 钱包交易创建 API
-    │   └── transactions.cpp       # create_assignment，revoke_assignment 钱包函数
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction，CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # 节点 RPC 命令（无钱包）
@@ -731,19 +738,6 @@ src/
 
 ## 当前限制和未来工作
 
-### 原子性限制
-
-**当前：** Coins 和委派在 `view.Flush()` 期间在单独的 LevelDB 批次中写入
-
-**影响：** 如果在批次之间崩溃，理论上存在不一致风险
-
-**缓解措施：**
-- 两个批次在 fsync 之前快速完成
-- Bitcoin Core 的崩溃恢复使用 DB_HEAD_BLOCKS 标记
-- 实际上：测试中从未观察到
-
-**未来改进：** 统一到单个 LevelDB 批量操作
-
 ### 委派历史清理
 
 **当前：** 所有委派无限期存储
@@ -777,22 +771,23 @@ src/
 
 ### 委派创建规则
 
-1. **所有权：** 交易必须由绘图所有者签名
+1. **所有权：** 交易必须由绘图所有者签名（来自绘图地址的 P2WPKH 输入，纯 SIGHASH_ALL）
 2. **状态：** 绘图必须处于 UNASSIGNED 或 REVOKED 状态
 3. **格式：** 有效的 OP_RETURN，带 POCX 标记 + 2 个 20 字节地址
-4. **唯一性：** 每个绘图一次只能有一个活跃委派
+4. **唯一性：** 每个绘图一次只能有一个活跃委派，且每个区块中每个绘图最多一个委派
 
 ### 撤销规则
 
-1. **所有权：** 交易必须由绘图所有者签名
-2. **存在性：** 委派必须存在且尚未撤销
+1. **所有权：** 交易必须由绘图所有者签名（来自绘图地址的 P2WPKH 输入，纯 SIGHASH_ALL）
+2. **状态：** 绘图必须处于 ASSIGNED 状态（不是 ASSIGNING、REVOKING 或 REVOKED）
 3. **格式：** 有效的 OP_RETURN，带 XCOP 标记 + 20 字节地址
+4. **唯一性：** 每个区块中每个绘图最多一个撤销，且不得撤销在同一区块中被委派的绘图
 
 ### 激活规则
 
 - **委派激活：** `assignment_height + nForgingAssignmentDelay`
 - **撤销激活：** `revocation_height + nForgingRevocationDelay`
-- **延迟：** 每个网络可配置（例如，30 个区块 = 2 分钟区块时间下约 1 小时）
+- **延迟：** 每个网络可配置（主网/测试网：委派 30 个区块 ≈ 1 小时，撤销 720 个区块 ≈ 1 天；regtest：4 和 8）
 
 ### 区块验证
 

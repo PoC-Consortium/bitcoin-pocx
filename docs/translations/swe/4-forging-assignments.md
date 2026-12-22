@@ -26,9 +26,9 @@ Detta dokument beskriver det **implementerade** PoCX forging assignment-systemet
 
 ```
 Inputs:
-  [0]: Vilken UTXO som helst kontrollerad av plotägare (bevisar ägarskap + betalar avgifter)
-       Måste vara signerad med plotägarens privata nyckel
-  [1+]: Valfria ytterligare inputs för avgiftstäckning
+  Minst en input måste spendera en P2WPKH-utdata från plotadressen,
+  signerad med ren SIGHASH_ALL (bevisar ägarskap + betalar avgifter).
+  Plånboken placerar denna input först; ytterligare inputs kan täcka avgifter.
 
 Outputs:
   [0]: OP_RETURN (POCX-markör + plotadress + forgningsadress)
@@ -45,9 +45,9 @@ Outputs:
 
 ```
 Inputs:
-  [0]: Vilken UTXO som helst kontrollerad av plotägare (bevisar ägarskap + betalar avgifter)
-       Måste vara signerad med plotägarens privata nyckel
-  [1+]: Valfria ytterligare inputs för avgiftstäckning
+  Minst en input måste spendera en P2WPKH-utdata från plotadressen,
+  signerad med ren SIGHASH_ALL (bevisar ägarskap + betalar avgifter).
+  Plånboken placerar denna input först; ytterligare inputs kan täcka avgifter.
 
 Outputs:
   [0]: OP_RETURN (XCOP-markör + plotadress)
@@ -71,7 +71,7 @@ Outputs:
 
 - Standard Bitcoin-transaktioner (inga protokolländringar)
 - OP_RETURN-utdata är bevisligen ospenderbara (läggs aldrig till UTXO-set)
-- Plotägarskap bevisas genom signatur på input[0] från plotadress
+- Plotägarskap bevisas genom en SIGHASH_ALL-signatur på vilken input som helst som spenderar från plotadressen
 - Låg kostnad (~200 bytes, typiskt <0.0001 BTC avgift)
 - Plånbok väljer automatiskt största UTXO från plotadress för att bevisa ägarskap
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' prefix: COutPoint -> Coin
 │
 └─ Tilldelningsstatus (PoCX-tillägg)
-   └─ 'A' prefix: (plot_address, assignment_txid) -> ForgingAssignment
+   └─ 'A' prefix: (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
        └─ Fullständig historik: alla tilldelningar per plot över tid
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Kontrollera plotstatus (måste vara UNASSIGNED eller REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Högst en tilldelning per plot och block
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Skapa ny tilldelning
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Högst en återkallelse per plot och block, och ingen för en
+            // plot som tilldelats i samma block
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Lagra gammalt tillstånd för undo
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Kontrollera att minst en input är signerad av plotägare
+    // Kontrollera att minst en input är signerad av plotägare med ren SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH-witness är <signature> <pubkey>; signaturens sista
+            // byte är hashtypen. Skriptvalideringen kontrollerar själva signaturen.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Endast ren `SIGHASH_ALL` auktoriserar markören: `NONE` och `SINGLE` binder inte till OP_RETURN-utdatan, och `ALL|ANYONECANPAY` utesluts som en medvetet striktare regel.
 
 **Implementation:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Tilldelningar och återkallelser har konfigurerbara aktiveringsfördröjningar f
 
 ```cpp
 // Konsensusparametrar (konfigurerbara per nätverk)
-// Exempel: 30 block = ~1 timme med 2-minuters blocktid
-consensus.nForgingAssignmentDelay;   // Tilldelningsaktiveringsfördröjning
-consensus.nForgingRevocationDelay;   // Återkallelseaktiveringsfördröjning
+// Värden för mainnet/testnet (2-minuters blocktid); regtest använder 4 och 8
+consensus.nForgingAssignmentDelay = 30;    // Tilldelningsaktiveringsfördröjning (~1 timme)
+consensus.nForgingRevocationDelay = 720;   // Återkallelseaktiveringsfördröjning (~1 dygn)
 ```
 
 **Tillståndsövergångar:**
@@ -288,17 +306,25 @@ Utförs i `src/validation.cpp` med fullständig kedjestats- och mempoolåtkomst:
 
 #### Tilldelningsvalidering
 
-1. **Plotägarskap:** Transaktion måste vara signerad av plotägare
+1. **Plotägarskap:** Transaktion måste vara signerad av plotägare (ren SIGHASH_ALL)
 2. **Plotstatus:** Plot måste vara UNASSIGNED (0) eller REVOKED (4)
-3. **Mempoolkonflikter:** Ingen annan tilldelning för denna plot i mempool (först sedd vinner)
+3. **Mempoolkonflikter:** Ingen annan tilldelning för denna plot i mempool (`assignment-conflict`), såvida inte denna transaktion ersätter den via RBF
 
 #### Återkallelsevalidering
 
-1. **Plotägarskap:** Transaktion måste vara signerad av plotägare
+1. **Plotägarskap:** Transaktion måste vara signerad av plotägare (ren SIGHASH_ALL)
 2. **Aktiv tilldelning:** Plot måste vara i ASSIGNED (2) status endast
-3. **Mempoolkonflikter:** Ingen annan återkallelse för denna plot i mempool
+3. **Mempoolkonflikter:** Ingen annan återkallelse för denna plot i mempool (`revocation-conflict`), såvida inte denna transaktion ersätter den via RBF
+
+Tilldelnings- och återkallelsetransaktioner som plånboken bygger signalerar RBF, så en transaktion som fastnat kan få höjd avgift. Paket kontrolleras på samma sätt: två transaktioner i samma paket får inte avse samma plot (`package-assignment-conflict`).
 
 **Implementation:** `src/validation.cpp:PreChecks()`
+
+### Mempoolutrensning
+
+Efter att ett block har anslutits eller en reorg har slutförts rensar `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` ut tilldelnings- och återkallelsetransaktioner vars plotstatus inte längre tillåter dem på nästa höjd (till exempel en andra tilldelning för en plot som just tilldelades i blocket).
+
+**Implementation:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Valideringsflöde
 
@@ -363,50 +389,25 @@ Blockvalidering förblir auktoritativ för konsensus.
 När `view.Flush()` anropas under blockanslutning:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Skriv coin-ändringar till bas
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Skriv tilldelningsändringar atomärt
-    if (fOk && !dirtyPlots.empty()) {
-        // Samla dirty tilldelningar
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Skriv till databas
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Samla tilldelningsraderna för alla dirty plottar
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Ett enda anrop lämnar coins, tilldelningsskrivningar och gravstenar till basvyn
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite kastar ett undantag vid fel, så når vi hit har skrivningen genomförts
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Databasbatchskrivning
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Enskild LevelDB-batch
-
-    // 1. Markera övergångstillstånd
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Skriv alla coin-ändringar
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Markera konsistent tillstånd
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMÄR COMMIT
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Tilldelningar skrivs separat men i samma databastransaktionskontext
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Markera övergångstillstånd
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Skriv alla coin-ändringar (stora flushar delas upp i flera batchar)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Lägg till tilldelningsändringar i den sista batchen
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Markera konsistent tillstånd
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (kastar ett undantag vid fel)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // mängd av radnycklar (plot, height, txid)
+{
+    // Skriv historikrader och hoppa över rader som strax ska raderas
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Radera gravstensmarkerade rader; varje gravsten pekar ut sin fysiska rad
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementation:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementation:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Atomäritetsgarantier
 
-**Vad som är atomärt:**
-- Alla coin-ändringar inom ett block skrivs atomärt
-- Alla tilldelningsändringar inom ett block skrivs atomärt
-- Databasen förblir konsistent vid krascher
-
-**Nuvarande begränsning:**
-- Coins och tilldelningar skrivs i **separata** LevelDB-batchoperationer
-- Båda operationerna sker under `view.Flush()`, men inte i en enskild atomär skrivning
-- I praktiken: Båda batcharna slutförs i snabb följd före disk-fsync
-- Risk är minimal: Båda skulle behöva spelas om från samma block vid kraschåterställning
-
-**Notera:** Detta skiljer sig från den ursprungliga arkitekturplanen som krävde en enda enhetlig batch. Nuvarande implementation använder två batchar men upprätthåller konsistens genom Bitcoin Cores befintliga kraschåterställningsmekanismer (DB_HEAD_BLOCKS-markör).
+- Skrivningar och raderingar av tilldelningar läggs i den sista coins-batchen och genomförs atomärt tillsammans med `DB_BEST_BLOCK`-markören
+- Coins och tilldelningar skrivs aldrig i separata operationer
+- Om en flush avbryts spelar Bitcoin Cores kraschåterställning via `DB_HEAD_BLOCKS` om de berörda blocken och återskapar både coins och tilldelningar från blockdata (`ApplyAssignmentEffectsForReplay` i `src/pocx/assignments/replay.cpp`)
 
 ## Reorg-hantering
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Tilldelningscacher
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot -> väntande tilldelningsrader
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Spåra modifierade plottar
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Spåra borttagningar
-    mutable size_t cachedAssignmentsUsage{0};  // Minnesspårning
+    mutable DeletedAssignmentsSet deletedAssignments;      // Gravstenar: rader (plot, height, txid) som raderas vid flush
+    mutable size_t cachedAssignmentsUsage{0};              // Minnesspårning
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Upphäv en gravsten för samma fysiska rad (tx minad på nytt på samma höjd)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Ta bort raden från pendingAssignments om den finns där
+        // 2. Gravstensmarkera varje flushad rad med detta txid via dess fysiska nyckel
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Logga en varning om tilldelningen inte hittades på något av ställena
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Ersätt en befintlig väntande rad för detta txid på plats (behåller en
+        // rad per plot och txid); lägg bara till en ny om ingen finns
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Returnerar aktuell tilldelningsstatus för en plotadress:
+Returnerar den bekräftade tilldelningsstatusen för en plotadress, vid aktuell tipp eller vid den valfria höjden `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Returnerar aktuell tilldelningsstatus för en plotadress:
 }
 ```
 
+- En återkallad tilldelning rapporterar dessutom `revocation_txid`, `revocation_height` och `revocation_effective_height`
+- En plot utan tilldelning returnerar `has_assignment: false`, `state: "UNASSIGNED"` och en tom `forging_address`
+- När `height` utelämnas och mempoolen innehåller en obekräftad tilldelning eller återkallelse för ploten läggs ett `pending`-objekt till: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` endast för tilldelningar). Alla övriga fält förblir den bekräftade vyn.
+
 **Implementation:** `src/pocx/rpc/assignments.cpp`
 
 ### Plånbokskommandon (plånbok krävs)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Skapar en tilldelningsstransaktion:
 - Väljer automatiskt största UTXO från plotadress för att bevisa ägarskap
-- Bygger transaktion med OP_RETURN + växelutdata
+- Bygger transaktion med OP_RETURN + växelutdata (växeln utelämnas om den skulle vara dust)
 - Signerar med plotägarens nyckel
 - Sänder till nätverket
+
+Returnerar `txid`, `hex`, `plot_address` och `forging_address`. Den valfria `fee_rate` anges i BTCX/kvB.
 
 **Implementation:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Skapar en återkallelsetransaktion:
 - Väljer automatiskt största UTXO från plotadress för att bevisa ägarskap
-- Bygger transaktion med OP_RETURN + växelutdata
+- Bygger transaktion med OP_RETURN + växelutdata (växeln utelämnas om den skulle vara dust)
 - Signerar med plotägarens nyckel
 - Sänder till nätverket
 
+Returnerar `txid`, `hex` och `plot_address`.
+
 **Implementation:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Avvisade transaktioner
+
+Om den lokala mempoolen inte accepterar transaktionen (till exempel `plot-not-available-for-assignment`, `cannot-revoke-inactive` eller en mempoolkonflikt) misslyckas båda kommandona med `RPC_TRANSACTION_REJECTED` och plånboken överger transaktionen, så att dess inputs blir spenderbara igen och den inte skickas in på nytt senare. Med `-walletbroadcast=0` registreras transaktionen bara i plånboken och ingen kontroll görs.
 
 ### Plånbokstransaktionsskapande
 
@@ -653,18 +660,18 @@ Plånbokstransaktionsskapandeprocessen:
 
 ```cpp
 1. Tolka och validera adresser (måste vara P2WPKH bech32)
-2. Hitta största UTXO från plotadress (bevisar ägarskap)
-3. Skapa temporär transaktion med dummy-utdata
-4. Signera transaktion (få korrekt storlek med witness-data)
-5. Ersätt dummy-utdata med OP_RETURN
-6. Justera avgifter proportionellt baserat på storleksändring
-7. Signera slutlig transaktion igen
-8. Sänd till nätverk
+2. Bygg OP_RETURN-utdatan
+3. Bestäm avgiftssatsen; endast bekräftade coins används
+4. Börja med största UTXO från plotadress (bevisar ägarskap)
+5. Lägg till ytterligare plot-inputs, därefter andra plånboks-inputs, tills avgiften är täckt
+6. Lägg till en växelutdata, eller avstå från växel om den skulle vara dust
+7. Signera en gång med SIGHASH_ALL
+8. RPC:n genomför (commit) och sänder transaktionen
 ```
 
 **Viktig insikt:** Plånboken måste spendera från plotadressen för att bevisa ägarskap, så den tvingar automatiskt coin-selektion från den adressen.
 
-**Implementation:** `src/pocx/assignments/transactions.cpp`
+**Implementation:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Filstruktur
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/återspelning av tilldelningseffekter
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg-väg)
     │   ├── transactions.h         # Plånbokstransaktionsskapande-API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment plånboksfunktioner
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Nod-RPC-kommandon (ingen plånbok)
@@ -731,19 +738,6 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 ## Nuvarande begränsningar och framtida arbete
 
-### Atomäritetsbegränsning
-
-**Nuvarande:** Coins och tilldelningar skrivs i separata LevelDB-batchar under `view.Flush()`
-
-**Påverkan:** Teoretisk risk för inkonsistens om krasch inträffar mellan batchar
-
-**Lindring:**
-- Båda batcharna slutförs snabbt före fsync
-- Bitcoin Cores kraschåterställning använder DB_HEAD_BLOCKS-markör
-- I praktiken: Aldrig observerat i testning
-
-**Framtida förbättring:** Förena till enskild LevelDB-batchoperation
-
 ### Tilldelningshistorikpruning
 
 **Nuvarande:** Alla tilldelningar lagras på obestämd tid
@@ -777,22 +771,23 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 ### Regler för tilldelningsskapande
 
-1. **Ägarskap:** Transaktion måste vara signerad av plotägare
+1. **Ägarskap:** Transaktion måste vara signerad av plotägare (P2WPKH-input från plotadressen, ren SIGHASH_ALL)
 2. **Status:** Plot måste vara i UNASSIGNED eller REVOKED-status
 3. **Format:** Giltig OP_RETURN med POCX-markör + 2x 20-byte-adresser
-4. **Unicitet:** En aktiv tilldelning per plot åt gången
+4. **Unicitet:** En aktiv tilldelning per plot åt gången, och högst en tilldelning per plot och block
 
 ### Återkallelseregler
 
-1. **Ägarskap:** Transaktion måste vara signerad av plotägare
-2. **Existens:** Tilldelning måste existera och inte redan vara återkallad
+1. **Ägarskap:** Transaktion måste vara signerad av plotägare (P2WPKH-input från plotadressen, ren SIGHASH_ALL)
+2. **Status:** Plot måste vara i ASSIGNED-status (inte ASSIGNING, REVOKING eller REVOKED)
 3. **Format:** Giltig OP_RETURN med XCOP-markör + 20-byte-adress
+4. **Unicitet:** Högst en återkallelse per plot och block, och ingen för en plot som tilldelats i samma block
 
 ### Aktiveringsregler
 
 - **Tilldelningsaktivering:** `assignment_height + nForgingAssignmentDelay`
 - **Återkallelseaktivering:** `revocation_height + nForgingRevocationDelay`
-- **Fördröjningar:** Konfigurerbara per nätverk (t.ex. 30 block = ~1 timme med 2-minuters blocktid)
+- **Fördröjningar:** Konfigurerbara per nätverk (mainnet/testnet: 30 block ≈ 1 timme för tilldelningar, 720 block ≈ 1 dygn för återkallelser; regtest: 4 och 8)
 
 ### Blockvalidering
 

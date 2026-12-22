@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Tāpat kā Bitcoin Core**:
 - **CPU**: Moderns x86_64 procesors
 - **Atmiņa**: 4-8 GB RAM
-- **Krātuve**: Jauna ķēde, pašlaik tukša (var augt ~5× ātrāk nekā Bitcoin 2 minūšu bloku un piešķīrumu datu bāzes dēļ)
+- **Krātuve**: Jauna ķēde, joprojām neliela (var augt ~5× ātrāk nekā Bitcoin 2 minūšu bloku un piešķīrumu datu bāzes dēļ)
 - **Tīkls**: Stabils interneta savienojums
 - **Pulkstenis**: NTP sinhronizācija ieteicama optimālai darbībai
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Būvēt (-DBUILD_GUI=ON ir nepieciešams bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

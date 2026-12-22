@@ -104,7 +104,7 @@ Das Basisziel ist der Kehrwert der Schwierigkeit – höhere Werte bedeuten einf
 - Verwendet gleitenden Durchschnitt der letzten Basisziele
 - Begrenzt, um extreme Schwierigkeitsschwankungen zu verhindern
 
-**Implementierung:** `src/consensus/params.h`, Schwierigkeitsanpassung bei Blockerstellung
+**Implementierung:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (berechnet in `src/node/blockstorage.cpp` beim Anlegen eines Blockindex-Eintrags und als `CBlockIndex::nNextBaseTarget` zwischengespeichert); Fenstergröße in `src/consensus/params.h`
 
 ### Skalierungsstufen
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Erhält Sicherheitsmarge zwischen Plot-Erstellungs- und Lookup-Kosten
 - Maximale Skalierungsstufe: 7 (target = min + 1, with min capping at 6)
 
-**Implementierung:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Implementierung:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Es werden nur die PoCX-spezifischen Felder gezeigt. Die Antwort enthält außerdem die Standardfelder von `getmininginfo`: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` sowie optional `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Implementierung:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Hinweise:**
-- Keine Sperren während der Antworterzeugung gehalten
-- Kontexterfassung behandelt `cs_main` intern
-- `block_hash` zur Referenz enthalten, aber nicht bei Validierung verwendet
+- `cs_main` wird für die Dauer des Aufrufs gehalten
+- `target_quality` ist immer das uint64-Maximum (ungenutzt)
+- `block_hash` ist der Tip-Hash; er muss in `submit_nonce` zurückgegeben werden und ist der Veraltungsindikator
 
 ### 2. Externes Mining
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Plotdateiformat:**
 - Basiert auf POC2-Format (Burstcoin)
 - Erweitert mit Sicherheitskorrekturen und Skalierbarkeitsverbesserungen
-- Siehe Attribution in `CLAUDE.md`
 
 **Miner-Implementierung:** Extern (z.B. basierend auf Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parameter:**
 ```
-block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (optional)
 ```
+
+- `raw_quality` ist nur informativ: Der Node berechnet die Qualität neu und verwendet den übermittelten Wert nicht
+- `coinbase_outputs` ist eine optionale Aufteilung der Pool-Auszahlung, ein Array von `{address, amount_sat}`
+
+**Ergebnis:** `{ "raw_quality": ..., "poc_time": ... }` (berechnete Qualität und Time-Bended Forge-Zeit in Sekunden)
 
 **Validierungsablauf (optimierte Reihenfolge):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Höhenprüfung
 if (height != context.height) ablehnen;
 
+// Blockhash-Prüfung
+if (block_hash != context.block_hash) ablehnen;
+
 // Generierungssignaturprüfung
 if (übermittelte_gen_sig != context.generation_signature) ablehnen;
 ```
@@ -215,13 +225,17 @@ if (übermittelte_gen_sig != context.generation_signature) ablehnen;
 #### Schritt 4: Wallet-Verifikation
 ```cpp
 // Effektiven Unterzeichner bestimmen (unter Berücksichtigung von Zuweisungen)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Prüfen, ob Node privaten Schlüssel für effektiven Unterzeichner hat
-if (!HaveAccountKey(effective_signer, wallet)) ablehnen;
+// Jedes geladene Wallet auf den privaten Schlüssel des effektiven Unterzeichners prüfen
+// haveAccountKey() gibt Available, Locked oder Absent zurück
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) ablehnen;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) ablehnen;   // "No private key available for effective signer ..."
 ```
 
-**Zuweisungsunterstützung:** Plotbesitzer kann Forging-Rechte an eine andere Adresse zuweisen. Wallet muss Schlüssel für den effektiven Unterzeichner haben, nicht unbedingt den Plotbesitzer.
+**Zuweisungsunterstützung:** Plotbesitzer kann Forging-Rechte an eine andere Adresse zuweisen. Wallet muss Schlüssel für den effektiven Unterzeichner haben, nicht unbedingt den Plotbesitzer. Ein Wallet mit verfügbarem Schlüssel genügt; ein gesperrtes Wallet wird gesondert gemeldet, damit der Betreiber es entsperren kann.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Algorithm:**
 1. Decode generation signature from hex
 2. Calculate quality at specified compression level
-3. Validate quality meets difficulty requirements
+3. Rohe Deadline berechnen = quality / base_target (keine Schwellenwertprüfung)
 4. Return raw quality value
 
 **Implementation:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // optionale Aufteilung der Pool-Auszahlung (leer = einzelne Ausgabe)
 );
 ```
 
 **Warteschlangen-basiertes Design:**
-- Submission added to queue (rejected if queue full — `MAX_QUEUE_SIZE`)
+- Übermittlung wird in die Warteschlange eingereiht (abgelehnt, wenn die Warteschlange voll ist — `MAX_QUEUE_SIZE` = 1000, Fehler `"Submission queue is full, please try again later"`)
 - RPC kehrt sofort zurück
 - Worker-Thread verarbeitet asynchron
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Architektur:**
 - Einzelner persistenter Worker-Thread
 - FIFO-Übermittlungswarteschlange
-- Sperrfreier Forging-Zustand (nur Worker-Thread)
-- Keine verschachtelten Sperren (Deadlock-Prävention)
+- Forging-Zustand durch `m_forging_mutex` geschützt (vom Worker-Thread geschrieben, vom Defensive-Forge-Callback aus der Validierung gelesen)
+- `cs_main` nur kurz erfasst, nie während des Wartens gehalten
 
 **Worker-Thread-Hauptschleife:**
 ```cpp
 while (!shutdown) {
-    // 1. Auf Warteschlangenübermittlungen prüfen
+    // 1. Defensive-Forge-Anforderung (höchste Priorität)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Auf Warteschlangenübermittlungen prüfen
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Auf Deadline oder neue Übermittlung warten
+    // 3. Auf Deadline oder neue Übermittlung warten
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // wacht mindestens alle 30 Sekunden auf
     }
 }
 ```
+
+**Defensives Forging:** Wenn ein konkurrierender Block für denselben Tip eintrifft, ruft die Validierung über einen registrierten Callback `TryDefensiveForge()` auf. Hat die lokale Lösung die bessere (niedrigere) Qualität, schmiedet der Worker sofort, anstatt auf seine Deadline zu warten, und der eingehende Block wird mit `"pocx-defensive-forge"` abgelehnt. Siehe [Kapitel 5: Zeitsynchronisation und Sicherheit](5-timing-security.md#defensiver-forging-mechanismus).
 
 **ProcessSubmission-Logik:**
 ```cpp
@@ -328,15 +352,15 @@ while (!shutdown) {
 2. Staleness check (silent discard):
    - block_hash mismatch → discard (covers height, gen_sig, and reorgs)
 
-3. Quality comparison (lower = better):
-   - Falls quality >= current_best → verwerfen
-
-4. Time-Bended Deadline berechnen:
+3. Time-Bended Deadline berechnen:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Qualitätsvergleich (niedriger = besser):
+   - Falls quality >= current_best für denselben Tip → verwerfen
 
 5. Forging-Zustand aktualisieren:
    - Bestehendes Forging abbrechen (falls besseres gefunden)
-   - Speichern: account_id, seed, nonce, quality, deadline
+   - Speichern: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Berechnen: forge_time = block_time + deadline_seconds
    - Tip-Hash für Reorg-Erkennung speichern
 ```
@@ -351,6 +375,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -360,19 +385,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Aktuellen Kontext holen: GetNewBlockContext(*chainman)
 
-2. Höhenvalidierung:
-   if (forging_height != current_height) {
+2. Tip-Hash-Validierung (deckt Höhe, gen_sig und Reorgs ab):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Generierungssignatur-Validierung:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Basisziel-Grenzfall:
+3. Basisziel-Grenzfall:
    if (forging_base_target != current_base_target) {
        // Deadline mit neuem Basisziel neu berechnen
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -380,14 +399,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Erneut warten
    }
 
-5. Alles gültig → ForgeBlock()
+4. Alles gültig → ForgeBlock()
 ```
 
 **ForgeBlock-Prozess:**
 
 ```cpp
 1. Effektiven Unterzeichner bestimmen (Zuweisungsunterstützung):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Coinbase-Skript erstellen:
    coinbase_script = P2WPKH(effective_signer);  // Zahlt an effektiven Unterzeichner
@@ -395,28 +415,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Blockvorlage erstellen:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. PoCX-Beweis hinzufügen:
+4. Optionale Aufteilung der Pool-Auszahlung:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // Rest an effektiven Unterzeichner
+
+5. PoCX-Beweis hinzufügen:
    block.pocxProof.account_id = plot_address;    // Ursprüngliche Plot-Adresse
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Merkle-Root neu berechnen:
+6. Merkle-Root neu berechnen:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Block signieren:
+7. Nur bei defensivem Forging: nTime auf die ursprüngliche Deadline vorstellen (vor dem Signieren)
+
+8. Block signieren (wallet->signPoCXBlock):
    // Schlüssel des effektiven Unterzeichners verwenden (kann vom Plotbesitzer abweichen)
+   block.vchPubKey = effective_signer_pubkey;    // zuerst setzen, der Block-Hash deckt ihn ab
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. An Chain übermitteln:
+9. An Chain übermitteln:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Ergebnisbehandlung:
+10. Ergebnisbehandlung:
    if (accepted) {
        log_success();
        reset_forging_state();  // Bereit für nächsten Block
@@ -426,10 +454,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Implementierung:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Implementierung:**
+- Orchestrierung: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Schritte 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Signierung: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Wichtige Designentscheidungen:**
-- Coinbase zahlt an effektiven Unterzeichner (respektiert Zuweisungen)
+- Coinbase zahlt standardmäßig an den effektiven Unterzeichner (eine Ausgabe, respektiert Zuweisungen); eine optionale `coinbase_outputs`-Aufteilung bezahlt die aufgeführten Ausgaben und sendet den Rest an den effektiven Unterzeichner. Das Coinbase-Ziel wird nicht per Konsens erzwungen
 - Beweis enthält ursprüngliche Plot-Adresse (für Validierung)
 - Signatur vom Schlüssel des effektiven Unterzeichners (Eigentumsnachweis)
 - Vorlagenerstellung schließt Mempool-Transaktionen automatisch ein
@@ -447,20 +478,23 @@ Wenn ein Block vom Netzwerk empfangen oder lokal übermittelt wird, durchläuft 
 **Kontextfreie Validierung:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX Validation (when ENABLE_POCX defined and fCheckPOW):**
+**PoCX-Validierung (wenn ENABLE_POCX definiert, fCheckPOW gesetzt und Höhe > 0):**
 
-1. **Signature Validation**: Verify block signature via `VerifyPoCXBlockCompactSignature()`
+1. **Signaturvalidierung**: Blocksignatur über `VerifyPoCXBlockCompactSignature()` verifizieren (Fehler: `"bad-pocx-sig"`)
 2. **Compression Range Check**: Verify `compression` within bounds from `GetPoCXCompressionBounds()` (error: `"bad-pocx-compression"`)
 3. **Proof of Capacity**: Full PoC proof validation via `ValidateProofOfCapacity()` (error: `"bad-pocx-proof"`)
 4. **Quality Match**: Submitted quality must match computed quality (error: `"bad-pocx-quality-mismatch"`)
+
+Die Schritte 3 und 4 werden übersprungen, wenn `skip_pocx_proof` gesetzt ist, d.h. der Beweis des Headers bereits validiert wurde (Batch-Validierung während der Header-Synchronisation, `src/pocx/consensus/batch_validation.cpp`). Auf Regtest wird an ihrer Stelle ein deterministischer synthetischer Beweis akzeptiert (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
 **Implementation:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
@@ -487,8 +521,8 @@ static bool CheckBlockHeader(
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -498,10 +532,25 @@ static bool CheckBlockHeader(
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Schritt 4: Zeitstempel nicht zu weit in der Zukunft (MAX_FUTURE_BLOCK_TIME = 15 Sekunden)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Schritt 5: Zeitstempel läuft nicht rückwärts
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Schritt 6: Deadline-Timing verifizieren (Time-Bended Deadline <= verstrichene Zeit)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Schritt 7: Defensives Forging (keine Gültigkeitsregel, Peer wird nicht bestraft)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -510,7 +559,10 @@ static bool CheckBlockHeader(
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Zukunftsgrenze:** Zeitstempel höchstens 15 Sekunden vor der lokalen Uhr
+5. **Monotone Zeit:** Zeitstempel nicht früher als der des vorherigen Blocks
+6. **Deadline-Timing:** Time-Bended Deadline muss ≤ verstrichene Zeit sein
+7. **Defensives Forging:** Block wird zurückgewiesen, wenn der lokale Forger eine bessere Lösung für denselben Tip hält (siehe [Kapitel 5](5-timing-security.md#defensiver-forging-mechanismus))
 
 **Implementierung:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -522,7 +574,8 @@ static bool CheckBlockHeader(
 #ifdef ENABLE_POCX
     // Erweiterte Signaturvalidierung mit Zuweisungsunterstützung
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -532,18 +585,18 @@ static bool CheckBlockHeader(
 **Erweiterte Signaturvalidierung:**
 1. Basis-Signaturvalidierung durchführen
 2. Konto-ID aus wiederhergestelltem Pubkey extrahieren
-3. Effektiven Unterzeichner für Plot-Adresse holen: `GetEffectiveSigner(plot_address, height, view)`
+3. Effektiven Unterzeichner für Plot-Adresse holen: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Verifizieren, dass Pubkey-Konto mit effektivem Unterzeichner übereinstimmt
 
 **Zuweisungslogik:**
 ```cpp
+// Reine Funktion: Der Aufrufer löst die Zuweisung über
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) auf und übergibt sie
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Zugewiesenen Unterzeichner zurückgeben
     }
@@ -632,16 +685,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Beweist Eigentum an Plot-Adresse
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // ein 44-Byte-Push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Validierungsregeln:**
-1. Eingabe muss vom Plotbesitzer signiert sein (beweist Eigentum)
+1. Eingabe muss vom Plotbesitzer signiert sein (beweist Eigentum): eine P2WPKH-Eingabe von der Plot-Adresse, signiert mit einfachem SIGHASH_ALL
 2. OP_RETURN enthält gültige Zuweisungsdaten
 3. Plot muss UNASSIGNED oder REVOKED sein
-4. Keine doppelten ausstehenden Zuweisungen im Mempool
+4. Keine doppelten ausstehenden Zuweisungen im Mempool und höchstens eine Zuweisung pro Plot in einem Block
 5. Minimale Transaktionsgebühr bezahlt
 
 **Aktivierung:**
@@ -658,10 +711,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Beweist Eigentum an Plot-Adresse
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // ein 24-Byte-Push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Validierungsregeln:**
+1. Gleicher Eigentumsnachweis wie bei Zuweisungen
+2. Plot muss ASSIGNED sein (Fehler: `"cannot-revoke-inactive"`); eine Zuweisung, die sich noch in ihrer Aktivierungsverzögerung befindet, kann nicht widerrufen werden
+3. Höchstens ein Widerruf pro Plot in einem Block, und nicht im selben Block wie eine Zuweisung für diesen Plot
 
 **Effekt:**
 - State transitions to REVOKING
@@ -674,11 +732,11 @@ Transaction {
 **Bestimmung des effektiven Unterzeichners:**
 ```cpp
 // In submit_nonce-Validierung
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) ablehnen;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) ablehnen;
 
 // Beim Block-Forging
-coinbase_script = P2WPKH(effective_signer);  // Belohnung geht hierhin
+coinbase_script = P2WPKH(effective_signer);  // Belohnung geht standardmäßig hierhin
 
 // Bei Blocksignatur
 signature = effective_signer_key.SignCompact(hash);  // Muss mit effektivem Unterzeichner signieren
@@ -687,7 +745,7 @@ signature = effective_signer_key.SignCompact(hash);  // Muss mit effektivem Unte
 **Blockvalidierung:**
 ```cpp
 // In VerifyPoCXBlockCompactSignature (erweitert)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) ablehnen;
 ```
@@ -695,7 +753,7 @@ if (pubkey_account != effective_signer) ablehnen;
 **Kerneigenschaften:**
 - Beweis enthält immer ursprüngliche Plot-Adresse
 - Signatur muss vom effektiven Unterzeichner stammen
-- Coinbase zahlt an effektiven Unterzeichner
+- Coinbase zahlt standardmäßig an effektiven Unterzeichner (optionale `coinbase_outputs`-Aufteilung, Rest an effektiven Unterzeichner; nicht per Konsens erzwungen)
 - Validierung verwendet Zuweisungszustand bei Blockhöhe
 
 ---
@@ -707,7 +765,7 @@ if (pubkey_account != effective_signer) ablehnen;
 **Standard Bitcoin P2P-Protokoll:**
 1. Geschmiedeter Block via `ProcessNewBlock()` übermittelt
 2. Block validiert und zur Chain hinzugefügt
-3. Netzwerkbenachrichtigung: `GetMainSignals().BlockConnected()`
+3. Netzwerkbenachrichtigung: `m_options.signals->BlockConnected()`
 4. P2P-Schicht sendet Block an Peers
 
 **Implementierung:** Standard Bitcoin Core net_processing
@@ -753,14 +811,15 @@ Thread B: cs_wallet → cs_main
 ```
 
 **Lösung:**
-1. **submit_nonce:** Null cs_main-Nutzung
+1. **submit_nonce:** `cs_main` zweimal kurz erfasst, nie während der Beweisvalidierung gehalten
    - `GetNewBlockContext()` behandelt Sperrung intern
+   - Zweite kurze Erfassung für die Zuweisungsabfrage
    - Alle Validierung vor Forger-Übermittlung
 
 2. **Forger:** Warteschlangen-basierte Architektur
    - Single worker thread (joined on shutdown)
    - Frischer Kontext bei jedem Zugriff
-   - Keine verschachtelten Sperren
+   - `cs_main` nur für kurze Tip-Abfragen erfasst, nie während `cs_wallet` gehalten wird
 
 3. **Wallet-Prüfungen:** Vor teuren Operationen durchgeführt
    - Frühe Ablehnung wenn kein Schlüssel verfügbar
@@ -779,7 +838,7 @@ Thread B: cs_wallet → cs_main
 **Einzelner Kontextabruf:**
 - Ein `GetNewBlockContext()`-Aufruf pro Übermittlung
 - Ergebnisse für mehrere Prüfungen zwischenspeichern
-- Keine wiederholten cs_main-Erfassungen
+- Eine weitere kurze cs_main-Erfassung (Zuweisungsabfrage im RPC, Tip-Zeit im Forger)
 
 **Warteschlangen-Effizienz:**
 - Leichtgewichtige Übermittlungsstruktur
@@ -789,7 +848,7 @@ Thread B: cs_wallet → cs_main
 ### Veraltungsbehandlung
 
 **"Einfaches" Forger-Design:**
-- Keine Blockchain-Event-Abonnements
+- Keine Event-Abonnements der Validierungsschnittstelle (der einzige Hook ist der Defensive-Forge-Callback, der aus der Header-Validierung aufgerufen wird)
 - Träge Validierung bei Bedarf
 - Stilles Verwerfen veralteter Übermittlungen
 
@@ -799,8 +858,7 @@ Thread B: cs_wallet → cs_main
 - Robust gegen Grenzfälle
 
 **Behandelte Grenzfälle:**
-- Höhenänderungen → verwerfen
-- Generierungssignaturänderungen → verwerfen
+- Tip-Hash-Änderungen (neuer Block, neue Höhe, neue Generierungssignatur) → verwerfen
 - Basiszieländerungen → Deadline neu berechnen
 - Reorgs → Forging-Zustand zurücksetzen
 
@@ -888,8 +946,8 @@ wobei:
 1. Scoop aus Generierungssignatur und Höhe generieren
 2. Plotdaten für berechneten Scoop lesen
 3. Hashen: `Shabal256Lite(scoop_data, generation_signature)`
-4. Skalierungsstufen von min bis max testen
-5. Beste gefundene Qualität zurückgeben
+4. Scoop auf der beanspruchten Skalierungsstufe generieren (XOR von 2^level Basis-Nonces)
+5. Dessen Qualität zurückgeben
 
 **Skalierung:**
 - Stufe X0: POC2-Baseline (theoretisch)
@@ -908,10 +966,15 @@ wobei:
 **Formel:**
 ```
 avg_base_target = gleitender_durchschnitt(letzte Basisziele)
+tatsächliche_zeitspanne = clamp(tatsächliche_zeitspanne, ziel_zeitspanne / 2, ziel_zeitspanne * 2)
 adjustment_factor = tatsächliche_zeitspanne / ziel_zeitspanne
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // nie leichter als Genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Der auf den Genesis-Block folgende Block verwendet das Genesis-Basisziel unverändert.
 
 ---
 

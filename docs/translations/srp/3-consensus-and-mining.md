@@ -104,7 +104,7 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 - Користи покретни просек недавних базних циљева
 - Ограничен да спречи екстремне промене тежине
 
-**Имплементација:** `src/consensus/params.h`, подешавање тежине у креирању блока
+**Имплементација:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (израчунава се у `src/node/blockstorage.cpp` када се креира унос индекса блока и кешира као `CBlockIndex::nNextBaseTarget`); величина прозора у `src/consensus/params.h`
 
 ### Нивои скалирања
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Одржава сигурносну маргину између трошкова креирања плота и претраживања
 - Максимални ниво скалирања: 7 (target = min + 1, with min capping at 6)
 
-**Имплементација:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Имплементација:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Приказана су само PoCX-специфична поља. Одговор садржи и стандардна поља `getmininginfo`: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` и опционо `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Имплементација:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Напомене:**
-- Нема задржаних закључавања током генерисања одговора
-- Преузимање контекста рукује `cs_main` интерно
-- `block_hash` укључен за референцу али се не користи у валидацији
+- `cs_main` се држи током целог позива
+- `target_quality` је увек максимум uint64 (не користи се)
+- `block_hash` је хеш врха; мора се поновити у `submit_nonce` и представља индикатор застарелости
 
 ### 2. Спољно рударење
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Формат плот датотеке:**
 - Заснован на POC2 формату (Burstcoin)
 - Побољшан са безбедносним исправкама и побољшањима скалабилности
-- Погледајте атрибуцију у `CLAUDE.md`
 
 **Имплементација рудара:** Спољна (нпр. заснована на Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Параметри:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (опционо)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (опционо)
 ```
+
+- `raw_quality` је саветодаван: чвор поново израчунава квалитет и не користи послату вредност
+- `coinbase_outputs` је опциона подела исплате пула, низ елемената `{address, amount_sat}`
+
+**Резултат:** `{ "raw_quality": ..., "poc_time": ... }` (израчунати квалитет и време ковања савијено временом у секундама)
 
 **Ток валидације (оптимизован редослед):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Провера висине
 if (height != context.height) reject;
 
+// Провера хеша блока
+if (block_hash != context.block_hash) reject;
+
 // Провера генерацијског потписа
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### Корак 4: Верификација новчаника
 ```cpp
 // Одреди ефективног потписника (узимајући у обзир додељивања)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Провери да ли чвор има приватни кључ за ефективног потписника
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Провери у сваком учитаном новчанику приватни кључ ефективног потписника
+// haveAccountKey() враћа Available, Locked или Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Подршка за додељивање:** Власник плота може доделити права ковања другој адреси. Новчаник мора имати кључ за ефективног потписника, не обавезно за власника плота.
+**Подршка за додељивање:** Власник плота може доделити права ковања другој адреси. Новчаник мора имати кључ за ефективног потписника, не обавезно за власника плота. Довољан је један новчаник са доступним кључем; закључан новчаник се пријављује посебно како би га оператер могао откључати.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Алгоритам:**
 1. Декодирај генерацијски потпис из хекса
 2. Израчунај најбољи квалитет у опсегу компресије користећи SIMD-оптимизоване алгоритме
-3. Валидирај да квалитет задовољава захтеве тежине
+3. Израчунај сирови рок = quality / base_target (без провере прага)
 4. Врати сирову вредност квалитета
 
 **Имплементација:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // optional pool payout split (empty = single output)
 );
 ```
 
 **Дизајн заснован на реду чекања:**
-- Слање увек успева (додаје се у ред чекања)
+- Слање се додаје у ред чекања (одбија се ако је ред пун — `MAX_QUEUE_SIZE` = 1000, грешка `"Submission queue is full, please try again later"`)
 - RPC се одмах враћа
 - Радна нит обрађује асинхроно
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Архитектура:**
 - Једна трајна радна нит
 - FIFO ред чекања за слање
-- Стање ковања без закључавања (само радна нит)
-- Без угнежђених закључавања (превенција мртве петље)
+- Стање ковања заштићено са `m_forging_mutex` (уписује га радна нит, чита га callback дефанзивног ковања из валидације)
+- `cs_main` се узима само накратко, никада се не држи током чекања
 
 **Главна петља радне нити:**
 ```cpp
 while (!shutdown) {
-    // 1. Провери за слања у реду чекања
+    // 1. Захтев за дефанзивно ковање (највиши приоритет)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Провери за слања у реду чекања
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Чекај рок или ново слање
+    // 3. Чекај рок или ново слање
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // буди се најмање сваких 30 секунди
     }
 }
 ```
+
+**Дефанзивно ковање:** Када стигне конкурентски блок за исти врх, валидација позива `TryDefensiveForge()` преко регистрованог callback-а. Ако локално решење има бољи (нижи) квалитет, радна нит кује одмах уместо да чека свој рок, а долазећи блок се одбија са `"pocx-defensive-forge"`. Видети [Поглавље 5: Синхронизација времена и безбедност](5-timing-security.md#механизам-дефанзивног-ковања).
 
 **Логика ProcessSubmission:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Неподударање генерацијског потписа → одбаци
    - Промењен хеш врха блока (реорг) → ресетуј стање ковања
 
-3. Поређење квалитета:
-   - Ако је quality >= current_best → одбаци
-
-4. Израчунај рок савијен временом:
+3. Израчунај рок савијен временом:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Поређење квалитета:
+   - Ако је quality >= current_best за исти врх → одбаци
 
 5. Ажурирај стање ковања:
    - Откажи постојеће ковање (ако је пронађено боље)
-   - Складишти: account_id, seed, nonce, quality, deadline
+   - Складишти: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Израчунај: forge_time = block_time + deadline_seconds
    - Складишти хеш врха за детекцију реорга
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Добави тренутни контекст: GetNewBlockContext(*chainman)
 
-2. Валидација висине:
-   if (forging_height != current_height) {
+2. Валидација хеша врха (покрива висину, gen_sig и реорге):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Валидација генерацијског потписа:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Гранични случај базног циља:
+3. Гранични случај базног циља:
    if (forging_base_target != current_base_target) {
        // Прерачунај рок са новим базним циљем
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Чекај поново
    }
 
-5. Све важи → ForgeBlock()
+4. Све важи → ForgeBlock()
 ```
 
 **Процес ForgeBlock:**
 
 ```cpp
 1. Одреди ефективног потписника (подршка за додељивање):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Креирај coinbase скрипту:
    coinbase_script = P2WPKH(effective_signer);  // Плаћа ефективном потписнику
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Креирај шаблон блока:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Додај PoCX доказ:
+4. Опциона подела исплате пула:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // остатак ефективном потписнику
+
+5. Додај PoCX доказ:
    block.pocxProof.account_id = plot_address;    // Оригинална адреса плота
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Прерачунај merkle корен:
+6. Прерачунај merkle корен:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Потпиши блок:
+7. Само дефанзивно ковање: помери nTime унапред на оригинални рок (пре потписивања)
+
+8. Потпиши блок (wallet->signPoCXBlock):
    // Користи кључ ефективног потписника (може бити другачији од власника плота)
+   block.vchPubKey = effective_signer_pubkey;    // поставља се прво, хеш блока га покрива
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Пошаљи у ланац:
+9. Пошаљи у ланац:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Руковање резултатом:
+10. Руковање резултатом:
    if (accepted) {
        log_success();
        reset_forging_state();  // Спремно за следећи блок
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Имплементација:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Имплементација:**
+- Оркестрација: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Кораци 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Потписивање: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Кључне дизајнерске одлуке:**
-- Coinbase плаћа ефективном потписнику (поштује додељивања)
+- Coinbase подразумевано плаћа ефективном потписнику (један излаз, поштује додељивања); опциона подела `coinbase_outputs` плаћа наведене излазе и шаље остатак ефективном потписнику. Одредиште coinbase-а није наметнуто консензусом
 - Доказ садржи оригиналну адресу плота (за валидацију)
 - Потпис од кључа ефективног потписника (доказ власништва)
 - Креирање шаблона укључује mempool трансакције аутоматски
@@ -449,23 +480,23 @@ condition_variable.wait_until(forge_time, [&] {
 **Валидација без контекста:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX валидација (када је ENABLE_POCX дефинисан):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Основна валидација потписа (без подршке за додељивање још)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX валидација (када је ENABLE_POCX дефинисан, fCheckPOW постављен и висина > 0):**
+
+1. **Валидација потписа**: Верификуј потпис блока преко `VerifyPoCXBlockCompactSignature()` (грешка: `"bad-pocx-sig"`)
+2. **Провера опсега компресије**: Верификуј да је `compression` унутар граница из `GetPoCXCompressionBounds()` (грешка: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Потпуна валидација PoC доказа преко `ValidateProofOfCapacity()` (грешка: `"bad-pocx-proof"`)
+4. **Подударање квалитета**: Послати квалитет мора одговарати израчунатом квалитету (грешка: `"bad-pocx-quality-mismatch"`)
+
+Кораци 3 и 4 се прескачу када је постављен `skip_pocx_proof`, тј. када је доказ заглавља већ валидиран (групна валидација током синхронизације заглавља, `src/pocx/consensus/batch_validation.cpp`). На regtest-у се уместо њих прихвата детерминистички синтетички доказ (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
 **Основна валидација потписа:**
 1. Провери присуство поља pubkey и signature
@@ -500,8 +531,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +542,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +569,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Ограничење будућности:** Временска ознака највише 15 секунди испред локалног сата
+5. **Монотоно време:** Временска ознака није ранија од оне претходног блока
+6. **Тајминг рока:** Рок савијен временом мора бити ≤ протеклог времена
+7. **Дефанзивно ковање:** Блок се одбија ако локални ковач има боље решење за исти врх (видети [Поглавље 5](5-timing-security.md#механизам-дефанзивног-ковања))
 
 **Имплементација:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +584,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Проширена валидација потписа са подршком за додељивање
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +595,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Проширена валидација потписа:**
 1. Изврши основну валидацију потписа
 2. Извуци account ID из повраћеног pubkey-а
-3. Добави ефективног потписника за адресу плота: `GetEffectiveSigner(plot_address, height, view)`
+3. Добави ефективног потписника за адресу плота: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Верификуј да account pubkey-а одговара ефективном потписнику
 
 **Логика додељивања:**
 ```cpp
+// Чиста функција: позивалац разрешава додељивање преко
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) и прослеђује га
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Врати додељеног потписника
     }
@@ -645,16 +695,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Доказује власништво над адресом плота
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // један push од 44 бајта (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Правила валидације:**
-1. Улаз мора бити потписан од стране власника плота (доказује власништво)
+1. Улаз мора бити потписан од стране власника плота (доказује власништво): P2WPKH улаз са адресе плота потписан обичним SIGHASH_ALL
 2. OP_RETURN садржи валидне податке о додељивању
 3. Плот мора бити UNASSIGNED или REVOKED
-4. Без дуплираних додељивања у mempool-у која чекају
+4. Без дуплираних додељивања у mempool-у која чекају, и највише једно додељивање по плоту у блоку
 5. Минимална накнада за трансакцију плаћена
 
 **Активација:**
@@ -671,10 +721,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Доказује власништво над адресом плота
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // један push од 24 бајта (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Правила валидације:**
+1. Исти доказ власништва као за додељивања
+2. Плот мора бити ASSIGNED (грешка: `"cannot-revoke-inactive"`); додељивање које је још у кашњењу активације не може се опозвати
+3. Највише један опозив по плоту у блоку, и не у истом блоку са додељивањем за тај плот
 
 **Ефекат:**
 - Тренутни прелаз стања у REVOKED
@@ -686,11 +741,11 @@ Transaction {
 **Одређивање ефективног потписника:**
 ```cpp
 // У валидацији submit_nonce
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // У ковању блока
-coinbase_script = P2WPKH(effective_signer);  // Награда иде овде
+coinbase_script = P2WPKH(effective_signer);  // Награда подразумевано иде овде
 
 // У потпису блока
 signature = effective_signer_key.SignCompact(hash);  // Мора потписати ефективни потписник
@@ -699,7 +754,7 @@ signature = effective_signer_key.SignCompact(hash);  // Мора потписа�
 **Валидација блока:**
 ```cpp
 // У VerifyPoCXBlockCompactSignature (проширено)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -707,7 +762,7 @@ if (pubkey_account != effective_signer) reject;
 **Кључне особине:**
 - Доказ увек садржи оригиналну адресу плота
 - Потпис мора бити од ефективног потписника
-- Coinbase плаћа ефективном потписнику
+- Coinbase подразумевано плаћа ефективном потписнику (опциона подела `coinbase_outputs`, остатак ефективном потписнику; није наметнуто консензусом)
 - Валидација користи стање додељивања на висини блока
 
 ---
@@ -719,7 +774,7 @@ if (pubkey_account != effective_signer) reject;
 **Стандардни Bitcoin P2P протокол:**
 1. Исковани блок послат преко `ProcessNewBlock()`
 2. Блок валидиран и додат у ланац
-3. Мрежно обавештење: `GetMainSignals().BlockConnected()`
+3. Мрежно обавештење: `m_options.signals->BlockConnected()`
 4. P2P слој емитује блок пировима
 
 **Имплементација:** Стандардна Bitcoin Core net_processing
@@ -765,14 +820,15 @@ if (current_tip_hash != stored_tip_hash) {
 ```
 
 **Решење:**
-1. **submit_nonce:** Без употребе cs_main
+1. **submit_nonce:** `cs_main` се узима накратко два пута, никада се не држи током валидације доказа
    - `GetNewBlockContext()` рукује закључавањем интерно
+   - Друго кратко преузимање за претрагу додељивања
    - Сва валидација пре слања ковачу
 
 2. **Ковач:** Архитектура заснована на реду чекања
    - Једна радна нит (без спајања нити)
    - Свеж контекст при сваком приступу
-   - Без угнежђених закључавања
+   - `cs_main` се узима само за кратке претраге врха, никада док се држи `cs_wallet`
 
 3. **Провере новчаника:** Извршавају се пре скупих операција
    - Рано одбацивање ако кључ није доступан
@@ -791,7 +847,7 @@ if (current_tip_hash != stored_tip_hash) {
 **Једно преузимање контекста:**
 - Један позив `GetNewBlockContext()` по слању
 - Кеширање резултата за више провера
-- Без поновљених преузимања cs_main
+- Још једно кратко преузимање cs_main (претрага додељивања у RPC-у, време врха у ковачу)
 
 **Ефикасност реда чекања:**
 - Лагана структура слања
@@ -801,7 +857,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### Руковање застарелошћу
 
 **„Глуп" дизајн ковача:**
-- Без претплата на догађаје блокчејна
+- Без претплата на догађаје интерфејса валидације (једини hook је callback дефанзивног ковања који се позива из валидације заглавља)
 - Лења валидација када је потребна
 - Тиха одбацивања застарелих слања
 
@@ -811,8 +867,7 @@ if (current_tip_hash != stored_tip_hash) {
 - Робустно против граничних случајева
 
 **Руковање граничним случајевима:**
-- Промене висине → одбаци
-- Промене генерацијског потписа → одбаци
+- Промене хеша врха (нови блок, нова висина, нови генерацијски потпис) → одбаци
 - Промене базног циља → прерачунај рок
 - Реорганизације → ресетуј стање ковања
 
@@ -900,8 +955,8 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 1. Генериши scoop из генерацијског потписа и висине
 2. Прочитај податке плота за израчунати scoop
 3. Хеш: `Shabal256Lite(scoop_data, generation_signature)`
-4. Тестирај нивое скалирања од min до max
-5. Врати најбољи пронађени квалитет
+4. Генериши scoop на пријављеном нивоу скалирања (XOR од 2^level базних nonce-ова)
+5. Врати његов квалитет
 
 **Скалирање:**
 - Ниво X0: POC2 основа (теоријски)
@@ -920,10 +975,16 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **Формула:**
 ```
 avg_base_target = moving_average(недавни базни циљеви)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // никада лакше од генезиса
+new_base_target = max(new_base_target, 1)
 ```
+
+Блок који следи након генезиса користи генезис базни циљ непромењен.
 
 ---
 

@@ -104,7 +104,7 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 - Χρησιμοποιεί κινητό μέσο όρο πρόσφατων base targets
 - Περιορίζεται για αποτροπή ακραίων διακυμάνσεων δυσκολίας
 
-**Υλοποίηση:** `src/consensus/params.h`, λογική προσαρμογής δυσκολίας στη δημιουργία block
+**Υλοποίηση:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (υπολογίζεται στο `src/node/blockstorage.cpp` όταν δημιουργείται μια εγγραφή block index και αποθηκεύεται προσωρινά ως `CBlockIndex::nNextBaseTarget`)· μέγεθος παραθύρου στο `src/consensus/params.h`
 
 ### Επίπεδα Κλιμάκωσης
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Διατηρεί περιθώριο ασφαλείας μεταξύ κόστους δημιουργίας plot και κόστους αναζήτησης
 - Μέγιστο επίπεδο κλιμάκωσης: 255
 
-**Υλοποίηση:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Υλοποίηση:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Εμφανίζονται μόνο τα πεδία που αφορούν ειδικά το PoCX. Η απάντηση περιέχει επίσης τα τυπικά πεδία του `getmininginfo`: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings`, και προαιρετικά `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Υλοποίηση:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Σημειώσεις:**
-- Δεν κρατούνται locks κατά τη δημιουργία απάντησης
-- Η απόκτηση context χειρίζεται το `cs_main` εσωτερικά
-- Το `block_hash` περιλαμβάνεται για αναφορά αλλά δεν χρησιμοποιείται στην επικύρωση
+- Το `cs_main` κρατείται καθ' όλη τη διάρκεια της κλήσης
+- Το `target_quality` είναι πάντα η μέγιστη τιμή uint64 (δεν χρησιμοποιείται)
+- Το `block_hash` είναι το hash του tip· πρέπει να επιστρέφεται αυτούσιο στο `submit_nonce` και αποτελεί τον δείκτη παλαιότητας
 
 ### 2. Εξωτερική Εξόρυξη
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Μορφή Αρχείου Plot:**
 - Βασισμένη στη μορφή POC2 (Burstcoin)
 - Βελτιωμένη με διορθώσεις ασφαλείας και βελτιώσεις κλιμάκωσης
-- Δείτε απόδοση στο `CLAUDE.md`
 
 **Υλοποίηση Εξορύκτη:** Εξωτερική (π.χ., βασισμένη στο Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Παράμετροι:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (προαιρετικά)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (προαιρετικά)
 ```
+
+- Το `raw_quality` είναι ενδεικτικό: ο κόμβος επανυπολογίζει την ποιότητα και δεν χρησιμοποιεί την υποβληθείσα τιμή
+- Το `coinbase_outputs` είναι ένας προαιρετικός επιμερισμός πληρωμών pool, ένας πίνακας από `{address, amount_sat}`
+
+**Αποτέλεσμα:** `{ "raw_quality": ..., "poc_time": ... }` (υπολογισμένη ποιότητα και Time Bended χρόνος σφυρηλάτησης σε δευτερόλεπτα)
 
 **Ροή Επικύρωσης (Βελτιστοποιημένη Σειρά):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Έλεγχος ύψους
 if (height != context.height) reject;
 
+// Έλεγχος block hash
+if (block_hash != context.block_hash) reject;
+
 // Έλεγχος generation signature
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### Βήμα 4: Επαλήθευση Πορτοφολιού
 ```cpp
 // Προσδιορισμός effective signer (λαμβάνοντας υπόψη αναθέσεις)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Έλεγχος αν ο κόμβος έχει ιδιωτικό κλειδί για effective signer
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Έλεγχος κάθε φορτωμένου πορτοφολιού για το ιδιωτικό κλειδί του effective signer
+// Το haveAccountKey() επιστρέφει Available, Locked ή Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Υποστήριξη Αναθέσεων:** Ο ιδιοκτήτης plot μπορεί να αναθέσει δικαιώματα σφυρηλάτησης σε άλλη διεύθυνση. Το πορτοφόλι πρέπει να έχει κλειδί για τον effective signer, όχι απαραίτητα τον ιδιοκτήτη plot.
+**Υποστήριξη Αναθέσεων:** Ο ιδιοκτήτης plot μπορεί να αναθέσει δικαιώματα σφυρηλάτησης σε άλλη διεύθυνση. Το πορτοφόλι πρέπει να έχει κλειδί για τον effective signer, όχι απαραίτητα τον ιδιοκτήτη plot. Αρκεί ένα πορτοφόλι με διαθέσιμο κλειδί· ένα κλειδωμένο πορτοφόλι αναφέρεται ξεχωριστά, ώστε ο διαχειριστής να μπορεί να το ξεκλειδώσει.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Αλγόριθμος:**
 1. Αποκωδικοποίηση generation signature από hex
 2. Υπολογισμός καλύτερης ποιότητας στο εύρος συμπίεσης χρησιμοποιώντας αλγορίθμους βελτιστοποιημένους με SIMD
-3. Επικύρωση ότι η ποιότητα πληροί τις απαιτήσεις δυσκολίας
+3. Υπολογισμός ακατέργαστου deadline = quality / base_target (χωρίς έλεγχο κατωφλίου)
 4. Επιστροφή ακατέργαστης τιμής ποιότητας
 
 **Υλοποίηση:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // optional pool payout split (empty = single output)
 );
 ```
 
 **Σχεδιασμός Βασισμένος σε Ουρά:**
-- Η υποβολή πετυχαίνει πάντα (προστίθεται στην ουρά)
+- Η υποβολή προστίθεται στην ουρά (απορρίπτεται αν η ουρά είναι γεμάτη — `MAX_QUEUE_SIZE` = 1000, σφάλμα `"Submission queue is full, please try again later"`)
 - Το RPC επιστρέφει αμέσως
 - Το worker thread επεξεργάζεται ασύγχρονα
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Αρχιτεκτονική:**
 - Μόνο ένα μόνιμο worker thread
 - Ουρά υποβολής FIFO
-- Κατάσταση σφυρηλάτησης χωρίς lock (μόνο worker thread)
-- Χωρίς εμφωλευμένα locks (πρόληψη deadlock)
+- Κατάσταση σφυρηλάτησης προστατευμένη από το `m_forging_mutex` (γράφεται από το worker thread, διαβάζεται από το callback αμυντικής σφυρηλάτησης που καλείται από την επικύρωση)
+- Το `cs_main` λαμβάνεται μόνο για λίγο και δεν κρατείται ποτέ κατά την αναμονή
 
 **Κύριος Βρόχος Worker Thread:**
 ```cpp
 while (!shutdown) {
-    // 1. Έλεγχος για υποβολές στην ουρά
+    // 1. Αίτημα αμυντικής σφυρηλάτησης (ύψιστη προτεραιότητα)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Έλεγχος για υποβολές στην ουρά
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Αναμονή για deadline ή νέα υποβολή
+    // 3. Αναμονή για deadline ή νέα υποβολή
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // ξυπνά τουλάχιστον κάθε 30 δευτερόλεπτα
     }
 }
 ```
+
+**Αμυντική Σφυρηλάτηση:** Όταν φτάνει ένα ανταγωνιστικό block για το ίδιο tip, η επικύρωση καλεί το `TryDefensiveForge()` μέσω ενός καταχωρισμένου callback. Αν η τοπική λύση έχει καλύτερη (χαμηλότερη) ποιότητα, το worker thread σφυρηλατεί αμέσως αντί να περιμένει το deadline του, και το εισερχόμενο block απορρίπτεται με `"pocx-defensive-forge"`. Δείτε [Κεφάλαιο 5: Χρονικός Συγχρονισμός και Ασφάλεια](5-timing-security.md#μηχανισμός-αμυντικής-σφυρηλάτησης).
 
 **Λογική ProcessSubmission:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Αναντιστοιχία generation signature → απόρριψη
    - Αλλαγή hash block tip (reorg) → επαναφορά κατάστασης σφυρηλάτησης
 
-3. Σύγκριση ποιότητας:
-   - Εάν quality >= current_best → απόρριψη
-
-4. Υπολογισμός Time Bended deadline:
+3. Υπολογισμός Time Bended deadline:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Σύγκριση ποιότητας (χαμηλότερη = καλύτερη):
+   - Εάν quality >= current_best για το ίδιο tip → απόρριψη
 
 5. Ενημέρωση κατάστασης σφυρηλάτησης:
    - Ακύρωση υπάρχουσας σφυρηλάτησης (αν βρέθηκε καλύτερη)
-   - Αποθήκευση: account_id, seed, nonce, quality, deadline
+   - Αποθήκευση: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Υπολογισμός: forge_time = block_time + deadline_seconds
    - Αποθήκευση tip hash για ανίχνευση reorg
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Λήψη τρέχοντος context: GetNewBlockContext(*chainman)
 
-2. Επικύρωση ύψους:
-   if (forging_height != current_height) {
+2. Επικύρωση tip hash (καλύπτει ύψος, gen_sig και reorgs):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Επικύρωση generation signature:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Ακραία περίπτωση base target:
+3. Ακραία περίπτωση base target:
    if (forging_base_target != current_base_target) {
        // Επανυπολογισμός deadline με νέο base target
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Αναμονή ξανά
    }
 
-5. Όλα έγκυρα → ForgeBlock()
+4. Όλα έγκυρα → ForgeBlock()
 ```
 
 **Διαδικασία ForgeBlock:**
 
 ```cpp
 1. Προσδιορισμός effective signer (υποστήριξη ανάθεσης):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Δημιουργία coinbase script:
    coinbase_script = P2WPKH(effective_signer);  // Πληρώνει effective signer
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Δημιουργία block template:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Προσθήκη PoCX proof:
+4. Προαιρετικός επιμερισμός πληρωμών pool:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // το υπόλοιπο στον effective signer
+
+5. Προσθήκη PoCX proof:
    block.pocxProof.account_id = plot_address;    // Αρχική διεύθυνση plot
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Επανυπολογισμός merkle root:
+6. Επανυπολογισμός merkle root:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Υπογραφή block:
+7. Μόνο στην αμυντική σφυρηλάτηση: μετακίνηση του nTime προς τα εμπρός στο αρχικό deadline (πριν την υπογραφή)
+
+8. Υπογραφή block (wallet->signPoCXBlock):
    // Χρήση κλειδιού effective signer (μπορεί να διαφέρει από ιδιοκτήτη plot)
+   block.vchPubKey = effective_signer_pubkey;    // ορίζεται πρώτο, το block hash το καλύπτει
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Υποβολή στην αλυσίδα:
+9. Υποβολή στην αλυσίδα:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Χειρισμός αποτελέσματος:
+10. Χειρισμός αποτελέσματος:
    if (accepted) {
        log_success();
        reset_forging_state();  // Έτοιμο για επόμενο block
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Υλοποίηση:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Υλοποίηση:**
+- Ενορχήστρωση: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Βήματα 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Υπογραφή: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Βασικές Αποφάσεις Σχεδιασμού:**
-- Το coinbase πληρώνει τον effective signer (σεβασμός αναθέσεων)
+- Το coinbase πληρώνει εξ ορισμού τον effective signer (μία έξοδος, σεβασμός αναθέσεων)· ένας προαιρετικός επιμερισμός `coinbase_outputs` πληρώνει τις αναφερόμενες εξόδους και στέλνει το υπόλοιπο στον effective signer. Ο προορισμός του coinbase δεν επιβάλλεται από τη συναίνεση
 - Η απόδειξη περιέχει την αρχική διεύθυνση plot (για επικύρωση)
 - Υπογραφή από κλειδί effective signer (απόδειξη ιδιοκτησίας)
 - Η δημιουργία template περιλαμβάνει αυτόματα συναλλαγές mempool
@@ -449,33 +480,25 @@ condition_variable.wait_until(forge_time, [&] {
 **Επικύρωση Χωρίς Context:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**Επικύρωση PoCX (όταν ορίζεται το ENABLE_POCX):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Βασική επικύρωση υπογραφής (χωρίς υποστήριξη ανάθεσης ακόμα)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**Επικύρωση PoCX (όταν ορίζεται το ENABLE_POCX, έχει τεθεί το fCheckPOW και height > 0):**
 
-**Βασική Επικύρωση Υπογραφής:**
-1. Έλεγχος παρουσίας πεδίων pubkey και signature
-2. Επικύρωση μεγέθους pubkey (33 bytes συμπιεσμένο)
-3. Επικύρωση μεγέθους υπογραφής (65 bytes compact)
-4. Ανάκτηση pubkey από υπογραφή: `pubkey.RecoverCompact(hash, signature)`
-5. Επαλήθευση ότι το ανακτημένο pubkey ταιριάζει με το αποθηκευμένο pubkey
+1. **Επικύρωση Υπογραφής**: Επαλήθευση της υπογραφής block μέσω `VerifyPoCXBlockCompactSignature()` (σφάλμα: `"bad-pocx-sig"`)
+2. **Έλεγχος Εύρους Συμπίεσης**: Επαλήθευση ότι το `compression` βρίσκεται εντός των ορίων από το `GetPoCXCompressionBounds()` (σφάλμα: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Πλήρης επικύρωση της απόδειξης PoC μέσω `ValidateProofOfCapacity()` (σφάλμα: `"bad-pocx-proof"`)
+4. **Αντιστοιχία Ποιότητας**: Η υποβληθείσα ποιότητα πρέπει να ταιριάζει με την υπολογισμένη ποιότητα (σφάλμα: `"bad-pocx-quality-mismatch"`)
 
-**Υλοποίηση:** `src/validation.cpp:CheckBlockHeader()`
-**Λογική Υπογραφής:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+Τα βήματα 3 και 4 παραλείπονται όταν έχει τεθεί το `skip_pocx_proof`, δηλαδή όταν η απόδειξη της κεφαλίδας έχει ήδη επικυρωθεί (ομαδική επικύρωση κατά τον συγχρονισμό κεφαλίδων, `src/pocx/consensus/batch_validation.cpp`). Στο regtest γίνεται δεκτή στη θέση τους μια ντετερμινιστική συνθετική απόδειξη (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**Υλοποίηση:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Στάδιο 2: Επικύρωση Block (CheckBlock)
 
@@ -500,8 +523,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +534,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +561,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Όριο Μέλλοντος:** Χρονοσήμανση το πολύ 15 δευτερόλεπτα μπροστά από το τοπικό ρολόι
+5. **Μονότονος Χρόνος:** Χρονοσήμανση όχι προγενέστερη από εκείνη του προηγούμενου block
+6. **Χρονισμός Deadline:** Το time-bended deadline πρέπει να είναι ≤ του χρόνου που έχει παρέλθει
+7. **Αμυντική Σφυρηλάτηση:** Το block δεν γίνεται δεκτό αν ο τοπικός forger διαθέτει καλύτερη λύση για το ίδιο tip (δείτε [Κεφάλαιο 5](5-timing-security.md#μηχανισμός-αμυντικής-σφυρηλάτησης))
 
 **Υλοποίηση:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +576,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Εκτεταμένη επικύρωση υπογραφής με υποστήριξη ανάθεσης
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +587,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Εκτεταμένη Επικύρωση Υπογραφής:**
 1. Εκτέλεση βασικής επικύρωσης υπογραφής
 2. Εξαγωγή account ID από ανακτημένο pubkey
-3. Λήψη effective signer για διεύθυνση plot: `GetEffectiveSigner(plot_address, height, view)`
+3. Λήψη effective signer για διεύθυνση plot: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Επαλήθευση ότι ο λογαριασμός pubkey ταιριάζει με τον effective signer
 
 **Λογική Ανάθεσης:**
 ```cpp
+// Καθαρή συνάρτηση: ο καλών επιλύει την ανάθεση μέσω
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) και την περνά ως όρισμα
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Επιστροφή assigned signer
     }
@@ -645,16 +687,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Αποδεικνύει ιδιοκτησία διεύθυνσης plot
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // ένα push 44 bytes (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Κανόνες Επικύρωσης:**
-1. Η είσοδος πρέπει να είναι υπογεγραμμένη από τον ιδιοκτήτη plot (αποδεικνύει ιδιοκτησία)
+1. Η είσοδος πρέπει να είναι υπογεγραμμένη από τον ιδιοκτήτη plot (αποδεικνύει ιδιοκτησία): μια είσοδος P2WPKH από τη διεύθυνση plot, υπογεγραμμένη με απλό SIGHASH_ALL
 2. Το OP_RETURN περιέχει έγκυρα δεδομένα ανάθεσης
 3. Το plot πρέπει να είναι UNASSIGNED ή REVOKED
-4. Χωρίς διπλές αναθέσεις σε αναμονή στο mempool
+4. Χωρίς διπλές αναθέσεις σε αναμονή στο mempool, και το πολύ μία ανάθεση ανά plot σε ένα block
 5. Ελάχιστο τέλος συναλλαγής πληρωμένο
 
 **Ενεργοποίηση:**
@@ -671,10 +713,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Αποδεικνύει ιδιοκτησία διεύθυνσης plot
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // ένα push 24 bytes (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Κανόνες Επικύρωσης:**
+1. Ίδια απόδειξη ιδιοκτησίας όπως για τις αναθέσεις
+2. Το plot πρέπει να είναι ASSIGNED (σφάλμα: `"cannot-revoke-inactive"`)· μια ανάθεση που βρίσκεται ακόμη στην καθυστέρηση ενεργοποίησής της δεν μπορεί να ανακληθεί
+3. Το πολύ μία ανάκληση ανά plot σε ένα block, και όχι στο ίδιο block με ανάθεση για αυτό το plot
 
 **Αποτέλεσμα:**
 - Άμεση μετάβαση κατάστασης σε REVOKED
@@ -686,11 +733,11 @@ Transaction {
 **Προσδιορισμός Effective Signer:**
 ```cpp
 // Στην επικύρωση submit_nonce
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Στη σφυρηλάτηση block
-coinbase_script = P2WPKH(effective_signer);  // Η ανταμοιβή πηγαίνει εδώ
+coinbase_script = P2WPKH(effective_signer);  // Η ανταμοιβή πηγαίνει εδώ εξ ορισμού
 
 // Στην υπογραφή block
 signature = effective_signer_key.SignCompact(hash);  // Πρέπει να υπογράψει με effective signer
@@ -699,7 +746,7 @@ signature = effective_signer_key.SignCompact(hash);  // Πρέπει να υπο
 **Επικύρωση Block:**
 ```cpp
 // Στο VerifyPoCXBlockCompactSignature (εκτεταμένο)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -707,7 +754,7 @@ if (pubkey_account != effective_signer) reject;
 **Βασικές Ιδιότητες:**
 - Η απόδειξη περιέχει πάντα την αρχική διεύθυνση plot
 - Η υπογραφή πρέπει να είναι από τον effective signer
-- Το coinbase πληρώνει τον effective signer
+- Το coinbase πληρώνει εξ ορισμού τον effective signer (προαιρετικός επιμερισμός `coinbase_outputs`, το υπόλοιπο στον effective signer· δεν επιβάλλεται από τη συναίνεση)
 - Η επικύρωση χρησιμοποιεί την κατάσταση ανάθεσης στο ύψος block
 
 ---
@@ -719,7 +766,7 @@ if (pubkey_account != effective_signer) reject;
 **Τυπικό Πρωτόκολλο P2P Bitcoin:**
 1. Το σφυρηλατημένο block υποβάλλεται μέσω `ProcessNewBlock()`
 2. Το block επικυρώνεται και προστίθεται στην αλυσίδα
-3. Ειδοποίηση δικτύου: `GetMainSignals().BlockConnected()`
+3. Ειδοποίηση δικτύου: `m_options.signals->BlockConnected()`
 4. Το επίπεδο P2P μεταδίδει το block στους peers
 
 **Υλοποίηση:** Τυπική επεξεργασία δικτύου Bitcoin Core
@@ -765,14 +812,15 @@ Thread B: cs_wallet → cs_main
 ```
 
 **Λύση:**
-1. **submit_nonce:** Μηδενική χρήση cs_main
+1. **submit_nonce:** Το `cs_main` λαμβάνεται δύο φορές για λίγο και δεν κρατείται ποτέ κατά την επικύρωση απόδειξης
    - Το `GetNewBlockContext()` χειρίζεται το κλείδωμα εσωτερικά
+   - Δεύτερη σύντομη απόκτηση για την αναζήτηση ανάθεσης
    - Όλη η επικύρωση πριν την υποβολή στον forger
 
 2. **Forger:** Αρχιτεκτονική βασισμένη σε ουρά
    - Μόνο ένα worker thread (χωρίς thread joins)
    - Φρέσκο context σε κάθε πρόσβαση
-   - Χωρίς εμφωλευμένα locks
+   - Το `cs_main` λαμβάνεται μόνο για σύντομες αναζητήσεις του tip, ποτέ ενώ κρατείται το `cs_wallet`
 
 3. **Έλεγχοι πορτοφολιού:** Εκτελούνται πριν τις ακριβές λειτουργίες
    - Πρώιμη απόρριψη αν δεν υπάρχει διαθέσιμο κλειδί
@@ -791,7 +839,7 @@ Thread B: cs_wallet → cs_main
 **Μία Λήψη Context:**
 - Μία κλήση `GetNewBlockContext()` ανά υποβολή
 - Προσωρινή αποθήκευση αποτελεσμάτων για πολλαπλούς ελέγχους
-- Χωρίς επαναλαμβανόμενες αποκτήσεις cs_main
+- Μία ακόμη σύντομη απόκτηση cs_main (αναζήτηση ανάθεσης στο RPC, χρόνος του tip στον forger)
 
 **Αποδοτικότητα Ουράς:**
 - Ελαφριά δομή υποβολής
@@ -801,7 +849,7 @@ Thread B: cs_wallet → cs_main
 ### Χειρισμός Παλαιότητας
 
 **"Απλός" Σχεδιασμός Forger:**
-- Χωρίς εγγραφές σε συμβάντα blockchain
+- Χωρίς εγγραφές σε συμβάντα του validation interface (το μόνο hook είναι το callback αμυντικής σφυρηλάτησης που καλείται από την επικύρωση κεφαλίδας)
 - Τεμπέλικη επικύρωση όταν χρειάζεται
 - Σιωπηλές απορρίψεις παλαιών υποβολών
 
@@ -811,8 +859,7 @@ Thread B: cs_wallet → cs_main
 - Ανθεκτική σε ακραίες περιπτώσεις
 
 **Ακραίες Περιπτώσεις που Χειρίζονται:**
-- Αλλαγές ύψους → απόρριψη
-- Αλλαγές generation signature → απόρριψη
+- Αλλαγές tip hash (νέο block, νέο ύψος, νέο generation signature) → απόρριψη
 - Αλλαγές base target → επανυπολογισμός deadline
 - Reorgs → επαναφορά κατάστασης σφυρηλάτησης
 
@@ -900,8 +947,8 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 1. Δημιουργία scoop από generation signature και ύψος
 2. Ανάγνωση δεδομένων plot για υπολογισμένο scoop
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Δοκιμή επιπέδων κλιμάκωσης από min σε max
-5. Επιστροφή καλύτερης ποιότητας που βρέθηκε
+4. Δημιουργία του scoop στο δηλωμένο επίπεδο κλιμάκωσης (XOR 2^level βασικών nonces)
+5. Επιστροφή της ποιότητάς του
 
 **Κλιμάκωση:**
 - Επίπεδο X0: Βασική γραμμή POC2 (θεωρητικό)
@@ -920,10 +967,16 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **Τύπος:**
 ```
 avg_base_target = moving_average(πρόσφατα base targets)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // ποτέ ευκολότερο από το genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Το block που ακολουθεί το genesis χρησιμοποιεί αμετάβλητο το base target του genesis.
 
 ---
 

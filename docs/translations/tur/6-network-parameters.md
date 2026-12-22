@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Adres Önekleri** (Base58):
-- PUBKEY_ADDRESS: `85` (adresler 'P' ile başlar)
-- SCRIPT_ADDRESS: `90` (adresler 'R' ile başlar)
+- PUBKEY_ADDRESS: `85` (adresler 'b' ile başlar)
+- SCRIPT_ADDRESS: `90` (adresler 'd' ile başlar)
 - SECRET_KEY: `128`
 
 **Blok Zamanlaması**:
@@ -233,13 +233,14 @@ Yarılanma 3:  1.25000000 BTC  (bloklar 3150000 - 4199999)
 - **Atama Yok**: Coinbase plot adresine öder (proof.account_id)
 - **Atama İle**: Coinbase dövme adresine öder (etkin imzalayan)
 
-**Çıktı Formatı**: Yalnızca P2WPKH
-- Coinbase bech32 SegWit v0 adresine ödeme yapmalı
-- Etkin imzalayanın açık anahtarından oluşturulur
+**Çıktı Formatı**: Varsayılan olarak P2WPKH
+- Varsayılan: etkin imzalayana tek bir P2WPKH (bech32 SegWit v0) çıktısı
+- İsteğe bağlı `coinbase_outputs` paylaşımı (bkz. `submit_nonce`): önce listelenen çıktılar ödenir, kalan etkin imzalayana gider
+- Konsensüs tarafından zorunlu kılınmaz: blok doğrulaması coinbase hedefini kontrol etmez
 
 **Atama Çözümlemesi**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **Doğrulama Kuralları**:
 - Gönderilen kanıtlar ölçeklendirme seviyesi ≥ minimum olmalı
-- Ölçeklendirme > hedef olan kanıtlar kabul edilir ancak verimsiz
+- Ölçeklendirme > hedef olan kanıtlar: reddedilir (`bad-pocx-compression`); kabul edilen aralık [minimum, hedef]
 - Minimum altı kanıtlar: reddedilir (yetersiz PoW)
 
 **Sınır Alımı**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Kontrol Noktaları
 
-**Genesis Kontrol Noktası**: Her zaman blok 0
+**Kontrol Noktaları**: Yok (Bitcoin Core v31 tabanında kontrol noktası mekanizması bulunmaz)
 
-**Ek Kontrol Noktaları**: Şu anda yapılandırılmamış
-
-**Gelecek**: Mainnet ilerledikçe kontrol noktaları eklenecek
+**Minimum Zincir İşi / Assume-Valid**: `nMinimumChainWork` ve `defaultAssumeValid` şu anda mainnet ve testnet'te ayarlanmamıştır (sıfır)
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Varsayılan Dizin
 
-**Konum**: `.bitcoin/` (Bitcoin Core ile aynı)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Konum**: `.bitcoin-pocx/` (Bitcoin Core'dan ayrı)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (zaten mevcutsa `%APPDATA%\Bitcoin-PocX\` kullanılır)
 
 ### Dizin İçeriği
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Blok verisi
 │   ├── blk*.dat        # Blok dosyaları
 │   ├── rev*.dat        # Geri alma verisi

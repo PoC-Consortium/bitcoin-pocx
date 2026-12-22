@@ -209,17 +209,17 @@ Beviset indlejrer al konsensusrelevant information, der er nodvendig for, at val
 
 ### 4.2 Generationssignaturkaede
 
-Generationssignaturen giver den uforudsigelighed, der kraeves til sikker Proof of Capacity-mining. Hver blok udleder sin generationssignatur fra den forrige bloks signatur og underskriver, hvilket sikrer, at minere ikke kan forudsige fremtidige udfordringer eller forberegne fordelagtige plotomrader:
+Generationssignaturen giver den uforudsigelighed, der kraeves til sikker Proof of Capacity-mining. Hver blok udleder sin generationssignatur fra den forrige bloks generationssignatur og plotkonto, hvilket sikrer, at minere ikke kan forudsige fremtidige udfordringer eller forberegne fordelagtige plotomrader:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Dette producerer en sekvens af kryptografisk staerke, minerafhaengige entropivaerdier. Fordi en miners offentlige nogle er ukendt, indtil den forrige blok offentliggores, kan ingen deltager forudsige fremtidige scoopvalg. Dette forebygger selektiv forberegning eller strategisk plotting og sikrer, at hver blok introducerer aegte frisk miningarbejde.
+Hvor `account_id` er den plotkonto, der er registreret i den forrige bloks bevis - 20-byte HASH160 af plotejerens offentlige nogle, uafhaengigt af enhver forging assignment. Dette producerer en sekvens af kryptografisk staerke, minerafhaengige entropivaerdier. Fordi en miners offentlige nogle er ukendt, indtil den forrige blok offentliggores, kan ingen deltager forudsige fremtidige scoopvalg. Dette forebygger selektiv forberegning eller strategisk plotting og sikrer, at hver blok introducerer aegte frisk miningarbejde.
 
 ### 4.3 Forgingproces
 
 Mining i PoCX bestar af at transformere gemte data til et bevis drevet udelukkende af generationssignaturen. Selvom processen er deterministisk, sikrer signaturens uforudsigelighed, at minere ikke kan forberede sig pa forhand og gentagne gange skal tilga deres gemte plots.
 
-**Udfordringsafledning (scoopvalg):** Mineren hasher den nuvaerende generationssignatur med blokhojden for at fa et scoopindeks i intervallet 0-4095. Dette indeks bestemmer, hvilket 64-byte segment af hver gemt nonce deltager i beviset. Fordi generationssignaturen afhaenger af den forrige bloks underskriver, bliver scoopvalg forst kendt i oejeblikket for blokoffentliggørelse.
+**Udfordringsafledning (scoopvalg):** Mineren hasher den nuvaerende generationssignatur med blokhojden for at fa et scoopindeks i intervallet 0-4095. Dette indeks bestemmer, hvilket 64-byte segment af hver gemt nonce deltager i beviset. Fordi generationssignaturen afhaenger af den forrige bloks plotkonto, bliver scoopvalg forst kendt i oejeblikket for blokoffentliggørelse.
 
 **Bevisvaluering (kvalitetsberegning):** For hver nonce i et plot henter mineren den valgte scoop og hasher den sammen med generationssignaturen for at fa en kvalitet - en 64-bit vaerdi, hvis storrelse bestemmer minerens konkurrenceevne. Lavere kvalitet svarer til et bedre bevis.
 
@@ -245,13 +245,13 @@ PoCX regulerer blokproduktion ved hjaelp af base target, et omvendt svaerhedsmal
 
 Svaerhed justeres ved hver blok ved hjaelp af den malte tid mellem nylige blokke sammenlignet med malintervallet. Denne hyppige justering er nodvendig, fordi lagerkapacitet kan tilfojes eller fjernes hurtigt - i modsaetning til Bitcoins hashkraft, der aendrer sig langsommere.
 
-Justeringen folger to vejledende begraensninger: **Gradualitet** - pr.-blok-aendringer er begraensede (+/-20% maksimalt) for at undga oscillationer eller manipulation; **Haerdning** - base target kan ikke overstige sin genesis-vaerdi, hvilket forebygger, at netvaerket nogensinde saenker svaerhed under de oprindelige sikkerhedsantagelser.
+Justeringen folger to vejledende begraensninger: **Gradualitet** - det malte tidsrum begraenses til mellem det halve og det dobbelte af malet, og pr.-blok-aendringer er begraensede (+/-20% maksimalt) for at undga oscillationer eller manipulation; **Haerdning** - base target kan ikke overstige sin genesis-vaerdi, hvilket forebygger, at netvaerket nogensinde saenker svaerhed under de oprindelige sikkerhedsantagelser.
 
 ### 4.6 Blokgyldighed
 
 En blok i PoCX er gyldig, nar den praesenterer et verificerbart lagerafledt bevis, der er konsistent med konsensustilstanden. Validatorer genberegner uafhaengigt scoopvalget, udleder den forventede kvalitet fra den indsendte nonce og plotmetadata, anvender Time Bending-transformationen og bekraefter, at mineren var berettiget til at forge blokken pa det erklaerede tidspunkt.
 
-Specifikt kraever en gyldig blok: deadlinen er udlobet siden foraeblrokken; den indsendte kvalitet matcher den beregnede kvalitet for beviset; skaleringsniveauet opfylder netvaerksminimum; generationssignaturen matcher den forventede vaerdi; base target matcher den forventede vaerdi; bloksignaturen kommer fra den effektive underskriver; og coinbase betaler til den effektive underskriverens adresse.
+Specifikt kraever en gyldig blok: deadlinen er udlobet siden foraeblrokken; den indsendte kvalitet matcher den beregnede kvalitet for beviset; skaleringsniveauet ligger inden for det accepterede interval (netvaerksminimum eller et niveau over); generationssignaturen matcher den forventede vaerdi; base target matcher den forventede vaerdi; og bloksignaturen kommer fra den effektive underskriver. Coinbase-destinationen er ikke en del af disse regler: som standard betaler den forgende node et enkelt output til den effektive underskriver, og en pool kan i stedet angive en udbetalingsfordeling, hvis rest gar til den effektive underskriver.
 
 ---
 
@@ -261,9 +261,9 @@ Specifikt kraever en gyldig blok: deadlinen er udlobet siden foraeblrokken; den 
 
 Forging assignments tillader plotejere at delegere blokforgingsautoritet uden nogensinde at opgive ejerskab af deres plots. Denne mekanisme muliggor pool-mining og cold-storage-opsaetninger, mens sikkerhedsgarantierne for PoCX bevares.
 
-I pool-mining kan plotejere autorisere en pool til at forge blokke pa deres vegne. Poolen samler blokke og distribuerer beloninger, men den far aldrig custody over selve plotterne. Delegering er reversibel til enhver tid, og plotejere forbliver frie til at forlade en pool eller aendre konfigurationer uden genplotning.
+I pool-mining kan plotejere autorisere en pool til at forge blokke pa deres vegne. Poolen samler blokke og distribuerer beloninger, men den far aldrig custody over selve plotterne. Delegering er reversibel, nar assignmentet er aktivt, og plotejere forbliver frie til at forlade en pool eller aendre konfigurationer uden genplotning.
 
-Assignments understotter ogsa en ren adskillelse mellem kolde og varme nogler. Den private nogle, der kontrollerer plottet, kan forblive offline, mens en separat forging-nogle - gemt pa en online maskine - producerer blokke. Et kompromis af forging-noglen kompromitterer derfor kun forgingsautoritet, ikke ejerskab. Plottet forbliver sikkert, og assignmentet kan tilbagekaldes, hvilket lukker sikkerhedshullet ojeblikkelig.
+Assignments understotter ogsa en ren adskillelse mellem kolde og varme nogler. Den private nogle, der kontrollerer plottet, kan forblive offline, mens en separat forging-nogle - gemt pa en online maskine - producerer blokke. Et kompromis af forging-noglen kompromitterer derfor kun forgingsautoritet, ikke ejerskab. Plottet forbliver sikkert, og assignmentet kan tilbagekaldes, hvilket bringer forging-noglens autoritet til ophor, nar tilbagekaldelsesforsinkelsen er udlobet.
 
 Forging assignments giver sa operationel fleksibilitet, mens princippet om, at kontrol over gemt kapacitet aldrig ma overfores til mellemaend, opretholdes.
 
@@ -279,11 +279,11 @@ Assignment-tilstanden vedligeholdes i en konsensuslag-struktur parallelt med UTX
 
 ### 5.3 Valideringsregler
 
-For hver blok bestemmer validatorer den effektive underskriver - adressen, der skal signere blokken og modtage coinbase-belonningen. Denne underskriver afhaenger udelukkende af assignment-tilstanden ved blokkens hojde.
+For hver blok bestemmer validatorer den effektive underskriver - adressen, der skal signere blokken, og som modtager coinbase-belonningen som standard. Denne underskriver afhaenger udelukkende af assignment-tilstanden ved blokkens hojde.
 
 Hvis der ikke eksisterer noget assignment, eller assignmentet endnu ikke har faerdiggjort sin aktiveringsfase, forbliver plotejeren den effektive underskriver. Nar et assignment bliver aktivt, skal den tildelte forging-adresse signere. Under tilbagekaldelse fortsaetter forging-adressen med at signere, indtil tilbagekaldelsesforsinkelsen udlober. Forst derefter vender autoritet tilbage til plotejeren.
 
-Validatorer haandhaever, at bloksignaturen er produceret af den effektive underskriver, at coinbase betaler til den samme adresse, og at alle overgange folger de foreskrevne aktiverings- og tilbagekaldelsesforsinkelser. Kun plotejeren kan oprette eller tilbagekalde assignments; forging-nogler kan ikke modificere eller udvide deres egne tilladelser.
+Validatorer haandhaever, at bloksignaturen er produceret af den effektive underskriver, og at alle overgange folger de foreskrevne aktiverings- og tilbagekaldelsesforsinkelser. Coinbase-destinationen haandhaeves ikke af konsensus: som standard betaler den forgende node et enkelt output til den effektive underskriver, og en valgfri udbetalingsfordeling kan angive yderligere outputs, hvor en eventuel rest gar til den effektive underskriver. Kun plotejeren kan oprette eller tilbagekalde assignments; forging-nogler kan ikke modificere eller udvide deres egne tilladelser.
 
 Forging assignments introducerer sa fleksibel delegering uden at introducere tillid. Ejerskab af den underliggende kapacitet forbliver altid kryptografisk forankret til plotejeren, mens forgingsautoritet kan delegeres, roteres eller tilbagekaldes, efterhanden som operationelle behov udvikler sig.
 
@@ -310,7 +310,7 @@ Multiplikatorkolonnen er udtrykt relativt til det uhaerdede **POC2**-baseline-fo
 
 Minere kan valgfrit forberede plots, der overstiger det nuvaerende minimum med et niveau, hvilket tillader dem at planlaeegge forud og undga ojeblikkelige opgraderinger, nar netvaerket overgår til den naeste epoke. Dette valgfrie trin giver ikke yderligere fordel med hensyn til bloksandsynlighed - det tillader blot en glaettere operationel overgang.
 
-Blokke indeholdende beviser under minimumskaleringsniveauet for deres hojde betragtes som ugyldige. Validatorer kontrollerer det erklaerede skaleringsniveau i beviset mod det aktuelle netvaerkskrav under konsensusvalidering, hvilket sikrer, at alle deltagende minere opfylder de udviklende sikkerhedsforventninger.
+Blokke indeholdende beviser under minimumskaleringsniveauet for deres hojde, eller mere end et niveau over det, betragtes som ugyldige. Validatorer kontrollerer det erklaerede skaleringsniveau i beviset mod det aktuelle netvaerkskrav under konsensusvalidering, hvilket sikrer, at alle deltagende minere opfylder de udviklende sikkerhedsforventninger.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX adskiller konsenskritiske operationer fra de ressourceintensive opgaver ved
 
 ### 7.1 Mining RPC-graenseflade
 
-Minere interagerer med noden gennem et minimalt saet af RPC-kald. get_mining_info RPC'en giver den nuvaerende blokhojde, generationssignatur, base target, maldeadline og det acceptable interval af plotskaleringsniveauer. Ved hjaelp af denne information beregner minere kandidatnonces. submit_nonce RPC'en tillader minere at indsende en forestaende losning, inklusive plotidentifikatoren, nonceindeks, skaleringsniveau og minerkonto. Noden evaluerer indsendelsen og svarer med den beregnede deadline, hvis beviset er gyldigt.
+Minere interagerer med noden gennem et minimalt saet af RPC-kald. get_mining_info RPC'en giver den nuvaerende blokhojde, generationssignatur, base target, malkvalitet, hashen af det aktuelle kaede-tip og det acceptable interval af plotskaleringsniveauer. Ved hjaelp af denne information beregner minere kandidatnonces. submit_nonce RPC'en tillader minere at indsende en forestaende losning, inklusive plotidentifikatoren, nonceindeks, skaleringsniveau og minerkonto. Noden evaluerer indsendelsen og svarer med den beregnede kvalitet og time-bendede deadline, hvis beviset er gyldigt.
 
 ### 7.2 Forging-scheduler
 
-Noden vedligeholder en forging-scheduler, der sporer indgaende indsendelser og kun bevarer den bedste losning for hver blokhojde. Indsendte nonces saettes i ko med indbyggede beskyttelser mod indsendelsesflooding eller denial-of-service-angreb. Scheduleren venter, indtil den beregnede deadline udlober, eller en overlegent losning ankommer, hvorefter den samler en blok, signerer den med den effektive forging-nogle og offentliggor den til netvaerket.
+Noden vedligeholder en forging-scheduler, der sporer indgaende indsendelser og kun bevarer den bedste losning for det aktuelle kaede-tip. Indsendte nonces saettes i ko med indbyggede beskyttelser mod indsendelsesflooding eller denial-of-service-angreb. Scheduleren venter, indtil den beregnede deadline udlober, eller en overlegent losning ankommer, hvorefter den samler en blok, signerer den med den effektive forging-nogle og offentliggor den til netvaerket.
 
 ### 7.3 Defensiv forging
 
@@ -356,7 +356,7 @@ Endelig er kapacitetsangreb langt svaerere at leje end hashkraftangreb. GPU-bere
 
 Timing spiller en mere kritisk rolle i Proof of Capacity end i Proof of Work. I PoW pavirker tidsstempler primaert svaerhedsjustering; i PoC bestemmer de, om en miners deadline er udlobet, og dermed om en blok er berettiget til forging. Deadlines males i forhold til foraelderblokens tidsstempel, men en nodes lokale ur bruges til at bedoome, om en indgaende blok ligger for langt i fremtiden. Af denne grund haandhaever PoCX en stram tidsstempeltolerance: blokke ma ikke afvige mere end 15 sekunder fra nodens lokale ur (sammenlignet med Bitcoins 2-timers vindue). Denne graense fungerer i begge retninger - blokke for langt i fremtiden afvises, og noder med langsomme ure kan fejlagtigt afvise gyldige indgaende blokke.
 
-Noder bor derfor synkronisere deres ure ved hjaelp af NTP eller en aequivalent tidskilde. PoCX undgar bevidst at stole pa netvaerksinterne tidskilder for at forebygge angribere i at manipulere opfattet netvaerkstid. Noder overvager deres egen drift og udsender advarsler, hvis det lokale ur begynder at afvige fra nylige bloktidsstempler.
+Noder bor derfor synkronisere deres ure ved hjaelp af NTP eller en aequivalent tidskilde. PoCX undgar bevidst at stole pa netvaerksinterne tidskilder for at forebygge angribere i at manipulere opfattet netvaerkstid. Noder overvager deres egen drift og udsender en advarsel, hvis det lokale ur afviger mere end 10 sekunder fra medianen af deres peers' ure; denne sammenligning er kun vejledende og justerer aldrig den tid, der bruges til validering.
 
 Uracceleration - at kore et hurtigt lokalt ur for at forge lidt tidligere - giver kun marginal fordel. Inden for den tilladte tolerance sikrer defensiv forging (afsnit 7.3), at en miner med en bedre losning ojeblikkelig offentliggor ved at se en ringere tidlig blok. Et hurtigt ur hjaelper kun en miner med at offentliggore en allerede-vindende losning et par sekunder tidligere; det kan ikke konvertere et ringere bevis til et vindende.
 

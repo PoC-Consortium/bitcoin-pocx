@@ -104,7 +104,7 @@ Bāzes mērķis ir grūtības apgrieztā vērtība — augstākas vērtības noz
 - Izmanto neseno bāzes mērķu mainīgo vidējo
 - Ierobežots, lai novērstu ekstrēmas grūtības svārstības
 
-**Implementācija:** `src/consensus/params.h`, grūtības pielāgošana bloka izveidē
+**Implementācija:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (aprēķināts `src/node/blockstorage.cpp`, kad tiek izveidots bloka indeksa ieraksts, un kešots kā `CBlockIndex::nNextBaseTarget`); loga izmērs atrodas `src/consensus/params.h`
 
 ### Mērogošanas līmeņi
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Uztur drošības rezervi starp plotfailu izveides un meklēšanas izmaksām
 - Maksimālais mērogošanas līmenis: 255
 
-**Implementācija:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Implementācija:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Parādīti tikai PoCX specifiskie lauki. Atbilde satur arī standarta `getmininginfo` laukus: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` un neobligāti `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Implementācija:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Piezīmes:**
-- Nav bloķējumu atbildes ģenerēšanas laikā
-- Konteksta iegūšana apstrādā `cs_main` iekšēji
-- `block_hash` iekļauts atsaucei, bet netiek izmantots validācijā
+- `cs_main` tiek turēts visu izsaukuma laiku
+- `target_quality` vienmēr ir uint64 maksimālā vērtība (netiek izmantots)
+- `block_hash` ir virsotnes jaucējvērtība; tā jāatkārto `submit_nonce` izsaukumā un kalpo kā novecojušuma indikators
 
 ### 2. Ārējā kalnrūpniecība
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Plotfaila formāts:**
 - Balstīts uz POC2 formātu (Burstcoin)
 - Uzlabots ar drošības labojumiem un mērogojamības uzlabojumiem
-- Skatiet atsauces `CLAUDE.md`
 
 **Kalnraču implementācija:** Ārēja (piem., balstīta uz Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parametri:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (neobligāti)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (neobligāti)
 ```
+
+- `raw_quality` ir informatīvs: mezgls kvalitāti pārrēķina pats un iesniegto vērtību neizmanto
+- `coinbase_outputs` ir neobligāts pūla izmaksu sadalījums — masīvs ar `{address, amount_sat}`
+
+**Rezultāts:** `{ "raw_quality": ..., "poc_time": ... }` (aprēķinātā kvalitāte un laika līkumo kalšanas laiks sekundēs)
 
 **Validācijas plūsma (optimizēta secība):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Augstuma pārbaude
 if (height != context.height) reject;
 
+// Bloka jaucējvērtības pārbaude
+if (block_hash != context.block_hash) reject;
+
 // Ģenerēšanas paraksta pārbaude
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### 4. solis: Maka verifikācija
 ```cpp
 // Noteikt efektīvo parakstītāju (ņemot vērā piešķīrumus)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Pārbaudīt, vai mezglam ir privātā atslēga efektīvajam parakstītājam
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Pārbaudīt katrā ielādētajā makā, vai tajā ir efektīvā parakstītāja privātā atslēga
+// haveAccountKey() atgriež Available, Locked vai Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Piešķīrumu atbalsts:** Plotfaila īpašnieks var piešķirt kalšanas tiesības citai adresei. Makam jābūt atslēgai efektīvajam parakstītājam, ne obligāti plotfaila īpašniekam.
+**Piešķīrumu atbalsts:** Plotfaila īpašnieks var piešķirt kalšanas tiesības citai adresei. Makam jābūt atslēgai efektīvajam parakstītājam, ne obligāti plotfaila īpašniekam. Pietiek ar vienu maku, kurā atslēga ir pieejama; bloķēts maks tiek ziņots atsevišķi, lai operators varētu to atbloķēt.
 
 #### 5. solis: Pierādījuma validācija
 ```cpp
@@ -240,7 +254,7 @@ bool success = pocx_validate_block(
 **Algoritms:**
 1. Dekodēt ģenerēšanas parakstu no heksadecimālā
 2. Aprēķināt labāko kvalitāti kompresijas diapazonā, izmantojot SIMD optimizētus algoritmus
-3. Validēt, ka kvalitāte atbilst grūtības prasībām
+3. Aprēķināt neapstrādāto termiņu = quality / base_target (bez sliekšņa pārbaudes)
 4. Atgriezt neapstrādātu kvalitātes vērtību
 
 **Implementācija:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -277,12 +291,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // optional pool payout split (empty = single output)
 );
 ```
 
 **Rindas balstīts dizains:**
-- Iesniegšana vienmēr izdodas (pievienots rindai)
+- Iesniegums pievienots rindai (noraidīts, ja rinda ir pilna — `MAX_QUEUE_SIZE` = 1000, kļūda `"Submission queue is full, please try again later"`)
 - RPC atgriežas nekavējoties
 - Darba pavediens apstrādā asinhroni
 
@@ -293,26 +308,35 @@ g_pocx_scheduler->SubmitNonce(
 **Arhitektūra:**
 - Viens pastāvīgs darba pavediens
 - FIFO iesniegumu rinda
-- Bloķēšanas brīvs kalšanas stāvoklis (tikai darba pavediens)
-- Nav ligzdotu bloķējumu (strupceļu novēršana)
+- Kalšanas stāvokli aizsargā `m_forging_mutex` (raksta darba pavediens, lasa aizsardzības kalšanas atzvans no validācijas)
+- `cs_main` tiek iegūts tikai īslaicīgi un nekad netiek turēts gaidīšanas laikā
 
 **Darba pavediena galvenā cilpa:**
 ```cpp
 while (!shutdown) {
-    // 1. Pārbaudīt rindā esošos iesniegums
+    // 1. Aizsardzības kalšanas pieprasījums (augstākā prioritāte)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Pārbaudīt rindā esošos iesniegums
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Gaidīt termiņu vai jaunu iesniegumu
+    // 3. Gaidīt termiņu vai jaunu iesniegumu
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // pamostas vismaz ik pēc 30 sekundēm
     }
 }
 ```
+
+**Aizsardzības kalšana:** Kad pienāk konkurējošs bloks tai pašai virsotnei, validācija caur reģistrētu atzvanu izsauc `TryDefensiveForge()`. Ja lokālajam risinājumam ir labāka (zemāka) kvalitāte, darba pavediens kaļ nekavējoties, negaidot savu termiņu, un ienākošais bloks tiek noraidīts ar `"pocx-defensive-forge"`. Skatiet [5. nodaļu: Laika sinhronizācija un drošība](5-timing-security.md#aizsardzības-kalšanas-mehānisms).
 
 **ProcessSubmission loģika:**
 ```cpp
@@ -323,15 +347,15 @@ while (!shutdown) {
    - Ģenerēšanas paraksta nesakritība → atmest
    - Virsotnes bloka jaucējvērtība mainījusies (reorg) → atiestatīt kalšanas stāvokli
 
-3. Quality comparison (lower = better):
-   - Ja quality >= current_best → atmest
-
-4. Aprēķināt laika līkumo termiņu:
+3. Aprēķināt laika līkumo termiņu:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Quality comparison (lower = better):
+   - Ja quality >= current_best tai pašai virsotnei → atmest
 
 5. Atjaunināt kalšanas stāvokli:
    - Atcelt esošo kalšanu (ja atrasts labāks)
-   - Saglabāt: account_id, seed, nonce, quality, deadline
+   - Saglabāt: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Aprēķināt: forge_time = block_time + deadline_seconds
    - Saglabāt virsotnes jaucējvērtību reorganizāciju noteikšanai
 ```
@@ -346,6 +370,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -355,19 +380,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Iegūt pašreizējo kontekstu: GetNewBlockContext(*chainman)
 
-2. Augstuma validācija:
-   if (forging_height != current_height) {
+2. Virsotnes jaucējvērtības validācija (aptver augstumu, gen_sig un reorganizācijas):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Ģenerēšanas paraksta validācija:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Bāzes mērķa robežgadījums:
+3. Bāzes mērķa robežgadījums:
    if (forging_base_target != current_base_target) {
        // Pārrēķināt termiņu ar jauno bāzes mērķi
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -375,14 +394,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Gaidīt vēlreiz
    }
 
-5. Viss derīgs → ForgeBlock()
+4. Viss derīgs → ForgeBlock()
 ```
 
 **ForgeBlock process:**
 
 ```cpp
 1. Noteikt efektīvo parakstītāju (piešķīrumu atbalsts):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Izveidot coinbase skriptu:
    coinbase_script = P2WPKH(effective_signer);  // Maksā efektīvajam parakstītājam
@@ -390,28 +410,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Izveidot bloka veidni:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Pievienot PoCX pierādījumu:
+4. Neobligāts pūla izmaksu sadalījums:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // atlikums efektīvajam parakstītājam
+
+5. Pievienot PoCX pierādījumu:
    block.pocxProof.account_id = plot_address;    // Oriģinālā plotfaila adrese
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Pārrēķināt merkle sakni:
+6. Pārrēķināt merkle sakni:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Parakstīt bloku:
+7. Tikai aizsardzības kalšanā: pārbīdīt nTime uz priekšu līdz sākotnējam termiņam (pirms parakstīšanas)
+
+8. Parakstīt bloku (wallet->signPoCXBlock):
    // Izmantot efektīvā parakstītāja atslēgu (var atšķirties no plotfaila īpašnieka)
+   block.vchPubKey = effective_signer_pubkey;    // iestatīts vispirms, bloka jaucējvērtība to aptver
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Iesniegt ķēdei:
+9. Iesniegt ķēdei:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Rezultāta apstrāde:
+10. Rezultāta apstrāde:
    if (accepted) {
        log_success();
        reset_forging_state();  // Gatavs nākamajam blokam
@@ -421,10 +449,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Implementācija:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Implementācija:**
+- Orķestrēšana: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- 1.–6. solis: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Parakstīšana: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Galvenie dizaina lēmumi:**
-- Coinbase maksā efektīvajam parakstītājam (respektē piešķīrumus)
+- Coinbase pēc noklusējuma maksā efektīvajam parakstītājam (viena izvade, respektē piešķīrumus); neobligāts `coinbase_outputs` sadalījums maksā uzskaitītajām izvadēm un atlikumu nosūta efektīvajam parakstītājam. Coinbase saņēmējs konsensa līmenī netiek pārbaudīts
 - Pierādījums satur oriģinālo plotfaila adresi (validācijai)
 - Paraksts no efektīvā parakstītāja atslēgas (īpašumtiesību pierādījums)
 - Veidnes izveidē automātiski iekļauj mempool darījumus
@@ -442,20 +473,23 @@ Kad bloks tiek saņemts no tīkla vai iesniegts lokāli, tas iziet validāciju v
 **Konteksta brīva validācija:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX Validation (when ENABLE_POCX defined and fCheckPOW):**
+**PoCX validācija (kad definēts ENABLE_POCX, iestatīts fCheckPOW un augstums > 0):**
 
-1. **Signature Validation**: Verify block signature via `VerifyPoCXBlockCompactSignature()`
+1. **Paraksta validācija**: Verificēt bloka parakstu ar `VerifyPoCXBlockCompactSignature()` (kļūda: `"bad-pocx-sig"`)
 2. **Compression Range Check**: Verify `compression` within bounds from `GetPoCXCompressionBounds()` (error: `"bad-pocx-compression"`)
 3. **Proof of Capacity**: Full PoC proof validation via `ValidateProofOfCapacity()` (error: `"bad-pocx-proof"`)
 4. **Quality Match**: Submitted quality must match computed quality (error: `"bad-pocx-quality-mismatch"`)
+
+3. un 4. solis tiek izlaists, ja ir iestatīts `skip_pocx_proof`, t. i., galvenes pierādījums jau ir validēts (pakešu validācija galveņu sinhronizācijas laikā, `src/pocx/consensus/batch_validation.cpp`). Regtest tīklā to vietā tiek pieņemts deterministisks sintētisks pierādījums (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
 **Implementation:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
@@ -482,8 +516,8 @@ static bool CheckBlockHeader(
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -493,10 +527,25 @@ static bool CheckBlockHeader(
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -505,7 +554,10 @@ static bool CheckBlockHeader(
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Nākotnes ierobežojums:** Laika zīmogs ne vairāk kā 15 sekundes priekšā lokālajam pulkstenim
+5. **Monotons laiks:** Laika zīmogs nav agrāks par iepriekšējā bloka laika zīmogu
+6. **Termiņa laiks:** Laika līkumo termiņam jābūt ≤ pagājušajam laikam
+7. **Aizsardzības kalšana:** Bloks tiek noraidīts, ja lokālajam kalšanas plānotājam ir labāks risinājums tai pašai virsotnei (skatiet [5. nodaļu](5-timing-security.md#aizsardzības-kalšanas-mehānisms))
 
 **Implementācija:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -517,7 +569,8 @@ static bool CheckBlockHeader(
 #ifdef ENABLE_POCX
     // Paplašināta paraksta validācija ar piešķīrumu atbalstu
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -527,18 +580,18 @@ static bool CheckBlockHeader(
 **Paplašināta paraksta validācija:**
 1. Veikt pamata paraksta validāciju
 2. Iegūt konta ID no atgūtās publiskās atslēgas
-3. Iegūt efektīvo parakstītāju plotfaila adresei: `GetEffectiveSigner(plot_address, height, view)`
+3. Iegūt efektīvo parakstītāju plotfaila adresei: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Verificēt, ka publiskās atslēgas konts sakrīt ar efektīvo parakstītāju
 
 **Piešķīrumu loģika:**
 ```cpp
+// Tīra funkcija: izsaucējs noskaidro piešķīrumu ar
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) un nodod to šeit
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Atgriezt piešķirto parakstītāju
     }
@@ -627,16 +680,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Pierāda plotfaila adreses īpašumtiesības
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // viens 44 baitu push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Validācijas noteikumi:**
-1. Ievadei jābūt parakstītai ar plotfaila īpašnieku (pierāda īpašumtiesības)
+1. Ievadei jābūt parakstītai ar plotfaila īpašnieku (pierāda īpašumtiesības): P2WPKH ievade no plotfaila adreses, parakstīta ar vienkāršu SIGHASH_ALL
 2. OP_RETURN satur derīgus piešķīruma datus
 3. Plotfailam jābūt UNASSIGNED vai REVOKED
-4. Nav dublikātu gaida piešķīrumu mempool
+4. Nav dublikātu gaida piešķīrumu mempool, un ne vairāk kā viens piešķīrums uz plotfailu blokā
 5. Samaksāta minimālā darījuma maksa
 
 **Aktivizācija:**
@@ -653,10 +706,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Pierāda plotfaila adreses īpašumtiesības
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // viens 24 baitu push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Validācijas noteikumi:**
+1. Tāds pats īpašumtiesību pierādījums kā piešķīrumiem
+2. Plotfailam jābūt ASSIGNED (kļūda: `"cannot-revoke-inactive"`); piešķīrumu, kas vēl atrodas aktivizācijas aizkaves periodā, nevar atsaukt
+3. Ne vairāk kā viena atsaukšana uz plotfailu blokā, un ne tajā pašā blokā, kurā ir piešķīrums šim plotfailam
 
 **Efekts:**
 - State transitions to REVOKING
@@ -669,11 +727,11 @@ Transaction {
 **Efektīvā parakstītāja noteikšana:**
 ```cpp
 // submit_nonce validācijā
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Bloka kalšanā
-coinbase_script = P2WPKH(effective_signer);  // Atlīdzība iet šeit
+coinbase_script = P2WPKH(effective_signer);  // Atlīdzība pēc noklusējuma iet šeit
 
 // Bloka parakstā
 signature = effective_signer_key.SignCompact(hash);  // Jāparaksta ar efektīvo parakstītāju
@@ -682,7 +740,7 @@ signature = effective_signer_key.SignCompact(hash);  // Jāparaksta ar efektīvo
 **Bloka validācija:**
 ```cpp
 // VerifyPoCXBlockCompactSignature (paplašināts)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -690,7 +748,7 @@ if (pubkey_account != effective_signer) reject;
 **Galvenās īpašības:**
 - Pierādījums vienmēr satur oriģinālo plotfaila adresi
 - Parakstam jābūt no efektīvā parakstītāja
-- Coinbase maksā efektīvajam parakstītājam
+- Coinbase pēc noklusējuma maksā efektīvajam parakstītājam (neobligāts `coinbase_outputs` sadalījums, atlikums efektīvajam parakstītājam; konsensa līmenī netiek pārbaudīts)
 - Validācija izmanto piešķīruma stāvokli bloka augstumā
 
 ---
@@ -702,7 +760,7 @@ if (pubkey_account != effective_signer) reject;
 **Standarta Bitcoin P2P protokols:**
 1. Kalts bloks iesniegts caur `ProcessNewBlock()`
 2. Bloks validēts un pievienots ķēdei
-3. Tīkla paziņojums: `GetMainSignals().BlockConnected()`
+3. Tīkla paziņojums: `m_options.signals->BlockConnected()`
 4. P2P slānis pārraida bloku vienaudžiem
 
 **Implementācija:** Standarta Bitcoin Core net_processing
@@ -748,14 +806,15 @@ Pavediens B: cs_wallet → cs_main
 ```
 
 **Risinājums:**
-1. **submit_nonce:** Nulle cs_main lietojuma
+1. **submit_nonce:** `cs_main` tiek īslaicīgi iegūts divas reizes un nekad netiek turēts pierādījuma validācijas laikā
    - `GetNewBlockContext()` apstrādā bloķēšanu iekšēji
+   - Otra īsa iegūšana piešķīruma uzmeklēšanai
    - Visa validācija pirms kalšanas iesniegšanas
 
 2. **Kalšana:** Rindas balstīta arhitektūra
    - Viens darba pavediens (nav pavedienu savienojumu)
    - Svaigs konteksts katrā piekļuvē
-   - Nav ligzdotu bloķējumu
+   - `cs_main` tiek iegūts tikai īsiem virsotnes vaicājumiem, nekad neturot `cs_wallet`
 
 3. **Maka pārbaudes:** Veiktas pirms dārgām operācijām
    - Agrīna noraidīšana, ja nav pieejama atslēga
@@ -774,7 +833,7 @@ Pavediens B: cs_wallet → cs_main
 **Viena konteksta ielāde:**
 - Viens `GetNewBlockContext()` izsaukums uz iesniegumu
 - Rezultātu kešošana vairākām pārbaudēm
-- Nav atkārtotu cs_main iegūšanu
+- Vēl viena īsa cs_main iegūšana (piešķīruma uzmeklēšana RPC, virsotnes laiks kalšanā)
 
 **Rindas efektivitāte:**
 - Viegla iesnieguma struktūra
@@ -784,7 +843,7 @@ Pavediens B: cs_wallet → cs_main
 ### Novecojušuma apstrāde
 
 **"Vienkāršais" kalšanas dizains:**
-- Nav blokķēdes notikumu abonementu
+- Nav validācijas saskarnes notikumu abonementu (vienīgais āķis ir aizsardzības kalšanas atzvans, ko izsauc galvenes validācija)
 - Slinka validācija, kad nepieciešams
 - Klusa novecojušu iesniegumu atmešana
 
@@ -794,8 +853,7 @@ Pavediens B: cs_wallet → cs_main
 - Izturīgs pret robežgadījumiem
 
 **Apstrādātie robežgadījumi:**
-- Augstuma izmaiņas → atmest
-- Ģenerēšanas paraksta izmaiņas → atmest
+- Virsotnes jaucējvērtības izmaiņas (jauns bloks, jauns augstums, jauns ģenerēšanas paraksts) → atmest
 - Bāzes mērķa izmaiņas → pārrēķināt termiņu
 - Reorganizācijas → atiestatīt kalšanas stāvokli
 
@@ -883,8 +941,8 @@ kur:
 1. Ģenerēt scoopu no ģenerēšanas paraksta un augstuma
 2. Lasīt plotfaila datus aprēķinātajam scoopam
 3. Jaukšana: `Shabal256Lite(scoop_data, generation_signature)`
-4. Testēt mērogošanas līmeņus no min līdz max
-5. Atgriezt labāko atrasto kvalitāti
+4. Ģenerēt scoopu deklarētajā mērogošanas līmenī (XOR no 2^līmenis bāzes nonce)
+5. Atgriezt tā kvalitāti
 
 **Mērogošana:**
 - Līmenis X0: POC2 bāzlīnija (teorētisks)
@@ -903,10 +961,17 @@ kur:
 **Formula:**
 ```
 avg_base_target = moving_average(nesenie bāzes mērķi)
+
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // nekad nav vieglāks par ģenēzi
+new_base_target = max(new_base_target, 1)
 ```
+
+Blokam, kas seko ģenēzes blokam, tiek izmantots nemainīts ģenēzes bāzes mērķis.
 
 ---
 

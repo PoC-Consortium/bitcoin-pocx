@@ -104,7 +104,7 @@ Bazinis tikslas yra sudėtingumo atvirkštinė reikšmė - didesnės reikšmės 
 - Naudoja paskutinių bazinių tikslų slenkantį vidurkį
 - Apribota, kad būtų išvengta ekstremalių sudėtingumo šuolių
 
-**Įgyvendinimas:** `src/consensus/params.h`, sudėtingumo koregavimas bloko kūrime
+**Įgyvendinimas:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (apskaičiuojama `src/node/blockstorage.cpp`, kai sukuriamas bloko indekso įrašas, ir išsaugoma podėlyje kaip `CBlockIndex::nNextBaseTarget`); lango dydis nurodytas `src/consensus/params.h`
 
 ### Mastelio lygiai
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Išlaiko saugumo ribą tarp grafiko kūrimo ir paieškos kaštų
 - Maksimalus mastelio lygis: 255
 
-**Įgyvendinimas:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Įgyvendinimas:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Parodyti tik PoCX specifiniai laukai. Atsakyme taip pat yra standartiniai `getmininginfo` laukai: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` ir, pasirinktinai, `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Įgyvendinimas:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Pastabos:**
-- Jokie užraktai nelaikomi atsakymo generavimo metu
-- Konteksto gavimas tvarko `cs_main` viduje
-- `block_hash` įtrauktas nuorodai, bet nenaudojamas validacijoje
+- `cs_main` laikomas viso iškvietimo metu
+- `target_quality` visada yra uint64 maksimumas (nenaudojamas)
+- `block_hash` yra viršūnės maiša; ji turi būti pakartota `submit_nonce` iškvietime ir yra pasenimo indikatorius
 
 ### 2. Išorinis kasimas
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Grafiko failo formatas:**
 - Paremtas POC2 formatu (Burstcoin)
 - Patobulintas saugumo pataisymais ir keičiamumo patobulinimais
-- Žr. autorystę `CLAUDE.md`
 
 **Kasėjo įgyvendinimas:** Išorinis (pvz., paremtas Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parametrai:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (neprivaloma)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (neprivaloma)
 ```
+
+- `raw_quality` yra tik informacinė: mazgas kokybę perskaičiuoja pats ir pateiktos reikšmės nenaudoja
+- `coinbase_outputs` yra neprivalomas baseino išmokų paskirstymas - `{address, amount_sat}` masyvas
+
+**Rezultatas:** `{ "raw_quality": ..., "poc_time": ... }` (apskaičiuota kokybė ir laiko lenktas kalimo laikas sekundėmis)
 
 **Validacijos srautas (optimizuota tvarka):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Aukščio tikrinimas
 if (height != context.height) reject;
 
+// Bloko maišos tikrinimas
+if (block_hash != context.block_hash) reject;
+
 // Generavimo parašo tikrinimas
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### 4 žingsnis: Piniginės verifikacija
 ```cpp
 // Nustatyti efektyvųjį pasirašytoją (atsižvelgiant į priskyrimus)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Patikrinti ar mazgas turi privatų raktą efektyviajam pasirašytojui
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Kiekvienoje įkeltoje piniginėje ieškoti efektyviojo pasirašytojo privataus rakto
+// haveAccountKey() grąžina Available, Locked arba Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Priskyrimo palaikymas:** Grafiko savininkas gali priskirti kalimo teises kitam adresui. Piniginė turi turėti raktą efektyviajam pasirašytojui, nebūtinai grafiko savininkui.
+**Priskyrimo palaikymas:** Grafiko savininkas gali priskirti kalimo teises kitam adresui. Piniginė turi turėti raktą efektyviajam pasirašytojui, nebūtinai grafiko savininkui. Pakanka vienos piniginės su prieinamu raktu; apie užrakintą piniginę pranešama atskirai, kad operatorius galėtų ją atrakinti.
 
 #### 5 žingsnis: Įrodymo validacija
 ```cpp
@@ -240,7 +254,7 @@ bool success = pocx_validate_block(
 **Algoritmas:**
 1. Dekoduoti generavimo parašą iš šešioliktainės
 2. Apskaičiuoti geriausią kokybę suspaudimo ribose naudojant SIMD optimizuotus algoritmus
-3. Validuoti, kad kokybė atitinka sudėtingumo reikalavimus
+3. Apskaičiuoti neapdorotą terminą = kokybė / bazinis_tikslas (slenksčio tikrinimo nėra)
 4. Grąžinti neapdorotą kokybės reikšmę
 
 **Įgyvendinimas:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -277,12 +291,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // optional pool payout split (empty = single output)
 );
 ```
 
 **Eilės pagrįstas dizainas:**
-- Pateikimas visada pavyksta (pridedama į eilę)
+- Pateikimas pridedamas į eilę (atmetamas, jei eilė pilna - `MAX_QUEUE_SIZE` = 1000, klaida `"Submission queue is full, please try again later"`)
 - RPC grąžina iš karto
 - Darbuotojo gija apdoroja asinchroniškai
 
@@ -293,26 +308,35 @@ g_pocx_scheduler->SubmitNonce(
 **Architektūra:**
 - Viena pastovi darbuotojo gija
 - FIFO pateikimo eilė
-- Be užraktų kalimo būsena (tik darbuotojo gija)
-- Jokių įdėtų užraktų (aklavietės prevencija)
+- Kalimo būseną saugo `m_forging_mutex` (ją rašo darbuotojo gija, o skaito iš validacijos iškviečiama gynybinio kalimo atgalinio iškvietimo funkcija)
+- `cs_main` paimamas tik trumpam ir niekada nelaikomas laukiant
 
 **Darbuotojo gijos pagrindinis ciklas:**
 ```cpp
 while (!shutdown) {
-    // 1. Tikrinti eilėje esančius pateikimus
+    // 1. Gynybinio kalimo užklausa (aukščiausias prioritetas)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Tikrinti eilėje esančius pateikimus
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Laukti termino arba naujo pateikimo
+    // 3. Laukti termino arba naujo pateikimo
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // pabunda bent kas 30 sekundžių
     }
 }
 ```
+
+**Gynybinis kalimas:** Kai gaunamas konkuruojantis blokas tai pačiai viršūnei, validacija per užregistruotą atgalinio iškvietimo funkciją iškviečia `TryDefensiveForge()`. Jei vietinio sprendimo kokybė geresnė (mažesnė), darbuotojo gija nukala bloką iš karto, nelaukdama savo termino, o gaunamas blokas atmetamas su `"pocx-defensive-forge"`. Žr. [5 skyrius: Laiko sinchronizacija ir saugumas](5-timing-security.md#gynybinio-kalimo-mechanizmas).
 
 **ProcessSubmission logika:**
 ```cpp
@@ -323,15 +347,15 @@ while (!shutdown) {
    - Generavimo parašo neatitikimas → atmesti
    - Viršūnės bloko maišos pasikeitimas (reorg) → atstatyti kalimo būseną
 
-3. Quality comparison (lower = better):
-   - Jei kokybė >= dabartinė_geriausia → atmesti
-
-4. Apskaičiuoti laiko lenktą terminą:
+3. Apskaičiuoti laiko lenktą terminą:
    terminas = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Kokybės palyginimas (mažesnė = geresnė):
+   - Jei kokybė >= dabartinė_geriausia tai pačiai viršūnei → atmesti
 
 5. Atnaujinti kalimo būseną:
    - Atšaukti esamą kalimą (jei rastas geresnis)
-   - Saugoti: account_id, seed, nonce, quality, deadline
+   - Saugoti: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Apskaičiuoti: forge_time = block_time + deadline_seconds
    - Saugoti viršūnės maišą reorg aptikimui
 ```
@@ -346,6 +370,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -355,19 +380,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Gauti dabartinį kontekstą: GetNewBlockContext(*chainman)
 
-2. Aukščio validacija:
-   if (forging_height != current_height) {
+2. Viršūnės maišos validacija (apima aukštį, gen_sig ir reorganizacijas):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Generavimo parašo validacija:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Bazinio tikslo ribinis atvejis:
+3. Bazinio tikslo ribinis atvejis:
    if (forging_base_target != current_base_target) {
        // Perskaičiuoti terminą su nauju baziniu tikslu
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -375,14 +394,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Laukti vėl
    }
 
-5. Viskas galioja → ForgeBlock()
+4. Viskas galioja → ForgeBlock()
 ```
 
 **ForgeBlock procesas:**
 
 ```cpp
 1. Nustatyti efektyvųjį pasirašytoją (priskyrimo palaikymas):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Sukurti coinbase scenarijų:
    coinbase_script = P2WPKH(effective_signer);  // Moka efektyviajam pasirašytojui
@@ -390,28 +410,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Sukurti bloko šabloną:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Pridėti PoCX įrodymą:
+4. Neprivalomas baseino išmokų paskirstymas:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // likutis efektyviajam pasirašytojui
+
+5. Pridėti PoCX įrodymą:
    block.pocxProof.account_id = plot_address;    // Originalus grafiko adresas
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Perskaičiuoti merkle šaknį:
+6. Perskaičiuoti merkle šaknį:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Pasirašyti bloką:
+7. Tik gynybinio kalimo atveju: nTime pastumiamas į priekį iki pradinio termino (prieš pasirašant)
+
+8. Pasirašyti bloką (wallet->signPoCXBlock):
    // Naudoti efektyviojo pasirašytojo raktą (gali skirtis nuo grafiko savininko)
+   block.vchPubKey = effective_signer_pubkey;    // nustatomas pirmiausia, nes bloko maiša jį apima
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Pateikti grandinei:
+9. Pateikti grandinei:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Rezultato tvarkymas:
+10. Rezultato tvarkymas:
    if (accepted) {
        log_success();
        reset_forging_state();  // Paruošta kitam blokui
@@ -421,10 +449,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Įgyvendinimas:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Įgyvendinimas:**
+- Orkestravimas: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- 1-6 žingsniai: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Pasirašymas: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Pagrindiniai projektavimo sprendimai:**
-- Coinbase moka efektyviajam pasirašytojui (gerbia priskyrimus)
+- Coinbase pagal numatytuosius nustatymus moka efektyviajam pasirašytojui (viena išvestis, gerbia priskyrimus); neprivalomas `coinbase_outputs` paskirstymas apmoka išvardytas išvestis, o likutį siunčia efektyviajam pasirašytojui. Coinbase gavėjo konsensusas netikrina
 - Įrodymas turi originalų grafiko adresą (validacijai)
 - Parašas nuo efektyviojo pasirašytojo rakto (nuosavybės įrodymas)
 - Šablono kūrimas automatiškai įtraukia mempool transakcijas
@@ -442,33 +473,25 @@ Kai blokas gaunamas iš tinklo arba pateikiamas lokaliai, jis pereina validacij�
 **Be konteksto validacija:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX validacija (kai ENABLE_POCX apibrėžta):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Bazinė parašo validacija (dar be priskyrimo palaikymo)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX validacija (kai ENABLE_POCX apibrėžta, fCheckPOW nustatyta ir aukštis > 0):**
 
-**Bazinė parašo validacija:**
-1. Patikrinti pubkey ir parašo laukų buvimą
-2. Validuoti pubkey dydį (33 baitai suspaustas)
-3. Validuoti parašo dydį (65 baitai kompaktiškas)
-4. Atkurti pubkey iš parašo: `pubkey.RecoverCompact(hash, signature)`
-5. Patikrinti, kad atkurtas pubkey atitinka saugomą pubkey
+1. **Parašo validacija**: Patikrinti bloko parašą per `VerifyPoCXBlockCompactSignature()` (klaida: `"bad-pocx-sig"`)
+2. **Suspaudimo intervalo tikrinimas**: Patikrinti, kad `compression` patenka į `GetPoCXCompressionBounds()` ribas (klaida: `"bad-pocx-compression"`)
+3. **Talpos įrodymas**: Pilna PoC įrodymo validacija per `ValidateProofOfCapacity()` (klaida: `"bad-pocx-proof"`)
+4. **Kokybės atitikimas**: Pateikta kokybė turi sutapti su apskaičiuota kokybe (klaida: `"bad-pocx-quality-mismatch"`)
 
-**Įgyvendinimas:** `src/validation.cpp:CheckBlockHeader()`
-**Parašo logika:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+3 ir 4 žingsniai praleidžiami, kai nustatyta `skip_pocx_proof`, t. y. kai antraštės įrodymas jau buvo validuotas (paketinė validacija antraščių sinchronizavimo metu, `src/pocx/consensus/batch_validation.cpp`). Regtest tinkle vietoj jų priimamas deterministinis sintetinis įrodymas (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**Įgyvendinimas:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### 2 etapas: Bloko validacija (CheckBlock)
 
@@ -493,8 +516,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -504,10 +527,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -516,7 +554,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Ateities riba:** Laiko žyma gali lenkti vietinį laikrodį ne daugiau kaip 15 sekundžių
+5. **Monotoniškas laikas:** Laiko žyma negali būti ankstesnė už ankstesnio bloko laiko žymą
+6. **Termino laikas:** Laiko lenktas terminas turi būti ≤ praėjusio laiko
+7. **Gynybinis kalimas:** Blokas atmetamas, jei vietinis kalėjas tai pačiai viršūnei turi geresnį sprendimą (žr. [5 skyrių](5-timing-security.md#gynybinio-kalimo-mechanizmas))
 
 **Įgyvendinimas:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -528,7 +569,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Išplėstinė parašo validacija su priskyrimo palaikymu
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -538,18 +580,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Išplėstinė parašo validacija:**
 1. Atlikti bazinę parašo validaciją
 2. Išgauti paskyros ID iš atkurto pubkey
-3. Gauti efektyvųjį pasirašytoją grafiko adresui: `GetEffectiveSigner(plot_address, height, view)`
+3. Gauti efektyvųjį pasirašytoją grafiko adresui: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Patikrinti, kad pubkey paskyra atitinka efektyvųjį pasirašytoją
 
 **Priskyrimo logika:**
 ```cpp
+// Gryna funkcija: iškvietėjas gauna priskyrimą per
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) ir perduoda jį kaip argumentą
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Grąžinti priskirtą pasirašytoją
     }
@@ -638,16 +680,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Įrodo grafiko adreso nuosavybę
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <grafiko_adresas> <kalimo_adresas>
+        OP_RETURN <"POCX" || grafiko_adresas || kalimo_adresas>  // vienas 44 baitų push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Validacijos taisyklės:**
-1. Įvestis turi būti pasirašyta grafiko savininko (įrodo nuosavybę)
+1. Įvestis turi būti pasirašyta grafiko savininko (įrodo nuosavybę): P2WPKH įvestis iš grafiko adreso, pasirašyta paprastu SIGHASH_ALL
 2. OP_RETURN turi galiojančius priskyrimo duomenis
 3. Grafikas turi būti UNASSIGNED arba REVOKED
-4. Jokių dubliuotų laukiančių priskyrimų mempool
+4. Jokių dubliuotų laukiančių priskyrimų mempool ir ne daugiau kaip vienas priskyrimas vienam grafikui bloke
 5. Sumokėtas minimalus transakcijos mokestis
 
 **Aktyvacija:**
@@ -664,10 +706,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Įrodo grafiko adreso nuosavybę
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <grafiko_adresas>
+        OP_RETURN <"XCOP" || grafiko_adresas>  // vienas 24 baitų push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Validacijos taisyklės:**
+1. Toks pat nuosavybės įrodymas kaip ir priskyrimams
+2. Grafikas turi būti ASSIGNED (klaida: `"cannot-revoke-inactive"`); priskyrimo, kurio aktyvacijos atidėjimas dar nesibaigė, atšaukti negalima
+3. Ne daugiau kaip vienas atšaukimas vienam grafikui bloke ir ne tame pačiame bloke kaip to grafiko priskyrimas
 
 **Poveikis:**
 - State transitions to REVOKING
@@ -680,11 +727,11 @@ Transaction {
 **Efektyviojo pasirašytojo nustatymas:**
 ```cpp
 // submit_nonce validacijoje
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Bloko kalime
-coinbase_script = P2WPKH(effective_signer);  // Atlyginimas eina čia
+coinbase_script = P2WPKH(effective_signer);  // Pagal numatytuosius nustatymus atlyginimas eina čia
 
 // Bloko parašo
 signature = effective_signer_key.SignCompact(hash);  // Turi pasirašyti efektyviuoju pasirašytoju
@@ -693,7 +740,7 @@ signature = effective_signer_key.SignCompact(hash);  // Turi pasirašyti efektyv
 **Bloko validacija:**
 ```cpp
 // VerifyPoCXBlockCompactSignature (išplėstinė)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -701,7 +748,7 @@ if (pubkey_account != effective_signer) reject;
 **Pagrindinės savybės:**
 - Įrodymas visada turi originalų grafiko adresą
 - Parašas turi būti nuo efektyviojo pasirašytojo
-- Coinbase moka efektyviajam pasirašytojui
+- Coinbase pagal numatytuosius nustatymus moka efektyviajam pasirašytojui (neprivalomas `coinbase_outputs` paskirstymas, likutis efektyviajam pasirašytojui; konsensusas to netikrina)
 - Validacija naudoja priskyrimo būseną bloko aukštyje
 
 ---
@@ -713,7 +760,7 @@ if (pubkey_account != effective_signer) reject;
 **Standartinis Bitcoin P2P protokolas:**
 1. Nukaltas blokas pateiktas per `ProcessNewBlock()`
 2. Blokas validuotas ir pridėtas į grandinę
-3. Tinklo pranešimas: `GetMainSignals().BlockConnected()`
+3. Tinklo pranešimas: `m_options.signals->BlockConnected()`
 4. P2P sluoksnis transliuoja bloką kolegoms
 
 **Įgyvendinimas:** Standartinis Bitcoin Core net_processing
@@ -759,14 +806,15 @@ Gija B: cs_wallet → cs_main
 ```
 
 **Sprendimas:**
-1. **submit_nonce:** Jokio cs_main naudojimo
+1. **submit_nonce:** `cs_main` trumpam paimamas du kartus ir niekada nelaikomas įrodymo validacijos metu
    - `GetNewBlockContext()` tvarko užrakinimą viduje
+   - Antras trumpas paėmimas priskyrimo paieškai
    - Visa validacija prieš kalėjo pateikimą
 
 2. **Kalėjas:** Eilės pagrįsta architektūra
    - Viena darbuotojo gija (jokių gijų sujungimų)
    - Šviežias kontekstas kiekvienai prieigai
-   - Jokių įdėtų užraktų
+   - `cs_main` paimamas tik trumpoms viršūnės užklausoms ir niekada, kol laikomas `cs_wallet`
 
 3. **Piniginės tikrinimai:** Atliekami prieš brangias operacijas
    - Ankstyvasis atmetimas jei nėra rakto
@@ -785,7 +833,7 @@ Gija B: cs_wallet → cs_main
 **Vienas konteksto gavimas:**
 - Vienas `GetNewBlockContext()` iškvietimas kiekvienam pateikimui
 - Rezultatų podėlis keliems tikrinimams
-- Jokių pakartotinių cs_main užgrobimų
+- Dar vienas trumpas cs_main paėmimas (priskyrimo paieška RPC, viršūnės laikas kalėjuje)
 
 **Eilės efektyvumas:**
 - Lengvasvorė pateikimo struktūra
@@ -795,7 +843,7 @@ Gija B: cs_wallet → cs_main
 ### Pasenimo tvarkymas
 
 **"Paprastas" kalėjo dizainas:**
-- Jokių blockchain įvykių prenumeratų
+- Jokių validacijos sąsajos įvykių prenumeratų (vienintelis kabliukas - gynybinio kalimo atgalinio iškvietimo funkcija, iškviečiama iš antraštės validacijos)
 - Tingus validavimas kai reikia
 - Tylus pasenusių pateikimų atmetimas
 
@@ -805,8 +853,7 @@ Gija B: cs_wallet → cs_main
 - Atsparus ribiniams atvejams
 
 **Tvarkomi ribiniai atvejai:**
-- Aukščio pasikeitimai → atmesti
-- Generavimo parašo pasikeitimai → atmesti
+- Viršūnės maišos pasikeitimai (naujas blokas, naujas aukštis, naujas generavimo parašas) → atmesti
 - Bazinio tikslo pasikeitimai → perskaičiuoti terminą
 - Reorganizacijos → atstatyti kalimo būseną
 
@@ -894,8 +941,8 @@ kur:
 1. Generuoti scoop iš generavimo parašo ir aukščio
 2. Skaityti grafiko duomenis apskaičiuotam scoop
 3. Maišyti: `Shabal256Lite(scoop_data, generation_signature)`
-4. Testuoti mastelio lygius nuo min iki max
-5. Grąžinti geriausią rastą kokybę
+4. Sugeneruoti scoop deklaruotame mastelio lygyje (2^lygis bazinių nonce XOR)
+5. Grąžinti jo kokybę
 
 **Mastelio keitimas:**
 - Lygis X0: POC2 bazinė linija (teorinis)
@@ -914,10 +961,15 @@ kur:
 **Formulė:**
 ```
 vid_bazinis_tikslas = slenkantis_vidurkis(paskutiniai baziniai tikslai)
+faktinis_laiko_tarpas = apriboti(faktinis_laiko_tarpas, tikslinis_laiko_tarpas / 2, tikslinis_laiko_tarpas * 2)
 koregavimo_koef = faktinis_laiko_tarpas / tikslinis_laiko_tarpas
 naujas_bazinis_tikslas = vid_bazinis_tikslas * koregavimo_koef
 naujas_bazinis_tikslas = apriboti(naujas_bazinis_tikslas, min, max)
+naujas_bazinis_tikslas = min(naujas_bazinis_tikslas, pradinio_bloko_bazinis_tikslas)   // niekada lengviau nei pradiniame bloke
+naujas_bazinis_tikslas = max(naujas_bazinis_tikslas, 1)
 ```
+
+Blokas, einantis iškart po pradinio bloko, naudoja nepakeistą pradinio bloko bazinį tikslą.
 
 ---
 

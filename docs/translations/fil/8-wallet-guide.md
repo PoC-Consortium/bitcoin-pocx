@@ -71,11 +71,11 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 | Yunit | Satoshi | Display |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Mga Setting ng GUI**: Preferences → Display → Unit
+**Mga Setting ng GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -113,7 +113,7 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
    - Mainnet/Testnet: 30 block (~1 oras)
    - Regtest: 4 block (~8 minuto sa 120s na spacing)
 
-**Transaction Fee**: Default na 10× `minRelayFee` (nako-customize)
+**Transaction Fee**: Nakapirmi sa 10× `minRelayFee` sa GUI; tumatanggap ang mga RPC na `create_assignment` / `revoke_assignment` ng opsyonal na `fee_rate`
 
 **Istruktura ng Transaksyon**:
 - Input: UTXO mula sa plot address (nagpapatunay ng pagmamay-ari)
@@ -152,7 +152,7 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 
 **Layunin**: I-query ang kasalukuyang assignment state para sa anumang plot address.
 
-**Mga Kinakailangan**: Wala (read-only, hindi kailangan ang wallet)
+**Mga Kinakailangan**: Naka-load na wallet (read-only, hindi kailangan ng mga private key o pag-unlock). Kung walang wallet, gamitin ang `bitcoin-cli get_assignment`.
 
 **Mga Hakbang**:
 1. Piliin ang "Check Assignment Status" mode
@@ -187,18 +187,18 @@ Na-activate sa height: 12030
 ```
 REVOKING - Nakabinbin ang revocation
 Forging Address: pocx1qforger... (aktibo pa rin)
-Ginawa ang assignment sa height: 12000
+Ginawa ang assignment: 12000, na-activate: 12030
 Na-revoke sa height: 12300
-Magiging epektibo ang revocation sa height: 13020 (50 block ang natitira)
+Magiging epektibo ang revocation sa: 13020 (50 block ang natitira)
 ```
 
 **Red - REVOKED**
 ```
 REVOKED - Na-revoke ang assignment
 Dating naka-assign sa: pocx1qforger...
-Ginawa ang assignment sa height: 12000
+Ginawa ang assignment: 12000, na-activate: 12030
 Na-revoke sa height: 12300
-Naging epektibo ang revocation sa height: 13020
+Epektibo ang revocation: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Naging epektibo ang revocation sa height: 13020
 
 **Mga Detalye** (kapag nag-click):
 - Transaction ID
-- Plot address
-- Forging address (na-parse mula sa OP_RETURN)
-- Ginawa sa height
-- Activation height
+- Plot address ng assignment
+- Forging address ng assignment (na-parse mula sa OP_RETURN)
+- Activation height ng assignment ("Pending confirmation" hanggang makumpirma)
 - Transaction fee
 - Timestamp
 
@@ -234,8 +233,7 @@ Naging epektibo ang revocation sa height: 13020
 
 **Mga Detalye** (kapag nag-click):
 - Transaction ID
-- Plot address
-- Na-revoke sa height
+- Plot address ng revocation
 - Revocation effective height
 - Transaction fee
 - Timestamp
@@ -245,7 +243,7 @@ Naging epektibo ang revocation sa height: 13020
 **Mga Available na Filter**:
 - "All" (default, kasama ang mga assignment/revocation)
 - Saklaw ng petsa
-- Saklaw ng halaga
+- Minimum na halaga
 - Paghahanap ayon sa address
 - Paghahanap ayon sa transaction ID
 - Paghahanap ayon sa label (kung naka-label ang address)
@@ -273,9 +271,9 @@ Naging epektibo ang revocation sa height: 13020
 - 20-byte key hash
 
 **HINDI Sinusuportahan**:
-- P2PKH (legacy, nagsisimula sa "1")
-- P2SH (wrapped SegWit, nagsisimula sa "3")
-- P2TR (Taproot, nagsisimula sa "bc1p")
+- P2PKH (legacy, nagsisimula sa "b" sa mainnet)
+- P2SH (wrapped SegWit, nagsisimula sa "d" sa mainnet)
+- P2TR (Taproot, nagsisimula sa "pocx1p")
 
 **Rasyonal**: Ang mga PoCX block signature ay nangangailangan ng tiyak na witness v0 format para sa proof validation.
 
@@ -301,7 +299,7 @@ Naging epektibo ang revocation sa height: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Wallet locked" (mula sa RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (mula sa RPC)
 
 ---
 
@@ -401,7 +399,7 @@ server=1
 
 **Sanhi**: Ang wallet ay hindi nagmamay-ari ng address
 **Solusyon**:
-- I-import ang private key sa pamamagitan ng `importprivkey` RPC
+- I-import ang private key sa pamamagitan ng `importdescriptors` RPC (hal. isang `wpkh(<WIF>)` descriptor)
 - O gumamit ng ibang plot address na pag-aari ng wallet
 
 #### "Cannot create assignment: plot is in ... state"
@@ -412,21 +410,21 @@ server=1
 2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
 3. Create new assignment
 
-#### "Address format not supported"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Sanhi**: Hindi P2WPKH bech32 ang address
 **Solusyon**:
 - Gumamit ng mga address na nagsisimula sa "pocx1q" (mainnet) o "tpocx1q" (testnet)
 - Mag-generate ng bagong address kung kailangan: `getnewaddress "" "bech32"`
 
-#### "Transaction fee too low"
+#### "min relay fee not met"
 
 **Sanhi**: Congestion ng network mempool o masyadong mababa ang fee para sa relay
 **Solusyon**:
 - Pataasin ang fee rate parameter
 - Maghintay na ma-clear ang mempool
 
-#### "Assignment not yet active"
+#### "ASSIGNING - Assignment pending activation"
 
 **Sanhi**: Hindi pa lumipas ang activation delay
 **Solusyon**:
@@ -456,7 +454,7 @@ server=1
 2. **I-verify ang Pagmamay-ari ng Address**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Suriin: "iswatchonly": false, "ismine": true
+   # Suriin: "ismine": true, "solvable": true
    ```
 
 3. **Suriin ang Assignment Status**:
@@ -487,9 +485,8 @@ server=1
 - Tanging ang may-ari ng plot lamang ang maaaring gumawa/mag-revoke ng mga assignment
 
 **Backup**:
-- Regular na i-backup ang wallet (`dumpwallet` o `backupwallet`)
+- Regular na i-backup ang wallet (`backupwallet`)
 - I-store ang wallet.dat sa secure na lokasyon
-- I-record ang mga recovery phrase kung gumagamit ng HD wallet
 
 ### Pag-delegate ng Forging Address
 

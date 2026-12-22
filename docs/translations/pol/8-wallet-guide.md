@@ -71,11 +71,11 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 | Jednostka | Satoshi | Wyświetlanie |
 |-----------|---------|--------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Ustawienia GUI**: Preferencje → Wyświetlanie → Jednostka
+**Ustawienia GUI**: Ustawienia → Opcje… → Wyświetlanie → Jednostka pokazywana przy kwocie (macOS: Preferencje)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
    - Mainnet/Testnet: 30 bloków (~1 godzina)
    - Regtest: 4 bloki (~8 minut przy odstępie 120s)
 
-**Opłata transakcyjna**: Domyślnie 10× `minRelayFee` (konfigurowalna)
+**Opłata transakcyjna**: W GUI stała, 10× `minRelayFee`; RPC `create_assignment` / `revoke_assignment` przyjmują opcjonalny `fee_rate`
 
 **Struktura transakcji**:
 - Wejście: UTXO z adresu plotu (dowodzi własności)
@@ -153,7 +153,7 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 
 **Cel**: Zapytaj o aktualny stan przydziału dla dowolnego adresu plotu.
 
-**Wymagania**: Brak (tylko odczyt, portfel nie potrzebny)
+**Wymagania**: Załadowany portfel (tylko odczyt, klucze prywatne ani odblokowanie nie są potrzebne). Bez portfela użyj `bitcoin-cli get_assignment`.
 
 **Kroki**:
 1. Wybierz tryb "Sprawdź status przydziału"
@@ -188,18 +188,18 @@ Aktywowany na wysokości: 12030
 ```
 REVOKING - Cofnięcie oczekuje
 Adres kucia: pocx1qforger... (nadal aktywny)
-Przydział utworzony na wysokości: 12000
+Przydział utworzony: 12000, aktywowany: 12030
 Cofnięty na wysokości: 12300
-Cofnięcie wchodzi w życie na wysokości: 13020 (50 bloków pozostało)
+Cofnięcie wchodzi w życie na: 13020 (50 bloków pozostało)
 ```
 
 **Czerwony - REVOKED**
 ```
 REVOKED - Przydział cofnięty
 Poprzednio przydzielony do: pocx1qforger...
-Przydział utworzony na wysokości: 12000
+Przydział utworzony: 12000, aktywowany: 12030
 Cofnięty na wysokości: 12300
-Cofnięcie weszło w życie na wysokości: 13020
+Cofnięcie weszło w życie: 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Cofnięcie weszło w życie na wysokości: 13020
 
 **Szczegóły** (po kliknięciu):
 - ID transakcji
-- Adres plotu
-- Adres kucia (parsowany z OP_RETURN)
-- Utworzony na wysokości
-- Wysokość aktywacji
+- Adres plotu przydziału
+- Adres kucia przydziału (parsowany z OP_RETURN)
+- Wysokość aktywacji przydziału ("Oczekuje na potwierdzenie" do czasu potwierdzenia)
 - Opłata transakcyjna
 - Znacznik czasu
 
@@ -235,8 +234,7 @@ Cofnięcie weszło w życie na wysokości: 13020
 
 **Szczegóły** (po kliknięciu):
 - ID transakcji
-- Adres plotu
-- Cofnięty na wysokości
+- Adres plotu cofnięcia
 - Wysokość wejścia w życie cofnięcia
 - Opłata transakcyjna
 - Znacznik czasu
@@ -246,7 +244,7 @@ Cofnięcie weszło w życie na wysokości: 13020
 **Dostępne filtry**:
 - "Wszystkie" (domyślnie, zawiera przydziały/cofnięcia)
 - Zakres dat
-- Zakres kwot
+- Minimalna kwota
 - Szukaj po adresie
 - Szukaj po ID transakcji
 - Szukaj po etykiecie (jeśli adres ma etykietę)
@@ -274,9 +272,9 @@ Cofnięcie weszło w życie na wysokości: 13020
 - 20-bajtowy hash klucza
 
 **NIE obsługiwane**:
-- P2PKH (starsze, zaczynające się od "1")
-- P2SH (opakowany SegWit, zaczynający się od "3")
-- P2TR (Taproot, zaczynający się od "bc1p")
+- P2PKH (starsze, zaczynające się od "b" na mainnecie)
+- P2SH (opakowany SegWit, zaczynający się od "d" na mainnecie)
+- P2TR (Taproot, zaczynający się od "pocx1p")
 
 **Uzasadnienie**: Sygnatury bloków PoCX wymagają specyficznego formatu witness v0 do walidacji dowodów.
 
@@ -302,7 +300,7 @@ Cofnięcie weszło w życie na wysokości: 13020
 - "Brak monet na adresie plotu. Nie można udowodnić własności."
 - "Nie można tworzyć transakcji z portfela tylko do podglądu"
 - "Portfel niedostępny"
-- "Portfel zablokowany" (z RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (z RPC)
 
 ---
 
@@ -402,7 +400,7 @@ server=1
 
 **Przyczyna**: Portfel nie jest właścicielem adresu
 **Rozwiązanie**:
-- Zaimportuj klucz prywatny przez RPC `importprivkey`
+- Zaimportuj klucz prywatny przez RPC `importdescriptors` (np. deskryptor `wpkh(<WIF>)`)
 - Lub użyj innego adresu plotu będącego własnością portfela
 
 #### "Przydział już istnieje dla tego plotu"
@@ -413,21 +411,21 @@ server=1
 2. Poczekaj na opóźnienie cofnięcia (720 bloków testnet)
 3. Utwórz nowy przydział
 
-#### "Format adresu nie obsługiwany"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Przyczyna**: Adres nie jest P2WPKH bech32
 **Rozwiązanie**:
 - Używaj adresów zaczynających się od "pocx1q" (mainnet) lub "tpocx1q" (testnet)
 - Wygeneruj nowy adres jeśli potrzeba: `getnewaddress "" "bech32"`
 
-#### "Opłata transakcyjna za niska"
+#### "min relay fee not met"
 
 **Przyczyna**: Zatłoczenie mempoola sieci lub opłata za niska do przekazania
 **Rozwiązanie**:
 - Zwiększ parametr stawki opłaty
 - Poczekaj na opróżnienie mempoola
 
-#### "Przydział jeszcze nieaktywny"
+#### "ASSIGNING - Przydział oczekuje na aktywację"
 
 **Przyczyna**: Opóźnienie aktywacji jeszcze nie upłynęło
 **Rozwiązanie**:
@@ -462,7 +460,7 @@ server=1
 2. **Zweryfikuj własność adresu**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Sprawdź: "iswatchonly": false, "ismine": true
+   # Sprawdź: "ismine": true, "solvable": true
    ```
 
 3. **Sprawdź status przydziału**:
@@ -493,9 +491,8 @@ server=1
 - Tylko właściciel plotu może tworzyć/cofać przydziały
 
 **Kopia zapasowa**:
-- Regularnie twórz kopię portfela (`dumpwallet` lub `backupwallet`)
+- Regularnie twórz kopię portfela (`backupwallet`)
 - Przechowuj wallet.dat w bezpiecznej lokalizacji
-- Zapisz frazy odzyskiwania jeśli używasz portfela HD
 
 ### Delegacja adresu kucia
 

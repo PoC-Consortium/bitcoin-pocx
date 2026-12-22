@@ -21,28 +21,9 @@ Pilnīga atsauce Bitcoin-PoCX RPC komandām, ieskaitot kalnrūpniecības RPC, pi
 
 ## Konfigurācija
 
-### Kalnrūpniecības servera režīms
+### Kalnrūpniecības RPC
 
-**Karodziņš**: ``
-
-**Mērķis**: Iespējo RPC piekļuvi ārējiem kalnračiem izsaukt kalnrūpniecībai specifiskas RPC
-
-**Prasības**:
-- Nepieciešams, lai `submit_nonce` darbotos
-- Nepieciešams, lai kalšanas piešķīrumu dialogs būtu redzams Qt maciņā
-
-**Lietošana**:
-```bash
-# Komandrinda
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Drošības apsvērumi**:
-- Nav papildu autentifikācijas ārpus standarta RPC akreditācijas datiem
-- Kalnrūpniecības RPC ir ātruma ierobežotas pēc rindas jaudas
-- Joprojām nepieciešama standarta RPC autentifikācija
+`get_mining_info` vienmēr ir pieejama, ja kompilēts ar `ENABLE_POCX=ON`; `submit_nonce` papildus nepieciešams būvējums ar maciņa atbalstu (`ENABLE_WALLET`). Nepieciešama standarta RPC autentifikācija. Kalnrūpniecības RPC ir ātruma ierobežotas pēc rindas jaudas.
 
 **Implementācija**: `src/pocx/rpc/mining.cpp`
 
@@ -62,17 +43,26 @@ Pilnīga atsauce Bitcoin-PoCX RPC komandām, ieskaitot kalnrūpniecības RPC, pi
 **Atgriešanas vērtības**:
 ```json
 {
+  "blocks": 12344,                           // skaitlisks, pašreizējais bloka augstums
+  "currentblockweight": 4000,                // skaitlisks, neobligāts (pēdējais saliktais bloks)
+  "currentblocktx": 0,                       // skaitlisks, neobligāts (pēdējais saliktais bloks)
+  "pooledtx": 3,                             // skaitlisks, mempool darījumi
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // tīkla nosaukums
+  "signet_challenge": "5121...",             // hex, tikai signet
   "generation_signature": "abc123...",       // hex, 64 simboli
   "base_target": 36650387592,                // skaitlisks
   "height": 12345,                           // skaitlisks, nākamā bloka augstums
   "block_hash": "def456...",                 // hex, iepriekšējais bloks
   "target_quality": 18446744073709551615,    // uint64_max (visi risinājumi pieņemti)
   "minimum_compression_level": 1,            // skaitlisks
-  "target_compression_level": 2              // skaitlisks
+  "target_compression_level": 2,             // skaitlisks
+  "warnings": []                             // virkņu masīvs (tīkla un blokķēdes brīdinājumi)
 }
 ```
 
 **Lauku apraksti**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Vispārīgi mezgla lauki, tāpat kā Bitcoin Core `getmininginfo`
 - `generation_signature`: Deterministiska kalnrūpniecības entropija šim bloka augstumam
 - `base_target`: Pašreizējā grūtība (augstāka = vieglāk)
 - `height`: Bloka augstums, kuru kalnračiem jāmērķē
@@ -82,7 +72,7 @@ Pilnīga atsauce Bitcoin-PoCX RPC komandām, ieskaitot kalnrūpniecības RPC, pi
 - `target_compression_level`: Ieteicamā kompresija optimālai kalnrūpniecībai
 
 **Kļūdu kodi**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Mezgls joprojām sinhronizējas
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Mezgls importē vai pārindeksē blokus (netiek izmests parastas tīkla sinhronizācijas laikā)
 
 **Piemērs**:
 ```bash
@@ -105,11 +95,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (tieši 40 hex simboli = 20 baiti; adrese netiek pieņemta)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (virkne hex, obligāts) - Konta ID (tieši 40 hex simboli = 20 baiti; adrese netiek pieņemta)
+6. `seed` (virkne hex, obligāts) - Plotfaila sēkla (64 hex simboli = 32 baiti)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (masīvs, neobligāts) - Pūla izmaksu sadalījums `[{"address": "...", "amount_sat": n}, ...]`; atlikums (nesadalītā atlīdzība plus visas maksas) nonāk pie efektīvā parakstītāja. Ja izlaists = viena izvade efektīvajam parakstītājam
 
 **Atgriešanas vērtības** (veiksme):
 ```json
@@ -139,9 +130,10 @@ Nav `accepted` lauka. Noraidīšanas gadījumā RPC **ne**atgriež JSON objektu 
    - Bloks tiks izveidots automātiski forge_time laikā
 
 **Kļūdu kodi** (mesti kā `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Nederīgs formāts (account_id, seed) vai augstuma nesakritība (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Ģenerēšanas paraksta nesakritība vai pierādījuma validācija neizdevās
-- `RPC_INVALID_ADDRESS_OR_KEY`: Nav privātās atslēgas efektīvajam parakstītājam
+- `RPC_INVALID_PARAMETER`: Nederīgs formāts (account_id, seed), augstuma nesakritība (`"Invalid height: expected X, got Y"`), kompresijas līmenis ārpus [minimums, mērķis] vai nepareizi veidots `coinbase_outputs` ieraksts
+- `RPC_VERIFY_REJECTED`: Bloka jaucējvērtības nesakritība, ģenerēšanas paraksta nesakritība, bāzes mērķa nesakritība vai pierādījuma validācija neizdevās
+- `RPC_INVALID_ADDRESS_OR_KEY`: Nav privātās atslēgas efektīvajam parakstītājam vai nederīga adrese `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` ārpus diapazona `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Maciņš, kas tur efektīvā parakstītāja atslēgu, ir bloķēts (atbloķēt ar `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Iesniegumu rinda pilna
 - `RPC_INTERNAL_ERROR`: Neizdevās inicializēt PoCX plānotāju
@@ -153,6 +145,8 @@ Nav `accepted` lauka. Noraidīšanas gadījumā RPC **ne**atgriež JSON objektu 
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Piemērs**:
 ```bash
@@ -197,7 +191,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -211,7 +206,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -232,6 +228,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Atgriešanas vērtības** (gaidoša operācija mempool, pievienota jebkuram no iepriekšējiem):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` parādās tikai tad, ja `height` nav norādīts un mempool satur neapstiprinātu piešķīrumu vai atsaukšanu šim plotfailam. `type` ir `"assignment"` vai `"revocation"`; `forging_address` ir tikai piešķīrumam. Visi pārējie lauki joprojām atspoguļo apstiprināto stāvokli.
 
 **Piešķīrumu stāvokļi**:
 - `UNASSIGNED`: Piešķīrums neeksistē
@@ -295,8 +309,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Kļūdu kodi**:
 - `RPC_WALLET_NOT_FOUND`: Nav pieejams maciņš
 - `RPC_WALLET_UNLOCK_NEEDED`: Maciņš šifrēts un bloķēts
-- `RPC_WALLET_ERROR`: Darījuma izveide neizdevās
-- `RPC_INVALID_ADDRESS_OR_KEY`: Nederīgs adreses formāts
+- `RPC_WALLET_ERROR`: Darījuma izveide neizdevās (adrese nav P2WPKH, plotfaila adresē nav monētu, nepietiekami līdzekļi, maksas novērtēšana, parakstīšana)
+- `RPC_TRANSACTION_REJECTED`: Lokālais mempool noraidīja darījumu (piem., `plot-not-available-for-assignment`, `assignment-conflict`); maciņš to pamet (abandon), tāpēc plotfaila monēta atkal ir tērējama
+
+Ar `-walletbroadcast=0` darījums tiek tikai ierakstīts maciņā, netiek iesniegts, un mempool pārbaude netiek veikta.
 
 **Piemērs**:
 ```bash
@@ -340,7 +356,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Izvade: Atlikums atgriezts maciņā
 
 **Efekts**:
-- Stāvoklis nekavējoties pāriet uz REVOKING
+- Stāvoklis pāriet uz REVOKING, tiklīdz atsaukšana ir apstiprināta (līdz tam `get_assignment` to rāda kā `pending`)
 - Kalšanas adrese joprojām var kalst aizkaves periodā
 - Kļūst REVOKED pēc `nForgingRevocationDelay` blokiem
 - Plotfaila īpašnieks var kalst pēc atsaukšanas stāšanās spēkā
@@ -349,7 +365,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Kļūdu kodi**:
 - `RPC_WALLET_NOT_FOUND`: Nav pieejams maciņš
 - `RPC_WALLET_UNLOCK_NEEDED`: Maciņš šifrēts un bloķēts
-- `RPC_WALLET_ERROR`: Darījuma izveide neizdevās
+- `RPC_WALLET_ERROR`: Darījuma izveide neizdevās (adrese nav P2WPKH, plotfaila adresē nav monētu, nepietiekami līdzekļi, maksas novērtēšana, parakstīšana)
+- `RPC_TRANSACTION_REJECTED`: Lokālais mempool noraidīja darījumu (piem., `cannot-revoke-inactive`, `revocation-conflict`); maciņš to pamet (abandon), tāpēc plotfaila monēta atkal ir tērējama
+
+Ar `-walletbroadcast=0` darījums tiek tikai ierakstīts maciņā, netiek iesniegts, un mempool pārbaude netiek veikta.
 
 **Piemērs**:
 ```bash
@@ -358,7 +377,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Piezīmes**:
-- Idempotenta: var atsaukt pat ja nav aktīva piešķīruma
+- Atsaukt var tikai ASSIGNED plotfailu; jebkurā citā stāvoklī izsaukums beidzas ar kļūdu `RPC_TRANSACTION_REJECTED` un darījums tiek pamests
 - Nevar atcelt atsaukšanu, kad iesniegta
 
 **Implementācija**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -390,7 +409,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX pievienotie lauki**:
-- `time_since_last_block` (skaitlisks) - Sekundes kopš iepriekšējā bloka (aizstāj mediantime)
+- `time_since_last_block` (skaitlisks) - Sekundes kopš iepriekšējā bloka (pievienots līdzās mediantime)
 - `poc_time` (skaitlisks) - Laika līkumo kalšanas laiks sekundēs
 - `base_target` (skaitlisks) - PoCX grūtības bāzes mērķis
 - `generation_signature` (virkne hex) - Ģenerēšanas paraksts
@@ -401,11 +420,11 @@ bitcoin-cli getdifficulty
   - `compression` (skaitlisks) - Izmantotais mērogošanas līmenis
   - `quality` (skaitlisks) - Deklarētā kvalitātes vērtība
 - `pubkey` (virkne hex) - Bloka parakstītāja publiskā atslēga (33 baiti)
-- `signer_address` (virkne) - Bloka parakstītāja adrese
+- `signer_address` (virkne, neobligāts) - Bloka parakstītāja adrese (ir tikai tad, ja pubkey ir derīgs)
 - `signature` (virkne hex) - Bloka paraksts (65 baiti)
 
 **PoCX noņemtie lauki**:
-- `mediantime` - Noņemts (aizstāts ar time_since_last_block)
+- `nonce`, `bits`, `target` - Noņemti (PoW specifiski; `mediantime` ir saglabāts)
 
 **Piemērs**:
 ```bash
@@ -440,7 +459,7 @@ bitcoin-cli getblock <blockhash> 2  # detalizēts ar darījumu detaļām
 - `difficulty` - Izmanto PoCX aprēķinu (uz jaudu balstīts)
 
 **PoCX noņemtie lauki**:
-- `mediantime` - Noņemts
+- `bits`, `target` - Noņemti (PoW specifiski; `mediantime` ir saglabāts)
 
 **Piemērs**:
 ```bash
@@ -448,6 +467,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Implementācija**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX pievienotie lauki** (katram chainstate):
+- `base_target` (skaitlisks) - PoCX grūtības bāzes mērķis
+- `generation_signature` (virkne hex) - PoCX ģenerēšanas paraksts
+
+**PoCX noņemtie lauki**:
+- `bits`, `target` - Noņemti (PoW specifiski)
+
+**Implementācija**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX pievienotie lauki**:
+- `pocx_type` (virkne, neobligāts) - `assignment` vai `revocation`, ja darījums satur PoCX OP_RETURN marķieri; citādi lauka nav
+
+**Implementācija**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -488,7 +529,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **Alternatīva**: Izmantojiet `get_mining_info` (PoCX specifiska)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Statuss**: Pieejamas kā slēptas komandas (`generatetoaddress`, `generatetodescriptor`, `generateblock` darbojas regtest testēšanai; `generate` ir aizstājējs, kas vienmēr atgriež `RPC_METHOD_NOT_FOUND`, tāpat kā Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

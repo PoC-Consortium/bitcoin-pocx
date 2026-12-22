@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Adressepraefixer** (Base58):
-- PUBKEY_ADDRESS: `85` (adresser starter med 'P')
-- SCRIPT_ADDRESS: `90` (adresser starter med 'R')
+- PUBKEY_ADDRESS: `85` (adresser starter med 'b')
+- SCRIPT_ADDRESS: `90` (adresser starter med 'd')
 - SECRET_KEY: `128`
 
 **Bloktiming**:
@@ -233,13 +233,14 @@ Halvering 3:  1,25000000 BTC  (blokke 3150000 - 4199999)
 - **Ingen assignment**: Coinbase betaler plotadresse (proof.account_id)
 - **Med assignment**: Coinbase betaler forging-adresse (effektiv underskriver)
 
-**Outputformat**: Kun P2WPKH
-- Coinbase skal betale til bech32 SegWit v0-adresse
-- Genereret fra effektiv underskriverens offentlige nogle
+**Outputformat**: P2WPKH som standard
+- Standard: et enkelt P2WPKH-output (bech32 SegWit v0) til den effektive underskriver
+- Valgfri `coinbase_outputs`-fordeling (se `submit_nonce`): de angivne outputs betales forst, resten gar til den effektive underskriver
+- Handhaeves ikke af konsensus: blokvalideringen kontrollerer ikke coinbase-destinationen
 
 **Assignment-oplosning**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Skaleringsniveauer stiger efter **eksponentiel tidsplan** baseret pa halveringsi
 
 **Valideringsregler**:
 - Indsendte beviser skal have skaleringsniveau >= minimum
-- Beviser med skalering > mal accepteres, men er ineffektive
+- Beviser med skalering > mal: afvises (`bad-pocx-compression`); det accepterede interval er [minimum, mal]
 - Beviser under minimum: afvises (utilstraekkelig PoW)
 
 **Graensehentning**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoints
 
-**Genesis-checkpoint**: Altid blok 0
+**Checkpoints**: Ingen (Bitcoin Core v31-basen har ingen checkpoint-mekanisme)
 
-**Yderligere checkpoints**: Ingen konfigureret i oejeblikket
-
-**Fremtid**: Checkpoints vil blive tilfojet, efterhanden som mainnet skrider frem
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` og `defaultAssumeValid` er i ojeblikket ikke sat (nul) pa mainnet og testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Standardmappe
 
-**Placering**: `.bitcoin/` (samme som Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Placering**: `.bitcoin-pocx/` (adskilt fra Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` bruges, hvis den allerede findes)
 
 ### Mappeindhold
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 -- blocks/              # Blokdata
 |   -- blk*.dat        # Blokfiler
 |   -- rev*.dat        # Undo-data

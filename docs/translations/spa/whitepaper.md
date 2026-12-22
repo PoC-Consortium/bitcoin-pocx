@@ -209,17 +209,17 @@ La prueba incrusta toda la información relevante para el consenso que los valid
 
 ### 4.2 Cadena de firma de generación
 
-La firma de generación proporciona la impredecibilidad requerida para la minería segura de Prueba de Capacidad. Cada bloque deriva su firma de generación de la firma y el firmante del bloque anterior, asegurando que los mineros no puedan anticipar futuros desafíos o precomputar regiones ventajosas de parcela:
+La firma de generación proporciona la impredecibilidad requerida para la minería segura de Prueba de Capacidad. Cada bloque deriva su firma de generación de la firma de generación y la cuenta de parcela del bloque anterior, asegurando que los mineros no puedan anticipar futuros desafíos o precomputar regiones ventajosas de parcela:
 
-`firmaGeneración[n] = SHA256(firmaGeneración[n-1] || pubkey_minero[n-1])`
+`generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Esto produce una secuencia de valores de entropía criptográficamente fuertes y dependientes del minero. Debido a que la clave pública de un minero es desconocida hasta que se publica el bloque anterior, ningún participante puede predecir futuras selecciones de scoop. Esto previene la precomputación selectiva o el graficado estratégico y asegura que cada bloque introduzca trabajo de minería genuinamente fresco.
+Donde `account_id` es la cuenta de parcela registrada en la prueba del bloque anterior: el HASH160 de 20 bytes de la clave pública del propietario de la parcela, independiente de cualquier asignación de forjado. Esto produce una secuencia de valores de entropía criptográficamente fuertes y dependientes del minero. Debido a que el ID de cuenta de un minero es desconocido hasta que se publica el bloque anterior, ningún participante puede predecir futuras selecciones de scoop. Esto previene la precomputación selectiva o el graficado estratégico y asegura que cada bloque introduzca trabajo de minería genuinamente fresco.
 
 ### 4.3 Proceso de forjado
 
 La minería en PoCX consiste en transformar datos almacenados en una prueba impulsada enteramente por la firma de generación. Aunque el proceso es determinista, la impredecibilidad de la firma asegura que los mineros no puedan prepararse de antemano y deban acceder repetidamente a sus parcelas almacenadas.
 
-**Derivación del desafío (selección de scoop):** El minero hashea la firma de generación actual con la altura del bloque para obtener un índice de scoop en el rango 0-4095. Este índice determina qué segmento de 64 bytes de cada nonce almacenado participa en la prueba. Debido a que la firma de generación depende del firmante del bloque anterior, la selección de scoop se conoce solo en el momento de la publicación del bloque.
+**Derivación del desafío (selección de scoop):** El minero hashea la firma de generación actual con la altura del bloque para obtener un índice de scoop en el rango 0-4095. Este índice determina qué segmento de 64 bytes de cada nonce almacenado participa en la prueba. Debido a que la firma de generación depende de la cuenta de parcela del bloque anterior, la selección de scoop se conoce solo en el momento de la publicación del bloque.
 
 **Evaluación de prueba (cálculo de calidad):** Para cada nonce en una parcela, el minero recupera el scoop seleccionado y lo hashea junto con la firma de generación para obtener una calidad, un valor de 64 bits cuya magnitud determina la competitividad del minero. Una calidad más baja corresponde a una mejor prueba.
 
@@ -245,13 +245,13 @@ PoCX regula la producción de bloques usando el objetivo base, una medida de dif
 
 Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
 
-El ajuste sigue dos restricciones guía: **Gradualidad**, los cambios por bloque están acotados (±20% máximo) para evitar oscilaciones o manipulación; **Endurecimiento**, el objetivo base no puede exceder su valor del génesis, previniendo que la red alguna vez baje la dificultad por debajo de las suposiciones de seguridad originales.
+El ajuste sigue dos restricciones guía: **Gradualidad**, el intervalo de tiempo medido se limita a entre la mitad y el doble de su objetivo, y los cambios por bloque están acotados (±20% máximo) para evitar oscilaciones o manipulación; **Endurecimiento**, el objetivo base no puede exceder su valor del génesis, previniendo que la red alguna vez baje la dificultad por debajo de las suposiciones de seguridad originales.
 
 ### 4.6 Validez de bloque
 
 Un bloque en PoCX es válido cuando presenta una prueba verificable derivada de almacenamiento consistente con el estado de consenso. Los validadores recomputan independientemente la selección de scoop, derivan la calidad esperada del nonce enviado y los metadatos de parcela, aplican la transformación de flexión temporal y confirman que el minero era elegible para forjar el bloque en el tiempo declarado.
 
-Específicamente, un bloque válido requiere: el plazo ha expirado desde el bloque padre; la calidad enviada coincide con la calidad computada para la prueba; el nivel de escalado cumple el mínimo de la red; la firma de generación coincide con el valor esperado; el objetivo base coincide con el valor esperado; la firma del bloque proviene del firmante efectivo; y el coinbase paga a la dirección del firmante efectivo.
+Específicamente, un bloque válido requiere: el plazo ha expirado desde el bloque padre; la calidad enviada coincide con la calidad computada para la prueba; el nivel de escalado se encuentra dentro del rango aceptado (el mínimo de la red o un nivel por encima); la firma de generación coincide con el valor esperado; el objetivo base coincide con el valor esperado; y la firma del bloque proviene del firmante efectivo. El destino del coinbase no forma parte de estas reglas: por defecto, el nodo forjador paga una única salida al firmante efectivo, y un pool puede en su lugar especificar un reparto de pagos cuyo resto va al firmante efectivo.
 
 ---
 
@@ -261,9 +261,9 @@ Específicamente, un bloque válido requiere: el plazo ha expirado desde el bloq
 
 Las asignaciones de forjado permiten a los propietarios de parcelas delegar autoridad de forjado de bloques sin nunca renunciar a la propiedad de sus parcelas. Este mecanismo permite minería en pool y configuraciones de almacenamiento en frío mientras preserva las garantías de seguridad de PoCX.
 
-En la minería en pool, los propietarios de parcelas pueden autorizar a un pool a forjar bloques en su nombre. El pool ensambla bloques y distribuye recompensas, pero nunca obtiene custodia sobre las parcelas mismas. La delegación es reversible en cualquier momento, y los propietarios de parcelas permanecen libres de dejar un pool o cambiar configuraciones sin volver a graficar.
+En la minería en pool, los propietarios de parcelas pueden autorizar a un pool a forjar bloques en su nombre. El pool ensambla bloques y distribuye recompensas, pero nunca obtiene custodia sobre las parcelas mismas. La delegación es reversible una vez que la asignación está activa, y los propietarios de parcelas permanecen libres de dejar un pool o cambiar configuraciones sin volver a graficar.
 
-Las asignaciones también soportan una separación limpia entre claves frías y calientes. La clave privada que controla la parcela puede permanecer fuera de línea, mientras que una clave de forjado separada, almacenada en una máquina en línea, produce bloques. Un compromiso de la clave de forjado por tanto compromete solo la autoridad de forjado, no la propiedad. La parcela permanece segura y la asignación puede ser revocada, cerrando la brecha de seguridad inmediatamente.
+Las asignaciones también soportan una separación limpia entre claves frías y calientes. La clave privada que controla la parcela puede permanecer fuera de línea, mientras que una clave de forjado separada, almacenada en una máquina en línea, produce bloques. Un compromiso de la clave de forjado por tanto compromete solo la autoridad de forjado, no la propiedad. La parcela permanece segura y la asignación puede ser revocada, lo que pone fin a la autoridad de la clave de forjado una vez transcurrido el retardo de revocación.
 
 Las asignaciones de forjado proporcionan así flexibilidad operacional mientras mantienen el principio de que el control sobre la capacidad almacenada nunca debe transferirse a intermediarios.
 
@@ -279,11 +279,11 @@ El estado de asignación se mantiene en una estructura de capa de consenso paral
 
 ### 5.3 Reglas de validación
 
-Para cada bloque, los validadores determinan el firmante efectivo, la dirección que debe firmar el bloque y recibir la recompensa de coinbase. Este firmante depende únicamente del estado de asignación a la altura del bloque.
+Para cada bloque, los validadores determinan el firmante efectivo, la dirección que debe firmar el bloque y que recibe la recompensa de coinbase por defecto. Este firmante depende únicamente del estado de asignación a la altura del bloque.
 
 Si no existe asignación o la asignación aún no ha completado su fase de activación, el propietario de la parcela permanece como el firmante efectivo. Una vez que una asignación se vuelve activa, la dirección de forjado asignada debe firmar. Durante la revocación, la dirección de forjado continúa firmando hasta que el retardo de revocación expira. Solo entonces la autoridad regresa al propietario de la parcela.
 
-Los validadores hacen cumplir que la firma del bloque es producida por el firmante efectivo, que el coinbase paga a la misma dirección, y que todas las transiciones siguen los retardos prescritos de activación y revocación. Solo el propietario de la parcela puede crear o revocar asignaciones; las claves de forjado no pueden modificar o extender sus propios permisos.
+Los validadores hacen cumplir que la firma del bloque es producida por el firmante efectivo y que todas las transiciones siguen los retardos prescritos de activación y revocación. El destino del coinbase no se impone por consenso: por defecto, el nodo forjador paga una única salida al firmante efectivo, y un reparto de pagos opcional puede indicar salidas adicionales, yendo cualquier resto al firmante efectivo. Solo el propietario de la parcela puede crear o revocar asignaciones; las claves de forjado no pueden modificar o extender sus propios permisos.
 
 Las asignaciones de forjado por tanto introducen delegación flexible sin introducir confianza. La propiedad de la capacidad subyacente siempre permanece criptográficamente anclada al propietario de la parcela, mientras que la autoridad de forjado puede ser delegada, rotada o revocada a medida que evolucionan las necesidades operacionales.
 
@@ -310,7 +310,7 @@ La columna del multiplicador se expresa respecto a la línea base **POC2** sin e
 
 Los mineros pueden opcionalmente preparar parcelas que excedan el mínimo actual por un nivel, permitiéndoles planificar con anticipación y evitar actualizaciones inmediatas cuando la red transiciona a la siguiente época. Este paso opcional no confiere ventaja adicional en términos de probabilidad de bloque; simplemente permite una transición operacional más suave.
 
-Los bloques que contienen pruebas por debajo del nivel mínimo de escalado para su altura se consideran inválidos. Los validadores verifican el nivel de escalado declarado en la prueba contra el requisito actual de la red durante la validación de consenso, asegurando que todos los mineros participantes cumplan las expectativas de seguridad en evolución.
+Los bloques que contienen pruebas por debajo del nivel mínimo de escalado para su altura, o más de un nivel por encima de él, se consideran inválidos. Los validadores verifican el nivel de escalado declarado en la prueba contra el requisito actual de la red durante la validación de consenso, asegurando que todos los mineros participantes cumplan las expectativas de seguridad en evolución.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX separa las operaciones críticas de consenso de las tareas intensivas en re
 
 ### 7.1 Interfaz RPC de minería
 
-Los mineros interactúan con el nodo a través de un conjunto mínimo de llamadas RPC. El RPC get_mining_info proporciona la altura actual del bloque, firma de generación, objetivo base, plazo objetivo y el rango aceptable de niveles de escalado de parcela. Usando esta información, los mineros computan nonces candidatos. El RPC submit_nonce permite a los mineros enviar una solución propuesta, incluyendo el identificador de parcela, índice de nonce, nivel de escalado y cuenta del minero. El nodo evalúa el envío y responde con el plazo computado si la prueba es válida.
+Los mineros interactúan con el nodo a través de un conjunto mínimo de llamadas RPC. El RPC get_mining_info proporciona la altura actual del bloque, firma de generación, objetivo base, calidad objetivo, el hash de la punta actual de la cadena y el rango aceptable de niveles de escalado de parcela. Usando esta información, los mineros computan nonces candidatos. El RPC submit_nonce permite a los mineros enviar una solución propuesta, incluyendo el identificador de parcela, índice de nonce, nivel de escalado y cuenta del minero. El nodo evalúa el envío y responde con la calidad computada y el plazo con flexión temporal si la prueba es válida.
 
 ### 7.2 Programador de forjado
 
-El nodo mantiene un programador de forjado, que rastrea los envíos entrantes y retiene solo la mejor solución para cada altura de bloque. Los nonces enviados se ponen en cola con protecciones incorporadas contra la inundación de envíos o ataques de denegación de servicio. El programador espera hasta que el plazo calculado expire o llegue una solución superior, momento en el cual ensambla un bloque, lo firma usando la clave de forjado efectiva y lo publica a la red.
+El nodo mantiene un programador de forjado, que rastrea los envíos entrantes y retiene solo la mejor solución para la punta actual de la cadena. Los nonces enviados se ponen en cola con protecciones incorporadas contra la inundación de envíos o ataques de denegación de servicio. El programador espera hasta que el plazo calculado expire o llegue una solución superior, momento en el cual ensambla un bloque, lo firma usando la clave de forjado efectiva y lo publica a la red.
 
 ### 7.3 Forjado defensivo
 
@@ -356,7 +356,7 @@ Finalmente, los ataques de capacidad son mucho más difíciles de alquilar que l
 
 La temporización juega un papel más crítico en la Prueba de Capacidad que en la Prueba de Trabajo. En PoW, las marcas de tiempo principalmente influyen en el ajuste de dificultad; en PoC, determinan si el plazo de un minero ha expirado y por tanto si un bloque es elegible para forjado. Los plazos se miden relativos a la marca de tiempo del bloque padre, pero el reloj local de un nodo se usa para juzgar si un bloque entrante está demasiado en el futuro. Por esta razón PoCX hace cumplir una tolerancia de marca de tiempo estricta: los bloques no pueden desviarse más de 15 segundos del reloj local del nodo (comparado con la ventana de 2 horas de Bitcoin). Este límite funciona en ambas direcciones: los bloques muy en el futuro son rechazados, y los nodos con relojes lentos pueden rechazar incorrectamente bloques entrantes válidos.
 
-Los nodos deberían por tanto sincronizar sus relojes usando NTP o una fuente de tiempo equivalente. PoCX evita deliberadamente depender de fuentes de tiempo internas de la red para prevenir que los atacantes manipulen el tiempo de red percibido. Los nodos monitorean su propia deriva y emiten advertencias si el reloj local comienza a divergir de las marcas de tiempo de bloques recientes.
+Los nodos deberían por tanto sincronizar sus relojes usando NTP o una fuente de tiempo equivalente. PoCX evita deliberadamente depender de fuentes de tiempo internas de la red para prevenir que los atacantes manipulen el tiempo de red percibido. Los nodos monitorean su propia deriva y emiten una advertencia si el reloj local difiere en más de 10 segundos de la mediana de los relojes de sus pares; esta comparación es meramente orientativa y nunca ajusta el tiempo usado para la validación.
 
 La aceleración del reloj, ejecutar un reloj local rápido para forjar ligeramente antes, proporciona solo beneficio marginal. Dentro de la tolerancia permitida, el forjado defensivo (Sección 7.3) asegura que un minero con una mejor solución publicará inmediatamente al ver un bloque temprano inferior. Un reloj rápido solo ayuda a un minero a publicar una solución ya ganadora unos segundos antes; no puede convertir una prueba inferior en ganadora.
 

@@ -26,9 +26,9 @@ Este documento describe el sistema de asignación de forjado PoCX **implementado
 
 ```
 Entradas:
-  [0]: Cualquier UTXO controlado por el propietario de la parcela (demuestra propiedad + paga comisiones)
-       Debe estar firmado con la clave privada del propietario de la parcela
-  [1+]: Entradas adicionales opcionales para cobertura de comisiones
+  Al menos una entrada debe gastar una salida P2WPKH de la dirección de parcela,
+  firmada con SIGHASH_ALL simple (demuestra propiedad + paga comisiones).
+  La cartera coloca esta entrada en primer lugar; otras entradas pueden cubrir comisiones.
 
 Salidas:
   [0]: OP_RETURN (marcador POCX + dirección de parcela + dirección de forjado)
@@ -45,9 +45,9 @@ Salidas:
 
 ```
 Entradas:
-  [0]: Cualquier UTXO controlado por el propietario de la parcela (demuestra propiedad + paga comisiones)
-       Debe estar firmado con la clave privada del propietario de la parcela
-  [1+]: Entradas adicionales opcionales para cobertura de comisiones
+  Al menos una entrada debe gastar una salida P2WPKH de la dirección de parcela,
+  firmada con SIGHASH_ALL simple (demuestra propiedad + paga comisiones).
+  La cartera coloca esta entrada en primer lugar; otras entradas pueden cubrir comisiones.
 
 Salidas:
   [0]: OP_RETURN (marcador XCOP + dirección de parcela)
@@ -71,7 +71,7 @@ Salidas:
 
 - Transacciones estándar de Bitcoin (sin cambios de protocolo)
 - Las salidas OP_RETURN son demostrablemente no gastables (nunca añadidas al conjunto UTXO)
-- Propiedad de parcela demostrada por firma en entrada[0] desde la dirección de parcela
+- Propiedad de parcela demostrada por una firma SIGHASH_ALL en cualquier entrada que gaste desde la dirección de parcela
 - Bajo costo (~200 bytes, típicamente <0.0001 BTC de comisión)
 - La cartera selecciona automáticamente el UTXO más grande de la dirección de parcela para demostrar propiedad
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ Prefijo 'C': COutPoint → Coin
 │
 └─ Estado de asignación (adiciones PoCX)
-   └─ Prefijo 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ Prefijo 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Historial completo: todas las asignaciones por parcela a lo largo del tiempo
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Verificar estado de parcela (debe ser UNASSIGNED o REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Como máximo una asignación por parcela por bloque
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Crear nueva asignación
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Como máximo una revocación por parcela por bloque, y ninguna para una
+            // parcela asignada en el mismo bloque
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Almacenar estado anterior para deshacer
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Verificar que al menos una entrada está firmada por el propietario de la parcela
+    // Verificar que al menos una entrada está firmada por el propietario de la parcela con SIGHASH_ALL simple
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // El testigo P2WPKH es <signature> <pubkey>; el último byte de la firma
+            // es el tipo de hash. La validación de script comprueba la firma en sí.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Solo `SIGHASH_ALL` simple autoriza el marcador: `NONE` y `SINGLE` no comprometen la salida OP_RETURN, y `ALL|ANYONECANPAY` se excluye como regla deliberadamente más estricta.
 
 **Implementación:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Las asignaciones y revocaciones tienen retardos de activación configurables par
 
 ```cpp
 // Parámetros de consenso (configurables por red)
-// Ejemplo: 30 bloques = ~1 hora con tiempo de bloque de 2 minutos
-consensus.nForgingAssignmentDelay;   // Retardo de activación de asignación
-consensus.nForgingRevocationDelay;   // Retardo de activación de revocación
+// Valores de mainnet/testnet (tiempo de bloque de 2 minutos); regtest usa 4 y 8
+consensus.nForgingAssignmentDelay = 30;    // Retardo de activación de asignación (~1 hora)
+consensus.nForgingRevocationDelay = 720;   // Retardo de activación de revocación (~1 día)
 ```
 
 **Transiciones de estado:**
@@ -288,17 +306,25 @@ Realizadas en `src/validation.cpp` con acceso completo al estado de la cadena y 
 
 #### Validación de asignación
 
-1. **Propiedad de parcela:** La transacción debe estar firmada por el propietario de la parcela
+1. **Propiedad de parcela:** La transacción debe estar firmada por el propietario de la parcela (SIGHASH_ALL simple)
 2. **Estado de parcela:** La parcela debe ser UNASSIGNED (0) o REVOKED (4)
-3. **Conflictos de mempool:** Ninguna otra asignación para esta parcela en mempool (gana el primero visto)
+3. **Conflictos de mempool:** Ninguna otra asignación para esta parcela en mempool (`assignment-conflict`), salvo que esta transacción la reemplace mediante RBF
 
 #### Validación de revocación
 
-1. **Propiedad de parcela:** La transacción debe estar firmada por el propietario de la parcela
+1. **Propiedad de parcela:** La transacción debe estar firmada por el propietario de la parcela (SIGHASH_ALL simple)
 2. **Asignación activa:** La parcela debe estar en estado ASSIGNED (2) únicamente
-3. **Conflictos de mempool:** Ninguna otra revocación para esta parcela en mempool
+3. **Conflictos de mempool:** Ninguna otra revocación para esta parcela en mempool (`revocation-conflict`), salvo que esta transacción la reemplace mediante RBF
+
+Las transacciones de asignación y revocación construidas por la cartera señalizan RBF, de modo que a una transacción atascada se le puede subir la comisión. Los paquetes se comprueban de la misma forma: dos transacciones de un mismo paquete no pueden apuntar a la misma parcela (`package-assignment-conflict`).
 
 **Implementación:** `src/validation.cpp:PreChecks()`
+
+### Expulsión del mempool
+
+Después de conectar un bloque o de completarse una reorganización, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` expulsa las transacciones de asignación y revocación cuyo estado de parcela ya no las permite en la siguiente altura (por ejemplo, una segunda asignación para una parcela que acaba de asignarse en el bloque).
+
+**Implementación:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Flujo de validación
 
@@ -363,50 +389,25 @@ La validación de bloques permanece como autoridad para el consenso.
 Cuando se llama a `view.Flush()` durante la conexión de bloques:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Escribir cambios de monedas a base
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Escribir cambios de asignación atómicamente
-    if (fOk && !dirtyPlots.empty()) {
-        // Recopilar asignaciones sucias
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Escribir a base de datos
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Recopilar las filas de asignación de todas las parcelas sucias
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Una sola llamada entrega monedas, escrituras de asignación y lápidas a la vista base
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite lanza una excepción si falla, así que llegar aquí significa que la escritura se confirmó
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Escritura por lotes en base de datos
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Lote único de LevelDB
-
-    // 1. Marcar estado de transición
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Escribir todos los cambios de monedas
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Marcar estado consistente
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. COMMIT ATÓMICO
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Asignaciones escritas por separado pero en mismo contexto de transacción de base de datos
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Marcar estado de transición
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Escribir todos los cambios de monedas (los vaciados grandes se dividen en varios lotes)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Añadir los cambios de asignación al lote final
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Marcar estado consistente
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (lanza una excepción si falla)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // conjunto de claves de fila (plot, height, txid)
+{
+    // Escribir filas de historial, omitiendo las filas que están a punto de borrarse
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Borrar las filas marcadas con lápida; cada lápida nombra su fila física
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementación:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementación:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Garantías de atomicidad
 
-**Lo que es atómico:**
-- Todos los cambios de monedas dentro de un bloque se escriben atómicamente
-- Todos los cambios de asignación dentro de un bloque se escriben atómicamente
-- La base de datos permanece consistente ante caídas
-
-**Limitación actual:**
-- Monedas y asignaciones se escriben en operaciones de lote LevelDB **separadas**
-- Ambas operaciones ocurren durante `view.Flush()`, pero no en una sola escritura atómica
-- En la práctica: Ambos lotes se completan en rápida sucesión antes del fsync de disco
-- El riesgo es mínimo: Ambos necesitarían reproducirse desde el mismo bloque durante recuperación de caída
-
-**Nota:** Esto difiere del plan de arquitectura original que requería un solo lote unificado. La implementación actual usa dos lotes pero mantiene consistencia a través de los mecanismos de recuperación de caída existentes de Bitcoin Core (marcador DB_HEAD_BLOCKS).
+- Las escrituras y borrados de asignaciones van en el lote final de monedas y se confirman atómicamente junto con el marcador `DB_BEST_BLOCK`
+- Monedas y asignaciones nunca se escriben en operaciones separadas
+- Si un vaciado se interrumpe, la recuperación de caída `DB_HEAD_BLOCKS` de Bitcoin Core reproduce los bloques afectados, reconstruyendo tanto las monedas como las asignaciones a partir de los datos de bloque (`ApplyAssignmentEffectsForReplay` en `src/pocx/assignments/replay.cpp`)
 
 ## Manejo de reorganizaciones
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Cachés de asignación
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // parcela → filas de asignación pendientes
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Rastrear parcelas modificadas
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Rastrear eliminaciones
-    mutable size_t cachedAssignmentsUsage{0};  // Rastreo de memoria
+    mutable DeletedAssignmentsSet deletedAssignments;      // Lápidas: filas (plot, height, txid) a borrar en el vaciado
+    mutable size_t cachedAssignmentsUsage{0};              // Rastreo de memoria
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Cancelar una lápida para la misma fila física (tx minada de nuevo a la misma altura)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Quitar la fila de pendingAssignments si está presente
+        // 2. Marcar con lápida cada fila ya vaciada con este txid mediante su clave física
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Registrar una advertencia si la asignación no se encontró en ninguno de los dos sitios
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Reemplazar en su sitio una fila pendiente existente para este txid (mantiene una
+        // fila por parcela y txid); añadir al final solo si no hay ninguna
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Devuelve el estado actual de asignación para una dirección de parcela:
+Devuelve el estado de asignación confirmado para una dirección de parcela, en la punta actual o en la altura opcional `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Devuelve el estado actual de asignación para una dirección de parcela:
 }
 ```
 
+- Una asignación revocada informa además `revocation_txid`, `revocation_height` y `revocation_effective_height`
+- Una parcela sin asignación devuelve `has_assignment: false`, `state: "UNASSIGNED"` y un `forging_address` vacío
+- Cuando se omite `height` y el mempool contiene una asignación o revocación sin confirmar para la parcela, se añade un objeto `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` solo para asignaciones). Todos los demás campos siguen siendo la vista confirmada.
+
 **Implementación:** `src/pocx/rpc/assignments.cpp`
 
 ### Comandos de cartera (cartera requerida)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Crea una transacción de asignación:
 - Selecciona automáticamente el UTXO más grande de la dirección de parcela para demostrar propiedad
-- Construye transacción con OP_RETURN + salida de cambio
+- Construye transacción con OP_RETURN + salida de cambio (el cambio se omite si fuera polvo)
 - Firma con la clave del propietario de la parcela
 - Difunde a la red
+
+Devuelve `txid`, `hex`, `plot_address` y `forging_address`. El `fee_rate` opcional se expresa en BTCX/kvB.
 
 **Implementación:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Crea una transacción de revocación:
 - Selecciona automáticamente el UTXO más grande de la dirección de parcela para demostrar propiedad
-- Construye transacción con OP_RETURN + salida de cambio
+- Construye transacción con OP_RETURN + salida de cambio (el cambio se omite si fuera polvo)
 - Firma con la clave del propietario de la parcela
 - Difunde a la red
 
+Devuelve `txid`, `hex` y `plot_address`.
+
 **Implementación:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Transacciones rechazadas
+
+Si el mempool local no acepta la transacción (por ejemplo `plot-not-available-for-assignment`, `cannot-revoke-inactive` o un conflicto de mempool), ambos comandos fallan con `RPC_TRANSACTION_REJECTED` y la cartera abandona la transacción, de modo que sus entradas vuelven a ser gastables y no se reenvía más adelante. Con `-walletbroadcast=0` la transacción solo se registra en la cartera y no se realiza ninguna comprobación.
 
 ### Creación de transacción de cartera
 
@@ -653,18 +660,18 @@ El proceso de creación de transacción de cartera:
 
 ```cpp
 1. Parsear y validar direcciones (deben ser P2WPKH bech32)
-2. Encontrar el UTXO más grande de la dirección de parcela (demuestra propiedad)
-3. Crear transacción temporal con salida ficticia
-4. Firmar transacción (obtener tamaño preciso con datos de testigo)
-5. Reemplazar salida ficticia con OP_RETURN
-6. Ajustar comisiones proporcionalmente según cambio de tamaño
-7. Re-firmar transacción final
-8. Difundir a la red
+2. Construir la salida OP_RETURN
+3. Resolver la tasa de comisión; solo se usan monedas confirmadas
+4. Empezar con el UTXO más grande de la dirección de parcela (demuestra propiedad)
+5. Añadir más entradas de la parcela y luego otras entradas de la cartera hasta cubrir la comisión
+6. Añadir una salida de cambio, o prescindir del cambio si este fuera polvo
+7. Firmar una sola vez con SIGHASH_ALL
+8. El RPC confirma (commit) y difunde la transacción
 ```
 
 **Información clave:** La cartera debe gastar desde la dirección de parcela para demostrar propiedad, por lo que automáticamente fuerza la selección de monedas desde esa dirección.
 
-**Implementación:** `src/pocx/assignments/transactions.cpp`
+**Implementación:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Estructura de archivos
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/repetición de efectos de asignación
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (ruta de reorg)
     │   ├── transactions.h         # API de creación de transacción de cartera
-    │   └── transactions.cpp       # Funciones de cartera create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Comandos RPC de nodo (sin cartera)
@@ -731,19 +738,6 @@ Donde n = número de asignaciones para una parcela (típicamente pequeño, < 10)
 
 ## Limitaciones actuales y trabajo futuro
 
-### Limitación de atomicidad
-
-**Actual:** Monedas y asignaciones se escriben en lotes LevelDB separados durante `view.Flush()`
-
-**Impacto:** Riesgo teórico de inconsistencia si ocurre caída entre lotes
-
-**Mitigación:**
-- Ambos lotes se completan rápidamente antes del fsync
-- La recuperación de caída de Bitcoin Core usa el marcador DB_HEAD_BLOCKS
-- En la práctica: Nunca observado en pruebas
-
-**Mejora futura:** Unificar en una sola operación de lote LevelDB
-
 ### Poda de historial de asignaciones
 
 **Actual:** Todas las asignaciones se almacenan indefinidamente
@@ -777,22 +771,23 @@ Donde n = número de asignaciones para una parcela (típicamente pequeño, < 10)
 
 ### Reglas de creación de asignación
 
-1. **Propiedad:** La transacción debe estar firmada por el propietario de la parcela
+1. **Propiedad:** La transacción debe estar firmada por el propietario de la parcela (entrada P2WPKH de la dirección de parcela, SIGHASH_ALL simple)
 2. **Estado:** La parcela debe estar en estado UNASSIGNED o REVOKED
 3. **Formato:** OP_RETURN válido con marcador POCX + 2x direcciones de 20 bytes
-4. **Unicidad:** Una asignación activa por parcela a la vez
+4. **Unicidad:** Una asignación activa por parcela a la vez, y como máximo una asignación por parcela por bloque
 
 ### Reglas de revocación
 
-1. **Propiedad:** La transacción debe estar firmada por el propietario de la parcela
-2. **Existencia:** La asignación debe existir y no estar ya revocada
+1. **Propiedad:** La transacción debe estar firmada por el propietario de la parcela (entrada P2WPKH de la dirección de parcela, SIGHASH_ALL simple)
+2. **Estado:** La parcela debe estar en estado ASSIGNED (no ASSIGNING, REVOKING ni REVOKED)
 3. **Formato:** OP_RETURN válido con marcador XCOP + dirección de 20 bytes
+4. **Unicidad:** Como máximo una revocación por parcela por bloque, y ninguna para una parcela asignada en el mismo bloque
 
 ### Reglas de activación
 
 - **Activación de asignación:** `assignment_height + nForgingAssignmentDelay`
 - **Activación de revocación:** `revocation_height + nForgingRevocationDelay`
-- **Retardos:** Configurables por red (por ejemplo, 30 bloques = ~1 hora con tiempo de bloque de 2 minutos)
+- **Retardos:** Configurables por red (mainnet/testnet: 30 bloques ≈ 1 hora para asignaciones, 720 bloques ≈ 1 día para revocaciones; regtest: 4 y 8)
 
 ### Validación de bloques
 

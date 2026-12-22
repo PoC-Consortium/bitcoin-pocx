@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **HRP Bech32**: `pocx`
 
 **Prefixe de adrese** (Base58):
-- PUBKEY_ADDRESS: `85` (adresele încep cu 'P')
-- SCRIPT_ADDRESS: `90` (adresele încep cu 'R')
+- PUBKEY_ADDRESS: `85` (adresele încep cu 'b')
+- SCRIPT_ADDRESS: `90` (adresele încep cu 'd')
 - SECRET_KEY: `128`
 
 **Sincronizarea blocurilor**:
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Fără atribuire**: Coinbase plătește adresa plot-ului (proof.account_id)
 - **Cu atribuire**: Coinbase plătește adresa de forjare (semnatarul efectiv)
 
-**Format ieșire**: Doar P2WPKH
-- Coinbase trebuie să plătească la adresă bech32 SegWit v0
-- Generată din cheia publică a semnatarului efectiv
+**Format ieșire**: Implicit P2WPKH
+- Implicit: o singură ieșire P2WPKH (bech32 SegWit v0) către semnatarul efectiv
+- Împărțire opțională `coinbase_outputs` (vezi `submit_nonce`): ieșirile listate sunt plătite primele, restul merge către semnatarul efectiv
+- Nu este impus de consens: validarea blocului nu verifică destinația coinbase
 
 **Rezoluția atribuirii**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Nivelurile de scalare cresc după un **calendar exponențial** bazat pe interval
 
 **Reguli de validare**:
 - Dovezile trimise trebuie să aibă nivel de scalare ≥ minim
-- Dovezile cu scalare > țintă sunt acceptate dar ineficiente
+- Dovezile cu scalare > țintă: respinse (`bad-pocx-compression`); intervalul acceptat este [minim, țintă]
 - Dovezile sub minim: respinse (PoW insuficient)
 
 **Obținerea limitelor**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Puncte de control
 
-**Punct de control genesis**: Întotdeauna blocul 0
+**Puncte de control**: Niciunul (baza Bitcoin Core v31 nu are un mecanism de puncte de control)
 
-**Puncte de control suplimentare**: Niciunul configurat în prezent
-
-**Viitor**: Punctele de control vor fi adăugate pe măsură ce mainnet-ul progresează
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` și `defaultAssumeValid` sunt în prezent nesetate (zero) pe mainnet și testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Directorul implicit
 
-**Locație**: `.bitcoin/` (la fel ca Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Locație**: `.bitcoin-pocx/` (separat de Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` este folosit dacă există deja)
 
 ### Conținutul directorului
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Datele blocurilor
 │   ├── blk*.dat        # Fișiere de blocuri
 │   ├── rev*.dat        # Date de anulare

@@ -26,9 +26,9 @@
 
 ```
 Įvestys:
-  [0]: Bet kuris UTXO valdomas grafiko savininko (įrodo nuosavybę + moka mokesčius)
-       Turi būti pasirašytas grafiko savininko privačiu raktu
-  [1+]: Neprivalomi papildomi įėjimai mokesčių padengimui
+  Bent viena įvestis turi išleisti grafiko adreso P2WPKH išvestį ir būti
+  pasirašyta paprastu SIGHASH_ALL (įrodo nuosavybę + moka mokesčius).
+  Piniginė šią įvestį deda pirmą; kitos įvestys gali padengti mokesčius.
 
 Išvestys:
   [0]: OP_RETURN (POCX žymeklis + grafiko adresas + kalimo adresas)
@@ -45,9 +45,9 @@ Išvestys:
 
 ```
 Įvestys:
-  [0]: Bet kuris UTXO valdomas grafiko savininko (įrodo nuosavybę + moka mokesčius)
-       Turi būti pasirašytas grafiko savininko privačiu raktu
-  [1+]: Neprivalomi papildomi įėjimai mokesčių padengimui
+  Bent viena įvestis turi išleisti grafiko adreso P2WPKH išvestį ir būti
+  pasirašyta paprastu SIGHASH_ALL (įrodo nuosavybę + moka mokesčius).
+  Piniginė šią įvestį deda pirmą; kitos įvestys gali padengti mokesčius.
 
 Išvestys:
   [0]: OP_RETURN (XCOP žymeklis + grafiko adresas)
@@ -71,7 +71,7 @@ Išvestys:
 
 - Standartinės Bitcoin transakcijos (jokių protokolo pakeitimų)
 - OP_RETURN išvestys yra įrodytinai neišleidžiamos (niekada nepridedamos į UTXO rinkinį)
-- Grafiko nuosavybė įrodoma parašu ant input[0] iš grafiko adreso
+- Grafiko nuosavybė įrodoma SIGHASH_ALL parašu ant bet kurios įvesties, išleidžiančios iš grafiko adreso
 - Maža kaina (~200 baitų, paprastai <0.0001 BTC mokestis)
 - Piniginė automatiškai pasirenka didžiausią UTXO iš grafiko adreso nuosavybei įrodyti
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' prefiksas: COutPoint → Coin
 │
 └─ Priskyrimo būsena (PoCX papildymai)
-   └─ 'A' prefiksas: (grafiko_adresas, priskyrimo_txid) → ForgingAssignment
+   └─ 'A' prefiksas: (grafiko_adresas, priskyrimo_aukštis, priskyrimo_txid) → ForgingAssignment
        └─ Pilna istorija: visi priskyrimai kiekvienam grafikui per laiką
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Patikrinti grafiko būseną (turi būti UNASSIGNED arba REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Ne daugiau kaip vienas priskyrimas vienam grafikui bloke
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Sukurti naują priskyrimą
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Ne daugiau kaip vienas atšaukimas vienam grafikui bloke ir nė vieno
+            // grafikui, priskirtam tame pačiame bloke
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Saugoti seną būseną atšaukimui
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Patikrinti, kad bent vienas įėjimas pasirašytas grafiko savininko
+    // Patikrinti, kad bent vienas įėjimas pasirašytas grafiko savininko paprastu SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // P2WPKH liudytojas yra <parašas> <pubkey>; paskutinis parašo
+            // baitas yra maišos tipas. Patį parašą tikrina scenarijaus validacija.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Žymeklį autorizuoja tik paprastas `SIGHASH_ALL`: `NONE` ir `SINGLE` parašai neapima OP_RETURN išvesties, o `ALL|ANYONECANPAY` atmestas kaip sąmoningai griežtesnė taisyklė.
 
 **Įgyvendinimas:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Priskyrimai ir atšaukimai turi konfigūruojamus aktyvacijos atidėjimus, kad b�
 
 ```cpp
 // Konsensuso parametrai (konfigūruojami kiekvienam tinklui)
-// Pavyzdys: 30 blokų = ~1 valanda su 2 minučių bloko laiku
-consensus.nForgingAssignmentDelay;   // Priskyrimo aktyvacijos atidėjimas
-consensus.nForgingRevocationDelay;   // Atšaukimo aktyvacijos atidėjimas
+// Pagrindinio/testinio tinklo reikšmės (2 minučių bloko laikas); regtest naudoja 4 ir 8
+consensus.nForgingAssignmentDelay = 30;    // Priskyrimo aktyvacijos atidėjimas (~1 valanda)
+consensus.nForgingRevocationDelay = 720;   // Atšaukimo aktyvacijos atidėjimas (~1 diena)
 ```
 
 **Būsenos perėjimai:**
@@ -288,17 +306,25 @@ Atliekami `src/validation.cpp` su pilna grandinės būsenos ir mempool prieiga:
 
 #### Priskyrimo validacija
 
-1. **Grafiko nuosavybė:** Transakcija turi būti pasirašyta grafiko savininko
+1. **Grafiko nuosavybė:** Transakcija turi būti pasirašyta grafiko savininko (paprastas SIGHASH_ALL)
 2. **Grafiko būsena:** Grafikas turi būti UNASSIGNED (0) arba REVOKED (4)
-3. **Mempool konfliktai:** Jokio kito priskyrimo šiam grafikui mempool (pirmas pamatytas laimi)
+3. **Mempool konfliktai:** Jokio kito priskyrimo šiam grafikui mempool (`assignment-conflict`), nebent ši transakcija jį pakeičia per RBF
 
 #### Atšaukimo validacija
 
-1. **Grafiko nuosavybė:** Transakcija turi būti pasirašyta grafiko savininko
+1. **Grafiko nuosavybė:** Transakcija turi būti pasirašyta grafiko savininko (paprastas SIGHASH_ALL)
 2. **Aktyvus priskyrimas:** Grafikas turi būti ASSIGNED (2) būsenoje
-3. **Mempool konfliktai:** Jokio kito atšaukimo šiam grafikui mempool
+3. **Mempool konfliktai:** Jokio kito atšaukimo šiam grafikui mempool (`revocation-conflict`), nebent ši transakcija jį pakeičia per RBF
+
+Piniginės sukurtos priskyrimo ir atšaukimo transakcijos signalizuoja RBF, todėl įstrigusios transakcijos mokestį galima padidinti. Paketai tikrinami taip pat: dvi vieno paketo transakcijos negali būti skirtos tam pačiam grafikui (`package-assignment-conflict`).
 
 **Įgyvendinimas:** `src/validation.cpp:PreChecks()`
+
+### Šalinimas iš mempool
+
+Prijungus bloką arba užbaigus reorganizaciją, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` pašalina priskyrimo ir atšaukimo transakcijas, kurių grafiko būsena kitame aukštyje jų nebeleidžia (pavyzdžiui, antrą priskyrimą grafikui, kuris ką tik buvo priskirtas bloke).
+
+**Įgyvendinimas:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Validacijos srautas
 
@@ -363,50 +389,25 @@ Bloko validacija lieka autoritetinga konsensusui.
 Kai `view.Flush()` iškviečiamas bloko prijungimo metu:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Įrašyti coin pakeitimus į bazę
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Įrašyti priskyrimo pakeitimus atomiškai
-    if (fOk && !dirtyPlots.empty()) {
-        // Surinkti nešvarius priskyrimus
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Įrašyti į duomenų bazę
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Surinkti visų nešvarių grafikų priskyrimo eilutes
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Vienas iškvietimas perduoda baziniam vaizdui coins, priskyrimų įrašus ir ištrynimo žymes (tombstones)
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // Nesėkmės atveju BatchWrite meta išimtį, todėl pasiekus šią vietą įrašas jau patvirtintas
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Duomenų bazės paketinis įrašymas
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Vienas LevelDB paketas
-
-    // 1. Pažymėti perėjimo būseną
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Įrašyti visus coin pakeitimus
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Pažymėti nuoseklią būseną
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. ATOMINIS PATVIRTINIMAS
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Priskyrimai įrašomi atskirai, bet toje pačioje duomenų bazės transakcijos kontekste
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Pažymėti perėjimo būseną
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Įrašyti visus coin pakeitimus (dideli išplovimai skaidomi į kelis paketus)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Pridėti priskyrimo pakeitimus į paskutinį paketą
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Pažymėti nuoseklią būseną
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. PATVIRTINIMAS (nesėkmės atveju meta išimtį)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // eilučių raktų (grafikas, aukštis, txid) aibė
+{
+    // Įrašyti istorijos eilutes, praleidžiant tas, kurios netrukus bus ištrintos
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Ištrinti ištrynimo žymėmis pažymėtas eilutes; kiekviena žymė nurodo savo fizinę eilutę
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Įgyvendinimas:** `src/txdb.cpp:BatchWriteAssignments()`
+**Įgyvendinimas:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Atomiškumo garantijos
 
-✅ **Kas yra atomiška:**
-- Visi coin pakeitimai bloke įrašomi atomiškai
-- Visi priskyrimo pakeitimai bloke įrašomi atomiškai
-- Duomenų bazė išlieka nuosekli per gedimus
-
-⚠️ **Dabartinis apribojimas:**
-- Coins ir priskyrimai įrašomi **atskirose** LevelDB paketų operacijose
-- Abi operacijos vyksta `view.Flush()` metu, bet ne viename atominiame įraše
-- Praktikoje: Abu paketai užbaigiami greitai prieš disko fsync
-- Rizika minimali: Abu turėtų būti atkurti iš to paties bloko gedimo atkūrimo metu
-
-**Pastaba:** Tai skiriasi nuo originalaus architektūros plano, kuris kvietė vienam unifikuotam paketui. Dabartinis įgyvendinimas naudoja du paketus, bet išlaiko nuoseklumą per Bitcoin Core esamus gedimo atkūrimo mechanizmus (DB_HEAD_BLOCKS žymeklis).
+- Priskyrimų įrašymai ir ištrynimai patenka į paskutinį coins paketą ir patvirtinami atomiškai kartu su `DB_BEST_BLOCK` žymekliu
+- Coins ir priskyrimai niekada neįrašomi atskiromis operacijomis
+- Jei išplovimas nutraukiamas, Bitcoin Core `DB_HEAD_BLOCKS` gedimo atkūrimas pakartoja paveiktus blokus ir iš blokų duomenų atkuria tiek coins, tiek priskyrimus (`ApplyAssignmentEffectsForReplay` faile `src/pocx/assignments/replay.cpp`)
 
 ## Reorganizacijos tvarkymas
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Priskyrimo podėliai
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // grafikas → laukiančios priskyrimo eilutės
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Sekti modifikuotus grafikus
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Sekti ištrinimus
-    mutable size_t cachedAssignmentsUsage{0};  // Atminties sekimas
+    mutable DeletedAssignmentsSet deletedAssignments;      // Ištrynimo žymės: eilutės (grafikas, aukštis, txid), kurios bus ištrintos išplovimo metu
+    mutable size_t cachedAssignmentsUsage{0};              // Atminties sekimas
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Panaikinti tos pačios fizinės eilutės ištrynimo žymę (tx iš naujo įtraukta tame pačiame aukštyje)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Pašalinti eilutę iš pendingAssignments, jei ji ten yra
+        // 2. Kiekvieną jau išplautą eilutę su šiuo txid pažymėti ištrynimo žyme pagal jos fizinį raktą
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Įrašyti įspėjimą į žurnalą, jei priskyrimas nerastas nė vienoje vietoje
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Vietoje pakeisti esamą laukiančią šio txid eilutę (išlaikoma viena
+        // eilutė kiekvienam grafikui ir txid); pridėti tik tada, jei tokios nėra
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Grąžina dabartinę priskyrimo būseną grafiko adresui:
+Grąžina patvirtintą priskyrimo būseną grafiko adresui - dabartinėje viršūnėje arba neprivalomame aukštyje `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Grąžina dabartinę priskyrimo būseną grafiko adresui:
 }
 ```
 
+- Atšauktam priskyrimui papildomai pateikiami `revocation_txid`, `revocation_height` ir `revocation_effective_height`
+- Grafikui be priskyrimo grąžinama `has_assignment: false`, `state: "UNASSIGNED"` ir tuščias `forging_address`
+- Kai `height` nenurodytas ir mempool yra nepatvirtintas šio grafiko priskyrimas arba atšaukimas, pridedamas `pending` objektas: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` tik priskyrimams). Visi kiti laukai ir toliau rodo patvirtintą būseną.
+
 **Įgyvendinimas:** `src/pocx/rpc/assignments.cpp`
 
 ### Piniginės komandos (piniginė reikalinga)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Sukuria priskyrimo transakciją:
 - Automatiškai pasirenka didžiausią UTXO iš grafiko adreso nuosavybei įrodyti
-- Sukuria transakciją su OP_RETURN + grąžos išvestimi
+- Sukuria transakciją su OP_RETURN + grąžos išvestimi (grąža praleidžiama, jei ji būtų dulkės)
 - Pasirašo grafiko savininko raktu
 - Transliuoja į tinklą
+
+Grąžina `txid`, `hex`, `plot_address` ir `forging_address`. Neprivalomas `fee_rate` nurodomas BTCX/kvB.
 
 **Įgyvendinimas:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Sukuria atšaukimo transakciją:
 - Automatiškai pasirenka didžiausią UTXO iš grafiko adreso nuosavybei įrodyti
-- Sukuria transakciją su OP_RETURN + grąžos išvestimi
+- Sukuria transakciją su OP_RETURN + grąžos išvestimi (grąža praleidžiama, jei ji būtų dulkės)
 - Pasirašo grafiko savininko raktu
 - Transliuoja į tinklą
 
+Grąžina `txid`, `hex` ir `plot_address`.
+
 **Įgyvendinimas:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Atmestos transakcijos
+
+Jei vietinis mempool transakcijos nepriima (pavyzdžiui, `plot-not-available-for-assignment`, `cannot-revoke-inactive` arba mempool konfliktas), abi komandos baigiasi klaida `RPC_TRANSACTION_REJECTED`, o piniginė transakcijos atsisako (abandon), todėl jos įvestis vėl galima išleisti ir vėliau ji nebepateikiama iš naujo. Su `-walletbroadcast=0` transakcija tik įrašoma piniginėje ir joks tikrinimas neatliekamas.
 
 ### Piniginės transakcijos kūrimas
 
@@ -653,18 +660,18 @@ Piniginės transakcijos kūrimo procesas:
 
 ```cpp
 1. Analizuoti ir validuoti adresus (turi būti P2WPKH bech32)
-2. Rasti didžiausią UTXO iš grafiko adreso (įrodo nuosavybę)
-3. Sukurti laikiną transakciją su fiktyvios išvestimi
-4. Pasirašyti transakciją (gauti tikslų dydį su liudytojo duomenimis)
-5. Pakeisti fiktyvią išvestį su OP_RETURN
-6. Koreguoti mokesčius proporcingai pagal dydžio pakeitimą
-7. Pakartotinai pasirašyti galutinę transakciją
-8. Transliuoti į tinklą
+2. Sukurti OP_RETURN išvestį
+3. Nustatyti mokesčio tarifą; naudojamos tik patvirtintos monetos
+4. Pradėti nuo didžiausio UTXO iš grafiko adreso (įrodo nuosavybę)
+5. Pridėti kitas grafiko įvestis, tada kitas piniginės įvestis, kol mokestis padengtas
+6. Pridėti grąžos išvestį arba apsieiti be grąžos, jei ji būtų dulkės
+7. Pasirašyti vieną kartą su SIGHASH_ALL
+8. RPC įrašo transakciją į piniginę ir ją transliuoja
 ```
 
 **Pagrindinė įžvalga:** Piniginė turi išleisti iš grafiko adreso nuosavybei įrodyti, todėl automatiškai priverstinai pasirenka monetas iš to adreso.
 
-**Įgyvendinimas:** `src/pocx/assignments/transactions.cpp`
+**Įgyvendinimas:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Failų struktūra
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Priskyrimo efektų reorganizacija/pakartojimas
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorganizacijos kelias)
     │   ├── transactions.h         # Piniginės transakcijos kūrimo API
-    │   └── transactions.cpp       # create_assignment, revoke_assignment piniginės funkcijos
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Mazgo RPC komandos (be piniginės)
@@ -731,19 +738,6 @@ Kur n = priskyrimų skaičius grafikui (paprastai mažas, < 10)
 
 ## Dabartiniai apribojimai ir ateities darbai
 
-### Atomiškumo apribojimas
-
-**Dabartinis:** Coins ir priskyrimai įrašomi atskiruose LevelDB paketuose `view.Flush()` metu
-
-**Poveikis:** Teorinė nenuoseklumo rizika jei gedimas įvyksta tarp paketų
-
-**Sušvelninimas:**
-- Abu paketai užbaigiami greitai prieš fsync
-- Bitcoin Core gedimo atkūrimas naudoja DB_HEAD_BLOCKS žymeklį
-- Praktikoje: Niekada nepastebėta testavimo metu
-
-**Ateities tobulinimas:** Unifikuoti į vieną LevelDB paketų operaciją
-
 ### Priskyrimo istorijos valymas
 
 **Dabartinis:** Visi priskyrimai saugomi neribotą laiką
@@ -777,22 +771,23 @@ Kur n = priskyrimų skaičius grafikui (paprastai mažas, < 10)
 
 ### Priskyrimo kūrimo taisyklės
 
-1. **Nuosavybė:** Transakcija turi būti pasirašyta grafiko savininko
+1. **Nuosavybė:** Transakcija turi būti pasirašyta grafiko savininko (P2WPKH įvestis iš grafiko adreso, paprastas SIGHASH_ALL)
 2. **Būsena:** Grafikas turi būti UNASSIGNED arba REVOKED būsenoje
 3. **Formatas:** Galiojantis OP_RETURN su POCX žymekliu + 2x 20 baitų adresai
-4. **Unikalumas:** Vienas aktyvus priskyrimas kiekvienam grafikui vienu metu
+4. **Unikalumas:** Vienas aktyvus priskyrimas kiekvienam grafikui vienu metu ir ne daugiau kaip vienas priskyrimas vienam grafikui bloke
 
 ### Atšaukimo taisyklės
 
-1. **Nuosavybė:** Transakcija turi būti pasirašyta grafiko savininko
-2. **Egzistavimas:** Priskyrimas turi egzistuoti ir nebūti jau atšauktas
+1. **Nuosavybė:** Transakcija turi būti pasirašyta grafiko savininko (P2WPKH įvestis iš grafiko adreso, paprastas SIGHASH_ALL)
+2. **Būsena:** Grafikas turi būti ASSIGNED būsenoje (ne ASSIGNING, REVOKING ar REVOKED)
 3. **Formatas:** Galiojantis OP_RETURN su XCOP žymekliu + 20 baitų adresas
+4. **Unikalumas:** Ne daugiau kaip vienas atšaukimas vienam grafikui bloke ir nė vieno grafikui, priskirtam tame pačiame bloke
 
 ### Aktyvacijos taisyklės
 
 - **Priskyrimo aktyvacija:** `priskyrimo_aukštis + nForgingAssignmentDelay`
 - **Atšaukimo aktyvacija:** `atšaukimo_aukštis + nForgingRevocationDelay`
-- **Atidėjimai:** Konfigūruojami kiekvienam tinklui (pvz., 30 blokų = ~1 valanda su 2 minučių bloko laiku)
+- **Atidėjimai:** Konfigūruojami kiekvienam tinklui (pagrindinis/testinis tinklas: 30 blokų ≈ 1 valanda priskyrimams, 720 blokų ≈ 1 diena atšaukimams; regtest: 4 ir 8)
 
 ### Bloko validacija
 

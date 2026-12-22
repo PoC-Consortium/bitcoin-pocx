@@ -26,9 +26,9 @@ Dokumen ini menjelaskan sistem penugasan forging PoCX yang **telah diimplementas
 
 ```
 Input:
-  [0]: UTXO apa pun yang dikontrol oleh pemilik plot (membuktikan kepemilikan + membayar biaya)
-       Harus ditandatangani dengan kunci privat pemilik plot
-  [1+]: Input tambahan opsional untuk menutupi biaya
+  Setidaknya satu input harus membelanjakan output P2WPKH dari alamat plot,
+  ditandatangani dengan SIGHASH_ALL biasa (membuktikan kepemilikan + membayar biaya).
+  Dompet menempatkan input ini di urutan pertama; input lainnya dapat menutupi biaya.
 
 Output:
   [0]: OP_RETURN (marker POCX + alamat plot + alamat forge)
@@ -45,9 +45,9 @@ Output:
 
 ```
 Input:
-  [0]: UTXO apa pun yang dikontrol oleh pemilik plot (membuktikan kepemilikan + membayar biaya)
-       Harus ditandatangani dengan kunci privat pemilik plot
-  [1+]: Input tambahan opsional untuk menutupi biaya
+  Setidaknya satu input harus membelanjakan output P2WPKH dari alamat plot,
+  ditandatangani dengan SIGHASH_ALL biasa (membuktikan kepemilikan + membayar biaya).
+  Dompet menempatkan input ini di urutan pertama; input lainnya dapat menutupi biaya.
 
 Output:
   [0]: OP_RETURN (marker XCOP + alamat plot)
@@ -71,7 +71,7 @@ Output:
 
 - Transaksi Bitcoin standar (tidak ada perubahan protokol)
 - Output OP_RETURN terbukti tidak dapat dibelanjakan (tidak pernah ditambahkan ke set UTXO)
-- Kepemilikan plot dibuktikan oleh tanda tangan pada input[0] dari alamat plot
+- Kepemilikan plot dibuktikan oleh tanda tangan SIGHASH_ALL pada input mana pun yang membelanjakan dari alamat plot
 - Biaya rendah (~200 byte, biasanya <0.0001 BTC)
 - Dompet secara otomatis memilih UTXO terbesar dari alamat plot untuk membuktikan kepemilikan
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ Prefiks 'C': COutPoint -> Coin
 │
 └─ Status Penugasan (tambahan PoCX)
-   └─ Prefiks 'A': (plot_address, assignment_txid) -> ForgingAssignment
+   └─ Prefiks 'A': (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
        └─ Riwayat penuh: semua penugasan per plot dari waktu ke waktu
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // Periksa status plot (harus UNASSIGNED atau REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // Paling banyak satu penugasan per plot per blok
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // Buat penugasan baru
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // Paling banyak satu pencabutan per plot per blok, dan tidak ada
+            // untuk plot yang ditugaskan dalam blok yang sama
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // Simpan status lama untuk undo
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Periksa bahwa setidaknya satu input ditandatangani oleh pemilik plot
+    // Periksa bahwa setidaknya satu input ditandatangani oleh pemilik plot dengan SIGHASH_ALL biasa
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // Witness P2WPKH adalah <signature> <pubkey>; byte terakhir tanda tangan
+            // adalah tipe hash. Validasi skrip memeriksa tanda tangan itu sendiri.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+Hanya `SIGHASH_ALL` biasa yang mengotorisasi marker: `NONE` dan `SINGLE` tidak berkomitmen pada output OP_RETURN, dan `ALL|ANYONECANPAY` dikecualikan sebagai aturan yang sengaja dibuat lebih ketat.
 
 **Implementasi:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ Penugasan dan pencabutan memiliki penundaan aktivasi yang dapat dikonfigurasi un
 
 ```cpp
 // Parameter konsensus (dapat dikonfigurasi per jaringan)
-// Contoh: 30 blok = ~1 jam dengan waktu blok 2 menit
-consensus.nForgingAssignmentDelay;   // Penundaan aktivasi penugasan
-consensus.nForgingRevocationDelay;   // Penundaan aktivasi pencabutan
+// Nilai mainnet/testnet (waktu blok 2 menit); regtest menggunakan 4 dan 8
+consensus.nForgingAssignmentDelay = 30;    // Penundaan aktivasi penugasan (~1 jam)
+consensus.nForgingRevocationDelay = 720;   // Penundaan aktivasi pencabutan (~1 hari)
 ```
 
 **Transisi Status:**
@@ -288,17 +306,25 @@ Dilakukan di `src/validation.cpp` dengan akses status rantai penuh dan mempool:
 
 #### Validasi Penugasan
 
-1. **Kepemilikan Plot:** Transaksi harus ditandatangani oleh pemilik plot
+1. **Kepemilikan Plot:** Transaksi harus ditandatangani oleh pemilik plot (SIGHASH_ALL biasa)
 2. **Status Plot:** Plot harus UNASSIGNED (0) atau REVOKED (4)
-3. **Konflik Mempool:** Tidak ada penugasan lain untuk plot ini di mempool (yang pertama terlihat menang)
+3. **Konflik Mempool:** Tidak ada penugasan lain untuk plot ini di mempool (`assignment-conflict`), kecuali transaksi ini menggantikannya melalui RBF
 
 #### Validasi Pencabutan
 
-1. **Kepemilikan Plot:** Transaksi harus ditandatangani oleh pemilik plot
+1. **Kepemilikan Plot:** Transaksi harus ditandatangani oleh pemilik plot (SIGHASH_ALL biasa)
 2. **Penugasan Aktif:** Plot harus dalam status ASSIGNED (2) saja
-3. **Konflik Mempool:** Tidak ada pencabutan lain untuk plot ini di mempool
+3. **Konflik Mempool:** Tidak ada pencabutan lain untuk plot ini di mempool (`revocation-conflict`), kecuali transaksi ini menggantikannya melalui RBF
+
+Transaksi penugasan dan pencabutan yang dibuat dompet memberi sinyal RBF, sehingga transaksi yang tersangkut dapat dinaikkan biayanya. Paket diperiksa dengan cara yang sama: dua transaksi dalam satu paket tidak boleh menargetkan plot yang sama (`package-assignment-conflict`).
 
 **Implementasi:** `src/validation.cpp:PreChecks()`
+
+### Pengusiran dari Mempool
+
+Setelah sebuah blok terhubung atau reorg selesai, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` mengusir transaksi penugasan dan pencabutan yang status plotnya tidak lagi mengizinkannya pada tinggi berikutnya (misalnya, penugasan kedua untuk plot yang baru saja ditugaskan dalam blok tersebut).
+
+**Implementasi:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### Alur Validasi
 
@@ -363,50 +389,25 @@ Validasi blok tetap otoritatif untuk konsensus.
 Ketika `view.Flush()` dipanggil selama koneksi blok:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. Tulis perubahan coin ke base
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. Tulis perubahan penugasan secara atomik
-    if (fOk && !dirtyPlots.empty()) {
-        // Kumpulkan penugasan dirty
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // Tulis ke database
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // Kumpulkan baris penugasan dari semua plot dirty
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // Satu panggilan menyerahkan coin, penulisan penugasan, dan tombstone ke view dasar
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite melempar exception saat gagal, jadi sampai di sini berarti penulisan telah di-commit
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### Penulisan Batch Database
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // Batch LevelDB tunggal
-
-    // 1. Tandai status transisi
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. Tulis semua perubahan coin
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. Tandai status konsisten
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. COMMIT ATOMIK
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// Penugasan ditulis terpisah tetapi dalam konteks transaksi database yang sama
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. Tandai status transisi
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. Tulis semua perubahan coin (flush besar dipecah menjadi beberapa batch)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. Tambahkan perubahan penugasan ke batch terakhir
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. Tandai status konsisten
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (melempar exception saat gagal)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // set kunci baris (plot, height, txid)
+{
+    // Tulis baris riwayat, lewati baris yang akan dihapus
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // Hapus baris yang diberi tombstone; setiap tombstone menyebut baris fisiknya
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**Implementasi:** `src/txdb.cpp:BatchWriteAssignments()`
+**Implementasi:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### Jaminan Atomisitas
 
-**Apa yang atomik:**
-- Semua perubahan coin dalam satu blok ditulis secara atomik
-- Semua perubahan penugasan dalam satu blok ditulis secara atomik
-- Database tetap konsisten di seluruh crash
-
-**Batasan saat ini:**
-- Coin dan penugasan ditulis dalam operasi batch LevelDB **terpisah**
-- Kedua operasi terjadi selama `view.Flush()`, tetapi tidak dalam satu penulisan atomik tunggal
-- Dalam praktik: Kedua batch selesai dalam urutan cepat sebelum disk fsync
-- Risiko minimal: Keduanya perlu di-replay dari blok yang sama selama pemulihan crash
-
-**Catatan:** Ini berbeda dari rencana arsitektur asli yang meminta batch terpadu tunggal. Implementasi saat ini menggunakan dua batch tetapi mempertahankan konsistensi melalui mekanisme pemulihan crash Bitcoin Core yang ada (marker DB_HEAD_BLOCKS).
+- Penulisan dan penghapusan penugasan masuk ke batch coin terakhir dan di-commit secara atomik bersama marker `DB_BEST_BLOCK`
+- Coin dan penugasan tidak pernah ditulis dalam operasi terpisah
+- Jika flush terputus, pemulihan crash `DB_HEAD_BLOCKS` Bitcoin Core me-replay blok yang terdampak, membangun ulang coin maupun penugasan dari data blok (`ApplyAssignmentEffectsForReplay` di `src/pocx/assignments/replay.cpp`)
 
 ## Penanganan Reorganisasi
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Cache penugasan
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot -> baris penugasan yang tertunda
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Lacak plot yang dimodifikasi
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // Lacak penghapusan
-    mutable size_t cachedAssignmentsUsage{0};  // Pelacakan memori
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstone: baris (plot, height, txid) yang dihapus saat flush
+    mutable size_t cachedAssignmentsUsage{0};              // Pelacakan memori
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // Batalkan tombstone untuk baris fisik yang sama (tx ditambang ulang pada tinggi yang sama)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. Buang baris dari pendingAssignments jika ada
+        // 2. Beri tombstone pada setiap baris yang sudah di-flush dengan txid ini berdasarkan kunci fisiknya
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. Catat peringatan ke log jika penugasan tidak ditemukan di kedua tempat
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // Ganti di tempat baris tertunda yang sudah ada untuk txid ini (menjaga satu
+        // baris per plot dan txid); tambahkan hanya jika belum ada
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Mengembalikan status penugasan saat ini untuk alamat plot:
+Mengembalikan status penugasan terkonfirmasi untuk alamat plot, pada tip saat ini atau pada `height` opsional:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ Mengembalikan status penugasan saat ini untuk alamat plot:
 }
 ```
 
+- Penugasan yang dicabut juga melaporkan `revocation_txid`, `revocation_height`, dan `revocation_effective_height`
+- Plot tanpa penugasan mengembalikan `has_assignment: false`, `state: "UNASSIGNED"`, dan `forging_address` kosong
+- Ketika `height` tidak diberikan dan mempool memuat penugasan atau pencabutan yang belum terkonfirmasi untuk plot tersebut, objek `pending` ditambahkan: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` hanya untuk penugasan). Semua field lainnya tetap merupakan tampilan terkonfirmasi.
+
 **Implementasi:** `src/pocx/rpc/assignments.cpp`
 
 ### Perintah Dompet (Memerlukan Dompet)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Membuat transaksi penugasan:
 - Secara otomatis memilih UTXO terbesar dari alamat plot untuk membuktikan kepemilikan
-- Membangun transaksi dengan output OP_RETURN + kembalian
+- Membangun transaksi dengan output OP_RETURN + kembalian (kembalian dihilangkan jika nilainya akan menjadi dust)
 - Menandatangani dengan kunci pemilik plot
 - Menyiarkan ke jaringan
+
+Mengembalikan `txid`, `hex`, `plot_address`, dan `forging_address`. `fee_rate` opsional dinyatakan dalam BTCX/kvB.
 
 **Implementasi:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Membuat transaksi pencabutan:
 - Secara otomatis memilih UTXO terbesar dari alamat plot untuk membuktikan kepemilikan
-- Membangun transaksi dengan output OP_RETURN + kembalian
+- Membangun transaksi dengan output OP_RETURN + kembalian (kembalian dihilangkan jika nilainya akan menjadi dust)
 - Menandatangani dengan kunci pemilik plot
 - Menyiarkan ke jaringan
 
+Mengembalikan `txid`, `hex`, dan `plot_address`.
+
 **Implementasi:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### Transaksi yang Ditolak
+
+Jika mempool lokal tidak menerima transaksi (misalnya `plot-not-available-for-assignment`, `cannot-revoke-inactive`, atau konflik mempool), kedua perintah gagal dengan `RPC_TRANSACTION_REJECTED` dan dompet mengabaikan (abandon) transaksi tersebut, sehingga input-nya dapat dibelanjakan kembali dan transaksi itu tidak dikirim ulang di kemudian hari. Dengan `-walletbroadcast=0` transaksi hanya dicatat di dompet dan tidak ada pemeriksaan yang dilakukan.
 
 ### Pembuatan Transaksi Dompet
 
@@ -653,18 +660,18 @@ Proses pembuatan transaksi dompet:
 
 ```cpp
 1. Parse dan validasi alamat (harus P2WPKH bech32)
-2. Temukan UTXO terbesar dari alamat plot (membuktikan kepemilikan)
-3. Buat transaksi sementara dengan output dummy
-4. Tandatangani transaksi (dapatkan ukuran akurat dengan data witness)
-5. Ganti output dummy dengan OP_RETURN
-6. Sesuaikan biaya secara proporsional berdasarkan perubahan ukuran
-7. Tandatangani ulang transaksi final
-8. Siarkan ke jaringan
+2. Bangun output OP_RETURN
+3. Tentukan tarif biaya; hanya coin terkonfirmasi yang digunakan
+4. Mulai dengan UTXO terbesar dari alamat plot (membuktikan kepemilikan)
+5. Tambahkan input plot lainnya, lalu input dompet lainnya, sampai biaya tertutupi
+6. Tambahkan output kembalian, atau tanpa kembalian jika kembalian akan menjadi dust
+7. Tandatangani sekali dengan SIGHASH_ALL
+8. RPC meng-commit dan menyiarkan transaksi
 ```
 
 **Wawasan utama:** Dompet harus membelanjakan dari alamat plot untuk membuktikan kepemilikan, jadi secara otomatis memaksa pemilihan coin dari alamat itu.
 
-**Implementasi:** `src/pocx/assignments/transactions.cpp`
+**Implementasi:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## Struktur File
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # Reorg/replay efek penugasan
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (jalur reorg)
     │   ├── transactions.h         # API pembuatan transaksi dompet
-    │   └── transactions.cpp       # Fungsi dompet create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # Perintah RPC node (tanpa dompet)
@@ -731,19 +738,6 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 ## Batasan Saat Ini dan Pekerjaan Masa Depan
 
-### Batasan Atomisitas
-
-**Saat ini:** Coin dan penugasan ditulis dalam batch LevelDB terpisah selama `view.Flush()`
-
-**Dampak:** Risiko teoritis ketidakkonsistenan jika crash terjadi antara batch
-
-**Mitigasi:**
-- Kedua batch selesai dengan cepat sebelum fsync
-- Pemulihan crash Bitcoin Core menggunakan marker DB_HEAD_BLOCKS
-- Dalam praktik: Tidak pernah diamati dalam pengujian
-
-**Peningkatan masa depan:** Satukan ke dalam operasi batch LevelDB tunggal
-
 ### Pemangkasan Riwayat Penugasan
 
 **Saat ini:** Semua penugasan disimpan tanpa batas
@@ -777,22 +771,23 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 ### Aturan Pembuatan Penugasan
 
-1. **Kepemilikan:** Transaksi harus ditandatangani oleh pemilik plot
+1. **Kepemilikan:** Transaksi harus ditandatangani oleh pemilik plot (input P2WPKH dari alamat plot, SIGHASH_ALL biasa)
 2. **Status:** Plot harus dalam status UNASSIGNED atau REVOKED
 3. **Format:** OP_RETURN valid dengan marker POCX + 2x alamat 20-byte
-4. **Keunikan:** Satu penugasan aktif per plot pada satu waktu
+4. **Keunikan:** Satu penugasan aktif per plot pada satu waktu, dan paling banyak satu penugasan per plot per blok
 
 ### Aturan Pencabutan
 
-1. **Kepemilikan:** Transaksi harus ditandatangani oleh pemilik plot
-2. **Keberadaan:** Penugasan harus ada dan belum dicabut
+1. **Kepemilikan:** Transaksi harus ditandatangani oleh pemilik plot (input P2WPKH dari alamat plot, SIGHASH_ALL biasa)
+2. **Status:** Plot harus dalam status ASSIGNED (bukan ASSIGNING, REVOKING, atau REVOKED)
 3. **Format:** OP_RETURN valid dengan marker XCOP + alamat 20-byte
+4. **Keunikan:** Paling banyak satu pencabutan per plot per blok, dan tidak ada untuk plot yang ditugaskan dalam blok yang sama
 
 ### Aturan Aktivasi
 
 - **Aktivasi penugasan:** `assignment_height + nForgingAssignmentDelay`
 - **Aktivasi pencabutan:** `revocation_height + nForgingRevocationDelay`
-- **Penundaan:** Dapat dikonfigurasi per jaringan (contoh, 30 blok = ~1 jam dengan waktu blok 2 menit)
+- **Penundaan:** Dapat dikonfigurasi per jaringan (mainnet/testnet: 30 blok ≈ 1 jam untuk penugasan, 720 blok ≈ 1 hari untuk pencabutan; regtest: 4 dan 8)
 
 ### Validasi Blok
 

@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Cím Előtagok** (Base58):
-- PUBKEY_ADDRESS: `85` (címek 'P'-vel kezdődnek)
-- SCRIPT_ADDRESS: `90` (címek 'R'-rel kezdődnek)
+- PUBKEY_ADDRESS: `85` (címek 'b'-vel kezdődnek)
+- SCRIPT_ADDRESS: `90` (címek 'd'-vel kezdődnek)
 - SECRET_KEY: `128`
 
 **Blokk Időzítés**:
@@ -233,13 +233,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Nincs Megbízás**: Coinbase a plot címre fizet (proof.account_id)
 - **Megbízással**: Coinbase a kovácsolási címre fizet (effektív aláíró)
 
-**Kimenet Formátum**: Csak P2WPKH
-- Coinbase-nek bech32 SegWit v0 címre kell fizetnie
-- Az effektív aláíró publikus kulcsából generálva
+**Kimenet Formátum**: Alapértelmezés szerint P2WPKH
+- Alapértelmezés: egy P2WPKH (bech32 SegWit v0) kimenet az effektív aláírónak
+- Opcionális `coinbase_outputs` felosztás (lásd `submit_nonce`): először a felsorolt kimenetek kerülnek kifizetésre, a maradék az effektív aláírónak megy
+- A konszenzus nem kényszeríti ki: a blokk validáció nem ellenőrzi a coinbase célcímét
 
 **Megbízás Feloldás**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ A skálázási szintek **exponenciális ütemterv** szerint növekednek a felez�
 
 **Validációs Szabályok**:
 - Beküldött bizonyítékoknak skálázási szint ≥ minimum kell legyen
-- A célnál magasabb skálázású bizonyítékok elfogadva, de nem hatékonyak
+- A célnál magasabb skálázású bizonyítékok: elutasítva (`bad-pocx-compression`); az elfogadott tartomány [minimum, cél]
 - Minimum alatti bizonyítékok: elutasítva (elégtelen PoW)
 
 **Határok Lekérése**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Ellenőrzőpontok
 
-**Genezis Ellenőrzőpont**: Mindig a 0. blokk
+**Ellenőrzőpontok**: Nincsenek (a Bitcoin Core v31 alapban nincs ellenőrzőpont mechanizmus)
 
-**További Ellenőrzőpontok**: Jelenleg nincs konfigurálva
-
-**Jövő**: Ellenőrzőpontok hozzáadva a mainnet előrehaladtával
+**Minimum Lánc Munka / Assume-Valid**: Az `nMinimumChainWork` és a `defaultAssumeValid` jelenleg nincs beállítva (nulla) a mainneten és a testneten
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Alapértelmezett Könyvtár
 
-**Hely**: `.bitcoin/` (megegyezik a Bitcoin Core-ral)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Hely**: `.bitcoin-pocx/` (elkülönítve a Bitcoin Core-tól)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (a `%APPDATA%\Bitcoin-PocX\` használatos, ha már létezik)
 
 ### Könyvtár Tartalom
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Blokk adatok
 │   ├── blk*.dat        # Blokk fájlok
 │   ├── rev*.dat        # Visszavonási adatok

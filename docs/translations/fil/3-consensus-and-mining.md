@@ -104,7 +104,7 @@ Ang base target ay ang kabaligtaran ng difficulty - mas mataas na halaga ay nang
 - Gumagamit ng moving average ng mga kamakailang base target
 - Naka-clamp upang maiwasan ang matitinding pagbabago ng difficulty
 
-**Implementasyon:** `src/consensus/params.h`, difficulty adjustment sa block creation
+**Implementasyon:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (kinakalkula sa `src/node/blockstorage.cpp` kapag ginagawa ang isang block index entry at naka-cache bilang `CBlockIndex::nNextBaseTarget`); laki ng window sa `src/consensus/params.h`
 
 ### Mga Scaling Level
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Pinapanatili ang safety margin sa pagitan ng plot creation at lookup cost
 - Maximum scaling level: 7 (target = min + 1, with min capping at 6)
 
-**Implementasyon:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Implementasyon:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Ang mga field na partikular sa PoCX lamang ang ipinapakita. Dala rin ng tugon ang mga standard na field ng `getmininginfo`: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings`, at opsyonal na `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Implementasyon:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Mga Tala:**
-- Walang lock na hinahawakan habang ginagawa ang tugon
-- Ang context acquisition ay hinahawakan ang `cs_main` sa loob nito
-- Ang `block_hash` ay kasama para sa sanggunian ngunit hindi ginagamit sa validation
+- Ang `cs_main` ay hinahawakan sa buong tagal ng call
+- Ang `target_quality` ay laging ang uint64 maximum (hindi ginagamit)
+- Ang `block_hash` ay ang hash ng tip; dapat itong ibalik nang eksakto sa `submit_nonce` at ito ang staleness indicator
 
 ### 2. External Mining
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Format ng Plot File:**
 - Batay sa POC2 format (Burstcoin)
 - Pinahusay ng mga security fix at scalability improvement
-- Tingnan ang attribution sa `CLAUDE.md`
 
 **Implementasyon ng Miner:** External (hal., batay sa Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Mga Parameter:**
 ```
-block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (optional)
 ```
+
+- Ang `raw_quality` ay advisory lamang: kinakalkula ulit ng node ang quality at hindi ginagamit ang isinumiteng halaga
+- Ang `coinbase_outputs` ay isang opsyonal na hati ng payout ng pool, isang array ng `{address, amount_sat}`
+
+**Resulta:** `{ "raw_quality": ..., "poc_time": ... }` (kinalkulang quality at Time Bended forge time sa segundo)
 
 **Daloy ng Validation (Na-optimize na Pagkakasunud-sunod):**
 
@@ -205,11 +212,11 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 
 #### Hakbang 3: Context Validation
 ```cpp
-// Block hash check
-if (block_hash != context.block_hash) reject;
-
 // Height check
 if (height != context.height) reject;
+
+// Block hash check
+if (block_hash != context.block_hash) reject;
 
 // Generation signature check
 if (submitted_gen_sig != context.generation_signature) reject;
@@ -221,13 +228,17 @@ if (base_target != context.base_target) reject;
 #### Hakbang 4: Wallet Verification
 ```cpp
 // Tukuyin ang effective signer (isinasaalang-alang ang mga assignment)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Suriin kung ang node ay may private key para sa effective signer
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Suriin ang bawat naka-load na wallet para sa private key ng effective signer
+// Nagbabalik ang haveAccountKey() ng Available, Locked o Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Suporta sa Assignment:** Maaaring mag-assign ang may-ari ng plot ng mga karapatan sa forging sa ibang address. Ang wallet ay dapat may key para sa effective signer, hindi kinakailangang ang may-ari ng plot.
+**Suporta sa Assignment:** Maaaring mag-assign ang may-ari ng plot ng mga karapatan sa forging sa ibang address. Ang wallet ay dapat may key para sa effective signer, hindi kinakailangang ang may-ari ng plot. Sapat na ang isang wallet na may available na key; ang naka-lock na wallet ay hiwalay na iniuulat upang ma-unlock ito ng operator.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -253,7 +264,7 @@ bool success = pocx_validate_block(
 **Algorithm:**
 1. I-decode ang generation signature mula sa hex
 2. Kalkulahin ang pinakamahusay na quality sa compression range gamit ang SIMD-optimized algorithm
-3. I-validate na natutugunan ng quality ang mga kinakailangan sa difficulty
+3. Kalkulahin ang raw deadline = quality / base_target (walang threshold check)
 4. Ibalik ang raw quality value
 
 **Implementasyon:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -290,12 +301,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // opsyonal na hati ng payout ng pool (walang laman = isang output)
 );
 ```
 
 **Queue-Based na Disenyo:**
-- Ang pagsusumite ay laging nagtatagumpay (idinagdag sa queue)
+- Ang pagsusumite ay idinadagdag sa queue (tinatanggihan kung puno ang queue — `MAX_QUEUE_SIZE` = 1000, error `"Submission queue is full, please try again later"`)
 - Ang RPC ay bumabalik kaagad
 - Ang worker thread ay nagpoproseso nang asynchronous
 
@@ -306,26 +318,35 @@ g_pocx_scheduler->SubmitNonce(
 **Arkitektura:**
 - Isang persistent worker thread
 - FIFO submission queue
-- Lock-free forging state (worker thread lamang)
-- Walang nested lock (deadlock prevention)
+- Ang forging state ay protektado ng `m_forging_mutex` (isinusulat ng worker thread, binabasa ng defensive-forge callback mula sa validation)
+- Ang `cs_main` ay kinukuha lamang nang sandali, hindi kailanman hinahawakan habang naghihintay
 
 **Main Loop ng Worker Thread:**
 ```cpp
 while (!shutdown) {
-    // 1. Suriin kung may queued submission
+    // 1. Defensive forge request (pinakamataas na priyoridad)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Suriin kung may queued submission
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Maghintay ng deadline o bagong submission
+    // 3. Maghintay ng deadline o bagong submission
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // gumigising nang hindi bababa sa bawat 30 segundo
     }
 }
 ```
+
+**Defensive Forging:** Kapag dumating ang isang nakikipagkumpitensyang block para sa parehong tip, tinatawag ng validation ang `TryDefensiveForge()` sa pamamagitan ng isang nakarehistrong callback. Kung ang lokal na solusyon ay may mas mahusay (mas mababang) quality, agad na nag-fo-forge ang worker sa halip na hintayin ang deadline nito, at ang papasok na block ay tinatanggihan gamit ang `"pocx-defensive-forge"`. Tingnan ang [Kabanata 5: Sinkronisasyon ng Oras at Seguridad](5-timing-security.md#mekanismo-ng-defensive-forging).
 
 **ProcessSubmission Logic:**
 ```cpp
@@ -336,15 +357,15 @@ while (!shutdown) {
    - Generation signature mismatch → discard
    - Nagbago ang tip block hash (reorg) → reset ang forging state
 
-3. Paghahambing ng quality:
-   - Kung quality >= current_best → discard
-
-4. Kalkulahin ang Time Bended deadline:
+3. Kalkulahin ang Time Bended deadline:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Paghahambing ng quality (mas mababa = mas mahusay):
+   - Kung quality >= current_best para sa parehong tip → discard
 
 5. I-update ang forging state:
    - Kanselahin ang kasalukuyang forging (kung may nakitang mas mabuti)
-   - I-store: account_id, seed, nonce, quality, deadline
+   - I-store: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Kalkulahin: forge_time = block_time + deadline_seconds
    - I-store ang tip hash para sa reorg detection
 ```
@@ -359,6 +380,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -368,19 +390,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Kumuha ng kasalukuyang context: GetNewBlockContext(*chainman)
 
-2. Height validation:
-   if (forging_height != current_height) {
+2. Tip hash validation (sinasaklaw ang height, gen_sig, at mga reorg):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Generation signature validation:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Base target edge case:
+3. Base target edge case:
    if (forging_base_target != current_base_target) {
        // Kalkulahin ulit ang deadline gamit ang bagong base target
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -388,14 +404,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Maghintay ulit
    }
 
-5. Lahat valid → ForgeBlock()
+4. Lahat valid → ForgeBlock()
 ```
 
 **Proseso ng ForgeBlock:**
 
 ```cpp
 1. Tukuyin ang effective signer (suporta sa assignment):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Gumawa ng coinbase script:
    coinbase_script = P2WPKH(effective_signer);  // Nagbabayad sa effective signer
@@ -403,28 +420,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Gumawa ng block template:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Idagdag ang PoCX proof:
+4. Opsyonal na hati ng payout ng pool:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // ang natitira ay sa effective signer
+
+5. Idagdag ang PoCX proof:
    block.pocxProof.account_id = plot_address;    // Orihinal na plot address
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Kalkulahin ulit ang merkle root:
+6. Kalkulahin ulit ang merkle root:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Lagdaan ang block:
+7. Defensive forging lamang: iusad ang nTime sa orihinal na deadline (bago lumagda)
+
+8. Lagdaan ang block (wallet->signPoCXBlock):
    // Gamitin ang key ng effective signer (maaaring iba sa may-ari ng plot)
+   block.vchPubKey = effective_signer_pubkey;    // itinatakda muna, saklaw ito ng block hash
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Isumite sa chain:
+9. Isumite sa chain:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Paghawak ng resulta:
+10. Paghawak ng resulta:
    if (accepted) {
        log_success();
        reset_forging_state();  // Handa na para sa susunod na block
@@ -434,10 +459,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Implementasyon:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Implementasyon:**
+- Orchestration: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Mga Hakbang 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Paglagda: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Mga Pangunahing Desisyon sa Disenyo:**
-- Ang coinbase ay nagbabayad sa effective signer (iginagalang ang mga assignment)
+- Bilang default, ang coinbase ay nagbabayad sa effective signer (isang output, iginagalang ang mga assignment); ang opsyonal na `coinbase_outputs` split ay nagbabayad sa mga nakalistang output at ipinapadala ang natitira sa effective signer. Ang destinasyon ng coinbase ay hindi ipinapatupad ng consensus
 - Ang proof ay naglalaman ng orihinal na plot address (para sa validation)
 - Ang signature ay mula sa key ng effective signer (patunay ng pagmamay-ari)
 - Ang template creation ay awtomatikong kasama ang mga mempool transaction
@@ -455,33 +483,25 @@ Kapag ang isang block ay natanggap mula sa network o isinumite nang lokal, ito a
 **Context-Free Validation:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX Validation (kapag naka-define ang ENABLE_POCX):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Pangunahing signature validation (wala pang suporta sa assignment)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX Validation (kapag naka-define ang ENABLE_POCX, naka-set ang fCheckPOW at height > 0):**
 
-**Pangunahing Signature Validation:**
-1. Suriin ang pagkakaroon ng mga field ng pubkey at signature
-2. I-validate ang laki ng pubkey (33 byte compressed)
-3. I-validate ang laki ng signature (65 byte compact)
-4. I-recover ang pubkey mula sa signature: `pubkey.RecoverCompact(hash, signature)`
-5. I-verify na ang recovered pubkey ay tumutugma sa stored pubkey
+1. **Signature Validation**: I-verify ang block signature sa pamamagitan ng `VerifyPoCXBlockCompactSignature()` (error: `"bad-pocx-sig"`)
+2. **Compression Range Check**: I-verify na ang `compression` ay nasa loob ng mga bound mula sa `GetPoCXCompressionBounds()` (error: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Buong PoC proof validation sa pamamagitan ng `ValidateProofOfCapacity()` (error: `"bad-pocx-proof"`)
+4. **Quality Match**: Ang isinumiteng quality ay dapat tumugma sa kinalkulang quality (error: `"bad-pocx-quality-mismatch"`)
 
-**Implementasyon:** `src/validation.cpp:CheckBlockHeader()`
-**Signature Logic:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+Nilalaktawan ang mga hakbang 3 at 4 kapag naka-set ang `skip_pocx_proof`, ibig sabihin ay na-validate na ang proof ng header (batch validation habang header sync, `src/pocx/consensus/batch_validation.cpp`). Sa regtest, isang deterministic na synthetic proof ang tinatanggap kapalit ng mga ito (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**Implementasyon:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Yugto 2: Block Validation (CheckBlock)
 
@@ -506,8 +526,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -517,10 +537,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Hakbang 4: Ang timestamp ay hindi masyadong malayo sa hinaharap (MAX_FUTURE_BLOCK_TIME = 15 segundo)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Hakbang 5: Ang timestamp ay hindi umaatras
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Hakbang 6: I-verify ang deadline timing (time-bended deadline <= lumipas na oras)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Hakbang 7: Defensive forging (hindi isang validity rule, hindi pinaparusahan ang peer)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -529,7 +564,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Limitasyon sa Hinaharap:** Ang timestamp ay hindi hihigit sa 15 segundo na nauuna sa lokal na orasan
+5. **Monotonic na Oras:** Ang timestamp ay hindi mas maaga kaysa sa timestamp ng nakaraang block
+6. **Deadline Timing:** Ang time-bended deadline ay dapat ≤ lumipas na oras
+7. **Defensive Forging:** Tinatanggihan ang block kung ang lokal na forger ay may mas mahusay na solusyon para sa parehong tip (tingnan ang [Kabanata 5](5-timing-security.md#mekanismo-ng-defensive-forging))
 
 **Implementasyon:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -541,7 +579,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Pinahabang signature validation na may suporta sa assignment
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -551,18 +590,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Pinahabang Signature Validation:**
 1. Gawin ang pangunahing signature validation
 2. I-extract ang account ID mula sa recovered pubkey
-3. Kunin ang effective signer para sa plot address: `GetEffectiveSigner(plot_address, height, view)`
+3. Kunin ang effective signer para sa plot address: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. I-verify na ang pubkey account ay tumutugma sa effective signer
 
 **Assignment Logic:**
 ```cpp
+// Purong function: nireresolba ng caller ang assignment sa pamamagitan ng
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) at ipinapasa ito
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Ibalik ang assigned signer
     }
@@ -651,16 +690,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Pinapatunayan ang pagmamay-ari ng plot address
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // isang 44-byte push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Mga Panuntunan sa Validation:**
-1. Ang input ay dapat nilagdaan ng may-ari ng plot (pinapatunayan ang pagmamay-ari)
+1. Ang input ay dapat nilagdaan ng may-ari ng plot (pinapatunayan ang pagmamay-ari): isang P2WPKH input mula sa plot address na nilagdaan gamit ang plain SIGHASH_ALL
 2. Ang OP_RETURN ay naglalaman ng valid na assignment data
 3. Ang plot ay dapat UNASSIGNED o REVOKED
-4. Walang duplicate pending assignment sa mempool
+4. Walang duplicate pending assignment sa mempool, at hindi hihigit sa isang assignment bawat plot sa isang block
 5. Naibayad na ang minimum transaction fee
 
 **Activation:**
@@ -677,10 +716,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Pinapatunayan ang pagmamay-ari ng plot address
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // isang 24-byte push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Mga Panuntunan sa Validation:**
+1. Parehong patunay ng pagmamay-ari gaya ng sa mga assignment
+2. Ang plot ay dapat ASSIGNED (error: `"cannot-revoke-inactive"`); ang assignment na nasa activation delay pa nito ay hindi maaaring i-revoke
+3. Hindi hihigit sa isang revocation bawat plot sa isang block, at hindi sa parehong block ng isang assignment para sa plot na iyon
 
 **Epekto:**
 - Agad na state transition sa REVOKED
@@ -692,11 +736,11 @@ Transaction {
 **Pagtukoy ng Effective Signer:**
 ```cpp
 // Sa submit_nonce validation
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Sa block forging
-coinbase_script = P2WPKH(effective_signer);  // Papunta dito ang reward
+coinbase_script = P2WPKH(effective_signer);  // Papunta dito ang reward bilang default
 
 // Sa block signature
 signature = effective_signer_key.SignCompact(hash);  // Dapat lagdaan gamit ang effective signer
@@ -705,7 +749,7 @@ signature = effective_signer_key.SignCompact(hash);  // Dapat lagdaan gamit ang 
 **Block Validation:**
 ```cpp
 // Sa VerifyPoCXBlockCompactSignature (pinahaba)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -713,7 +757,7 @@ if (pubkey_account != effective_signer) reject;
 **Mga Pangunahing Katangian:**
 - Ang proof ay laging naglalaman ng orihinal na plot address
 - Ang signature ay dapat mula sa effective signer
-- Ang coinbase ay nagbabayad sa effective signer
+- Ang coinbase ay nagbabayad sa effective signer bilang default (opsyonal na `coinbase_outputs` split, ang natitira ay sa effective signer; hindi ipinapatupad ng consensus)
 - Ang validation ay gumagamit ng assignment state sa block height
 
 ---
@@ -725,7 +769,7 @@ if (pubkey_account != effective_signer) reject;
 **Standard Bitcoin P2P Protocol:**
 1. Ang forged block ay isinumite sa pamamagitan ng `ProcessNewBlock()`
 2. Ang block ay na-validate at idinagdag sa chain
-3. Network notification: `GetMainSignals().BlockConnected()`
+3. Network notification: `m_options.signals->BlockConnected()`
 4. I-broadcast ng P2P layer ang block sa mga peer
 
 **Implementasyon:** Standard Bitcoin Core net_processing
@@ -771,14 +815,15 @@ Thread B: cs_wallet → cs_main
 ```
 
 **Solusyon:**
-1. **submit_nonce:** Zero cs_main usage
+1. **submit_nonce:** Ang `cs_main` ay kinukuha nang sandali nang dalawang beses, hindi kailanman hinahawakan habang nagaganap ang proof validation
    - Ang `GetNewBlockContext()` ay hinahawakan ang locking sa loob
+   - Pangalawang maikling acquisition para sa assignment lookup
    - Lahat ng validation bago ang forger submission
 
 2. **Forger:** Queue-based na arkitektura
    - Isang worker thread (walang thread join)
    - Fresh context sa bawat access
-   - Walang nested lock
+   - Ang `cs_main` ay kinukuha lamang para sa maiikling tip lookup, hindi kailanman habang hawak ang `cs_wallet`
 
 3. **Mga wallet check:** Ginagawa bago ang mga mahal na operasyon
    - Maagang rejection kung walang available na key
@@ -797,7 +842,7 @@ Thread B: cs_wallet → cs_main
 **Isang Context Fetch:**
 - Isang `GetNewBlockContext()` call bawat submission
 - I-cache ang mga resulta para sa maraming pagsusuri
-- Walang paulit-ulit na cs_main acquisition
+- Isa pang maikling cs_main acquisition (assignment lookup sa RPC, tip time sa forger)
 
 **Queue Efficiency:**
 - Magaang submission structure
@@ -807,7 +852,7 @@ Thread B: cs_wallet → cs_main
 ### Paghawak ng Staleness
 
 **"Stupid" Forger Design:**
-- Walang mga blockchain event subscription
+- Walang mga validation-interface event subscription (ang tanging hook ay ang defensive-forge callback na tinatawag mula sa header validation)
 - Lazy validation kung kailan kailangan
 - Tahimik na pag-discard ng mga stale submission
 
@@ -817,8 +862,7 @@ Thread B: cs_wallet → cs_main
 - Matibay laban sa mga edge case
 
 **Mga Edge Case na Hinahawakan:**
-- Mga pagbabago sa height → discard
-- Mga pagbabago sa generation signature → discard
+- Mga pagbabago sa tip hash (bagong block, bagong height, bagong generation signature) → discard
 - Mga pagbabago sa base target → kalkulahin ulit ang deadline
 - Mga reorg → reset ang forging state
 
@@ -906,8 +950,8 @@ kung saan:
 1. I-generate ang scoop mula sa generation signature at taas
 2. Basahin ang plot data para sa kalkuladong scoop
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Subukan ang mga scaling level mula min hanggang max
-5. Ibalik ang pinakamahusay na quality na nakita
+4. I-generate ang scoop sa idineklarang scaling level (XOR ng 2^level na base nonce)
+5. Ibalik ang quality nito
 
 **Scaling:**
 - Level X0: POC2 baseline (teoretikal)
@@ -926,10 +970,16 @@ kung saan:
 **Formula:**
 ```
 avg_base_target = moving_average(kamakailang base target)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // hindi kailanman mas madali kaysa genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Ang block na kasunod ng genesis ay gumagamit ng genesis base target nang walang pagbabago.
 
 ---
 

@@ -71,11 +71,11 @@ Bitcoin-PoCX utilise l'unité de devise **BTCX** (pas BTC) :
 | Unité | Satoshis | Affichage |
 |-------|----------|-----------|
 | **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1000,00 mBTCX |
-| **µBTCX** | 100 | 1000000,00 µBTCX |
+| **mBTCX** | 100000 | 1 000,00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1 000 000,00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Paramètres de l'interface** : Préférences → Affichage → Unité
+**Paramètres de l'interface** : Paramètres → Options… → Affichage → Unité d'affichage des montants (macOS : Préférences)
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX utilise l'unité de devise **BTCX** (pas BTC) :
    - Mainnet/Testnet : 30 blocs (~1 heure)
    - Regtest : 4 blocs (~8 minutes à un espacement de 120s)
 
-**Frais de transaction** : Par défaut 10× `minRelayFee` (personnalisable)
+**Frais de transaction** : Fixés à 10× `minRelayFee` dans l'interface graphique ; les RPCs `create_assignment` / `revoke_assignment` acceptent un `fee_rate` optionnel
 
 **Structure de transaction** :
 - Entrée : UTXO de l'adresse de plot (prouve la propriété)
@@ -153,7 +153,7 @@ Bitcoin-PoCX utilise l'unité de devise **BTCX** (pas BTC) :
 
 **Objectif** : Interroger l'état d'assignation actuel pour n'importe quelle adresse de plot.
 
-**Exigences** : Aucune (lecture seule, pas de portefeuille nécessaire)
+**Exigences** : Portefeuille chargé (lecture seule, ni clés privées ni déverrouillage nécessaires). Sans portefeuille, utiliser `bitcoin-cli get_assignment`.
 
 **Étapes** :
 1. Sélectionner le mode « Vérifier le statut d'assignation »
@@ -188,18 +188,18 @@ Activée à la hauteur : 12030
 ```
 REVOKING - Révocation en attente
 Adresse de forge : pocx1qforger... (toujours active)
-Assignation créée à la hauteur : 12000
+Assignation créée : 12000, activée : 12030
 Révoquée à la hauteur : 12300
-Révocation effective à la hauteur : 13020 (50 blocs restants)
+La révocation devient effective à : 13020 (50 blocs restants)
 ```
 
 **Rouge - REVOKED**
 ```
 REVOKED - Assignation révoquée
 Précédemment assignée à : pocx1qforger...
-Assignation créée à la hauteur : 12000
+Assignation créée : 12000, activée : 12030
 Révoquée à la hauteur : 12300
-Révocation effective à la hauteur : 13020
+Révocation effective : 13020
 ```
 
 ---
@@ -217,10 +217,9 @@ Révocation effective à la hauteur : 13020
 
 **Détails** (au clic) :
 - ID de transaction
-- Adresse de plot
-- Adresse de forge (parsée depuis l'OP_RETURN)
-- Créée à la hauteur
-- Hauteur d'activation
+- Adresse de plot de l'assignation
+- Adresse de forge de l'assignation (parsée depuis l'OP_RETURN)
+- Hauteur d'activation de l'assignation (« En attente de confirmation » jusqu'à la confirmation)
 - Frais de transaction
 - Horodatage
 
@@ -235,8 +234,7 @@ Révocation effective à la hauteur : 13020
 
 **Détails** (au clic) :
 - ID de transaction
-- Adresse de plot
-- Révoquée à la hauteur
+- Adresse de plot de la révocation
 - Hauteur effective de révocation
 - Frais de transaction
 - Horodatage
@@ -246,7 +244,7 @@ Révocation effective à la hauteur : 13020
 **Filtres disponibles** :
 - « Toutes » (par défaut, inclut assignations/révocations)
 - Plage de dates
-- Plage de montants
+- Montant minimum
 - Recherche par adresse
 - Recherche par ID de transaction
 - Recherche par libellé (si adresse libellée)
@@ -274,9 +272,9 @@ Révocation effective à la hauteur : 13020
 - Hachage de clé de 20 octets
 
 **NON supporté** :
-- P2PKH (legacy, commençant par « 1 »)
-- P2SH (SegWit enveloppé, commençant par « 3 »)
-- P2TR (Taproot, commençant par « bc1p »)
+- P2PKH (legacy, commençant par « b » sur mainnet)
+- P2SH (SegWit enveloppé, commençant par « d » sur mainnet)
+- P2TR (Taproot, commençant par « pocx1p »)
 
 **Justification** : Les signatures de bloc PoCX nécessitent le format witness v0 spécifique pour la validation de preuve.
 
@@ -302,7 +300,7 @@ Révocation effective à la hauteur : 13020
 - « Aucun coin disponible à l'adresse de plot. Impossible de prouver la propriété. »
 - « Impossible de créer des transactions avec un portefeuille en lecture seule »
 - « Portefeuille non disponible »
-- « Portefeuille verrouillé » (depuis RPC)
+- « Error: Please enter the wallet passphrase with walletpassphrase first. » (depuis RPC)
 
 ---
 
@@ -402,7 +400,7 @@ server=1
 
 **Cause** : Le portefeuille ne possède pas l'adresse
 **Solution** :
-- Importer la clé privée via le RPC `importprivkey`
+- Importer la clé privée via le RPC `importdescriptors` (par ex. un descripteur `wpkh(<WIF>)`)
 - Ou utiliser une autre adresse de plot possédée par le portefeuille
 
 #### « Une assignation existe déjà pour ce plot »
@@ -413,21 +411,21 @@ server=1
 2. Attendre le délai de révocation (720 blocks mainnet/testnet))
 3. Créer une nouvelle assignation
 
-#### « Format d'adresse non supporté »
+#### « Plot address must be P2WPKH (bech32) » / « Forging address must be P2WPKH (bech32) »
 
 **Cause** : L'adresse n'est pas P2WPKH bech32
 **Solution** :
 - Utiliser des adresses commençant par « pocx1q » (mainnet) ou « tpocx1q » (testnet)
 - Générer une nouvelle adresse si nécessaire : `getnewaddress "" "bech32"`
 
-#### « Frais de transaction trop bas »
+#### « min relay fee not met »
 
 **Cause** : Congestion du mempool réseau ou frais trop bas pour le relais
 **Solution** :
 - Augmenter le paramètre de taux de frais
 - Attendre que le mempool se vide
 
-#### « Assignation pas encore active »
+#### « ASSIGNING - Assignation en attente d'activation »
 
 **Cause** : Le délai d'activation n'est pas encore écoulé
 **Solution** :
@@ -462,7 +460,7 @@ server=1
 2. **Vérifier la propriété de l'adresse** :
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Vérifier : "iswatchonly": false, "ismine": true
+   # Vérifier : "ismine": true, "solvable": true
    ```
 
 3. **Vérifier le statut d'assignation** :
@@ -493,9 +491,8 @@ server=1
 - Seul le propriétaire du plot peut créer/révoquer les assignations
 
 **Sauvegarde** :
-- Sauvegarder le portefeuille régulièrement (`dumpwallet` ou `backupwallet`)
+- Sauvegarder le portefeuille régulièrement (`backupwallet`)
 - Stocker wallet.dat dans un emplacement sécurisé
-- Enregistrer les phrases de récupération si utilisation d'un portefeuille HD
 
 ### Délégation de l'adresse de forge
 

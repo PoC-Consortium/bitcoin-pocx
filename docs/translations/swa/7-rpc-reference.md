@@ -23,7 +23,7 @@ Marejeleo kamili ya amri za RPC za Bitcoin-PoCX, ikiwa ni pamoja na RPC za uchim
 
 ### Mining RPCs
 
-Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+`get_mining_info` inapatikana daima inapojengwa na `ENABLE_POCX=ON`; `submit_nonce` inahitaji pia muundo wenye pochi (`ENABLE_WALLET`). Uthibitishaji wa kawaida wa RPC unahitajika. RPC za uchimbaji zinadhibitiwa kiwango na uwezo wa foleni.
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -39,17 +39,26 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 **Thamani za Kurudishwa**:
 ```json
 {
+  "blocks": 12344,                           // nambari, urefu wa sasa wa bloku
+  "currentblockweight": 4000,                // nambari, hiari (bloku ya mwisho iliyokusanywa)
+  "currentblocktx": 0,                       // nambari, hiari (bloku ya mwisho iliyokusanywa)
+  "pooledtx": 3,                             // nambari, miamala ya mempool
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // jina la mtandao
+  "signet_challenge": "5121...",             // hex, signet pekee
   "generation_signature": "abc123...",       // hex, herufi 64
   "base_target": 36650387592,                // nambari
   "height": 12345,                           // nambari, urefu wa bloku inayofuata
   "block_hash": "def456...",                 // hex, bloku iliyotangulia
   "target_quality": 18446744073709551615,    // uint64_max (suluhisho zote zinakubaliwa)
   "minimum_compression_level": 1,            // nambari
-  "target_compression_level": 2              // nambari
+  "target_compression_level": 2,             // nambari
+  "warnings": []                             // safu ya string (maonyo ya mtandao na blockchain)
 }
 ```
 
 **Maelezo ya Sehemu**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Sehemu za jumla za nodi, kama katika `getmininginfo` ya Bitcoin Core
 - `generation_signature`: Entropi ya uamuzi wa uchimbaji kwa urefu huu wa bloku
 - `base_target`: Ugumu wa sasa (juu zaidi = rahisi zaidi)
 - `height`: Urefu wa bloku wachimbaji wanapaswa kulenga
@@ -59,7 +68,7 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 - `target_compression_level`: Ukandamizaji unaopendekezwa kwa uchimbaji bora
 
 **Nambari za Kosa**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Nodi bado inasawazisha
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Nodi inaingiza (import) au inaunda upya fahirisi (reindex) ya bloku (haitolewi wakati wa usawazishaji wa kawaida wa mtandao)
 
 **Mfano**:
 ```bash
@@ -82,11 +91,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (haswa herufi 40 za hex = baiti 20; anwani haikubaliki)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (haswa herufi 40 za hex = baiti 20; anwani haikubaliki)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (array, hiari) - Mgawanyo wa malipo ya dimbwi `[{"address": "...", "amount_sat": n}, ...]`; salio (zawadi isiyogawiwa pamoja na ada zote) linakwenda kwa msaini anayefanya kazi. Ikiachwa = tokeo moja kwa msaini anayefanya kazi
 
 **Thamani za Kurudishwa** (mafanikio):
 ```json
@@ -116,9 +126,10 @@ Hakuna sehemu ya `accepted`. Inapokataliwa, RPC **hairudishi** kitu cha JSON —
    - Bloku itaundwa moja kwa moja wakati wa forge_time
 
 **Nambari za Kosa** (zinatupwa kama `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Muundo batili (account_id, seed) au kutofautiana kwa urefu (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Kutofautiana kwa sahihi ya uzalishaji au uthibitishaji wa uthibitisho umeshindwa
-- `RPC_INVALID_ADDRESS_OR_KEY`: Hakuna ufunguo wa kibinafsi kwa msaini anayefanya kazi
+- `RPC_INVALID_PARAMETER`: Muundo batili (account_id, seed), kutofautiana kwa urefu (`"Invalid height: expected X, got Y"`), kiwango cha ukandamizaji nje ya [chini, lengo], au ingizo la `coinbase_outputs` lenye muundo mbaya
+- `RPC_VERIFY_REJECTED`: Kutofautiana kwa hash ya bloku, kutofautiana kwa sahihi ya uzalishaji, kutofautiana kwa lengo la msingi, au uthibitishaji wa uthibitisho umeshindwa
+- `RPC_INVALID_ADDRESS_OR_KEY`: Hakuna ufunguo wa kibinafsi kwa msaini anayefanya kazi, au anwani batili katika `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` iko nje ya anuwai katika `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Pochi inayoshikilia ufunguo wa msaini anayefanya kazi imefungwa (fungua kwa `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Foleni ya uwasilishaji imejaa
 - `RPC_INTERNAL_ERROR`: Imeshindwa kuanzisha kipangaji cha PoCX
@@ -130,6 +141,8 @@ Hakuna sehemu ya `accepted`. Inapokataliwa, RPC **hairudishi** kitu cha JSON —
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Mfano**:
 ```bash
@@ -174,7 +187,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -188,7 +202,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -209,6 +224,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Thamani za Kurudishwa** (operesheni inayosubiri katika mempool, inaongezwa kwa yoyote kati ya hizo hapo juu):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` inaonekana tu wakati `height` haijatolewa na mempool ina ugawaji au kubatilisha ambako hakujathibitishwa kwa plot hiyo. `type` ni `"assignment"` au `"revocation"`; `forging_address` ipo kwa ugawaji pekee. Sehemu nyingine zote zinabaki kuwa mwonekano uliothibitishwa.
 
 **Hali za Ugawaji**:
 - `UNASSIGNED`: Hakuna ugawaji uliopo
@@ -272,8 +305,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Nambari za Kosa**:
 - `RPC_WALLET_NOT_FOUND`: Hakuna pochi inayopatikana
 - `RPC_WALLET_UNLOCK_NEEDED`: Pochi imesimbwa na imefungwa
-- `RPC_WALLET_ERROR`: Uundaji wa muamala umeshindwa
-- `RPC_INVALID_ADDRESS_OR_KEY`: Muundo wa anwani batili
+- `RPC_WALLET_ERROR`: Uundaji wa muamala umeshindwa (anwani isiyo P2WPKH, hakuna sarafu kwenye anwani ya plot, fedha hazitoshi, makadirio ya ada, kusaini)
+- `RPC_TRANSACTION_REJECTED`: Mempool ya ndani imekataa muamala (k.m. `plot-not-available-for-assignment`, `assignment-conflict`); pochi inautelekeza, kwa hivyo sarafu ya plot inaweza kutumika tena
+
+Kwa `-walletbroadcast=0` muamala unarekodiwa tu katika pochi, hauwasilishwi, na hakuna ukaguzi wa mempool unaofanywa.
 
 **Mfano**:
 ```bash
@@ -317,7 +352,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Tokeo: Chenji inarudi kwa pochi
 
 **Athari**:
-- Hali inabadilika kuwa REVOKING mara moja
+- Hali inabadilika kuwa REVOKING mara kubatilisha kunapothibitishwa (hadi hapo `get_assignment` inakuripoti kama `pending`)
 - Anwani ya kuunda bado inaweza kuunda wakati wa kipindi cha ucheleweshaji
 - Inakuwa REVOKED baada ya bloku `nForgingRevocationDelay`
 - Mmiliki wa plot anaweza kuunda baada ya kubatilisha kukuwa hai
@@ -326,7 +361,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Nambari za Kosa**:
 - `RPC_WALLET_NOT_FOUND`: Hakuna pochi inayopatikana
 - `RPC_WALLET_UNLOCK_NEEDED`: Pochi imesimbwa na imefungwa
-- `RPC_WALLET_ERROR`: Uundaji wa muamala umeshindwa
+- `RPC_WALLET_ERROR`: Uundaji wa muamala umeshindwa (anwani isiyo P2WPKH, hakuna sarafu kwenye anwani ya plot, fedha hazitoshi, makadirio ya ada, kusaini)
+- `RPC_TRANSACTION_REJECTED`: Mempool ya ndani imekataa muamala (k.m. `cannot-revoke-inactive`, `revocation-conflict`); pochi inautelekeza, kwa hivyo sarafu ya plot inaweza kutumika tena
+
+Kwa `-walletbroadcast=0` muamala unarekodiwa tu katika pochi, hauwasilishwi, na hakuna ukaguzi wa mempool unaofanywa.
 
 **Mfano**:
 ```bash
@@ -335,7 +373,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Madokezo**:
-- Idempotent: inaweza kubatilisha hata ikiwa hakuna ugawaji unaofanya kazi
+- Ni plot iliyo ASSIGNED pekee inayoweza kubatilishwa; katika hali nyingine yoyote wito unashindwa kwa `RPC_TRANSACTION_REJECTED` na muamala unatelekezwa
 - Haiwezi kughairi kubatilisha ikishawasilishwa
 
 **Utekelezaji**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -367,7 +405,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **Sehemu Zilizoongezwa za PoCX**:
-- `time_since_last_block` (nambari) - Sekunde tangu bloku iliyotangulia (inabadilisha mediantime)
+- `time_since_last_block` (nambari) - Sekunde tangu bloku iliyotangulia (imeongezwa pamoja na mediantime)
 - `poc_time` (nambari) - Muda wa kuunda uliopindwa katika sekunde
 - `base_target` (nambari) - Lengo la msingi la ugumu wa PoCX
 - `generation_signature` (string hex) - Sahihi ya uzalishaji
@@ -378,11 +416,11 @@ bitcoin-cli getdifficulty
   - `compression` (nambari) - Kiwango cha upanuzi kilichotumika
   - `quality` (nambari) - Thamani ya ubora iliyodaiwa
 - `pubkey` (string hex) - Ufunguo wa umma wa msaini wa bloku (byte 33)
-- `signer_address` (string) - Anwani ya msaini wa bloku
+- `signer_address` (string, hiari) - Anwani ya msaini wa bloku (ipo tu ikiwa pubkey ni halali)
 - `signature` (string hex) - Sahihi ya bloku (byte 65)
 
 **Sehemu Zilizoondolewa za PoCX**:
-- `mediantime` - Imeondolewa (imebadilishwa na time_since_last_block)
+- `nonce`, `bits`, `target` - Zimeondolewa (mahususi kwa PoW; `mediantime` inabaki)
 
 **Mfano**:
 ```bash
@@ -417,7 +455,7 @@ bitcoin-cli getblock <blockhash> 2  # kwa undani na maelezo ya tx
 - `difficulty` - Inatumia hesabu ya PoCX (msingi wa uwezo)
 
 **Sehemu Zilizoondolewa za PoCX**:
-- `mediantime` - Imeondolewa
+- `bits`, `target` - Zimeondolewa (mahususi kwa PoW; `mediantime` inabaki)
 
 **Mfano**:
 ```bash
@@ -425,6 +463,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Utekelezaji**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**Sehemu Zilizoongezwa za PoCX** (kwa kila chainstate):
+- `base_target` (nambari) - Lengo la msingi la ugumu wa PoCX
+- `generation_signature` (string hex) - Sahihi ya uzalishaji ya PoCX
+
+**Sehemu Zilizoondolewa za PoCX**:
+- `bits`, `target` - Zimeondolewa (mahususi kwa PoW)
+
+**Utekelezaji**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**Sehemu Zilizoongezwa za PoCX**:
+- `pocx_type` (string, hiari) - `assignment` au `revocation` ikiwa muamala una alama ya OP_RETURN ya PoCX; vinginevyo haipo
+
+**Utekelezaji**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -465,7 +525,7 @@ RPC zifuatazo mahususi za PoW **zimezimwa** katika hali ya PoCX:
 - **Mbadala**: Tumia `get_mining_info` (mahususi kwa PoCX)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Hali**: Zinapatikana kama amri zilizofichwa (`generatetoaddress`, `generatetodescriptor`, `generateblock` zinafanya kazi katika regtest kwa majaribio; `generate` ni stub inayorudisha `RPC_METHOD_NOT_FOUND` daima, kama katika Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

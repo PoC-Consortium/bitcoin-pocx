@@ -142,9 +142,9 @@ Quando outro minerador publica um bloco na mesma altura que você está minerand
 1. **Detecção**: Seu nó identifica competição na mesma altura
 2. **Validação**: Extrai e valida a qualidade do bloco concorrente
 3. **Comparação**: Verifica se sua qualidade é melhor
-4. **Resposta**: Se melhor, forja seu bloco imediatamente
+4. **Resposta**: Se melhor, rejeita localmente o bloco concorrente (`pocx-defensive-forge`, sem punição) e forja seu bloco imediatamente
 
-**Resultado:** A rede recebe ambos os blocos e escolhe o de melhor qualidade através de resolução padrão de forks.
+**Resultado:** O restante da rede recebe ambos os blocos e escolhe o de melhor qualidade através de resolução padrão de forks.
 
 ### Como Funciona
 
@@ -157,9 +157,11 @@ Tempo 150s: Minerador B (relógio +10s) forja com qualidade 1000
 Tempo 150s: Seu nó recebe bloco do Minerador B
            → Detecta: mesma altura, qualidade 1000
            → Você tem: qualidade 800 (melhor!)
-           → Ação: Forjar imediatamente com timestamp correto (150s)
+           → Ação: Rejeitar localmente o bloco do Minerador B, forjar imediatamente
+           → O timestamp do bloco é avançado pelo deadline restante para que a
+             verificação de deadline passe (deve permanecer dentro da tolerância de 15s)
 
-Tempo 152s: Rede valida ambos os blocos
+Tempo 152s: Outros nós validam ambos os blocos
            → Ambos válidos (dentro de tolerância de 15s)
            → Qualidade 800 ganha (menor = melhor)
            → Seu bloco se torna tip da cadeia
@@ -215,7 +217,7 @@ Sua altura de mineração 100, concorrente publica bloco 99
 **Uso de Recursos:** Mínimo
 - ~20 linhas de lógica core
 - Reutiliza infraestrutura de validação existente
-- Aquisição de lock única
+- Duas aquisições curtas de mutex
 
 **Compatibilidade:** Total
 - Sem mudanças de regras de consenso
@@ -365,7 +367,7 @@ Um nó **>15s atrasado** é catastrófico:
 - PoCX deliberadamente evita depender de fontes de tempo internas à rede
 - Relógio do sistema é mais confiável que consenso de peers
 - Operadores devem sincronizar usando NTP ou fonte de tempo externa equivalente
-- Nós monitoram seu próprio desvio e emitem avisos se relógio local diverge de timestamps de blocos recentes
+- Nós monitoram seu próprio desvio e emitem avisos se o relógio local diverge mais de 10 segundos do offset de tempo mediano reportado pelos peers de saída (apenas aviso, o relógio nunca é ajustado)
 
 ---
 
@@ -376,7 +378,7 @@ Um nó **>15s atrasado** é catastrófico:
 - Constante de tolerância futura: `src/chain.h`
 - Limiar de aviso: `src/node/timeoffsets.h`
 - Monitoramento de offset de tempo: `src/node/timeoffsets.cpp`
-- Forja defensiva: `src/pocx/mining/scheduler.cpp`
+- Forja defensiva: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentação Relacionada**:
 - Algoritmo Time Bending: [Capítulo 3: Consenso e Mineração](3-consensus-and-mining.md#cálculo-de-time-bending)

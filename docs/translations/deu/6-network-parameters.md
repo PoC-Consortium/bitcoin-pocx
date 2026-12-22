@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Adresspräfixe** (Base58):
-- PUBKEY_ADDRESS: `85` (Adressen beginnen mit 'P')
-- SCRIPT_ADDRESS: `90` (Adressen beginnen mit 'R')
+- PUBKEY_ADDRESS: `85` (Adressen beginnen mit 'b')
+- SCRIPT_ADDRESS: `90` (Adressen beginnen mit 'd')
 - SECRET_KEY: `128`
 
 **Block-Timing**:
@@ -233,13 +233,14 @@ Halving 3:  1,25000000 BTC  (Blöcke 3150000 - 4199999)
 - **Ohne Zuweisung**: Coinbase zahlt an Plot-Adresse (proof.account_id)
 - **Mit Zuweisung**: Coinbase zahlt an Forging-Adresse (effektiver Unterzeichner)
 
-**Ausgabeformat**: Nur P2WPKH
-- Coinbase muss an bech32 SegWit v0 Adresse zahlen
-- Generiert aus Public Key des effektiven Unterzeichners
+**Ausgabeformat**: Standardmäßig P2WPKH
+- Standard: eine P2WPKH-Ausgabe (bech32 SegWit v0) an den effektiven Unterzeichner
+- Optionale `coinbase_outputs`-Aufteilung (siehe `submit_nonce`): Die aufgeführten Ausgaben werden zuerst bezahlt, der Rest geht an den effektiven Unterzeichner
+- Nicht per Konsens erzwungen: Die Blockvalidierung prüft das Coinbase-Ziel nicht
 
 **Zuweisungsauflösung**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Skalierungsstufen erhöhen sich nach **exponentiellem Zeitplan** basierend auf H
 
 **Validierungsregeln**:
 - Übermittelte Beweise müssen Skalierungsstufe ≥ Minimum haben
-- Beweise mit Skalierung > Ziel werden akzeptiert, aber ineffizient
+- Beweise mit Skalierung > Ziel: abgelehnt (`bad-pocx-compression`); akzeptierter Bereich ist [Minimum, Ziel]
 - Beweise unter Minimum: abgelehnt (unzureichendes PoW)
 
 **Grenzenabfrage**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoints
 
-**Genesis-Checkpoint**: Immer Block 0
+**Checkpoints**: Keine (die Bitcoin-Core-v31-Basis hat keinen Checkpoint-Mechanismus)
 
-**Zusätzliche Checkpoints**: Derzeit keine konfiguriert
-
-**Zukunft**: Checkpoints werden mit Mainnet-Fortschritt hinzugefügt
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` und `defaultAssumeValid` sind auf Mainnet und Testnet derzeit nicht gesetzt (null)
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Standardverzeichnis
 
-**Speicherort**: `.bitcoin/` (wie bei Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Speicherort**: `.bitcoin-pocx/` (getrennt von Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` wird verwendet, falls es bereits existiert)
 
 ### Verzeichnisinhalte
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Blockdaten
 │   ├── blk*.dat        # Blockdateien
 │   ├── rev*.dat        # Undo-Daten

@@ -21,28 +21,9 @@ Täielik viide Bitcoin-PoCX RPC käskudele, sealhulgas kaevandamise RPC-d, üles
 
 ## Konfiguratsioon
 
-### Kaevandamisserveri režiim
+### Kaevandamise RPC-d
 
-**Lipp**: ``
-
-**Eesmärk**: Lubab RPC juurdepääsu välistele kaevandajatele kaevandamisspetsiifiliste RPC-de kutsumiseks
-
-**Nõuded**:
-- Vajalik `submit_nonce` toimimiseks
-- Vajalik sepistamisülesannete dialoogi nähtavuseks Qt rahakotis
-
-**Kasutamine**:
-```bash
-# Käsurida
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Turvaküsimused**:
-- Pole täiendavat autentimist peale standardsete RPC volituste
-- Kaevandamise RPC-d on kiiruspiiranguga järjekorra mahtuvuse järgi
-- Standardne RPC autentimine on endiselt vajalik
+`get_mining_info` on alati saadaval, kui kompileeritud valikuga `ENABLE_POCX=ON`; `submit_nonce` nõuab lisaks rahakoti toega ehitust (`ENABLE_WALLET`). Vajalik on standardne RPC autentimine. Kaevandamise RPC-d on kiiruspiiranguga järjekorra mahtuvuse järgi.
 
 **Implementatsioon**: `src/pocx/rpc/mining.cpp`
 
@@ -62,17 +43,26 @@ Täielik viide Bitcoin-PoCX RPC käskudele, sealhulgas kaevandamise RPC-d, üles
 **Tagastatavad väärtused**:
 ```json
 {
+  "blocks": 12344,                           // numbriline, praegune ploki kõrgus
+  "currentblockweight": 4000,                // numbriline, valikuline (viimati koostatud plokk)
+  "currentblocktx": 0,                       // numbriline, valikuline (viimati koostatud plokk)
+  "pooledtx": 3,                             // numbriline, mempool'i tehingud
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // võrgu nimi
+  "signet_challenge": "5121...",             // hex, ainult signet
   "generation_signature": "abc123...",       // hex, 64 tähemärki
   "base_target": 36650387592,                // numbriline
   "height": 12345,                           // numbriline, järgmise ploki kõrgus
   "block_hash": "def456...",                 // hex, eelmine plokk
   "target_quality": 18446744073709551615,    // uint64_max (kõik lahendused aktsepteeritakse)
   "minimum_compression_level": 1,            // numbriline
-  "target_compression_level": 2              // numbriline
+  "target_compression_level": 2,             // numbriline
+  "warnings": []                             // stringide massiiv (võrgu ja plokiahela hoiatused)
 }
 ```
 
 **Väljade kirjeldused**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Üldised sõlme väljad nagu Bitcoin Core'i `getmininginfo` puhul
 - `generation_signature`: Deterministiline kaevandamise entroopia selle ploki kõrguse jaoks
 - `base_target`: Praegune raskus (kõrgem = lihtsam)
 - `height`: Ploki kõrgus, mida kaevandajad peaksid sihtima
@@ -82,7 +72,7 @@ Täielik viide Bitcoin-PoCX RPC käskudele, sealhulgas kaevandamise RPC-d, üles
 - `target_compression_level`: Soovitatav kompressioon optimaalseks kaevandamiseks
 
 **Veakoodid**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Sõlm endiselt sünkroniseerub
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Sõlm impordib või reindekseerib plokke (tavalise võrgusünkroniseerimise ajal seda viga ei teki)
 
 **Näide**:
 ```bash
@@ -105,11 +95,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (täpselt 40 hex tähemärki = 20 baiti; aadressi ei aktsepteerita)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (täpselt 40 hex tähemärki = 20 baiti; aadressi ei aktsepteerita)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (massiiv, valikuline) - Basseini väljamaksete jaotus `[{"address": "...", "amount_sat": n}, ...]`; ülejääk (jaotamata tasu pluss kõik tehingutasud) läheb efektiivsele allkirjastajale. Ära jäetud = üks väljund efektiivsele allkirjastajale
 
 **Tagastatavad väärtused** (õnnestumine):
 ```json
@@ -141,9 +132,10 @@ bitcoin-cli get_mining_info
    - Plokk luuakse automaatselt forge_time'il
 
 **Veakoodid** (visatakse kui `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Kehtetu vorming (account_id, seed) või kõrguse mittevastavus (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Genereerimisallkirja mittevastavus või tõestuse valideerimine ebaõnnestus
-- `RPC_INVALID_ADDRESS_OR_KEY`: Pole privaatvõtit efektiivse allkirjastaja jaoks
+- `RPC_INVALID_PARAMETER`: Kehtetu vorming (account_id, seed), kõrguse mittevastavus (`"Invalid height: expected X, got Y"`), kompressioonitase väljaspool vahemikku [miinimum, sihtmärk] või vigane `coinbase_outputs` kirje
+- `RPC_VERIFY_REJECTED`: Ploki räsi mittevastavus, genereerimisallkirja mittevastavus, baassihtmärgi mittevastavus või tõestuse valideerimine ebaõnnestus
+- `RPC_INVALID_ADDRESS_OR_KEY`: Pole privaatvõtit efektiivse allkirjastaja jaoks või kehtetu aadress `coinbase_outputs`-is
+- `RPC_TYPE_ERROR`: `amount_sat` on `coinbase_outputs`-is lubatud vahemikust väljas
 - `RPC_WALLET_UNLOCK_NEEDED`: Rahakott, mis hoiab efektiivse allkirjastaja võtit, on lukus (ava lukk käsuga `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Esitamise järjekord täis
 - `RPC_INTERNAL_ERROR`: PoCX planeerija initsialiseerimine ebaõnnestus
@@ -155,6 +147,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Näide**:
 ```bash
@@ -199,7 +193,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -213,7 +208,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -234,6 +230,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Tagastatavad väärtused** (ootel operatsioon mempool'is, lisatakse mis tahes ülaltoodule):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` ilmub ainult siis, kui `height` pole antud ja mempool'is on graafiku jaoks kinnitamata ülesanne või tühistamine. `type` on `"assignment"` või `"revocation"`; `forging_address` on olemas ainult ülesande puhul. Kõik muud väljad kajastavad endiselt kinnitatud vaadet.
 
 **Ülesannete olekud**:
 - `UNASSIGNED`: Ülesannet pole
@@ -297,8 +311,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Veakoodid**:
 - `RPC_WALLET_NOT_FOUND`: Rahakott pole saadaval
 - `RPC_WALLET_UNLOCK_NEEDED`: Rahakott krüpteeritud ja lukustatud
-- `RPC_WALLET_ERROR`: Tehingu loomine ebaõnnestus
-- `RPC_INVALID_ADDRESS_OR_KEY`: Kehtetu aadressi vorming
+- `RPC_WALLET_ERROR`: Tehingu loomine ebaõnnestus (mitte-P2WPKH aadress, graafiku aadressil pole münte, ebapiisavad vahendid, tasu hindamine, allkirjastamine)
+- `RPC_TRANSACTION_REJECTED`: Lokaalne mempool lükkas tehingu tagasi (nt `plot-not-available-for-assignment`, `assignment-conflict`); rahakott hülgab selle, nii et graafiku münt on taas kulutatav
+
+Valikuga `-walletbroadcast=0` salvestatakse tehing ainult rahakotti, seda ei esitata ja mempool'i kontrolli ei tehta.
 
 **Näide**:
 ```bash
@@ -342,7 +358,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Väljund: Vahetus tagastatud rahakotti
 
 **Tulemus**:
-- Olek läheb kohe üle REVOKING-ile
+- Olek läheb üle REVOKING-ile, kui tühistamine kinnitatakse (seni näitab `get_assignment` seda kui `pending`)
 - Sepistamise aadress saab endiselt sepistada viivitusperioodi jooksul
 - Saab REVOKED oleku pärast `nForgingRevocationDelay` plokki
 - Graafikuomanik saab sepistada pärast tühistamise jõustumist
@@ -351,7 +367,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Veakoodid**:
 - `RPC_WALLET_NOT_FOUND`: Rahakott pole saadaval
 - `RPC_WALLET_UNLOCK_NEEDED`: Rahakott krüpteeritud ja lukustatud
-- `RPC_WALLET_ERROR`: Tehingu loomine ebaõnnestus
+- `RPC_WALLET_ERROR`: Tehingu loomine ebaõnnestus (mitte-P2WPKH aadress, graafiku aadressil pole münte, ebapiisavad vahendid, tasu hindamine, allkirjastamine)
+- `RPC_TRANSACTION_REJECTED`: Lokaalne mempool lükkas tehingu tagasi (nt `cannot-revoke-inactive`, `revocation-conflict`); rahakott hülgab selle, nii et graafiku münt on taas kulutatav
+
+Valikuga `-walletbroadcast=0` salvestatakse tehing ainult rahakotti, seda ei esitata ja mempool'i kontrolli ei tehta.
 
 **Näide**:
 ```bash
@@ -360,7 +379,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Märkused**:
-- Idempotentne: saab tühistada isegi kui aktiivset ülesannet pole
+- Tühistada saab ainult ASSIGNED olekus graafikut; mis tahes muus olekus ebaõnnestub kutse veaga `RPC_TRANSACTION_REJECTED` ja tehing hüljatakse
 - Tühistamist ei saa pärast esitamist enam tühistada
 
 **Implementatsioon**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -392,7 +411,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX lisatud väljad**:
-- `time_since_last_block` (numbriline) - Sekundeid eelmisest plokist (asendab mediantime)
+- `time_since_last_block` (numbriline) - Sekundeid eelmisest plokist (lisatud mediantime kõrvale)
 - `poc_time` (numbriline) - Ajapaindega sepistamisaeg sekundites
 - `base_target` (numbriline) - PoCX raskuse baassihtmärk
 - `generation_signature` (string hex) - Genereerimisallkiri
@@ -403,11 +422,11 @@ bitcoin-cli getdifficulty
   - `compression` (numbriline) - Kasutatud skaleerimistase
   - `quality` (numbriline) - Väidetud kvaliteediväärtus
 - `pubkey` (string hex) - Ploki allkirjastaja avalik võti (33 baiti)
-- `signer_address` (string) - Ploki allkirjastaja aadress
+- `signer_address` (string, valikuline) - Ploki allkirjastaja aadress (olemas ainult siis, kui pubkey on kehtiv)
 - `signature` (string hex) - Ploki allkiri (65 baiti)
 
 **PoCX eemaldatud väljad**:
-- `mediantime` - Eemaldatud (asendatud time_since_last_block-ga)
+- `nonce`, `bits`, `target` - Eemaldatud (PoW-spetsiifilised; `mediantime` säilib)
 
 **Näide**:
 ```bash
@@ -442,7 +461,7 @@ bitcoin-cli getblock <blockhash> 2  # sõnakas tx detailidega
 - `difficulty` - Kasutab PoCX arvutamist (mahupõhine)
 
 **PoCX eemaldatud väljad**:
-- `mediantime` - Eemaldatud
+- `bits`, `target` - Eemaldatud (PoW-spetsiifilised; `mediantime` säilib)
 
 **Näide**:
 ```bash
@@ -450,6 +469,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Implementatsioon**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX lisatud väljad** (chainstate'i kohta):
+- `base_target` (numbriline) - PoCX raskuse baassihtmärk
+- `generation_signature` (string hex) - PoCX genereerimisallkiri
+
+**PoCX eemaldatud väljad**:
+- `bits`, `target` - Eemaldatud (PoW-spetsiifilised)
+
+**Implementatsioon**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX lisatud väljad**:
+- `pocx_type` (string, valikuline) - `assignment` või `revocation`, kui tehing kannab PoCX OP_RETURN markerit; muidu puudub
+
+**Implementatsioon**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -490,7 +531,7 @@ Järgmised PoW-spetsiifilised RPC-d on PoCX režiimis **keelatud**:
 - **Alternatiiv**: Kasuta `get_mining_info` (PoCX-spetsiifiline)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Staatus**: Saadaval peidetud käskudena (`generatetoaddress`, `generatetodescriptor`, `generateblock` toimivad regtestis testimiseks; `generate` on tühimeetod (stub), mis tagastab alati `RPC_METHOD_NOT_FOUND`, nagu Bitcoin Core'is)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

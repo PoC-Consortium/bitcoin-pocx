@@ -142,9 +142,9 @@ Wenn ein anderer Miner einen Block auf der gleichen Höhe veröffentlicht, die S
 1. **Erkennung**: Ihr Node identifiziert Konkurrenz auf gleicher Höhe
 2. **Validierung**: Extrahiert und validiert die Qualität des konkurrierenden Blocks
 3. **Vergleich**: Prüft, ob Ihre Qualität besser ist
-4. **Reaktion**: Falls besser, schmiedet sofort Ihren Block
+4. **Reaktion**: Falls besser, lehnt den konkurrierenden Block lokal ab (nicht bestrafendes `pocx-defensive-forge`) und schmiedet sofort Ihren Block
 
-**Ergebnis:** Das Netzwerk empfängt beide Blöcke und wählt den mit besserer Qualität durch Standard-Fork-Auflösung.
+**Ergebnis:** Der Rest des Netzwerks empfängt beide Blöcke und wählt den mit besserer Qualität durch Standard-Fork-Auflösung.
 
 ### Wie es funktioniert
 
@@ -157,9 +157,11 @@ Zeit 150s: Miner B (Uhr +10s) schmiedet mit Qualität 1000
 Zeit 150s: Ihr Node empfängt Miner Bs Block
            → Erkennt: gleiche Höhe, Qualität 1000
            → Sie haben: Qualität 800 (besser!)
-           → Aktion: Sofort schmieden mit korrektem Zeitstempel (150s)
+           → Aktion: Miner Bs Block lokal ablehnen, sofort schmieden
+           → Block-Zeitstempel wird um die verbleibende Deadline vorgestellt, damit
+             die Deadline-Prüfung besteht (muss innerhalb der 15s-Toleranz bleiben)
 
-Zeit 152s: Netzwerk validiert beide Blöcke
+Zeit 152s: Andere Nodes validieren beide Blöcke
            → Beide gültig (innerhalb 15s-Toleranz)
            → Qualität 800 gewinnt (niedriger = besser)
            → Ihr Block wird Chain-Tip
@@ -215,7 +217,7 @@ Ihre Mining-Höhe 100, Konkurrent veröffentlicht Block 99
 **Ressourcenverbrauch:** Minimal
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Nutzt bestehende Validierungsinfrastruktur wieder
-- Einzelne Lock-Erfassung
+- Zwei kurze Mutex-Erfassungen
 
 **Kompatibilität:** Vollständig
 - Keine Konsensregeländerungen
@@ -365,7 +367,7 @@ Ein Node **>15s zurück** ist katastrophal:
 - PoCX vermeidet bewusst Abhängigkeit von netzwerkinternen Zeitquellen
 - Systemuhr ist vertrauenswürdiger als Peer-Konsens
 - Betreiber sollten mit NTP oder gleichwertiger externer Zeitquelle synchronisieren
-- Nodes überwachen ihre eigene Drift und geben Warnungen aus, wenn lokale Uhr von kürzlichen Block-Zeitstempeln abweicht
+- Nodes überwachen ihre eigene Drift und geben Warnungen aus, wenn lokale Uhr um mehr als 10 Sekunden vom Median des von ausgehenden Peers gemeldeten Zeitversatzes abweicht (nur Warnung, die Uhr wird nie angepasst)
 
 ---
 
@@ -376,7 +378,7 @@ Ein Node **>15s zurück** ist katastrophal:
 - Zukunftstoleranz-Konstante: `src/chain.h`
 - Warnschwelle: `src/node/timeoffsets.h`
 - Zeitoffset-Überwachung: `src/node/timeoffsets.cpp`
-- Defensives Forging: `src/pocx/mining/scheduler.cpp`
+- Defensives Forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Verwandte Dokumentation**:
 - Time-Bending-Algorithmus: [Kapitel 3: Konsens und Mining](3-consensus-and-mining.md#time-bending-berechnung)

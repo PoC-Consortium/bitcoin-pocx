@@ -21,28 +21,9 @@ Kompletní reference RPC příkazů Bitcoin-PoCX včetně těžebních RPC, spr�
 
 ## Konfigurace
 
-### Režim těžebního serveru
+### Těžební RPC
 
-**Příznak**: ``
-
-**Účel**: Povoluje RPC přístup pro externí těžaře k volání těžebních RPC
-
-**Požadavky**:
-- Vyžadováno pro fungování `submit_nonce`
-- Vyžadováno pro viditelnost dialogu forging přiřazení v Qt peněžence
-
-**Použití**:
-```bash
-# Příkazový řádek
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Bezpečnostní aspekty**:
-- Žádná další autentizace nad rámec standardních RPC přihlašovacích údajů
-- Těžební RPC jsou omezeny kapacitou fronty
-- Stále vyžadována standardní RPC autentizace
+`get_mining_info` je vždy dostupné při kompilaci s `ENABLE_POCX=ON`; `submit_nonce` navíc vyžaduje sestavení s podporou peněženky (`ENABLE_WALLET`). Vyžadována je standardní RPC autentizace. Těžební RPC jsou omezeny kapacitou fronty.
 
 **Implementace**: `src/pocx/rpc/mining.cpp`
 
@@ -62,17 +43,26 @@ Kompletní reference RPC příkazů Bitcoin-PoCX včetně těžebních RPC, spr�
 **Návratové hodnoty**:
 ```json
 {
+  "blocks": 12344,                           // číselný, aktuální výška bloku
+  "currentblockweight": 4000,                // číselný, volitelný (poslední sestavený blok)
+  "currentblocktx": 0,                       // číselný, volitelný (poslední sestavený blok)
+  "pooledtx": 3,                             // číselný, transakce v mempoolu
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // název sítě
+  "signet_challenge": "5121...",             // hex, pouze signet
   "generation_signature": "abc123...",       // hex, 64 znaků
   "base_target": 36650387592,                // číselný
   "height": 12345,                           // číselný, výška dalšího bloku
   "block_hash": "def456...",                 // hex, předchozí blok
   "target_quality": 18446744073709551615,    // uint64_max (všechna řešení přijata)
   "minimum_compression_level": 1,            // číselný
-  "target_compression_level": 2              // číselný
+  "target_compression_level": 2,             // číselný
+  "warnings": []                             // pole řetězců (varování sítě a blockchainu)
 }
 ```
 
 **Popisy polí**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Obecná pole uzlu, stejně jako v `getmininginfo` Bitcoin Core
 - `generation_signature`: Deterministická těžební entropie pro tuto výšku bloku
 - `base_target`: Aktuální obtížnost (vyšší = jednodušší)
 - `height`: Výška bloku, kterou by těžaři měli cílit
@@ -82,7 +72,7 @@ Kompletní reference RPC příkazů Bitcoin-PoCX včetně těžebních RPC, spr�
 - `target_compression_level`: Doporučená komprese pro optimální těžbu
 
 **Chybové kódy**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Uzel stále synchronizuje
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Uzel importuje nebo reindexuje bloky (při běžné síťové synchronizaci se nevyvolá)
 
 **Příklad**:
 ```bash
@@ -106,11 +96,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (přesně 40 hex znaků = 20 bajtů; adresa není přijímána)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (přesně 40 hex znaků = 20 bajtů; adresa není přijímána)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (pole, volitelný) - Rozdělení výplaty poolu `[{"address": "...", "amount_sat": n}, ...]`; zbytek (nepřidělená odměna plus všechny poplatky) jde efektivnímu podpisujícímu. Vynecháno = jediný výstup efektivnímu podpisujícímu
 
 **Návratové hodnoty** (úspěch):
 ```json
@@ -140,9 +131,10 @@ Pole `accepted` neexistuje. Při odmítnutí RPC **nevrací** JSON objekt — vy
    - Blok bude vytvořen automaticky v čase forge_time
 
 **Chybové kódy** (vyhozené jako `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Neplatný formát (account_id, seed) nebo nesoulad výšky (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Nesoulad generačního podpisu nebo selhání validace důkazu
-- `RPC_INVALID_ADDRESS_OR_KEY`: Žádný privátní klíč pro efektivního podpisujícího
+- `RPC_INVALID_PARAMETER`: Neplatný formát (account_id, seed), nesoulad výšky (`"Invalid height: expected X, got Y"`), úroveň komprese mimo [minimum, cíl] nebo chybně utvořená položka `coinbase_outputs`
+- `RPC_VERIFY_REJECTED`: Nesoulad hashe bloku, nesoulad generačního podpisu, nesoulad base target nebo selhání validace důkazu
+- `RPC_INVALID_ADDRESS_OR_KEY`: Žádný privátní klíč pro efektivního podpisujícího nebo neplatná adresa v `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` mimo rozsah v `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Peněženka držící klíč efektivního podpisujícího je uzamčena (odemkněte pomocí `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Fronta odesílání plná
 - `RPC_INTERNAL_ERROR`: Selhání inicializace plánovače PoCX
@@ -154,6 +146,8 @@ Pole `accepted` neexistuje. Při odmítnutí RPC **nevrací** JSON objekt — vy
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Příklad**:
 ```bash
@@ -198,7 +192,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -212,7 +207,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -233,6 +229,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Návratové hodnoty** (čekající operace v mempoolu, přidáno ke kterékoliv z výše uvedených):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` se objeví pouze tehdy, když není zadáno `height` a mempool obsahuje nepotvrzené přiřazení nebo revokaci pro daný plot. `type` je `"assignment"` nebo `"revocation"`; `forging_address` je přítomno pouze u přiřazení. Všechna ostatní pole nadále odpovídají potvrzenému stavu.
 
 **Stavy přiřazení**:
 - `UNASSIGNED`: Přiřazení neexistuje
@@ -296,8 +310,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Chybové kódy**:
 - `RPC_WALLET_NOT_FOUND`: Peněženka není dostupná
 - `RPC_WALLET_UNLOCK_NEEDED`: Peněženka zašifrována a uzamčena
-- `RPC_WALLET_ERROR`: Vytváření transakce selhalo
-- `RPC_INVALID_ADDRESS_OR_KEY`: Neplatný formát adresy
+- `RPC_WALLET_ERROR`: Vytváření transakce selhalo (adresa není P2WPKH, žádné coiny na adrese plotu, nedostatek prostředků, odhad poplatku, podepisování)
+- `RPC_TRANSACTION_REJECTED`: Lokální mempool transakci odmítl (např. `plot-not-available-for-assignment`, `assignment-conflict`); peněženka ji opustí (abandon), takže coin plotu je opět utratitelný
+
+S `-walletbroadcast=0` je transakce pouze zaznamenána v peněžence, není odeslána a žádná kontrola mempoolu se neprovádí.
 
 **Příklad**:
 ```bash
@@ -341,7 +357,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Výstup: Zbytek vrácen do peněženky
 
 **Efekt**:
-- Stav okamžitě přechází na REVOKING
+- Stav přechází na REVOKING, jakmile je revokace potvrzena (do té doby ji `get_assignment` uvádí jako `pending`)
 - Forging adresa může stále provádět forging během období zpoždění
 - Stává se REVOKED po `nForgingRevocationDelay` blocích
 - Vlastník plotu může provádět forging po nabytí účinnosti revokace
@@ -350,7 +366,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Chybové kódy**:
 - `RPC_WALLET_NOT_FOUND`: Peněženka není dostupná
 - `RPC_WALLET_UNLOCK_NEEDED`: Peněženka zašifrována a uzamčena
-- `RPC_WALLET_ERROR`: Vytváření transakce selhalo
+- `RPC_WALLET_ERROR`: Vytváření transakce selhalo (adresa není P2WPKH, žádné coiny na adrese plotu, nedostatek prostředků, odhad poplatku, podepisování)
+- `RPC_TRANSACTION_REJECTED`: Lokální mempool transakci odmítl (např. `cannot-revoke-inactive`, `revocation-conflict`); peněženka ji opustí (abandon), takže coin plotu je opět utratitelný
+
+S `-walletbroadcast=0` je transakce pouze zaznamenána v peněžence, není odeslána a žádná kontrola mempoolu se neprovádí.
 
 **Příklad**:
 ```bash
@@ -359,7 +378,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Poznámky**:
-- Idempotentní: lze revokovat i když není aktivní přiřazení
+- Revokovat lze pouze plot ve stavu ASSIGNED; v jakémkoliv jiném stavu volání selže s `RPC_TRANSACTION_REJECTED` a transakce je opuštěna
 - Nelze zrušit revokaci po odeslání
 
 **Implementace**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -391,7 +410,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **Přidaná pole PoCX**:
-- `time_since_last_block` (číselný) - Sekundy od předchozího bloku (nahrazuje mediantime)
+- `time_since_last_block` (číselný) - Sekundy od předchozího bloku (přidáno vedle mediantime)
 - `poc_time` (číselný) - Čas forgu s time-bending v sekundách
 - `base_target` (číselný) - PoCX difficulty base target
 - `generation_signature` (string hex) - Generační podpis
@@ -402,11 +421,11 @@ bitcoin-cli getdifficulty
   - `compression` (číselný) - Použitá úroveň škálování
   - `quality` (číselný) - Deklarovaná hodnota kvality
 - `pubkey` (string hex) - Veřejný klíč podpisujícího blok (33 bajtů)
-- `signer_address` (string) - Adresa podpisujícího blok
+- `signer_address` (string, volitelný) - Adresa podpisujícího blok (přítomno pouze při platném pubkey)
 - `signature` (string hex) - Podpis bloku (65 bajtů)
 
 **Odebraná pole PoCX**:
-- `mediantime` - Odebráno (nahrazeno time_since_last_block)
+- `nonce`, `bits`, `target` - Odebráno (specifické pro PoW; `mediantime` je zachováno)
 
 **Příklad**:
 ```bash
@@ -441,7 +460,7 @@ bitcoin-cli getblock <blockhash> 2  # verbose s detaily tx
 - `difficulty` - Používá výpočet PoCX (založeno na kapacitě)
 
 **Odebraná pole PoCX**:
-- `mediantime` - Odebráno
+- `bits`, `target` - Odebráno (specifické pro PoW; `mediantime` je zachováno)
 
 **Příklad**:
 ```bash
@@ -449,6 +468,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Implementace**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**Přidaná pole PoCX** (pro každý chainstate):
+- `base_target` (číselný) - PoCX difficulty base target
+- `generation_signature` (string hex) - Generační podpis PoCX
+
+**Odebraná pole PoCX**:
+- `bits`, `target` - Odebráno (specifické pro PoW)
+
+**Implementace**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**Přidaná pole PoCX**:
+- `pocx_type` (string, volitelný) - `assignment` nebo `revocation`, pokud transakce nese PoCX marker OP_RETURN; jinak chybí
+
+**Implementace**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -489,7 +530,7 @@ Následující PoW-specifická RPC jsou **zakázána** v režimu PoCX:
 - **Alternativa**: Použijte `get_mining_info` (specifické pro PoCX)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Stav**: Dostupné jako skryté příkazy (`generatetoaddress`, `generatetodescriptor`, `generateblock` funkční v regtestu pro testování; `generate` je stub, který vždy vrací `RPC_METHOD_NOT_FOUND`, stejně jako v Bitcoin Core)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Stejné jako Bitcoin Core**:
 - **CPU**: Moderní x86_64 procesor
 - **Paměť**: 4-8 GB RAM
-- **Úložiště**: Nový řetězec, aktuálně prázdný (může růst ~5× rychleji než Bitcoin kvůli 2minutovým blokům a databázi přiřazení)
+- **Úložiště**: Nový řetězec, zatím malý (může růst ~5× rychleji než Bitcoin kvůli 2minutovým blokům a databázi přiřazení)
 - **Síť**: Stabilní internetové připojení
 - **Hodiny**: Doporučena NTP synchronizace pro optimální provoz
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (-DBUILD_GUI=ON je potřeba pro bitcoin-qt)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

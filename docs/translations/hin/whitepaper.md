@@ -209,17 +209,17 @@ Proof में validators द्वारा चुनौती की पु�
 
 ### 4.2 Generation Signature Chain
 
-Generation signature सुरक्षित Proof of Capacity माइनिंग के लिए आवश्यक अप्रत्याशितता प्रदान करता है। प्रत्येक block अपना generation signature पिछले block के signature और signer से व्युत्पन्न करता है, यह सुनिश्चित करते हुए कि miners भविष्य की चुनौतियों का अनुमान नहीं लगा सकते या लाभदायक plot क्षेत्रों की पूर्व-गणना नहीं कर सकते:
+Generation signature सुरक्षित Proof of Capacity माइनिंग के लिए आवश्यक अप्रत्याशितता प्रदान करता है। प्रत्येक block अपना generation signature पिछले block के generation signature और plot account से व्युत्पन्न करता है, यह सुनिश्चित करते हुए कि miners भविष्य की चुनौतियों का अनुमान नहीं लगा सकते या लाभदायक plot क्षेत्रों की पूर्व-गणना नहीं कर सकते:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. यह cryptographically मजबूत, miner-dependent entropy मानों का एक अनुक्रम उत्पन्न करता है। क्योंकि miner की public key पिछला block प्रकाशित होने तक अज्ञात है, कोई भी प्रतिभागी भविष्य के scoop selections की भविष्यवाणी नहीं कर सकता। यह चुनिंदा precomputation या रणनीतिक plotting को रोकता है और सुनिश्चित करता है कि प्रत्येक block वास्तव में ताज़ा माइनिंग कार्य प्रस्तुत करता है।
+जहाँ `account_id` पिछले block के proof में दर्ज plot account है—plot स्वामी की public key का 20-बाइट HASH160, किसी भी forging assignment से स्वतंत्र। यह cryptographically मजबूत, miner-dependent entropy मानों का एक अनुक्रम उत्पन्न करता है। क्योंकि miner की public key पिछला block प्रकाशित होने तक अज्ञात है, कोई भी प्रतिभागी भविष्य के scoop selections की भविष्यवाणी नहीं कर सकता। यह चुनिंदा precomputation या रणनीतिक plotting को रोकता है और सुनिश्चित करता है कि प्रत्येक block वास्तव में ताज़ा माइनिंग कार्य प्रस्तुत करता है।
 
 ### 4.3 Forging प्रक्रिया
 
 PoCX में माइनिंग पूरी तरह से generation signature द्वारा संचालित proof में संग्रहित डेटा को रूपांतरित करने से मिलकर बनती है। हालाँकि प्रक्रिया निर्धारिक है, signature की अप्रत्याशितता सुनिश्चित करती है कि miners पहले से तैयारी नहीं कर सकते और उन्हें बार-बार अपने संग्रहित plots तक पहुँचना होगा।
 
-**Challenge Derivation (Scoop Selection):** Miner वर्तमान generation signature को block height के साथ hash करता है ताकि 0–4095 की सीमा में एक scoop index प्राप्त हो। यह index निर्धारित करता है कि प्रत्येक संग्रहित nonce का कौन सा 64-बाइट खंड proof में भाग लेता है। क्योंकि generation signature पिछले block के signer पर निर्भर करता है, scoop selection केवल block प्रकाशन के क्षण में ज्ञात होता है।
+**Challenge Derivation (Scoop Selection):** Miner वर्तमान generation signature को block height के साथ hash करता है ताकि 0–4095 की सीमा में एक scoop index प्राप्त हो। यह index निर्धारित करता है कि प्रत्येक संग्रहित nonce का कौन सा 64-बाइट खंड proof में भाग लेता है। क्योंकि generation signature पिछले block के plot account पर निर्भर करता है, scoop selection केवल block प्रकाशन के क्षण में ज्ञात होता है।
 
 **Proof Evaluation (Quality Calculation):** Plot में प्रत्येक nonce के लिए, miner चयनित scoop को पुनर्प्राप्त करता है और गुणवत्ता प्राप्त करने के लिए इसे generation signature के साथ hash करता है—एक 64-bit मान जिसकी magnitude miner की प्रतिस्पर्धात्मकता निर्धारित करती है। निम्न गुणवत्ता बेहतर proof के अनुरूप है।
 
@@ -245,13 +245,13 @@ PoCX base target, एक inverse difficulty माप, का उपयोग �
 
 Difficulty प्रत्येक block पर हाल के blocks के बीच मापे गए समय की तुलना target interval से करके adjust होती है। यह बार-बार adjustment आवश्यक है क्योंकि स्टोरेज क्षमता को जल्दी जोड़ा या हटाया जा सकता है—Bitcoin के hashpower के विपरीत, जो अधिक धीरे-धीरे बदलता है।
 
-Adjustment दो मार्गदर्शक बाधाओं का पालन करता है: **Graduality**—प्रति-block परिवर्तन bounded हैं (अधिकतम ±20%) oscillations या manipulation से बचने के लिए; **Hardening**—base target अपने genesis मान से अधिक नहीं हो सकता, नेटवर्क को मूल सुरक्षा धारणाओं से नीचे difficulty कम करने से रोकता है।
+Adjustment दो मार्गदर्शक बाधाओं का पालन करता है: **Graduality**—मापा गया timespan अपने target के आधे और दोगुने के बीच सीमित रहता है, और प्रति-block परिवर्तन bounded हैं (अधिकतम ±20%) oscillations या manipulation से बचने के लिए; **Hardening**—base target अपने genesis मान से अधिक नहीं हो सकता, नेटवर्क को मूल सुरक्षा धारणाओं से नीचे difficulty कम करने से रोकता है।
 
 ### 4.6 Block वैधता
 
 PoCX में एक block तब वैध होता है जब यह consensus स्थिति के अनुरूप एक सत्यापन योग्य storage-derived proof प्रस्तुत करता है। Validators स्वतंत्र रूप से scoop selection की पुनः-गणना करते हैं, सबमिट किए गए nonce और plot metadata से अपेक्षित गुणवत्ता व्युत्पन्न करते हैं, Time Bending transformation लागू करते हैं, और पुष्टि करते हैं कि miner घोषित समय पर block forge करने के योग्य था।
 
-विशेष रूप से, एक वैध block के लिए आवश्यक है: parent block के बाद से deadline बीत चुकी है; सबमिट की गई गुणवत्ता proof के लिए गणना की गई गुणवत्ता से मेल खाती है; scaling level नेटवर्क न्यूनतम को पूरा करता है; generation signature अपेक्षित मान से मेल खाता है; base target अपेक्षित मान से मेल खाता है; block signature effective signer से आता है; और coinbase effective signer के पते पर भुगतान करता है।
+विशेष रूप से, एक वैध block के लिए आवश्यक है: parent block के बाद से deadline बीत चुकी है; सबमिट की गई गुणवत्ता proof के लिए गणना की गई गुणवत्ता से मेल खाती है; scaling level स्वीकृत सीमा के भीतर है (नेटवर्क न्यूनतम या उससे एक level ऊपर); generation signature अपेक्षित मान से मेल खाता है; base target अपेक्षित मान से मेल खाता है; और block signature effective signer से आता है। Coinbase का गंतव्य इन नियमों का हिस्सा नहीं है: डिफ़ॉल्ट रूप से forging नोड effective signer को एकल output का भुगतान करता है, और एक पूल इसके बजाय payout split निर्दिष्ट कर सकता है जिसकी शेष राशि effective signer को जाती है।
 
 ---
 
@@ -261,9 +261,9 @@ PoCX में एक block तब वैध होता है जब यह c
 
 Forging assignments plot स्वामियों को अपने plots के स्वामित्व को कभी त्यागे बिना block-forging अधिकार सौंपने की अनुमति देते हैं। यह तंत्र PoCX की सुरक्षा गारंटियों को संरक्षित करते हुए पूल माइनिंग और cold-storage सेटअपों को सक्षम करता है।
 
-पूल माइनिंग में, plot स्वामी एक पूल को उनकी ओर से blocks forge करने के लिए अधिकृत कर सकते हैं। पूल blocks को assemble करता है और पुरस्कार वितरित करता है, लेकिन इसे plots पर कभी custody नहीं मिलती। Delegation किसी भी समय reversible है, और plot स्वामी replotting के बिना पूल छोड़ने या configurations बदलने के लिए स्वतंत्र रहते हैं।
+पूल माइनिंग में, plot स्वामी एक पूल को उनकी ओर से blocks forge करने के लिए अधिकृत कर सकते हैं। पूल blocks को assemble करता है और पुरस्कार वितरित करता है, लेकिन इसे plots पर कभी custody नहीं मिलती। Assignment सक्रिय हो जाने के बाद delegation reversible है, और plot स्वामी replotting के बिना पूल छोड़ने या configurations बदलने के लिए स्वतंत्र रहते हैं।
 
-Assignments cold और hot keys के बीच स्वच्छ पृथक्करण का भी समर्थन करते हैं। Plot को नियंत्रित करने वाली private key offline रह सकती है, जबकि एक अलग forging key—एक online machine पर संग्रहित—blocks उत्पन्न करती है। इसलिए forging key का compromise केवल forging अधिकार को compromise करता है, स्वामित्व को नहीं। Plot सुरक्षित रहता है और assignment को रद्द किया जा सकता है, सुरक्षा gap को तुरंत बंद करता है।
+Assignments cold और hot keys के बीच स्वच्छ पृथक्करण का भी समर्थन करते हैं। Plot को नियंत्रित करने वाली private key offline रह सकती है, जबकि एक अलग forging key—एक online machine पर संग्रहित—blocks उत्पन्न करती है। इसलिए forging key का compromise केवल forging अधिकार को compromise करता है, स्वामित्व को नहीं। Plot सुरक्षित रहता है और assignment को रद्द किया जा सकता है, जिससे revocation विलंब बीत जाने के बाद forging key का अधिकार समाप्त हो जाता है।
 
 इस प्रकार Forging assignments इस सिद्धांत को बनाए रखते हुए संचालन लचीलापन प्रदान करते हैं कि संग्रहित क्षमता पर नियंत्रण कभी मध्यस्थों को स्थानांतरित नहीं होना चाहिए।
 
@@ -279,11 +279,11 @@ Assignment state को UTXO सेट के समानांतर एक co
 
 ### 5.3 सत्यापन नियम
 
-प्रत्येक block के लिए, validators effective signer निर्धारित करते हैं—वह पता जिसे block पर हस्ताक्षर करना होगा और coinbase पुरस्कार प्राप्त करना होगा। यह signer पूरी तरह से block की height पर assignment state पर निर्भर करता है।
+प्रत्येक block के लिए, validators effective signer निर्धारित करते हैं—वह पता जिसे block पर हस्ताक्षर करना होगा और जो डिफ़ॉल्ट रूप से coinbase पुरस्कार प्राप्त करता है। यह signer पूरी तरह से block की height पर assignment state पर निर्भर करता है।
 
 यदि कोई assignment मौजूद नहीं है या assignment ने अभी तक अपना activation चरण पूरा नहीं किया है, तो plot स्वामी effective signer रहता है। एक बार assignment सक्रिय हो जाने पर, assigned forging address को हस्ताक्षर करना होगा। Revocation के दौरान, forging address तब तक हस्ताक्षर करता रहता है जब तक revocation विलंब समाप्त नहीं हो जाता। केवल तभी अधिकार plot स्वामी को वापस मिलता है।
 
-Validators यह लागू करते हैं कि block signature effective signer द्वारा उत्पादित है, कि coinbase उसी पते पर भुगतान करता है, और कि सभी transitions निर्धारित activation और revocation विलंबों का पालन करते हैं। केवल plot स्वामी assignments बना या रद्द कर सकता है; forging keys अपनी अनुमतियों को संशोधित या extend नहीं कर सकतीं।
+Validators यह लागू करते हैं कि block signature effective signer द्वारा उत्पादित है और कि सभी transitions निर्धारित activation और revocation विलंबों का पालन करते हैं। Coinbase का गंतव्य consensus द्वारा लागू नहीं किया जाता: डिफ़ॉल्ट रूप से forging नोड effective signer को एकल output का भुगतान करता है, और एक वैकल्पिक payout split अतिरिक्त outputs सूचीबद्ध कर सकता है, जिसमें कोई भी शेष राशि effective signer को जाती है। केवल plot स्वामी assignments बना या रद्द कर सकता है; forging keys अपनी अनुमतियों को संशोधित या extend नहीं कर सकतीं।
 
 इसलिए Forging assignments विश्वास प्रस्तुत किए बिना लचीला delegation प्रस्तुत करते हैं। अंतर्निहित क्षमता का स्वामित्व हमेशा plot स्वामी से cryptographically anchored रहता है, जबकि forging अधिकार को संचालन आवश्यकताओं के विकास के अनुसार delegate, rotate, या revoke किया जा सकता है।
 
@@ -310,7 +310,7 @@ Validators यह लागू करते हैं कि block signature eff
 
 Miners वैकल्पिक रूप से वर्तमान न्यूनतम से एक level अधिक plots तैयार कर सकते हैं, जिससे उन्हें आगे की योजना बनाने और नेटवर्क के अगले epoch में transition होने पर तत्काल upgrades से बचने की अनुमति मिलती है। यह वैकल्पिक चरण block संभावना के मामले में अतिरिक्त लाभ प्रदान नहीं करता—यह केवल एक smoother संचालन transition की अनुमति देता है।
 
-उनकी height के लिए न्यूनतम scaling level से नीचे proofs वाले blocks अमान्य माने जाते हैं। Validators consensus सत्यापन के दौरान proof में घोषित scaling level को वर्तमान नेटवर्क आवश्यकता के विरुद्ध जाँचते हैं, यह सुनिश्चित करते हुए कि सभी भाग लेने वाले miners विकसित सुरक्षा अपेक्षाओं को पूरा करते हैं।
+उनकी height के लिए न्यूनतम scaling level से नीचे, या उससे एक से अधिक level ऊपर, proofs वाले blocks अमान्य माने जाते हैं। Validators consensus सत्यापन के दौरान proof में घोषित scaling level को वर्तमान नेटवर्क आवश्यकता के विरुद्ध जाँचते हैं, यह सुनिश्चित करते हुए कि सभी भाग लेने वाले miners विकसित सुरक्षा अपेक्षाओं को पूरा करते हैं।
 
 ---
 
@@ -320,11 +320,11 @@ PoCX माइनिंग के संसाधन-गहन कार्य�
 
 ### 7.1 माइनिंग RPC Interface
 
-Miners नोड के साथ RPC calls के एक न्यूनतम सेट के माध्यम से interact करते हैं। get_mining_info RPC वर्तमान block height, generation signature, base target, target deadline, और plot scaling levels की स्वीकार्य सीमा प्रदान करता है। इस जानकारी का उपयोग करके, miners candidate nonces की गणना करते हैं। submit_nonce RPC miners को एक प्रस्तावित समाधान सबमिट करने की अनुमति देता है, जिसमें plot identifier, nonce index, scaling level, और miner account शामिल है। नोड submission का मूल्यांकन करता है और proof वैध होने पर गणना की गई deadline के साथ प्रतिक्रिया देता है।
+Miners नोड के साथ RPC calls के एक न्यूनतम सेट के माध्यम से interact करते हैं। get_mining_info RPC वर्तमान block height, generation signature, base target, target quality, वर्तमान chain tip का hash, और plot scaling levels की स्वीकार्य सीमा प्रदान करता है। इस जानकारी का उपयोग करके, miners candidate nonces की गणना करते हैं। submit_nonce RPC miners को एक प्रस्तावित समाधान सबमिट करने की अनुमति देता है, जिसमें plot identifier, nonce index, scaling level, और miner account शामिल है। नोड submission का मूल्यांकन करता है और proof वैध होने पर गणना की गई गुणवत्ता और time-bended deadline के साथ प्रतिक्रिया देता है।
 
 ### 7.2 Forging Scheduler
 
-नोड एक forging scheduler बनाए रखता है, जो incoming submissions को track करता है और प्रत्येक block height के लिए केवल सर्वोत्तम समाधान रखता है। सबमिट किए गए nonces submission flooding या denial-of-service हमलों के विरुद्ध built-in सुरक्षाओं के साथ queue किए जाते हैं। Scheduler तब तक प्रतीक्षा करता है जब तक गणना की गई deadline समाप्त नहीं हो जाती या एक बेहतर समाधान नहीं आ जाता, जिस बिंदु पर यह एक block assemble करता है, इसे effective forging key का उपयोग करके sign करता है, और इसे नेटवर्क पर publish करता है।
+नोड एक forging scheduler बनाए रखता है, जो incoming submissions को track करता है और वर्तमान chain tip के लिए केवल सर्वोत्तम समाधान रखता है। सबमिट किए गए nonces submission flooding या denial-of-service हमलों के विरुद्ध built-in सुरक्षाओं के साथ queue किए जाते हैं। Scheduler तब तक प्रतीक्षा करता है जब तक गणना की गई deadline समाप्त नहीं हो जाती या एक बेहतर समाधान नहीं आ जाता, जिस बिंदु पर यह एक block assemble करता है, इसे effective forging key का उपयोग करके sign करता है, और इसे नेटवर्क पर publish करता है।
 
 ### 7.3 Defensive Forging
 
@@ -356,7 +356,7 @@ PoC PoS से जुड़े nothing-at-stake मुद्दे से भी
 
 Proof of Capacity में Proof of Work की तुलना में timing अधिक महत्वपूर्ण भूमिका निभाती है। PoW में, timestamps मुख्य रूप से difficulty adjustment को प्रभावित करते हैं; PoC में, वे निर्धारित करते हैं कि miner की deadline बीत चुकी है या नहीं और इस प्रकार block forging के योग्य है या नहीं। Deadlines को parent block के timestamp के सापेक्ष मापा जाता है, लेकिन नोड की स्थानीय clock का उपयोग यह judge करने के लिए किया जाता है कि incoming block भविष्य में बहुत दूर है या नहीं। इस कारण PoCX एक tight timestamp tolerance लागू करता है: blocks नोड की स्थानीय clock से 15 सेकंड से अधिक विचलित नहीं हो सकते (Bitcoin की 2-घंटे की विंडो की तुलना में)। यह सीमा दोनों दिशाओं में काम करती है—भविष्य में बहुत दूर के blocks reject किए जाते हैं, और धीमी clocks वाले nodes वैध incoming blocks को गलत तरीके से reject कर सकते हैं।
 
-इसलिए Nodes को NTP या समकक्ष time source का उपयोग करके अपनी clocks को synchronize करना चाहिए। PoCX जानबूझकर network-internal time sources पर निर्भर होने से बचता है ताकि हमलावरों को perceived network time को manipulate करने से रोका जा सके। Nodes अपने drift की निगरानी करते हैं और यदि स्थानीय clock हाल के block timestamps से diverge होने लगती है तो warnings emit करते हैं।
+इसलिए Nodes को NTP या समकक्ष time source का उपयोग करके अपनी clocks को synchronize करना चाहिए। PoCX जानबूझकर network-internal time sources पर निर्भर होने से बचता है ताकि हमलावरों को perceived network time को manipulate करने से रोका जा सके। Nodes अपने drift की निगरानी करते हैं और यदि स्थानीय clock उनके peers की clocks की माध्यिका (median) से 10 सेकंड से अधिक भिन्न होती है तो warning emit करते हैं; यह तुलना केवल सूचनात्मक है और सत्यापन के लिए उपयोग किए जाने वाले समय को कभी समायोजित नहीं करती।
 
 Clock acceleration—थोड़ा पहले forge करने के लिए fast स्थानीय clock चलाना—केवल marginal लाभ प्रदान करता है। Allowed tolerance के भीतर, defensive forging (खंड 7.3) सुनिश्चित करता है कि बेहतर समाधान वाला miner एक inferior early block देखने पर तुरंत publish करेगा। Fast clock केवल एक miner को already-winning समाधान कुछ सेकंड पहले publish करने में मदद करती है; यह एक inferior proof को winning में नहीं बदल सकती।
 

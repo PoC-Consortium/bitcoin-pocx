@@ -23,7 +23,7 @@ Bitcoin-PoCX RPC 命令的完整参考，包括挖矿 RPC、委派管理和修�
 
 ### Mining RPCs
 
-Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+只要以 `ENABLE_POCX=ON` 编译，`get_mining_info` 始终可用；`submit_nonce` 还需要启用钱包的构建（`ENABLE_WALLET`）。需要标准 RPC 身份验证。挖矿 RPC 受队列容量的速率限制。
 
 **Implementation**: `src/pocx/rpc/mining.cpp`
 
@@ -40,17 +40,26 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 **返回值**：
 ```json
 {
+  "blocks": 12344,                           // 数值，当前区块高度
+  "currentblockweight": 4000,                // 数值，可选（最近组装的区块）
+  "currentblocktx": 0,                       // 数值，可选（最近组装的区块）
+  "pooledtx": 3,                             // 数值，内存池交易数
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // 网络名称
+  "signet_challenge": "5121...",             // 十六进制，仅 signet
   "generation_signature": "abc123...",       // 十六进制，64 个字符
   "base_target": 36650387592,                // 数值
   "height": 12345,                           // 数值，下一个区块高度
   "block_hash": "def456...",                 // 十六进制，上一个区块
   "target_quality": 18446744073709551615,    // uint64_max（接受所有解决方案）
   "minimum_compression_level": 1,            // 数值
-  "target_compression_level": 2              // 数值
+  "target_compression_level": 2,             // 数值
+  "warnings": []                             // 字符串数组（网络和区块链警告）
 }
 ```
 
 **字段描述**：
+- `blocks`、`currentblockweight`、`currentblocktx`、`pooledtx`、`blockmintxfee`、`chain`、`signet_challenge`、`warnings`：通用节点字段，与 Bitcoin Core 的 `getmininginfo` 相同
 - `generation_signature`：此区块高度的确定性挖矿熵
 - `base_target`：当前难度（越高越容易）
 - `height`：矿工应该目标的区块高度
@@ -60,7 +69,7 @@ Mining RPCs are always available when compiled with `ENABLE_POCX=ON`. Standard R
 - `target_compression_level`：最优挖矿的推荐压缩级别
 
 **错误码**：
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`：节点仍在同步
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`：节点正在导入区块或重建索引（正常网络同步期间不会触发）
 
 **示例**：
 ```bash
@@ -80,13 +89,16 @@ bitcoin-cli get_mining_info
 **目的**：提交 PoCX 挖矿解决方案。验证证明，排队进行时间弯曲锻造，并在预定时间自动创建区块。
 
 **参数**：
-1. `height`（数值，必需）- 区块高度
-2. `generation_signature`（字符串十六进制，必需）- 生成签名（64 个字符）
-3. `account_id`（字符串，必需）- 绘图账户 ID（正好 40 个十六进制字符 = 20 字节；不接受地址）
-4. `seed`（字符串，必需）- 绘图种子（64 个十六进制字符 = 32 字节）
-5. `nonce`（数值，必需）- 挖矿 nonce
-6. `compression`（数值，必需）- 使用的扩展/压缩级别（1-255）
-7. `quality`（数值，可选）- 质量值（如省略则重新计算）
+1. `block_hash`（字符串十六进制，必需）- 上一个区块哈希
+2. `height`（数值，必需）- 区块高度
+3. `generation_signature`（字符串十六进制，必需）- 生成签名（64 个字符）
+4. `base_target`（数值，必需）- 此区块的基础目标值
+5. `account_id`（字符串十六进制，必需）- 账户 ID（正好 40 个十六进制字符 = 20 字节；不接受地址）
+6. `seed`（字符串十六进制，必需）- 绘图种子（64 个十六进制字符 = 32 字节）
+7. `nonce`（数值，必需）- 挖矿 nonce
+8. `compression`（数值，必需）- 使用的压缩级别（1-6）
+9. `raw_quality`（数值，必需）- 来自证明验证的原始质量
+10. `coinbase_outputs`（数组，可选）- 矿池支付拆分 `[{"address": "...", "amount_sat": n}, ...]`；余额（未分配的奖励加上全部费用）归有效签名者。省略 = 向有效签名者支付单个输出
 
 **返回值**（成功）：
 ```json
@@ -116,9 +128,10 @@ bitcoin-cli get_mining_info
    - 区块将在 forge_time 自动创建
 
 **错误码**（作为 `JSONRPCError` 抛出）：
-- `RPC_INVALID_PARAMETER`：格式无效（account_id、seed）或高度不匹配（`"Invalid height: expected X, got Y"`）
-- `RPC_VERIFY_REJECTED`：生成签名不匹配或证明验证失败
-- `RPC_INVALID_ADDRESS_OR_KEY`：有效签名者没有私钥
+- `RPC_INVALID_PARAMETER`：格式无效（account_id、seed）、高度不匹配（`"Invalid height: expected X, got Y"`）、压缩级别超出 [最低, 目标] 范围，或 `coinbase_outputs` 条目格式错误
+- `RPC_VERIFY_REJECTED`：区块哈希不匹配、生成签名不匹配、基础目标值不匹配，或证明验证失败
+- `RPC_INVALID_ADDRESS_OR_KEY`：有效签名者没有私钥，或 `coinbase_outputs` 中的地址无效
+- `RPC_TYPE_ERROR`：`coinbase_outputs` 中的 `amount_sat` 超出范围
 - `RPC_WALLET_UNLOCK_NEEDED`：持有有效签名者密钥的钱包已锁定（使用 `walletpassphrase` 解锁）
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`：提交队列已满
 - `RPC_INTERNAL_ERROR`：无法初始化 PoCX 调度器
@@ -130,6 +143,8 @@ bitcoin-cli get_mining_info
 - `-100`：VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`：VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`：VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`：VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`：VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **示例**：
 ```bash
@@ -175,7 +190,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -189,7 +205,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -210,6 +227,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**返回值**（内存池中有待处理操作，附加在上述任一结果中）：
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+仅当未指定 `height` 且内存池中存在该绘图未确认的委派或撤销时，才会出现 `pending`。`type` 为 `"assignment"` 或 `"revocation"`；`forging_address` 仅在委派时存在。所有其他字段仍为已确认的视图。
 
 **委派状态**：
 - `UNASSIGNED`：不存在委派
@@ -274,8 +309,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **错误码**：
 - `RPC_WALLET_NOT_FOUND`：没有可用钱包
 - `RPC_WALLET_UNLOCK_NEEDED`：钱包已加密并锁定
-- `RPC_WALLET_ERROR`：交易创建失败
-- `RPC_INVALID_ADDRESS_OR_KEY`：地址格式无效
+- `RPC_WALLET_ERROR`：交易创建失败（非 P2WPKH 地址、绘图地址没有币、资金不足、费用估算、签名）
+- `RPC_TRANSACTION_REJECTED`：本地内存池拒绝了该交易（例如 `plot-not-available-for-assignment`、`assignment-conflict`）；钱包会放弃该交易，因此绘图地址的币可以再次花费
+
+使用 `-walletbroadcast=0` 时，交易只记录在钱包中而不提交，也不进行内存池检查。
 
 **示例**：
 ```bash
@@ -320,7 +357,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - 输出：找零返回钱包
 
 **效果**：
-- 状态立即转换为 REVOKING
+- 撤销确认后状态转换为 REVOKING（在此之前 `get_assignment` 将其报告为 `pending`）
 - 锻造地址在延迟期内仍可锻造
 - 在 `nForgingRevocationDelay` 个区块后变为 REVOKED
 - 撤销生效后绘图所有者可以锻造
@@ -329,7 +366,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **错误码**：
 - `RPC_WALLET_NOT_FOUND`：没有可用钱包
 - `RPC_WALLET_UNLOCK_NEEDED`：钱包已加密并锁定
-- `RPC_WALLET_ERROR`：交易创建失败
+- `RPC_WALLET_ERROR`：交易创建失败（非 P2WPKH 地址、绘图地址没有币、资金不足、费用估算、签名）
+- `RPC_TRANSACTION_REJECTED`：本地内存池拒绝了该交易（例如 `cannot-revoke-inactive`、`revocation-conflict`）；钱包会放弃该交易，因此绘图地址的币可以再次花费
+
+使用 `-walletbroadcast=0` 时，交易只记录在钱包中而不提交，也不进行内存池检查。
 
 **示例**：
 ```bash
@@ -338,7 +378,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **注意**：
-- 幂等：即使没有活跃委派也可以撤销
+- 只有处于 ASSIGNED 状态的绘图才能撤销；在任何其他状态下，调用会以 `RPC_TRANSACTION_REJECTED` 失败，交易被放弃
 - 一旦提交无法取消撤销
 
 **实现**：`src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -370,7 +410,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX 新增字段**：
-- `time_since_last_block`（数值）- 距上一个区块的秒数（替换 mediantime）
+- `time_since_last_block`（数值）- 距上一个区块的秒数（与 mediantime 并列新增）
 - `poc_time`（数值）- 时间弯曲的锻造时间（秒）
 - `base_target`（数值）- PoCX 难度基础目标值
 - `generation_signature`（字符串十六进制）- 生成签名
@@ -381,11 +421,11 @@ bitcoin-cli getdifficulty
   - `compression`（数值）- 使用的扩展级别
   - `quality`（数值）- 声称的质量值
 - `pubkey`（字符串十六进制）- 区块签名者的公钥（33 字节）
-- `signer_address`（字符串）- 区块签名者的地址
+- `signer_address`（字符串，可选）- 区块签名者的地址（仅在 pubkey 有效时存在）
 - `signature`（字符串十六进制）- 区块签名（65 字节）
 
 **PoCX 移除的字段**：
-- `mediantime` - 已移除（被 time_since_last_block 替换）
+- `nonce`、`bits`、`target` - 已移除（PoW 特定；`mediantime` 保留）
 
 **示例**：
 ```bash
@@ -420,7 +460,7 @@ bitcoin-cli getblock <blockhash> 2  # 详细模式含交易详情
 - `difficulty` - 使用 PoCX 计算（基于容量）
 
 **PoCX 移除的字段**：
-- `mediantime` - 已移除
+- `bits`、`target` - 已移除（PoW 特定；`mediantime` 保留）
 
 **示例**：
 ```bash
@@ -428,6 +468,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **实现**：`src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX 新增字段**（每个链状态）：
+- `base_target`（数值）- PoCX 难度基础目标值
+- `generation_signature`（字符串十六进制）- PoCX 生成签名
+
+**PoCX 移除的字段**：
+- `bits`、`target` - 已移除（PoW 特定）
+
+**实现**：`src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX 新增字段**：
+- `pocx_type`（字符串，可选）- 如果交易带有 PoCX OP_RETURN 标记，则为 `assignment` 或 `revocation`；否则不存在
+
+**实现**：`src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -468,8 +530,9 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **替代**：使用 `get_mining_info`（PoCX 特定）
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **原因**：CPU 挖矿不适用于 PoCX（需要预生成的绘图）
-- **替代**：使用外部绘图工具 + 矿工 + `submit_nonce`
+- **状态**：作为隐藏命令可用（`generatetoaddress`、`generatetodescriptor`、`generateblock` 在 regtest 中可用于测试；`generate` 是一个存根，始终返回 `RPC_METHOD_NOT_FOUND`，与 Bitcoin Core 相同）
+- **注意**：在 regtest PoCX 模式下，这些命令会即时扫描有效的 PoCX 证明
+- **生产环境**：使用外部绘图工具 + 矿工 + `submit_nonce`
 
 **实现**：`src/rpc/mining.cpp`（定义 ENABLE_POCX 时 RPC 返回错误）
 

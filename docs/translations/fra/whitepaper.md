@@ -209,17 +209,17 @@ La preuve intègre toutes les informations pertinentes au consensus nécessaires
 
 ### 4.2 Chaîne de signatures de génération
 
-La signature de génération fournit l'imprévisibilité requise pour un minage de preuve de capacité sécurisé. Chaque bloc dérive sa signature de génération de la signature et du signataire du bloc précédent, garantissant que les mineurs ne peuvent pas anticiper les défis futurs ou pré-calculer des régions de plot avantageuses :
+La signature de génération fournit l'imprévisibilité requise pour un minage de preuve de capacité sécurisé. Chaque bloc dérive sa signature de génération de la signature de génération et du compte de plot du bloc précédent, garantissant que les mineurs ne peuvent pas anticiper les défis futurs ou pré-calculer des régions de plot avantageuses :
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Cela produit une séquence de valeurs d'entropie cryptographiquement fortes et dépendantes du mineur. Parce que la account ID d'un mineur est inconnue jusqu'à la publication du bloc précédent, aucun participant ne peut prédire les futures sélections de scoop. Cela empêche le pré-calcul sélectif ou le plotting stratégique et garantit que chaque bloc introduit un travail de minage véritablement nouveau.
+Où `account_id` est le compte de plot enregistré dans la preuve du bloc précédent — le HASH160 de 20 octets de la clé publique du propriétaire du plot, indépendamment de toute assignation de forge. Cela produit une séquence de valeurs d'entropie cryptographiquement fortes et dépendantes du mineur. Parce que la account ID d'un mineur est inconnue jusqu'à la publication du bloc précédent, aucun participant ne peut prédire les futures sélections de scoop. Cela empêche le pré-calcul sélectif ou le plotting stratégique et garantit que chaque bloc introduit un travail de minage véritablement nouveau.
 
 ### 4.3 Processus de forge
 
 Le minage dans PoCX consiste à transformer des données stockées en preuve entièrement pilotée par la signature de génération. Bien que le processus soit déterministe, l'imprévisibilité de la signature garantit que les mineurs ne peuvent pas se préparer à l'avance et doivent accéder de manière répétée à leurs plots stockés.
 
-**Dérivation du défi (sélection du scoop) :** Le mineur hache la signature de génération actuelle avec la hauteur de bloc pour obtenir un index de scoop dans la plage 0-4095. Cet index détermine quel segment de 64 octets de chaque nonce stocké participe à la preuve. Parce que la signature de génération dépend du signataire du bloc précédent, la sélection du scoop ne devient connue qu'au moment de la publication du bloc.
+**Dérivation du défi (sélection du scoop) :** Le mineur hache la signature de génération actuelle avec la hauteur de bloc pour obtenir un index de scoop dans la plage 0-4095. Cet index détermine quel segment de 64 octets de chaque nonce stocké participe à la preuve. Parce que la signature de génération dépend du compte de plot du bloc précédent, la sélection du scoop ne devient connue qu'au moment de la publication du bloc.
 
 **Évaluation de la preuve (calcul de qualité) :** Pour chaque nonce dans un plot, le mineur récupère le scoop sélectionné et le hache avec la signature de génération pour obtenir une qualité — une valeur de 64 bits dont la magnitude détermine la compétitivité du mineur. Une qualité plus basse correspond à une meilleure preuve.
 
@@ -245,13 +245,13 @@ PoCX régule la production de blocs en utilisant la cible de base, une mesure de
 
 Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
 
-L'ajustement suit deux contraintes directrices : **Progressivité** — les changements par bloc sont limités (maximum ±20 %) pour éviter les oscillations ou la manipulation ; **Renforcement** — la cible de base ne peut pas dépasser sa valeur genesis, empêchant le réseau de jamais abaisser la difficulté en dessous des hypothèses de sécurité originales.
+L'ajustement suit deux contraintes directrices : **Progressivité** — le délai mesuré est limité entre la moitié et le double de sa cible, et les changements par bloc sont limités (maximum ±20 %) pour éviter les oscillations ou la manipulation ; **Renforcement** — la cible de base ne peut pas dépasser sa valeur genesis, empêchant le réseau de jamais abaisser la difficulté en dessous des hypothèses de sécurité originales.
 
 ### 4.6 Validité des blocs
 
 Un bloc dans PoCX est valide quand il présente une preuve vérifiable dérivée du stockage cohérente avec l'état du consensus. Les validateurs recalculent indépendamment la sélection du scoop, dérivent la qualité attendue du nonce soumis et des métadonnées du plot, appliquent la transformation Time Bending et confirment que le mineur était éligible pour forger le bloc au moment déclaré.
 
-Spécifiquement, un bloc valide requiert : la deadline a expiré depuis le bloc parent ; la qualité soumise correspond à la qualité calculée pour la preuve ; le niveau de mise à l'échelle atteint le minimum réseau ; la signature de génération correspond à la valeur attendue ; la cible de base correspond à la valeur attendue ; la signature de bloc provient du signataire effectif ; et le coinbase paie à l'adresse du signataire effectif.
+Spécifiquement, un bloc valide requiert : la deadline a expiré depuis le bloc parent ; la qualité soumise correspond à la qualité calculée pour la preuve ; le niveau de mise à l'échelle se situe dans la plage acceptée (le minimum réseau ou un niveau au-dessus) ; la signature de génération correspond à la valeur attendue ; la cible de base correspond à la valeur attendue ; et la signature de bloc provient du signataire effectif. La destination du coinbase ne fait pas partie de ces règles : par défaut, le nœud qui forge paie une seule sortie au signataire effectif, et un pool peut à la place spécifier une répartition des paiements dont le reste va au signataire effectif.
 
 ---
 
@@ -261,9 +261,9 @@ Spécifiquement, un bloc valide requiert : la deadline a expiré depuis le bloc 
 
 Les assignations de forge permettent aux propriétaires de plots de déléguer l'autorité de forge de blocs sans jamais céder la propriété de leurs plots. Ce mécanisme permet le minage en pool et les configurations de stockage à froid tout en préservant les garanties de sécurité de PoCX.
 
-Dans le minage en pool, les propriétaires de plots peuvent autoriser un pool à forger des blocs en leur nom. Le pool assemble les blocs et distribue les récompenses, mais il n'obtient jamais la garde des plots eux-mêmes. La délégation est réversible à tout moment, et les propriétaires de plots restent libres de quitter un pool ou de changer de configuration sans refaire le plotting.
+Dans le minage en pool, les propriétaires de plots peuvent autoriser un pool à forger des blocs en leur nom. Le pool assemble les blocs et distribue les récompenses, mais il n'obtient jamais la garde des plots eux-mêmes. La délégation est réversible une fois l'assignation active, et les propriétaires de plots restent libres de quitter un pool ou de changer de configuration sans refaire le plotting.
 
-Les assignations supportent également une séparation nette entre clés froides et chaudes. La clé privée contrôlant le plot peut rester hors ligne, tandis qu'une clé de forge séparée — stockée sur une machine en ligne — produit les blocs. Une compromission de la clé de forge ne compromet donc que l'autorité de forge, pas la propriété. Le plot reste en sécurité et l'assignation peut être révoquée, fermant immédiatement la brèche de sécurité.
+Les assignations supportent également une séparation nette entre clés froides et chaudes. La clé privée contrôlant le plot peut rester hors ligne, tandis qu'une clé de forge séparée — stockée sur une machine en ligne — produit les blocs. Une compromission de la clé de forge ne compromet donc que l'autorité de forge, pas la propriété. Le plot reste en sécurité et l'assignation peut être révoquée, ce qui met fin à l'autorité de la clé de forge une fois le délai de révocation écoulé.
 
 Les assignations de forge fournissent ainsi une flexibilité opérationnelle tout en maintenant le principe que le contrôle sur la capacité stockée ne doit jamais être transféré à des intermédiaires.
 
@@ -279,11 +279,11 @@ L'état d'assignation est maintenu dans une structure de couche consensus parall
 
 ### 5.3 Règles de validation
 
-Pour chaque bloc, les validateurs déterminent le signataire effectif — l'adresse qui doit signer le bloc et recevoir la récompense coinbase. Ce signataire dépend uniquement de l'état d'assignation à la hauteur du bloc.
+Pour chaque bloc, les validateurs déterminent le signataire effectif — l'adresse qui doit signer le bloc et qui reçoit par défaut la récompense coinbase. Ce signataire dépend uniquement de l'état d'assignation à la hauteur du bloc.
 
 Si aucune assignation n'existe ou si l'assignation n'a pas encore terminé sa phase d'activation, le propriétaire du plot reste le signataire effectif. Une fois qu'une assignation devient active, l'adresse de forge assignée doit signer. Pendant la révocation, l'adresse de forge continue de signer jusqu'à l'expiration du délai de révocation. Ce n'est qu'à ce moment que l'autorité retourne au propriétaire du plot.
 
-Les validateurs appliquent que la signature de bloc est produite par le signataire effectif, que le coinbase paie à la même adresse et que toutes les transitions suivent les délais d'activation et de révocation prescrits. Seul le propriétaire du plot peut créer ou révoquer des assignations ; les clés de forge ne peuvent pas modifier ou étendre leurs propres permissions.
+Les validateurs appliquent que la signature de bloc est produite par le signataire effectif et que toutes les transitions suivent les délais d'activation et de révocation prescrits. La destination du coinbase n'est pas imposée par le consensus : par défaut, le nœud qui forge paie une seule sortie au signataire effectif, et une répartition optionnelle des paiements peut lister d'autres sorties, tout reste allant au signataire effectif. Seul le propriétaire du plot peut créer ou révoquer des assignations ; les clés de forge ne peuvent pas modifier ou étendre leurs propres permissions.
 
 Les assignations de forge introduisent donc une délégation flexible sans introduire de confiance. La propriété de la capacité sous-jacente reste toujours cryptographiquement ancrée au propriétaire du plot, tandis que l'autorité de forge peut être déléguée, alternée ou révoquée selon les besoins opérationnels.
 
@@ -310,7 +310,7 @@ La colonne du multiplicateur est exprimée par rapport à la ligne de base **POC
 
 Les mineurs peuvent optionnellement préparer des plots dépassant le minimum actuel d'un niveau, leur permettant de planifier à l'avance et d'éviter les mises à niveau immédiates quand le réseau passe à l'époque suivante. Cette étape optionnelle ne confère aucun avantage supplémentaire en termes de probabilité de bloc — elle permet simplement une transition opérationnelle plus douce.
 
-Les blocs contenant des preuves en dessous du niveau de mise à l'échelle minimum pour leur hauteur sont considérés invalides. Les validateurs vérifient le niveau de mise à l'échelle déclaré dans la preuve par rapport à l'exigence réseau actuelle lors de la validation de consensus, garantissant que tous les mineurs participants respectent les attentes de sécurité évolutives.
+Les blocs contenant des preuves en dessous du niveau de mise à l'échelle minimum pour leur hauteur, ou de plus d'un niveau au-dessus de celui-ci, sont considérés invalides. Les validateurs vérifient le niveau de mise à l'échelle déclaré dans la preuve par rapport à l'exigence réseau actuelle lors de la validation de consensus, garantissant que tous les mineurs participants respectent les attentes de sécurité évolutives.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX sépare les opérations critiques pour le consensus des tâches intensives 
 
 ### 7.1 Interface RPC de minage
 
-Les mineurs interagissent avec le nœud via un ensemble minimal d'appels RPC. Le RPC get_mining_info fournit la hauteur de bloc actuelle, la signature de génération, la cible de base, la deadline cible et la plage acceptable de niveaux de mise à l'échelle de plot. En utilisant ces informations, les mineurs calculent les nonces candidats. Le RPC submit_nonce permet aux mineurs de soumettre une solution proposée, incluant l'identifiant de plot, l'index de nonce, le niveau de mise à l'échelle et le compte du mineur. Le nœud évalue la soumission et répond avec la deadline calculée si la preuve est valide.
+Les mineurs interagissent avec le nœud via un ensemble minimal d'appels RPC. Le RPC get_mining_info fournit la hauteur de bloc actuelle, la signature de génération, la cible de base, la qualité cible, le hachage de la pointe de chaîne actuelle et la plage acceptable de niveaux de mise à l'échelle de plot. En utilisant ces informations, les mineurs calculent les nonces candidats. Le RPC submit_nonce permet aux mineurs de soumettre une solution proposée, incluant l'identifiant de plot, l'index de nonce, le niveau de mise à l'échelle et le compte du mineur. Le nœud évalue la soumission et répond avec la qualité calculée et la deadline time-bendée si la preuve est valide.
 
 ### 7.2 Planificateur de forge
 
-Le nœud maintient un planificateur de forge, qui suit les soumissions entrantes et ne conserve que la meilleure solution pour chaque hauteur de bloc. Les nonces soumis sont mis en file d'attente avec des protections intégrées contre les inondations de soumissions ou les attaques par déni de service. Le planificateur attend jusqu'à ce que la deadline calculée expire ou qu'une solution supérieure arrive, moment auquel il assemble un bloc, le signe en utilisant la clé de forge effective et le publie sur le réseau.
+Le nœud maintient un planificateur de forge, qui suit les soumissions entrantes et ne conserve que la meilleure solution pour la pointe de chaîne actuelle. Les nonces soumis sont mis en file d'attente avec des protections intégrées contre les inondations de soumissions ou les attaques par déni de service. Le planificateur attend jusqu'à ce que la deadline calculée expire ou qu'une solution supérieure arrive, moment auquel il assemble un bloc, le signe en utilisant la clé de forge effective et le publie sur le réseau.
 
 ### 7.3 Forge défensive
 
@@ -356,7 +356,7 @@ Enfin, les attaques de capacité sont bien plus difficiles à louer que les atta
 
 Le timing joue un rôle plus critique dans la preuve de capacité que dans la preuve de travail. Dans le PoW, les horodatages influencent principalement l'ajustement de difficulté ; dans le PoC, ils déterminent si la deadline d'un mineur a expiré et donc si un bloc est éligible pour la forge. Les deadlines sont mesurées par rapport à l'horodatage du bloc parent, mais l'horloge locale d'un nœud est utilisée pour juger si un bloc entrant est trop loin dans le futur. Pour cette raison, PoCX applique une tolérance d'horodatage stricte : les blocs ne peuvent pas dévier de plus de 15 secondes de l'horloge locale du nœud (comparé à la fenêtre de 2 heures de Bitcoin). Cette limite fonctionne dans les deux directions — les blocs trop loin dans le futur sont rejetés, et les nœuds avec des horloges lentes peuvent rejeter incorrectement des blocs entrants valides.
 
-Les nœuds devraient donc synchroniser leurs horloges en utilisant NTP ou une source de temps équivalente. PoCX évite délibérément de s'appuyer sur des sources de temps internes au réseau pour empêcher les attaquants de manipuler le temps réseau perçu. Les nœuds surveillent leur propre dérive et émettent des avertissements si l'horloge locale commence à diverger des horodatages de blocs récents.
+Les nœuds devraient donc synchroniser leurs horloges en utilisant NTP ou une source de temps équivalente. PoCX évite délibérément de s'appuyer sur des sources de temps internes au réseau pour empêcher les attaquants de manipuler le temps réseau perçu. Les nœuds surveillent leur propre dérive et émettent un avertissement si l'horloge locale diffère de plus de 10 secondes de la médiane des horloges de leurs pairs ; cette comparaison est purement indicative et n'ajuste jamais le temps utilisé pour la validation.
 
 L'accélération d'horloge — faire tourner une horloge locale rapide pour forger légèrement plus tôt — ne fournit qu'un bénéfice marginal. Dans la tolérance autorisée, la forge défensive (Section 7.3) garantit qu'un mineur avec une meilleure solution publiera immédiatement en voyant un bloc précoce inférieur. Une horloge rapide n'aide un mineur qu'à publier une solution déjà gagnante quelques secondes plus tôt ; elle ne peut pas convertir une preuve inférieure en une gagnante.
 

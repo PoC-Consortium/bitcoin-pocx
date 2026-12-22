@@ -104,7 +104,7 @@ Base target er det omvendte af svaerhed - hojere vaerdier betyder lettere mining
 - Bruger glidende gennemsnit af nylige base targets
 - Begraenset for at forebygge ekstreme svaerhedsudsving
 
-**Implementering:** `src/consensus/params.h`, svaerhedsjustering i blokoprettelse
+**Implementering:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (beregnes i `src/node/blockstorage.cpp`, nar en blokindekspost oprettes, og caches som `CBlockIndex::nNextBaseTarget`); vinduesstorrelse i `src/consensus/params.h`
 
 ### Skaleringsniveauer
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Opretholder sikkerhedsmargin mellem plotoprettelses- og opslagsomkostninger
 - Maksimalt skaleringsniveau: 255
 
-**Implementering:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Implementering:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Kun de PoCX-specifikke felter er vist. Svaret indeholder ogsa standardfelterne fra `getmininginfo`: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` og eventuelt `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Implementering:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Bemaaerkninger:**
-- Ingen lase holdt under svargenereringen
-- Kontekstanskaffelse handterer `cs_main` internt
-- `block_hash` inkluderet til reference, men bruges ikke i validering
+- `cs_main` holdes under hele kaldet
+- `target_quality` er altid uint64-maksimum (ubrugt)
+- `block_hash` er tip-hashen; den skal sendes tilbage i `submit_nonce` og er foraeldelsesindikatoren
 
 ### 2. Ekstern mining
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Plotfilformat:**
 - Baseret pa POC2-format (Burstcoin)
 - Forbedret med sikkerhedsrettelser og skalerbarhedsforbedringer
-- Se tilskrivning i `CLAUDE.md`
 
 **Minerimplementering:** Ekstern (f.eks. baseret pa Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parametre:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (valgfri)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (valgfri)
 ```
+
+- `raw_quality` er vejledende: noden genberegner kvaliteten og bruger ikke den indsendte vaerdi
+- `coinbase_outputs` er en valgfri pool-udbetalingsfordeling, et array af `{address, amount_sat}`
+
+**Resultat:** `{ "raw_quality": ..., "poc_time": ... }` (beregnet kvalitet og Time-bendet forgetid i sekunder)
 
 **Valideringsflow (optimeret raekkefolge):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Hojdekontrol
 if (height != context.height) reject;
 
+// Blokhash-kontrol
+if (block_hash != context.block_hash) reject;
+
 // Generationssignaturkontrol
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### Trin 4: Wallet-verifikation
 ```cpp
 // Bestem effektiv underskriver (under hensyntagen til assignments)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Kontroller om node har privat nogle til effektiv underskriver
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Kontroller hver indlaest wallet for den effektive underskrivers private nogle
+// haveAccountKey() returnerer Available, Locked eller Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Assignment-understottelse:** Plotejer kan tildele forging-rettigheder til en anden adresse. Wallet skal have nogle til den effektive underskriver, ikke nodvendigvis plotejeren.
+**Assignment-understottelse:** Plotejer kan tildele forging-rettigheder til en anden adresse. Wallet skal have nogle til den effektive underskriver, ikke nodvendigvis plotejeren. En enkelt wallet med en tilgaengelig nogle er tilstraekkeligt; en last wallet rapporteres saerskilt, sa operatoren kan lase den op.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Algorithm:**
 1. Decode generation signature from hex
 2. Calculate quality at specified compression level
-3. Validate quality meets difficulty requirements
+3. Beregn ra deadline = quality / base_target (ingen taerskelkontrol)
 4. Return raw quality value
 
 **Implementation:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // valgfri pool-udbetalingsfordeling (tom = enkelt output)
 );
 ```
 
 **Ko-baseret design:**
-- Indsendelse lykkes altid (tilfojet til ko)
+- Indsendelse tilfojes til ko (afvises, hvis koen er fuld - `MAX_QUEUE_SIZE` = 1000, fejl `"Submission queue is full, please try again later"`)
 - RPC returnerer med det samme
 - Arbejdstrad behandler asynkront
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Arkitektur:**
 - Enkelt persistent arbejdstrad
 - FIFO-indsendelsesenko
-- Lasefri forging-tilstand (kun arbejdstrad)
-- Ingen indlejrede lase (deadlock-forebyggelse)
+- Forging-tilstand beskyttet af `m_forging_mutex` (skrives af arbejdstraden, laeses af defensive-forge-callbacket fra valideringen)
+- `cs_main` tages kun kortvarigt og holdes aldrig, mens der ventes
 
 **Hovedsloefe for arbejdstrad:**
 ```cpp
 while (!shutdown) {
-    // 1. Kontroller for koede indsendelser
+    // 1. Anmodning om defensiv forging (hojeste prioritet)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Kontroller for koede indsendelser
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Vent pa deadline eller ny indsendelse
+    // 3. Vent pa deadline eller ny indsendelse
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // vagner mindst hvert 30. sekund
     }
 }
 ```
+
+**Defensiv forging:** Nar en konkurrerende blok for samme tip ankommer, kalder valideringen `TryDefensiveForge()` gennem et registreret callback. Hvis den lokale losning har bedre (lavere) kvalitet, forger arbejdstraden med det samme i stedet for at vente pa sin deadline, og den indkommende blok afvises med `"pocx-defensive-forge"`. Se [Kapitel 5: Tidssynkronisering og sikkerhed](5-timing-security.md#defensiv-forging-mekanisme).
 
 **ProcessSubmission-logik:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Generationssignaturmismatch -> kasser
    - Tip-blokhash aendret (reorg) -> nulstil forging-tilstand
 
-3. Kvalitetssammenligning:
-   - Hvis kvalitet >= current_best -> kasser
-
-4. Beregn Time-bendet deadline:
+3. Beregn Time-bendet deadline:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Kvalitetssammenligning (lavere = bedre):
+   - Hvis kvalitet >= current_best for samme tip -> kasser
 
 5. Opdater forging-tilstand:
    - Annuller eksisterende forging (hvis bedre fundet)
-   - Gem: account_id, seed, nonce, quality, deadline
+   - Gem: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Beregn: forge_time = block_time + deadline_seconds
    - Gem tip-hash til reorg-detektion
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Hent nuvaerende kontekst: GetNewBlockContext(*chainman)
 
-2. Hojdevalidering:
-   if (forging_height != current_height) {
+2. Tip-hash-validering (daekker hojde, gen_sig og reorgs):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Generationssignaturvalidering:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Base target-kanttilfeelde:
+3. Base target-kanttilfeelde:
    if (forging_base_target != current_base_target) {
        // Genberegn deadline med ny base target
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Vent igen
    }
 
-5. Alt gyldigt -> ForgeBlock()
+4. Alt gyldigt -> ForgeBlock()
 ```
 
 **ForgeBlock-proces:**
 
 ```cpp
 1. Bestem effektiv underskriver (assignment-understottelse):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Opret coinbase-script:
    coinbase_script = P2WPKH(effective_signer);  // Betaler effektiv underskriver
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Opret blokskabelon:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Tiloj PoCX-bevis:
+4. Valgfri pool-udbetalingsfordeling:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // resten til effektiv underskriver
+
+5. Tiloj PoCX-bevis:
    block.pocxProof.account_id = plot_address;    // Original plotadresse
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Genberegn merkle-rod:
+6. Genberegn merkle-rod:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Signer blok:
+7. Kun defensiv forging: flyt nTime frem til den oprindelige deadline (for signering)
+
+8. Signer blok (wallet->signPoCXBlock):
    // Brug effektiv underskriverens nogle (kan vaere forskellig fra plotejer)
+   block.vchPubKey = effective_signer_pubkey;    // saettes forst, blokhashen daekker den
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Indsend til kaede:
+9. Indsend til kaede:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Resultathandtering:
+10. Resultathandtering:
    if (accepted) {
        log_success();
        reset_forging_state();  // Klar til naeste blok
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Implementering:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Implementering:**
+- Orkestrering: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Trin 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Signering: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Vigtige designbeslutninger:**
-- Coinbase betaler effektiv underskriver (respekterer assignments)
+- Coinbase betaler som standard den effektive underskriver (et output, respekterer assignments); en valgfri `coinbase_outputs`-fordeling betaler de angivne outputs og sender resten til den effektive underskriver. Coinbase-destinationen handhaeves ikke af konsensus
 - Bevis indeholder original plotadresse (til validering)
 - Signatur fra effektiv underskriverens nogle (ejerskabsbevis)
 - Skabelonoprettelse inkluderer mempool-transaktioner automatisk
@@ -449,20 +480,23 @@ Nar en blok modtages fra netvaerket eller indsendes lokalt, gennemgar den valide
 **Kontekstfri validering:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX Validation (when ENABLE_POCX defined and fCheckPOW):**
+**PoCX-validering (nar ENABLE_POCX er defineret, fCheckPOW er sat og hojde > 0):**
 
-1. **Signature Validation**: Verify block signature via `VerifyPoCXBlockCompactSignature()`
+1. **Signature Validation**: Verify block signature via `VerifyPoCXBlockCompactSignature()` (error: `"bad-pocx-sig"`)
 2. **Compression Range Check**: Verify `compression` within bounds from `GetPoCXCompressionBounds()` (error: `"bad-pocx-compression"`)
 3. **Proof of Capacity**: Full PoC proof validation via `ValidateProofOfCapacity()` (error: `"bad-pocx-proof"`)
 4. **Quality Match**: Submitted quality must match computed quality (error: `"bad-pocx-quality-mismatch"`)
+
+Trin 3 og 4 springes over, nar `skip_pocx_proof` er sat, dvs. nar headerens bevis allerede er valideret (batchvalidering under header-synkronisering, `src/pocx/consensus/batch_validation.cpp`). Pa regtest accepteres et deterministisk syntetisk bevis i deres sted (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
 **Implementation:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
@@ -489,8 +523,8 @@ static bool CheckBlockHeader(
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -500,10 +534,25 @@ static bool CheckBlockHeader(
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Trin 4: Tidsstempel ikke for langt ude i fremtiden (MAX_FUTURE_BLOCK_TIME = 15 sekunder)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Trin 5: Tidsstempel gar ikke baglaens
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Trin 6: Verificer deadline-timing (time-bendet deadline <= forlobet tid)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Trin 7: Defensiv forging (ikke en gyldighedsregel, peer straffes ikke)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -512,7 +561,10 @@ static bool CheckBlockHeader(
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Fremtidsgraense:** Tidsstempel hojst 15 sekunder foran det lokale ur
+5. **Monoton tid:** Tidsstempel ikke tidligere end den forrige bloks
+6. **Deadline-timing:** Time-bendet deadline skal vaere ≤ forlobet tid
+7. **Defensiv forging:** Blokken afvises, hvis den lokale forger har en bedre losning for samme tip (se [Kapitel 5](5-timing-security.md#defensiv-forging-mekanisme))
 
 **Implementering:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -524,7 +576,8 @@ static bool CheckBlockHeader(
 #ifdef ENABLE_POCX
     // Udvidet signaturvalidering med assignment-understottelse
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -534,18 +587,18 @@ static bool CheckBlockHeader(
 **Udvidet signaturvalidering:**
 1. Udfr grundlaeggende signaturvalidering
 2. Udtræk konto-ID fra gendannet pubkey
-3. Hent effektiv underskriver for plotadresse: `GetEffectiveSigner(plot_address, height, view)`
+3. Hent effektiv underskriver for plotadresse: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Bekraeft at pubkey-konto matcher effektiv underskriver
 
 **Assignment-logik:**
 ```cpp
+// Ren funktion: kalderen slar assignmentet op via
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) og sender det med
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Returner tildelt underskriver
     }
@@ -634,16 +687,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Beviser ejerskab af plotadresse
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // et enkelt 44-byte push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Valideringsregler:**
-1. Input skal vaere underskrevet af plotejer (beviser ejerskab)
+1. Input skal vaere underskrevet af plotejer (beviser ejerskab): et P2WPKH-input fra plotadressen underskrevet med ren SIGHASH_ALL
 2. OP_RETURN indeholder gyldige assignment-data
 3. Plot skal vaere UNASSIGNED eller REVOKED
-4. Ingen duplikerede afventende assignments i mempool
+4. Ingen duplikerede afventende assignments i mempool og hojst en assignment pr. plot i en blok
 5. Minimum transaktionsgebyr betalt
 
 **Aktivering:**
@@ -660,10 +713,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Beviser ejerskab af plotadresse
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // et enkelt 24-byte push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Valideringsregler:**
+1. Samme ejerskabsbevis som for assignments
+2. Plot skal vaere ASSIGNED (fejl: `"cannot-revoke-inactive"`); en assignment, der stadig er i sin aktiveringsforsinkelse, kan ikke tilbagekaldes
+3. Hojst en tilbagekaldelse pr. plot i en blok, og ikke i samme blok som en assignment for det pagaeldende plot
 
 **Effekt:**
 - Ojeblikkelig tilstandsovergang til REVOKED
@@ -675,11 +733,11 @@ Transaction {
 **Bestemmelse af effektiv underskriver:**
 ```cpp
 // I submit_nonce-validering
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // I blokforging
-coinbase_script = P2WPKH(effective_signer);  // Belonning gar hertil
+coinbase_script = P2WPKH(effective_signer);  // Belonning gar som standard hertil
 
 // I bloksignatur
 signature = effective_signer_key.SignCompact(hash);  // Skal underskrive med effektiv underskriver
@@ -688,7 +746,7 @@ signature = effective_signer_key.SignCompact(hash);  // Skal underskrive med eff
 **Blokvalidering:**
 ```cpp
 // I VerifyPoCXBlockCompactSignature (udvidet)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -696,7 +754,7 @@ if (pubkey_account != effective_signer) reject;
 **Nogleegenskaber:**
 - Bevis indeholder altid original plotadresse
 - Signatur skal vaere fra effektiv underskriver
-- Coinbase betaler effektiv underskriver
+- Coinbase betaler som standard effektiv underskriver (valgfri `coinbase_outputs`-fordeling, resten til effektiv underskriver; handhaeves ikke af konsensus)
 - Validering bruger assignment-tilstand ved blokhojde
 
 ---
@@ -708,7 +766,7 @@ if (pubkey_account != effective_signer) reject;
 **Standard Bitcoin P2P-protokol:**
 1. Forged blok indsendt via `ProcessNewBlock()`
 2. Blok valideret og tilfojet til kaede
-3. Netvaerksnotifikation: `GetMainSignals().BlockConnected()`
+3. Netvaerksnotifikation: `m_options.signals->BlockConnected()`
 4. P2P-lag udsender blok til peers
 
 **Implementering:** Standard Bitcoin Core net_processing
@@ -754,14 +812,15 @@ Trad B: cs_wallet -> cs_main
 ```
 
 **Losning:**
-1. **submit_nonce:** Nul cs_main-brug
+1. **submit_nonce:** `cs_main` tages kortvarigt to gange og holdes aldrig under bevisvalidering
    - `GetNewBlockContext()` handterer lasning internt
+   - Anden korte anskaffelse til assignment-opslaget
    - Al validering for forger-indsendelse
 
 2. **Forger:** Ko-baseret arkitektur
    - Enkelt arbejdstrad (ingen trad-joins)
    - Frisk kontekst ved hver adgang
-   - Ingen indlejrede lase
+   - `cs_main` tages kun til korte tip-opslag, aldrig mens `cs_wallet` holdes
 
 3. **Wallet-kontroller:** Udfort for dyre operationer
    - Tidlig afvisning, hvis ingen nogle tilgaengelig
@@ -780,7 +839,7 @@ Trad B: cs_wallet -> cs_main
 **Enkelt konteksthentning:**
 - Et `GetNewBlockContext()`-kald pr. indsendelse
 - Cache resultater til flere kontroller
-- Ingen gentagne cs_main-anskaffelser
+- En yderligere kort cs_main-anskaffelse (assignment-opslag i RPC'en, tip-tid i forgeren)
 
 **Ko-effektivitet:**
 - Letvaegts indsendelsesstruktur
@@ -790,7 +849,7 @@ Trad B: cs_wallet -> cs_main
 ### Foraeldelseshandtering
 
 **"Enkelt" forger-design:**
-- Ingen blockchain-haendelses-abonnementer
+- Ingen abonnementer pa validation-interface-haendelser (den eneste hook er defensive-forge-callbacket, der kaldes fra header-valideringen)
 - Doven validering nar nodvendigt
 - Tavs kassering af foraeldede indsendelser
 
@@ -800,8 +859,7 @@ Trad B: cs_wallet -> cs_main
 - Robust mod kanttilfaelde
 
 **Kanttilfaelde handteret:**
-- Hojdeaendringer -> kasser
-- Generationssignaturaendringer -> kasser
+- Tip-hash-aendringer (ny blok, ny hojde, ny generationssignatur) -> kasser
 - Base target-aendringer -> genberegn deadline
 - Reorgs -> nulstil forging-tilstand
 
@@ -889,8 +947,8 @@ hvor:
 1. Generer scoop fra generationssignatur og hojde
 2. Laes plotdata for beregnet scoop
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Test skaleringsniveauer fra min til max
-5. Returner bedste fundne kvalitet
+4. Generer scoopet pa det angivne skaleringsniveau (XOR af 2^niveau basis-nonces)
+5. Returner dets kvalitet
 
 **Skalering:**
 - Niveau X0: POC2-baseline (teoretisk)
@@ -909,10 +967,16 @@ hvor:
 **Formel:**
 ```
 avg_base_target = moving_average(nylige base targets)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // aldrig lettere end genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Blokken efter genesis bruger genesis-base target uaendret.
 
 ---
 

@@ -104,7 +104,7 @@ Temel hedef zorluğun tersidir - daha yüksek değerler daha kolay madencilik an
 - Son temel hedeflerin hareketli ortalamasını kullanır
 - Aşırı zorluk dalgalanmalarını önlemek için sınırlandırılmış
 
-**Uygulama:** `src/consensus/params.h`, blok oluşturmada zorluk mantığı
+**Uygulama:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (bir blok dizini girdisi oluşturulurken `src/node/blockstorage.cpp` içinde hesaplanır ve `CBlockIndex::nNextBaseTarget` olarak önbelleğe alınır); pencere boyutu `src/consensus/params.h` içinde
 
 ### Ölçeklendirme Seviyeleri
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Plot oluşturma ve arama maliyetleri arasında güvenlik marjını korur
 - Maksimum ölçeklendirme seviyesi: 255
 
-**Uygulama:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Uygulama:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Yalnızca PoCX'e özgü alanlar gösterilmiştir. Yanıt ayrıca standart `getmininginfo` alanlarını da taşır: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` ve isteğe bağlı olarak `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Uygulama:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Notlar:**
-- Yanıt üretimi sırasında kilit tutulmaz
-- Bağlam edinimi `cs_main`'i dahili olarak yönetir
-- `block_hash` referans için dahildir ancak doğrulamada kullanılmaz
+- `cs_main` çağrı süresince tutulur
+- `target_quality` her zaman uint64 maksimum değeridir (kullanılmaz)
+- `block_hash` uç hash'idir; `submit_nonce` içinde aynen geri gönderilmelidir ve bayatlık göstergesidir
 
 ### 2. Harici Madencilik
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Plot Dosya Formatı:**
 - POC2 formatına (Burstcoin) dayalı
 - Güvenlik düzeltmeleri ve ölçeklenebilirlik iyileştirmeleriyle geliştirilmiş
-- `CLAUDE.md`'de atıf bakın
 
 **Madenci Uygulaması:** Harici (örn., Scavenger tabanlı)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parametreler:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (isteğe bağlı)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (optional)
 ```
+
+- `raw_quality` bilgi amaçlıdır: düğüm kaliteyi yeniden hesaplar ve gönderilen değeri kullanmaz
+- `coinbase_outputs` isteğe bağlı bir havuz ödeme paylaşımıdır; `{address, amount_sat}` öğelerinden oluşan bir dizidir
+
+**Sonuç:** `{ "raw_quality": ..., "poc_time": ... }` (hesaplanan kalite ve saniye cinsinden Zaman Bükülmüş dövme süresi)
 
 **Doğrulama Akışı (Optimize Sıralama):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Yükseklik kontrolü
 if (height != context.height) reddet;
 
+// Blok hash'i kontrolü
+if (block_hash != context.block_hash) reddet;
+
 // Üretim imzası kontrolü
 if (submitted_gen_sig != context.generation_signature) reddet;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reddet;
 #### Adım 4: Cüzdan Doğrulaması
 ```cpp
 // Etkin imzalayanı belirle (atamaları dikkate alarak)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Düğümün etkin imzalayan için özel anahtara sahip olup olmadığını kontrol et
-if (!HaveAccountKey(effective_signer, wallet)) reddet;
+// Yüklü her cüzdanda etkin imzalayanın özel anahtarını ara
+// haveAccountKey() Available, Locked veya Absent döndürür
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reddet;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reddet;   // "No private key available for effective signer ..."
 ```
 
-**Atama Desteği:** Plot sahibi dövme haklarını başka bir adrese atamış olabilir. Cüzdan, plot sahibi için değil, etkin imzalayan için anahtara sahip olmalıdır.
+**Atama Desteği:** Plot sahibi dövme haklarını başka bir adrese atamış olabilir. Cüzdan, plot sahibi için değil, etkin imzalayan için anahtara sahip olmalıdır. Anahtarı kullanılabilir olan tek bir cüzdan yeterlidir; kilitli bir cüzdan, operatörün kilidini açabilmesi için ayrıca bildirilir.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Algorithm:**
 1. Decode generation signature from hex
 2. Calculate quality at specified compression level
-3. Validate quality meets difficulty requirements
+3. Ham son tarihi hesapla = quality / base_target (eşik kontrolü yok)
 4. Return raw quality value
 
 **Implementation:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // isteğe bağlı havuz ödeme paylaşımı (boş = tek çıktı)
 );
 ```
 
 **Kuyruk Tabanlı Tasarım:**
-- Gönderim her zaman başarılı olur (kuyruğa eklenir)
+- Gönderim kuyruğa eklenir (kuyruk doluysa reddedilir — `MAX_QUEUE_SIZE` = 1000, hata `"Submission queue is full, please try again later"`)
 - RPC hemen döner
 - İşçi iş parçacığı asenkron olarak işler
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Mimari:**
 - Tek kalıcı işçi iş parçacığı
 - FIFO gönderim kuyruğu
-- Kilitsiz dövme durumu (yalnızca işçi iş parçacığı)
-- İç içe kilit yok (kilitlenme önleme)
+- Dövme durumu `m_forging_mutex` ile korunur (işçi iş parçacığı yazar, doğrulamadan çağrılan savunmacı dövme geri çağrısı okur)
+- `cs_main` yalnızca kısa süreliğine alınır, beklerken asla tutulmaz
 
 **İşçi İş Parçacığı Ana Döngüsü:**
 ```cpp
 while (!shutdown) {
-    // 1. Kuyrukta gönderim var mı kontrol et
+    // 1. Savunmacı dövme isteği (en yüksek öncelik)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Kuyrukta gönderim var mı kontrol et
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Son tarih veya yeni gönderim bekle
+    // 3. Son tarih veya yeni gönderim bekle
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // en az 30 saniyede bir uyanır
     }
 }
 ```
+
+**Savunmacı Dövme:** Aynı uç için rakip bir blok geldiğinde, doğrulama kayıtlı bir geri çağrı üzerinden `TryDefensiveForge()` fonksiyonunu çağırır. Yerel çözümün kalitesi daha iyiyse (daha düşükse), işçi son tarihini beklemek yerine hemen döver ve gelen blok `"pocx-defensive-forge"` ile reddedilir. Bkz. [Bölüm 5: Zamanlama ve Güvenlik](5-timing-security.md#savunmacı-dövme-mekanizması).
 
 **ProcessSubmission Mantığı:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Üretim imzası uyuşmazlığı → at
    - Uç blok hash'i değişti (yeniden düzenleme) → dövme durumunu sıfırla
 
-3. Quality comparison (lower = better):
-   - quality >= current_best ise → at
-
-4. Zaman Bükülmüş son tarihi hesapla:
+3. Zaman Bükülmüş son tarihi hesapla:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Kalite karşılaştırması (düşük = daha iyi):
+   - Aynı uç için quality >= current_best ise → at
 
 5. Dövme durumunu güncelle:
    - Mevcut dövmeyi iptal et (daha iyisi bulunduysa)
-   - Depola: account_id, seed, nonce, quality, deadline
+   - Depola: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Hesapla: forge_time = block_time + deadline_seconds
    - Yeniden düzenleme tespiti için uç hash'i depola
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Mevcut bağlamı al: GetNewBlockContext(*chainman)
 
-2. Yükseklik doğrulaması:
-   if (forging_height != current_height) {
+2. Uç hash'i doğrulaması (yükseklik, gen_sig ve yeniden düzenlemeleri kapsar):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Üretim imzası doğrulaması:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Temel hedef uç durumu:
+3. Temel hedef uç durumu:
    if (forging_base_target != current_base_target) {
        // Yeni temel hedefle son tarihi yeniden hesapla
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Tekrar bekle
    }
 
-5. Tümü geçerli → ForgeBlock()
+4. Tümü geçerli → ForgeBlock()
 ```
 
 **ForgeBlock Süreci:**
 
 ```cpp
 1. Etkin imzalayanı belirle (atama desteği):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Coinbase betiği oluştur:
    coinbase_script = P2WPKH(effective_signer);  // Etkin imzalayana öder
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Blok şablonu oluştur:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. PoCX kanıtı ekle:
+4. İsteğe bağlı havuz ödeme paylaşımı:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // kalan etkin imzalayana
+
+5. PoCX kanıtı ekle:
    block.pocxProof.account_id = plot_address;    // Orijinal plot adresi
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Merkle kökünü yeniden hesapla:
+6. Merkle kökünü yeniden hesapla:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Bloğu imzala:
+7. Yalnızca savunmacı dövme: nTime'ı orijinal son tarihe ileri al (imzalamadan önce)
+
+8. Bloğu imzala (wallet->signPoCXBlock):
    // Etkin imzalayanın anahtarını kullan (plot sahibinden farklı olabilir)
+   block.vchPubKey = effective_signer_pubkey;    // önce ayarlanır, blok hash'i bunu kapsar
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Zincire gönder:
+9. Zincire gönder:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Sonuç işleme:
+10. Sonuç işleme:
    if (accepted) {
        log_success();
        reset_forging_state();  // Sonraki blok için hazır
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Uygulama:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Uygulama:**
+- Orkestrasyon: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Adım 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- İmzalama: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Temel Tasarım Kararları:**
-- Coinbase etkin imzalayana öder (atamalara saygı gösterir)
+- Coinbase varsayılan olarak etkin imzalayana öder (tek çıktı, atamalara saygı gösterir); isteğe bağlı bir `coinbase_outputs` paylaşımı listelenen çıktıları öder ve kalanı etkin imzalayana gönderir. Coinbase hedefi konsensüs tarafından zorunlu kılınmaz
 - Kanıt orijinal plot adresini içerir (doğrulama için)
 - İmza etkin imzalayanın anahtarından (sahiplik kanıtı)
 - Şablon oluşturma mempool işlemlerini otomatik olarak dahil eder
@@ -449,30 +480,23 @@ Ağdan veya yerel olarak bir blok alındığında, birden fazla aşamada doğrul
 **Bağlamsız Doğrulama:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX Doğrulaması (ENABLE_POCX tanımlı olduğunda):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Temel imza doğrulaması (henüz atama desteği yok)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX Doğrulaması (ENABLE_POCX tanımlı, fCheckPOW ayarlı ve yükseklik > 0 olduğunda):**
 
-**Temel İmza Doğrulaması:**
-1. Pubkey ve imza alanlarının varlığını kontrol et
-2. Pubkey boyutunu doğrula (33 bayt sıkıştırılmış)
-3. İmza boyutunu doğrula (65 bayt kompakt)
-4. İmzadan pubkey kurtar: `pubkey.RecoverCompact(hash, signature)`
-5. Kurtarılan pubkey'in depolanan pubkey ile eşleştiğini doğrula
+1. **İmza Doğrulaması**: Blok imzasını `VerifyPoCXBlockCompactSignature()` ile doğrula (hata: `"bad-pocx-sig"`)
+2. **Sıkıştırma Aralığı Kontrolü**: `compression` değerinin `GetPoCXCompressionBounds()` sınırları içinde olduğunu doğrula (hata: `"bad-pocx-compression"`)
+3. **Kapasite Kanıtı**: `ValidateProofOfCapacity()` ile tam PoC kanıtı doğrulaması (hata: `"bad-pocx-proof"`)
+4. **Kalite Eşleşmesi**: Gönderilen kalite, hesaplanan kaliteyle eşleşmelidir (hata: `"bad-pocx-quality-mismatch"`)
+
+`skip_pocx_proof` ayarlı olduğunda, yani başlığın kanıtı zaten doğrulanmışsa (başlık senkronizasyonu sırasında toplu doğrulama, `src/pocx/consensus/batch_validation.cpp`), 3. ve 4. adımlar atlanır. Regtest'te bunların yerine deterministik bir sentetik kanıt kabul edilir (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
 **Uygulama:** `src/validation.cpp:CheckBlockHeader()`
 **İmza Mantığı:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
@@ -500,8 +524,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +535,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Adım 4: Zaman damgası çok ileride değil (MAX_FUTURE_BLOCK_TIME = 15 saniye)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Adım 5: Zaman damgası geriye gitmez
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Adım 6: Son tarih zamanlamasını doğrula (zaman bükülmüş son tarih <= geçen süre)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Adım 7: Savunmacı dövme (geçerlilik kuralı değildir, eş cezalandırılmaz)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +562,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Gelecek Sınırı:** Zaman damgası yerel saatin en fazla 15 saniye ilerisinde olabilir
+5. **Monoton Zaman:** Zaman damgası önceki bloğunkinden erken olamaz
+6. **Son Tarih Zamanlaması:** Zaman bükülmüş son tarih ≤ geçen süre olmalıdır
+7. **Savunmacı Dövme:** Yerel dövücü aynı uç için daha iyi bir çözüme sahipse blok geri çevrilir (bkz. [Bölüm 5](5-timing-security.md#savunmacı-dövme-mekanizması))
 
 **Uygulama:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +577,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Atama desteği ile genişletilmiş imza doğrulaması
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +588,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Genişletilmiş İmza Doğrulaması:**
 1. Temel imza doğrulaması gerçekleştir
 2. Kurtarılan pubkey'den hesap kimliği çıkar
-3. Plot adresi için etkin imzalayanı al: `GetEffectiveSigner(plot_address, height, view)`
+3. Plot adresi için etkin imzalayanı al: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Pubkey hesabının etkin imzalayanla eşleştiğini doğrula
 
 **Atama Mantığı:**
 ```cpp
+// Saf fonksiyon: çağıran, atamayı
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) ile çözer ve parametre olarak geçirir
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Atanmış imzalayanı döndür
     }
@@ -645,16 +688,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Plot adresinin sahipliğini kanıtlar
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // tek bir 44 baytlık push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Doğrulama Kuralları:**
-1. Giriş plot sahibi tarafından imzalanmış olmalı (sahipliği kanıtlar)
+1. Giriş plot sahibi tarafından imzalanmış olmalı (sahipliği kanıtlar): plot adresinden gelen, düz SIGHASH_ALL ile imzalanmış bir P2WPKH girişi
 2. OP_RETURN geçerli atama verisi içermeli
 3. Plot UNASSIGNED veya REVOKED olmalı
-4. Mempool'da bekleyen yinelenen atama yok
+4. Mempool'da bekleyen yinelenen atama yok ve bir blokta plot başına en fazla bir atama
 5. Minimum işlem ücreti ödenmiş
 
 **Aktivasyon:**
@@ -671,10 +714,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Plot adresinin sahipliğini kanıtlar
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // tek bir 24 baytlık push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Doğrulama Kuralları:**
+1. Atamalardakiyle aynı sahiplik kanıtı
+2. Plot ASSIGNED olmalı (hata: `"cannot-revoke-inactive"`); hâlâ aktivasyon gecikmesinde olan bir atama iptal edilemez
+3. Bir blokta plot başına en fazla bir iptal; ayrıca iptal, o plot için bir atamayla aynı blokta yer alamaz
 
 **Etki:**
 - REVOKED durumuna anında geçiş
@@ -686,11 +734,11 @@ Transaction {
 **Etkin İmzalayan Belirleme:**
 ```cpp
 // submit_nonce doğrulamasında
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reddet;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reddet;
 
 // Blok dövmede
-coinbase_script = P2WPKH(effective_signer);  // Ödül buraya gider
+coinbase_script = P2WPKH(effective_signer);  // Ödül varsayılan olarak buraya gider
 
 // Blok imzasında
 signature = effective_signer_key.SignCompact(hash);  // Etkin imzalayanla imzalamalı
@@ -699,7 +747,7 @@ signature = effective_signer_key.SignCompact(hash);  // Etkin imzalayanla imzala
 **Blok Doğrulaması:**
 ```cpp
 // VerifyPoCXBlockCompactSignature'da (genişletilmiş)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reddet;
 ```
@@ -707,7 +755,7 @@ if (pubkey_account != effective_signer) reddet;
 **Temel Özellikler:**
 - Kanıt her zaman orijinal plot adresini içerir
 - İmza etkin imzalayandan olmalı
-- Coinbase etkin imzalayana öder
+- Coinbase varsayılan olarak etkin imzalayana öder (isteğe bağlı `coinbase_outputs` paylaşımı, kalan etkin imzalayana; konsensüs tarafından zorunlu kılınmaz)
 - Doğrulama, blok yüksekliğindeki atama durumunu kullanır
 
 ---
@@ -719,7 +767,7 @@ if (pubkey_account != effective_signer) reddet;
 **Standart Bitcoin P2P Protokolü:**
 1. Dövülen blok `ProcessNewBlock()` ile gönderilir
 2. Blok doğrulanır ve zincire eklenir
-3. Ağ bildirimi: `GetMainSignals().BlockConnected()`
+3. Ağ bildirimi: `m_options.signals->BlockConnected()`
 4. P2P katmanı bloğu eşlere yayınlar
 
 **Uygulama:** Standart Bitcoin Core net_processing
@@ -765,14 +813,15 @@ if (current_tip_hash != stored_tip_hash) {
 ```
 
 **Çözüm:**
-1. **submit_nonce:** Sıfır cs_main kullanımı
+1. **submit_nonce:** `cs_main` iki kez kısa süreliğine alınır, kanıt doğrulaması sırasında asla tutulmaz
    - `GetNewBlockContext()` kilitlemeyi dahili olarak yönetir
+   - Atama sorgusu için ikinci bir kısa edinim
    - Dövücü gönderimine kadar tüm doğrulama
 
 2. **Dövücü:** Kuyruk tabanlı mimari
    - Tek işçi iş parçacığı (iş parçacığı birleştirme yok)
    - Her erişimde taze bağlam
-   - İç içe kilit yok
+   - `cs_main` yalnızca kısa uç sorguları için alınır, `cs_wallet` tutulurken asla alınmaz
 
 3. **Cüzdan kontrolleri:** Pahalı işlemlerden önce gerçekleştirilir
    - Anahtar mevcut değilse erken ret
@@ -791,7 +840,7 @@ if (current_tip_hash != stored_tip_hash) {
 **Tek Bağlam Alma:**
 - Gönderim başına bir `GetNewBlockContext()` çağrısı
 - Birden fazla kontrol için sonuçları önbellekle
-- Tekrarlanan cs_main edinimi yok
+- Bir kısa cs_main edinimi daha (RPC'de atama sorgusu, dövücüde uç zamanı)
 
 **Kuyruk Verimliliği:**
 - Hafif gönderim yapısı
@@ -801,7 +850,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### Bayatlık Yönetimi
 
 **"Sade" Dövücü Tasarımı:**
-- Blok zinciri olay abonelikleri yok
+- Doğrulama arayüzü olay abonelikleri yok (tek kanca, başlık doğrulamasından çağrılan savunmacı dövme geri çağrısıdır)
 - Gerektiğinde tembel doğrulama
 - Bayat gönderimlerin sessiz atılması
 
@@ -811,8 +860,7 @@ if (current_tip_hash != stored_tip_hash) {
 - Uç durumlara karşı dayanıklı
 
 **Yönetilen Uç Durumlar:**
-- Yükseklik değişiklikleri → at
-- Üretim imzası değişiklikleri → at
+- Uç hash'i değişiklikleri (yeni blok, yeni yükseklik, yeni üretim imzası) → at
 - Temel hedef değişiklikleri → son tarihi yeniden hesapla
 - Yeniden düzenlemeler → dövme durumunu sıfırla
 
@@ -900,8 +948,8 @@ burada:
 1. Üretim imzası ve yükseklikten scoop oluştur
 2. Hesaplanan scoop için plot verisini oku
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Min'den maks'a ölçeklendirme seviyelerini test et
-5. Bulunan en iyi kaliteyi döndür
+4. Beyan edilen ölçeklendirme seviyesinde scoop'u oluştur (2^seviye temel nonce'un XOR'u)
+5. Bunun kalitesini döndür
 
 **Ölçeklendirme:**
 - Seviye X0: POC2 temel çizgisi (teorik)
@@ -920,10 +968,16 @@ burada:
 **Formül:**
 ```
 avg_base_target = moving_average(son temel hedefler)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // asla genesis'ten daha kolay olamaz
+new_base_target = max(new_base_target, 1)
 ```
+
+Genesis'i izleyen blok, genesis temel hedefini değiştirmeden kullanır.
 
 ---
 

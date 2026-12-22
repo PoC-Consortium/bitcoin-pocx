@@ -209,17 +209,17 @@ Bằng chứng nhúng tất cả thông tin liên quan đồng thuận cần thi
 
 ### 4.2 Chuỗi Chữ ký Sinh
 
-Chữ ký sinh cung cấp tính không thể dự đoán cần thiết cho đào Proof of Capacity an toàn. Mỗi khối suy ra chữ ký sinh từ chữ ký và người ký của khối trước, đảm bảo thợ đào không thể dự đoán các thách thức tương lai hoặc tính toán trước các vùng plot thuận lợi:
+Chữ ký sinh cung cấp tính không thể dự đoán cần thiết cho đào Proof of Capacity an toàn. Mỗi khối suy ra chữ ký sinh từ chữ ký sinh và tài khoản plot của khối trước, đảm bảo thợ đào không thể dự đoán các thách thức tương lai hoặc tính toán trước các vùng plot thuận lợi:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Điều này tạo ra chuỗi các giá trị entropy mạnh về mật mã, phụ thuộc vào thợ đào. Vì account ID của thợ đào không được biết cho đến khi khối trước được publish, không có người tham gia nào có thể dự đoán việc chọn scoop tương lai. Điều này ngăn chặn tính toán trước chọn lọc hoặc tạo plot chiến lược và đảm bảo rằng mỗi khối giới thiệu công việc đào mới thực sự.
+Trong đó `account_id` là tài khoản plot được ghi trong bằng chứng của khối trước - HASH160 20-byte của khóa công khai của chủ sở hữu plot, độc lập với mọi ủy quyền forging. Điều này tạo ra chuỗi các giá trị entropy mạnh về mật mã, phụ thuộc vào thợ đào. Vì account ID của thợ đào không được biết cho đến khi khối trước được publish, không có người tham gia nào có thể dự đoán việc chọn scoop tương lai. Điều này ngăn chặn tính toán trước chọn lọc hoặc tạo plot chiến lược và đảm bảo rằng mỗi khối giới thiệu công việc đào mới thực sự.
 
 ### 4.3 Quy trình Forging
 
 Đào trong PoCX bao gồm việc biến đổi dữ liệu đã lưu thành bằng chứng được điều khiển hoàn toàn bởi chữ ký sinh. Mặc dù quy trình là xác định, tính không thể dự đoán của chữ ký đảm bảo thợ đào không thể chuẩn bị trước và phải truy cập lặp đi lặp lại các plot đã lưu của họ.
 
-**Suy ra Thách thức (Chọn Scoop):** Thợ đào hash chữ ký sinh hiện tại với chiều cao khối để có chỉ số scoop trong phạm vi 0-4095. Chỉ số này xác định đoạn 64-byte nào của mỗi nonce đã lưu tham gia vào bằng chứng. Vì chữ ký sinh phụ thuộc vào người ký của khối trước, việc chọn scoop chỉ được biết tại thời điểm publish khối.
+**Suy ra Thách thức (Chọn Scoop):** Thợ đào hash chữ ký sinh hiện tại với chiều cao khối để có chỉ số scoop trong phạm vi 0-4095. Chỉ số này xác định đoạn 64-byte nào của mỗi nonce đã lưu tham gia vào bằng chứng. Vì chữ ký sinh phụ thuộc vào tài khoản plot của khối trước, việc chọn scoop chỉ được biết tại thời điểm publish khối.
 
 **Đánh giá Bằng chứng (Tính Chất lượng):** Với mỗi nonce trong một plot, thợ đào lấy scoop được chọn và hash nó cùng với chữ ký sinh để có chất lượng - giá trị 64-bit có độ lớn xác định tính cạnh tranh của thợ đào. Chất lượng thấp hơn tương ứng với bằng chứng tốt hơn.
 
@@ -245,13 +245,13 @@ PoCX điều tiết sản xuất khối sử dụng base target, thước đo đ
 
 Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
 
-Việc điều chỉnh tuân theo hai ràng buộc hướng dẫn: **Dần dần** - thay đổi mỗi khối bị giới hạn (tối đa ±20%) để tránh dao động hoặc thao túng; **Gia cố** - base target không thể vượt quá giá trị genesis, ngăn mạng giảm độ khó dưới các giả định bảo mật ban đầu.
+Việc điều chỉnh tuân theo hai ràng buộc hướng dẫn: **Dần dần** - timespan đo được bị giới hạn trong khoảng từ một nửa đến gấp đôi mục tiêu của nó, và thay đổi mỗi khối bị giới hạn (tối đa ±20%) để tránh dao động hoặc thao túng; **Gia cố** - base target không thể vượt quá giá trị genesis, ngăn mạng giảm độ khó dưới các giả định bảo mật ban đầu.
 
 ### 4.6 Tính hợp lệ Khối
 
 Một khối trong PoCX hợp lệ khi nó trình bày bằng chứng có nguồn gốc lưu trữ có thể xác minh nhất quán với trạng thái đồng thuận. Validator độc lập tính lại việc chọn scoop, suy ra chất lượng kỳ vọng từ nonce và metadata plot đã gửi, áp dụng biến đổi Time Bending và xác nhận thợ đào đủ điều kiện forge khối tại thời gian khai báo.
 
-Cụ thể, một khối hợp lệ yêu cầu: deadline đã trôi qua kể từ khối cha; chất lượng đã gửi khớp chất lượng tính toán cho bằng chứng; cấp độ mở rộng đáp ứng tối thiểu mạng; chữ ký sinh khớp giá trị kỳ vọng; base target khớp giá trị kỳ vọng; chữ ký khối đến từ người ký hiệu quả; và coinbase trả cho địa chỉ của người ký hiệu quả.
+Cụ thể, một khối hợp lệ yêu cầu: deadline đã trôi qua kể từ khối cha; chất lượng đã gửi khớp chất lượng tính toán cho bằng chứng; cấp độ mở rộng nằm trong phạm vi được chấp nhận (tối thiểu mạng hoặc cao hơn một cấp); chữ ký sinh khớp giá trị kỳ vọng; base target khớp giá trị kỳ vọng; và chữ ký khối đến từ người ký hiệu quả. Đích đến của coinbase không thuộc các quy tắc này: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu quả, và một pool có thể thay vào đó chỉ định một phần chia thanh toán mà phần còn lại thuộc về người ký hiệu quả.
 
 ---
 
@@ -261,9 +261,9 @@ Cụ thể, một khối hợp lệ yêu cầu: deadline đã trôi qua kể t�
 
 Ủy quyền forging cho phép chủ sở hữu plot ủy thác quyền forge khối mà không bao giờ từ bỏ quyền sở hữu plot. Cơ chế này cho phép đào pool và thiết lập cold-storage đồng thời bảo toàn đảm bảo bảo mật của PoCX.
 
-Trong đào pool, chủ sở hữu plot có thể ủy quyền pool forge khối thay mặt họ. Pool lắp ráp khối và phân phối phần thưởng, nhưng nó không bao giờ có quyền giám sát các plot. Ủy thác có thể đảo ngược bất cứ lúc nào, và chủ sở hữu plot vẫn tự do rời pool hoặc thay đổi cấu hình mà không cần tạo plot lại.
+Trong đào pool, chủ sở hữu plot có thể ủy quyền pool forge khối thay mặt họ. Pool lắp ráp khối và phân phối phần thưởng, nhưng nó không bao giờ có quyền giám sát các plot. Ủy thác có thể đảo ngược một khi ủy quyền đã hoạt động, và chủ sở hữu plot vẫn tự do rời pool hoặc thay đổi cấu hình mà không cần tạo plot lại.
 
-Ủy quyền cũng hỗ trợ tách biệt rõ ràng giữa khóa cold và hot. Khóa riêng kiểm soát plot có thể duy trì ngoại tuyến, trong khi khóa forging riêng biệt - được lưu trên máy trực tuyến - tạo khối. Do đó, việc xâm phạm khóa forging chỉ xâm phạm quyền forging, không phải quyền sở hữu. Plot vẫn an toàn và ủy quyền có thể bị thu hồi, đóng lỗ hổng bảo mật ngay lập tức.
+Ủy quyền cũng hỗ trợ tách biệt rõ ràng giữa khóa cold và hot. Khóa riêng kiểm soát plot có thể duy trì ngoại tuyến, trong khi khóa forging riêng biệt - được lưu trên máy trực tuyến - tạo khối. Do đó, việc xâm phạm khóa forging chỉ xâm phạm quyền forging, không phải quyền sở hữu. Plot vẫn an toàn và ủy quyền có thể bị thu hồi, điều này chấm dứt quyền của khóa forging một khi độ trễ thu hồi đã trôi qua.
 
 Ủy quyền forging do đó cung cấp linh hoạt hoạt động đồng thời duy trì nguyên tắc rằng kiểm soát dung lượng đã lưu không bao giờ được chuyển cho trung gian.
 
@@ -279,11 +279,11 @@ Trạng thái ủy quyền được duy trì trong cấu trúc lớp đồng thu
 
 ### 5.3 Quy tắc Xác thực
 
-Với mỗi khối, validator xác định người ký hiệu quả - địa chỉ phải ký khối và nhận phần thưởng coinbase. Người ký này chỉ phụ thuộc vào trạng thái ủy quyền tại chiều cao khối.
+Với mỗi khối, validator xác định người ký hiệu quả - địa chỉ phải ký khối và theo mặc định nhận phần thưởng coinbase. Người ký này chỉ phụ thuộc vào trạng thái ủy quyền tại chiều cao khối.
 
 Nếu không có ủy quyền hoặc ủy quyền chưa hoàn thành giai đoạn kích hoạt, chủ sở hữu plot vẫn là người ký hiệu quả. Khi ủy quyền trở nên hoạt động, địa chỉ forging được ủy quyền phải ký. Trong quá trình thu hồi, địa chỉ forging tiếp tục ký cho đến khi độ trễ thu hồi hết hạn. Chỉ sau đó quyền mới trở về chủ sở hữu plot.
 
-Validator thực thi rằng chữ ký khối được tạo bởi người ký hiệu quả, rằng coinbase trả cho cùng địa chỉ, và rằng tất cả chuyển đổi tuân theo các độ trễ kích hoạt và thu hồi quy định. Chỉ chủ sở hữu plot có thể tạo hoặc thu hồi ủy quyền; khóa forging không thể sửa đổi hoặc mở rộng quyền của chính chúng.
+Validator thực thi rằng chữ ký khối được tạo bởi người ký hiệu quả và rằng tất cả chuyển đổi tuân theo các độ trễ kích hoạt và thu hồi quy định. Đích đến của coinbase không được đồng thuận thực thi: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu quả, và một phần chia thanh toán tùy chọn có thể liệt kê thêm các đầu ra, với mọi phần còn lại thuộc về người ký hiệu quả. Chỉ chủ sở hữu plot có thể tạo hoặc thu hồi ủy quyền; khóa forging không thể sửa đổi hoặc mở rộng quyền của chính chúng.
 
 Ủy quyền forging do đó giới thiệu ủy thác linh hoạt mà không giới thiệu tin cậy. Quyền sở hữu dung lượng cơ sở luôn được neo mật mã với chủ sở hữu plot, trong khi quyền forging có thể được ủy thác, xoay vòng hoặc thu hồi khi nhu cầu hoạt động phát triển.
 
@@ -310,7 +310,7 @@ Cột hệ số được biểu thị so với định dạng cơ sở **POC2** 
 
 Thợ đào có thể tùy chọn chuẩn bị plot vượt quá mức tối thiểu hiện tại một cấp độ, cho phép họ lên kế hoạch trước và tránh nâng cấp ngay lập tức khi mạng chuyển sang epoch tiếp theo. Bước tùy chọn này không mang lại lợi thế bổ sung về xác suất khối - nó chỉ cho phép chuyển đổi hoạt động mượt mà hơn.
 
-Các khối chứa bằng chứng dưới cấp độ mở rộng tối thiểu cho chiều cao của chúng được coi là không hợp lệ. Validator kiểm tra cấp độ mở rộng khai báo trong bằng chứng với yêu cầu mạng hiện tại trong quá trình xác thực đồng thuận, đảm bảo tất cả thợ đào tham gia đáp ứng kỳ vọng bảo mật đang phát triển.
+Các khối chứa bằng chứng dưới cấp độ mở rộng tối thiểu cho chiều cao của chúng, hoặc cao hơn mức tối thiểu đó quá một cấp, được coi là không hợp lệ. Validator kiểm tra cấp độ mở rộng khai báo trong bằng chứng với yêu cầu mạng hiện tại trong quá trình xác thực đồng thuận, đảm bảo tất cả thợ đào tham gia đáp ứng kỳ vọng bảo mật đang phát triển.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX tách các hoạt động quan trọng đồng thuận khỏi các tác v�
 
 ### 7.1 Giao diện RPC Đào
 
-Thợ đào tương tác với node thông qua tập hợp tối thiểu các lệnh RPC. RPC get_mining_info cung cấp chiều cao khối hiện tại, chữ ký sinh, base target, deadline mục tiêu và phạm vi cấp độ mở rộng plot được chấp nhận. Sử dụng thông tin này, thợ đào tính các nonce ứng viên. RPC submit_nonce cho phép thợ đào gửi lời giải đề xuất, bao gồm định danh plot, chỉ số nonce, cấp độ mở rộng và tài khoản thợ đào. Node đánh giá submission và phản hồi với deadline tính toán nếu bằng chứng hợp lệ.
+Thợ đào tương tác với node thông qua tập hợp tối thiểu các lệnh RPC. RPC get_mining_info cung cấp chiều cao khối hiện tại, chữ ký sinh, base target, chất lượng mục tiêu, hash của đỉnh chuỗi hiện tại và phạm vi cấp độ mở rộng plot được chấp nhận. Sử dụng thông tin này, thợ đào tính các nonce ứng viên. RPC submit_nonce cho phép thợ đào gửi lời giải đề xuất, bao gồm định danh plot, chỉ số nonce, cấp độ mở rộng và tài khoản thợ đào. Node đánh giá submission và phản hồi với chất lượng tính toán và deadline time-bended nếu bằng chứng hợp lệ.
 
 ### 7.2 Forging Scheduler
 
-Node duy trì forging scheduler, theo dõi các submission đến và chỉ giữ lời giải tốt nhất cho mỗi chiều cao khối. Các nonce đã gửi được xếp hàng với các bảo vệ tích hợp chống tràn submission hoặc tấn công từ chối dịch vụ. Scheduler chờ cho đến khi deadline tính toán hết hạn hoặc lời giải tốt hơn đến, tại thời điểm đó nó lắp ráp khối, ký sử dụng khóa forging hiệu quả và publish đến mạng.
+Node duy trì forging scheduler, theo dõi các submission đến và chỉ giữ lời giải tốt nhất cho đỉnh chuỗi hiện tại. Các nonce đã gửi được xếp hàng với các bảo vệ tích hợp chống tràn submission hoặc tấn công từ chối dịch vụ. Scheduler chờ cho đến khi deadline tính toán hết hạn hoặc lời giải tốt hơn đến, tại thời điểm đó nó lắp ráp khối, ký sử dụng khóa forging hiệu quả và publish đến mạng.
 
 ### 7.3 Forging Phòng thủ
 
@@ -356,7 +356,7 @@ Cuối cùng, tấn công dung lượng khó thuê hơn nhiều so với tấn c
 
 Timing đóng vai trò quan trọng hơn trong Proof of Capacity so với Proof of Work. Trong PoW, timestamp chủ yếu ảnh hưởng đến điều chỉnh độ khó; trong PoC, chúng xác định liệu deadline của thợ đào đã trôi qua hay chưa và do đó liệu khối có đủ điều kiện để forging hay không. Deadline được đo so với timestamp của khối cha, nhưng đồng hồ cục bộ của node được sử dụng để đánh giá liệu khối đến có nằm quá xa trong tương lai hay không. Vì lý do này PoCX thực thi dung sai timestamp chặt: khối không được lệch quá 15 giây so với đồng hồ cục bộ của node (so với cửa sổ 2 giờ của Bitcoin). Giới hạn này hoạt động theo cả hai hướng - khối quá xa trong tương lai bị từ chối, và node với đồng hồ chậm có thể từ chối không chính xác các khối đến hợp lệ.
 
-Node do đó nên đồng bộ đồng hồ sử dụng NTP hoặc nguồn thời gian tương đương. PoCX cố tình tránh dựa vào nguồn thời gian nội mạng để ngăn kẻ tấn công thao túng thời gian mạng được nhận thức. Node giám sát lệch của chính họ và phát cảnh báo nếu đồng hồ cục bộ bắt đầu lệch khỏi timestamp khối gần đây.
+Node do đó nên đồng bộ đồng hồ sử dụng NTP hoặc nguồn thời gian tương đương. PoCX cố tình tránh dựa vào nguồn thời gian nội mạng để ngăn kẻ tấn công thao túng thời gian mạng được nhận thức. Node giám sát lệch của chính họ và phát cảnh báo nếu đồng hồ cục bộ lệch hơn 10 giây so với trung vị đồng hồ của các peer; phép so sánh này chỉ mang tính tham khảo và không bao giờ điều chỉnh thời gian dùng cho xác thực.
 
 Tăng tốc đồng hồ - chạy đồng hồ cục bộ nhanh để forge sớm hơn một chút - chỉ cung cấp lợi ích biên. Trong dung sai cho phép, forging phòng thủ (Phần 7.3) đảm bảo thợ đào với lời giải tốt hơn sẽ ngay lập tức publish khi thấy khối sớm kém hơn. Đồng hồ nhanh chỉ giúp thợ đào publish lời giải thắng sớm hơn vài giây; nó không thể chuyển bằng chứng kém thành bằng chứng thắng.
 

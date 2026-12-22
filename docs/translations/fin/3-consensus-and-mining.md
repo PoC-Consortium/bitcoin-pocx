@@ -104,7 +104,7 @@ Perustavoite on vaikeuden käänteisluku – korkeammat arvot tarkoittavat helpo
 - Käyttää viimeaikaisten perustavoitteiden liukuvaa keskiarvoa
 - Rajoitettu estämään äärimmäiset vaikeuden heilahtelut
 
-**Toteutus:** `src/consensus/params.h`, vaikeuslogiikka lohkon luonnissa
+**Toteutus:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (lasketaan tiedostossa `src/node/blockstorage.cpp`, kun lohkoindeksin merkintä luodaan, ja tallennetaan välimuistiin kenttään `CBlockIndex::nNextBaseTarget`); ikkunan koko tiedostossa `src/consensus/params.h`
 
 ### Skaalaustasot
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Ylläpitää turvamarginaalia plotin luomis- ja hakukustannusten välillä
 - Maksimiskaalaustaso: 255
 
-**Toteutus:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Toteutus:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Vain PoCX-kohtaiset kentät on esitetty. Vastaus sisältää myös tavalliset `getmininginfo`-kentät: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` sekä valinnaisesti `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Toteutus:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Huomautukset:**
-- Lukkoja ei pidetä vastauksen generoinnin aikana
-- Kontekstin hankinta käsittelee `cs_main`-lukon sisäisesti
-- `block_hash` mukana viitteenä mutta ei käytetä validoinnissa
+- `cs_main` pidetään lukittuna koko kutsun ajan
+- `target_quality` on aina uint64-maksimiarvo (ei käytössä)
+- `block_hash` on kärjen tiiviste; se on palautettava sellaisenaan `submit_nonce`-kutsussa, ja se toimii vanhentumisen osoittimena
 
 ### 2. Ulkoinen louhinta
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Plottitiedostomuoto:**
 - Perustuu POC2-muotoon (Burstcoin)
 - Parannettu turvallisuuskorjauksilla ja skaalautuvuusparannuksilla
-- Katso attribuutio `CLAUDE.md`:ssä
 
 **Louhijatoteutus:** Ulkoinen (esim. perustuu Scavengeriin)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parametrit:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (valinnainen)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (valinnainen)
 ```
+
+- `raw_quality` on ohjeellinen: solmu laskee laadun uudelleen eikä käytä lähetettyä arvoa
+- `coinbase_outputs` on valinnainen poolin maksunjako, taulukko muotoa `{address, amount_sat}`
+
+**Tulos:** `{ "raw_quality": ..., "poc_time": ... }` (laskettu laatu ja aikataivutettu forging-aika sekunteina)
 
 **Validointivirta (optimoitu järjestys):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Korkeuden tarkistus
 if (height != context.height) hylkää;
 
+// Lohkon tiivisteen tarkistus
+if (block_hash != context.block_hash) hylkää;
+
 // Generoinnin allekirjoituksen tarkistus
 if (submitted_gen_sig != context.generation_signature) hylkää;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) hylkää;
 #### Vaihe 4: Lompakon varmennus
 ```cpp
 // Määritä tehokas allekirjoittaja (huomioiden delegoinnit)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Tarkista onko solmulla yksityinen avain tehokkaalle allekirjoittajalle
-if (!HaveAccountKey(effective_signer, wallet)) hylkää;
+// Tarkista jokaisesta ladatusta lompakosta tehokkaan allekirjoittajan yksityinen avain
+// haveAccountKey() palauttaa Available, Locked tai Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) hylkää;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) hylkää;   // "No private key available for effective signer ..."
 ```
 
-**Delegointituki:** Plotin omistaja voi delegoida forging-oikeudet toiselle osoitteelle. Lompakolla on oltava avain tehokkaalle allekirjoittajalle, ei välttämättä plotin omistajalle.
+**Delegointituki:** Plotin omistaja voi delegoida forging-oikeudet toiselle osoitteelle. Lompakolla on oltava avain tehokkaalle allekirjoittajalle, ei välttämättä plotin omistajalle. Yksi lompakko, jossa avain on käytettävissä, riittää; lukittu lompakko ilmoitetaan erikseen, jotta operaattori voi avata sen.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Algorithm:**
 1. Decode generation signature from hex
 2. Calculate quality at specified compression level
-3. Validate quality meets difficulty requirements
+3. Laske raaka deadline = quality / base_target (ei kynnystarkistusta)
 4. Return raw quality value
 
 **Implementation:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // valinnainen poolin maksunjako (tyhjä = yksi tuloste)
 );
 ```
 
 **Jonopohjaisuus:**
-- Lähetys onnistuu aina (lisätään jonoon)
+- Lähetys lisätään jonoon (hylätään, jos jono on täynnä — `MAX_QUEUE_SIZE` = 1000, virhe `"Submission queue is full, please try again later"`)
 - RPC palaa välittömästi
 - Työsäie käsittelee asynkronisesti
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Arkkitehtuuri:**
 - Yksi pysyvä työsäie
 - FIFO-lähetysjono
-- Lukiton forging-tila (vain työsäie)
-- Ei sisäkkäisiä lukkoja (deadlock-esto)
+- Forging-tilaa suojaa `m_forging_mutex` (työsäie kirjoittaa, validoinnista kutsuttava puolustavan forgingin takaisinkutsu lukee)
+- `cs_main` otetaan vain lyhyesti, eikä sitä koskaan pidetä odotuksen aikana
 
 **Työsäikeen pääsilmukka:**
 ```cpp
 while (!shutdown) {
-    // 1. Tarkista jonossa olevat lähetykset
+    // 1. Puolustavan forgingin pyyntö (korkein prioriteetti)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Tarkista jonossa olevat lähetykset
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Odota deadlinea tai uutta lähetystä
+    // 3. Odota deadlinea tai uutta lähetystä
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // herää vähintään 30 sekunnin välein
     }
 }
 ```
+
+**Puolustava forging:** Kun samalle kärjelle saapuu kilpaileva lohko, validointi kutsuu `TryDefensiveForge()`-funktiota rekisteröidyn takaisinkutsun kautta. Jos paikallisen ratkaisun laatu on parempi (pienempi), työsäie forgaa välittömästi deadlinensa odottamisen sijaan, ja saapuva lohko hylätään syyllä `"pocx-defensive-forge"`. Katso [Luku 5: Aikasynkronointi ja turvallisuus](5-timing-security.md#puolustava-forging-mekanismi).
 
 **ProcessSubmission-logiikka:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Generoinnin allekirjoitusero → hylkää
    - Kärkilohkon tiiviste muuttunut (reorg) → nollaa forging-tila
 
-3. Quality comparison (lower = better):
-   - Jos quality >= current_best → hylkää
-
-4. Laske aikataivutettu deadline:
+3. Laske aikataivutettu deadline:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Laadun vertailu (pienempi = parempi):
+   - Jos quality >= current_best samalle kärjelle → hylkää
 
 5. Päivitä forging-tila:
    - Peruuta olemassa oleva forging (jos parempi löytyi)
-   - Tallenna: account_id, seed, nonce, quality, deadline
+   - Tallenna: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Laske: forge_time = block_time + deadline_seconds
    - Tallenna kärjen tiiviste reorg-tunnistusta varten
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Hae nykyinen konteksti: GetNewBlockContext(*chainman)
 
-2. Korkeusvalidointi:
-   if (forging_height != current_height) {
+2. Kärjen tiivisteen validointi (kattaa korkeuden, gen_sigin ja reorgit):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Generoinnin allekirjoituksen validointi:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Perustavoitteen reunatapaus:
+3. Perustavoitteen reunatapaus:
    if (forging_base_target != current_base_target) {
        // Laske deadline uudelleen uudella perustavoitteella
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Odota uudelleen
    }
 
-5. Kaikki kelvollisia → ForgeBlock()
+4. Kaikki kelvollisia → ForgeBlock()
 ```
 
 **ForgeBlock-prosessi:**
 
 ```cpp
 1. Määritä tehokas allekirjoittaja (delegointituki):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Luo coinbase-skripti:
    coinbase_script = P2WPKH(effective_signer);  // Maksaa tehokkaalle allekirjoittajalle
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Luo lohkopohja:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Lisää PoCX-todiste:
+4. Valinnainen poolin maksunjako:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // loppuosa tehokkaalle allekirjoittajalle
+
+5. Lisää PoCX-todiste:
    block.pocxProof.account_id = plot_address;    // Alkuperäinen plotin osoite
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Laske merkle-juuri uudelleen:
+6. Laske merkle-juuri uudelleen:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Allekirjoita lohko:
+7. Vain puolustavassa forgingissa: siirrä nTime eteenpäin alkuperäiseen deadlineen (ennen allekirjoitusta)
+
+8. Allekirjoita lohko (wallet->signPoCXBlock):
    // Käytä tehokkaan allekirjoittajan avainta (voi erota plotin omistajasta)
+   block.vchPubKey = effective_signer_pubkey;    // asetetaan ensin, lohkon tiiviste kattaa sen
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Lähetä ketjuun:
+9. Lähetä ketjuun:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Tuloksen käsittely:
+10. Tuloksen käsittely:
    if (accepted) {
        log_success();
        reset_forging_state();  // Valmis seuraavaa lohkoa varten
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Toteutus:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Toteutus:**
+- Orkestrointi: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Vaiheet 1–6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Allekirjoitus: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Keskeiset suunnittelupäätökset:**
-- Coinbase maksaa tehokkaalle allekirjoittajalle (kunnioittaa delegointeja)
+- Coinbase maksaa oletuksena tehokkaalle allekirjoittajalle (yksi tuloste, kunnioittaa delegointeja); valinnainen `coinbase_outputs`-jako maksaa luetellut tulosteet ja lähettää loppuosan tehokkaalle allekirjoittajalle. Coinbasen kohdetta ei valvota konsensuksessa
 - Todiste sisältää alkuperäisen plotin osoitteen (validointia varten)
 - Allekirjoitus tehokkaan allekirjoittajan avaimella (omistajuuden todiste)
 - Pohjan luonti sisältää mempool-transaktiot automaattisesti
@@ -449,23 +480,23 @@ Kun lohko vastaanotetaan verkosta tai lähetetään paikallisesti, se käy läpi
 **Kontekstivapaa validointi:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX-validointi (kun ENABLE_POCX määritelty):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Perus allekirjoituksen validointi (ei vielä delegointitukea)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX-validointi (kun ENABLE_POCX on määritelty, fCheckPOW asetettu ja korkeus > 0):**
+
+1. **Allekirjoituksen validointi**: Varmenna lohkon allekirjoitus funktiolla `VerifyPoCXBlockCompactSignature()` (virhe: `"bad-pocx-sig"`)
+2. **Pakkausalueen tarkistus**: Varmenna, että `compression` on funktion `GetPoCXCompressionBounds()` antamissa rajoissa (virhe: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Täysi PoC-todisteen validointi funktiolla `ValidateProofOfCapacity()` (virhe: `"bad-pocx-proof"`)
+4. **Laadun vastaavuus**: Lähetetyn laadun on vastattava laskettua laatua (virhe: `"bad-pocx-quality-mismatch"`)
+
+Vaiheet 3 ja 4 ohitetaan, kun `skip_pocx_proof` on asetettu eli otsikon todiste on jo validoitu (erävalidointi otsikoiden synkronoinnin aikana, `src/pocx/consensus/batch_validation.cpp`). Regtestissä niiden tilalla hyväksytään deterministinen synteettinen todiste (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
 **Perus allekirjoituksen validointi:**
 1. Tarkista pubkey- ja allekirjoituskenttien olemassaolo
@@ -500,8 +531,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +542,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Vaihe 4: Aikaleima ei liian kaukana tulevaisuudessa (MAX_FUTURE_BLOCK_TIME = 15 sekuntia)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Vaihe 5: Aikaleima ei kulje taaksepäin
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Vaihe 6: Varmenna deadlinen ajoitus (aikataivutettu deadline <= kulunut aika)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Vaihe 7: Puolustava forging (ei kelpoisuussääntö, vertaista ei rangaista)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +569,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Tulevaisuusraja:** Aikaleima enintään 15 sekuntia paikallista kelloa edellä
+5. **Monotoninen aika:** Aikaleima ei ole edellisen lohkon aikaleimaa aikaisempi
+6. **Deadlinen ajoitus:** Aikataivutetun deadlinen on oltava ≤ kulunut aika
+7. **Puolustava forging:** Lohko hylätään, jos paikallisella forgerilla on parempi ratkaisu samalle kärjelle (katso [Luku 5](5-timing-security.md#puolustava-forging-mekanismi))
 
 **Toteutus:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +584,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Laajennettu allekirjoituksen validointi delegointituella
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +595,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Laajennettu allekirjoituksen validointi:**
 1. Suorita perus allekirjoituksen validointi
 2. Poimi tilitunniste palautetusta pubkeystä
-3. Hae tehokas allekirjoittaja plotin osoitteelle: `GetEffectiveSigner(plot_address, height, view)`
+3. Hae tehokas allekirjoittaja plotin osoitteelle: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Varmenna pubkeyn tili vastaa tehokasta allekirjoittajaa
 
 **Delegointilogiikka:**
 ```cpp
+// Puhdas funktio: kutsuja selvittää delegoinnin kutsulla
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) ja välittää sen parametrina
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Palauta delegoitu allekirjoittaja
     }
@@ -645,16 +695,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Todistaa plotin osoitteen omistajuuden
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // yksi 44 tavun push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Validointisäännöt:**
-1. Syötteen on oltava plotin omistajan allekirjoittama (todistaa omistajuuden)
+1. Syötteen on oltava plotin omistajan allekirjoittama (todistaa omistajuuden): P2WPKH-syöte plotin osoitteesta, allekirjoitettu pelkällä SIGHASH_ALL:lla
 2. OP_RETURN sisältää kelvollista delegointidataa
 3. Plotin on oltava UNASSIGNED tai REVOKED
-4. Ei duplikaatteja odottavia delegointeja mempoolissa
+4. Ei duplikaatteja odottavia delegointeja mempoolissa, ja enintään yksi delegointi per plotti lohkossa
 5. Vähimmäistransaktiomaksu maksettu
 
 **Aktivointi:**
@@ -671,10 +721,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Todistaa plotin osoitteen omistajuuden
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // yksi 24 tavun push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Validointisäännöt:**
+1. Sama omistajuustodiste kuin delegoinneissa
+2. Plotin on oltava ASSIGNED-tilassa (virhe: `"cannot-revoke-inactive"`); vielä aktivointiviiveessä olevaa delegointia ei voi peruuttaa
+3. Enintään yksi peruutus per plotti lohkossa, eikä samassa lohkossa kuin kyseisen plotin delegointi
 
 **Vaikutus:**
 - State transitions to REVOKING
@@ -687,11 +742,11 @@ Transaction {
 **Tehokkaan allekirjoittajan määritys:**
 ```cpp
 // submit_nonce-validoinnissa
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) hylkää;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) hylkää;
 
 // Lohkon forging-vaiheessa
-coinbase_script = P2WPKH(effective_signer);  // Palkkio menee tänne
+coinbase_script = P2WPKH(effective_signer);  // Palkkio menee oletuksena tänne
 
 // Lohkon allekirjoituksessa
 signature = effective_signer_key.SignCompact(hash);  // On allekirjoitettava tehokkaalla allekirjoittajalla
@@ -700,7 +755,7 @@ signature = effective_signer_key.SignCompact(hash);  // On allekirjoitettava teh
 **Lohkon validointi:**
 ```cpp
 // VerifyPoCXBlockCompactSignature-funktiossa (laajennettu)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) hylkää;
 ```
@@ -708,7 +763,7 @@ if (pubkey_account != effective_signer) hylkää;
 **Keskeiset ominaisuudet:**
 - Todiste sisältää aina alkuperäisen plotin osoitteen
 - Allekirjoituksen on oltava tehokkaalta allekirjoittajalta
-- Coinbase maksaa tehokkaalle allekirjoittajalle
+- Coinbase maksaa oletuksena tehokkaalle allekirjoittajalle (valinnainen `coinbase_outputs`-jako, loppuosa tehokkaalle allekirjoittajalle; ei konsensuksen valvoma)
 - Validointi käyttää delegointitilaa lohkon korkeudessa
 
 ---
@@ -720,7 +775,7 @@ if (pubkey_account != effective_signer) hylkää;
 **Vakio Bitcoin P2P-protokolla:**
 1. Forgattu lohko lähetetään `ProcessNewBlock()`-kautta
 2. Lohko validoidaan ja lisätään ketjuun
-3. Verkkoilmoitus: `GetMainSignals().BlockConnected()`
+3. Verkkoilmoitus: `m_options.signals->BlockConnected()`
 4. P2P-kerros lähettää lohkon vertaisille
 
 **Toteutus:** Vakio Bitcoin Core net_processing
@@ -766,14 +821,15 @@ Säie B: cs_wallet → cs_main
 ```
 
 **Ratkaisu:**
-1. **submit_nonce:** Nolla cs_main-käyttöä
+1. **submit_nonce:** `cs_main` otetaan lyhyesti kahdesti, eikä sitä koskaan pidetä todisteen validoinnin aikana
    - `GetNewBlockContext()` käsittelee lukituksen sisäisesti
+   - Toinen lyhyt lukitus delegoinnin hakua varten
    - Kaikki validointi ennen forger-lähetystä
 
 2. **Forger:** Jonopohjainen arkkitehtuuri
    - Yksi työsäie (ei säie-liitoksia)
    - Tuore konteksti jokaisella käyttökerralla
-   - Ei sisäkkäisiä lukkoja
+   - `cs_main` otetaan vain lyhyitä kärjen hakuja varten, ei koskaan `cs_wallet`-lukkoa pidettäessä
 
 3. **Lompakon tarkistukset:** Suoritetaan ennen kalliita operaatioita
    - Aikainen hylkäys jos avainta ei ole
@@ -792,7 +848,7 @@ Säie B: cs_wallet → cs_main
 **Yksittäinen kontekstihaku:**
 - Yksi `GetNewBlockContext()`-kutsu lähetystä kohti
 - Välimuistita tulokset useisiin tarkistuksiin
-- Ei toistuvia cs_main-hankintoja
+- Yksi lyhyt cs_main-lisälukitus (delegoinnin haku RPC:ssä, kärjen aika forgerissa)
 
 **Jonon tehokkuus:**
 - Kevyt lähetysrakenne
@@ -802,7 +858,7 @@ Säie B: cs_wallet → cs_main
 ### Vanhentumisen käsittely
 
 **"Tyhmä" forger-suunnittelu:**
-- Ei lohkoketjutapahtumien tilauksia
+- Ei validointirajapinnan tapahtumatilauksia (ainoa koukku on otsikon validoinnista kutsuttava puolustavan forgingin takaisinkutsu)
 - Laiska validointi kun tarvitaan
 - Hiljaiset hylkäykset vanhentuneille lähetyksille
 
@@ -812,8 +868,7 @@ Säie B: cs_wallet → cs_main
 - Robusti reunatapauksille
 
 **Käsitellyt reunatapaukset:**
-- Korkeusmuutokset → hylkää
-- Generoinnin allekirjoituksen muutokset → hylkää
+- Kärjen tiivisteen muutokset (uusi lohko, uusi korkeus, uusi generoinnin allekirjoitus) → hylkää
 - Perustavoitteen muutokset → laske deadline uudelleen
 - Reorgit → nollaa forging-tila
 
@@ -901,8 +956,8 @@ missä:
 1. Generoi scoop generoinnin allekirjoituksesta ja korkeudesta
 2. Lue plottidataa lasketulle scoopille
 3. Tiivistä: `Shabal256Lite(scoop_data, generation_signature)`
-4. Testaa skaalaustasot minimistä maksimiin
-5. Palauta paras löydetty laatu
+4. Generoi scoop väitetyllä skaalaustasolla (2^taso perus-noncen XOR)
+5. Palauta sen laatu
 
 **Skaalaus:**
 - Taso X0: POC2-perustaso (teoreettinen)
@@ -921,10 +976,15 @@ missä:
 **Kaava:**
 ```
 avg_base_target = moving_average(viimeaikaiset perustavoitteet)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // ei koskaan helpompi kuin genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Genesistä seuraava lohko käyttää genesis-perustavoitetta muuttumattomana.
 
 ---
 

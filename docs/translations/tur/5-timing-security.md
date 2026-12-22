@@ -142,9 +142,9 @@ Başka bir madenci madencilik yaptığınız aynı yükseklikte bir blok yayınl
 1. **Tespit**: Düğümünüz aynı yükseklik rekabetini tanımlar
 2. **Doğrulama**: Rakip bloğun kalitesini çıkarır ve doğrular
 3. **Karşılaştırma**: Kalitenizin daha iyi olup olmadığını kontrol eder
-4. **Yanıt**: Daha iyiyse, bloğunuzu hemen döver
+4. **Yanıt**: Daha iyiyse, rakip bloğu yerel olarak reddeder (cezalandırıcı olmayan `pocx-defensive-forge`) ve bloğunuzu hemen döver
 
-**Sonuç:** Ağ her iki bloğu da alır ve standart çatal çözümü yoluyla daha iyi kaliteye sahip olanı seçer.
+**Sonuç:** Ağın geri kalanı her iki bloğu da alır ve standart çatal çözümü yoluyla daha iyi kaliteye sahip olanı seçer.
 
 ### Nasıl Çalışır
 
@@ -157,9 +157,11 @@ Zaman 150s: Madenci B (saat +10s) kalite 1000 ile döver
 Zaman 150s: Düğümünüz Madenci B'nin bloğunu alır
            → Tespit: aynı yükseklik, kalite 1000
            → Sizde var: kalite 800 (daha iyi!)
-           → Eylem: Doğru zaman damgasıyla (150s) hemen döv
+           → Eylem: Madenci B'nin bloğunu yerel olarak reddet, hemen döv
+           → Blok zaman damgası, son tarih kontrolünün geçmesi için kalan
+             son tarih kadar ileri alınır (15s tolerans dahilinde kalmalıdır)
 
-Zaman 152s: Ağ her iki bloğu da doğrular
+Zaman 152s: Diğer düğümler her iki bloğu da doğrular
            → Her ikisi de geçerli (15s tolerans dahilinde)
            → Kalite 800 kazanır (düşük = daha iyi)
            → Bloğunuz zincir ucu olur
@@ -215,7 +217,7 @@ Madencilik yüksekliğiniz 100, rakip blok 99 yayınlıyor
 **Kaynak Kullanımı:** Minimum
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Mevcut doğrulama altyapısını yeniden kullanır
-- Tek kilit edinimi
+- İki kısa mutex edinimi
 
 **Uyumluluk:** Tam
 - Konsensüs kuralı değişikliği yok
@@ -365,7 +367,7 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 - PoCX kasıtlı olarak ağ içi zaman kaynaklarına güvenmekten kaçınır
 - Sistem saati eş konsensüsünden daha güvenilir
 - Operatörler NTP veya eşdeğer harici zaman kaynağı kullanarak senkronize olmalı
-- Düğümler kendi sapmalarını izler ve yerel saat son blok zaman damgalarından sapıyorsa uyarı verir
+- Düğümler kendi sapmalarını izler ve yerel saat, giden eşlerin bildirdiği medyan zaman farkından 10 saniyeden fazla sapıyorsa uyarı verir (yalnızca uyarı, saat asla ayarlanmaz)
 
 ---
 
@@ -376,7 +378,7 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 - Gelecek toleransı sabiti: `src/chain.h`
 - Uyarı eşiği: `src/node/timeoffsets.h`
 - Zaman ofseti izleme: `src/node/timeoffsets.cpp`
-- Savunmacı dövme: `src/pocx/mining/scheduler.cpp`
+- Savunmacı dövme: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **İlgili Dokümantasyon**:
 - Zaman Bükme algoritması: [Bölüm 3: Konsensüs ve Madencilik](3-consensus-and-mining.md#zaman-bükme-hesaplaması)

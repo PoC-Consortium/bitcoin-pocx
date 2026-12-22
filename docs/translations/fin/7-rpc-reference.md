@@ -41,6 +41,7 @@ Täydellinen viite Bitcoin-PoCX:n RPC-komennoille, mukaan lukien louhinnan RPC:t
 
 **Turvallisuusnäkökohdat**:
 - Ei lisäautentikointia vakio RPC-tunnusten lisäksi
+- `get_mining_info` on aina käytettävissä, kun ohjelma on käännetty asetuksella `ENABLE_POCX=ON`; `submit_nonce` vaatii lisäksi lompakkotuella käännetyn version (`ENABLE_WALLET`)
 - Louhinnan RPC:t ovat nopeusrajoitettuja jonon kapasiteetilla
 - Vakio RPC-autentikointi yhä vaaditaan
 
@@ -63,17 +64,26 @@ Täydellinen viite Bitcoin-PoCX:n RPC-komennoille, mukaan lukien louhinnan RPC:t
 **Palautusarvot**:
 ```json
 {
+  "blocks": 12344,                           // numeerinen, nykyinen lohkokorkeus
+  "currentblockweight": 4000,                // numeerinen, valinnainen (viimeksi koottu lohko)
+  "currentblocktx": 0,                       // numeerinen, valinnainen (viimeksi koottu lohko)
+  "pooledtx": 3,                             // numeerinen, mempoolin transaktiot
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // verkon nimi
+  "signet_challenge": "5121...",             // hex, vain signet
   "generation_signature": "abc123...",       // hex, 64 merkkiä
   "base_target": 36650387592,                // numeerinen
   "height": 12345,                           // numeerinen, seuraavan lohkon korkeus
   "block_hash": "def456...",                 // hex, edellinen lohko
   "target_quality": 18446744073709551615,    // uint64_max (kaikki ratkaisut hyväksytään)
   "minimum_compression_level": 1,            // numeerinen
-  "target_compression_level": 2              // numeerinen
+  "target_compression_level": 2,             // numeerinen
+  "warnings": []                             // merkkijonotaulukko (verkon ja lohkoketjun varoitukset)
 }
 ```
 
 **Kenttien kuvaukset**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Yleiset solmukentät, kuten Bitcoin Coren `getmininginfo`-komennossa
 - `generation_signature`: Deterministinen louhinnan entropia tälle lohkokorkeudelle
 - `base_target`: Nykyinen vaikeus (korkeampi = helpompi)
 - `height`: Lohkon korkeus johon louhijoiden tulisi tähdätä
@@ -83,7 +93,7 @@ Täydellinen viite Bitcoin-PoCX:n RPC-komennoille, mukaan lukien louhinnan RPC:t
 - `target_compression_level`: Suositeltu pakkaus optimaaliseen louhintaan
 
 **Virhekoodit**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Solmu yhä synkronoitumassa
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Solmu tuo tai uudelleenindeksoi lohkoja (ei nosteta tavallisen verkkosynkronoinnin aikana)
 
 **Esimerkki**:
 ```bash
@@ -107,11 +117,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (tarkalleen 40 heksamerkkiä = 20 tavua; osoitetta ei hyväksytä)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (tarkalleen 40 heksamerkkiä = 20 tavua; osoitetta ei hyväksytä)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (taulukko, valinnainen) - Poolin maksunjako `[{"address": "...", "amount_sat": n}, ...]`; loppuosa (jakamaton palkkio sekä kaikki maksut) menee tehokkaalle allekirjoittajalle. Pois jätettynä = yksi tuloste tehokkaalle allekirjoittajalle
 
 **Palautusarvot** (onnistuminen):
 ```json
@@ -141,9 +152,10 @@ bitcoin-cli get_mining_info
    - Lohko luodaan automaattisesti forge_time-aikana
 
 **Virhekoodit** (heitetään muodossa `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Kelvoton muoto (account_id, seed) tai korkeusero (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Generoinnin allekirjoitusero tai todisteen validointi epäonnistui
-- `RPC_INVALID_ADDRESS_OR_KEY`: Ei yksityistä avainta tehokkaalle allekirjoittajalle
+- `RPC_INVALID_PARAMETER`: Kelvoton muoto (account_id, seed), korkeusero (`"Invalid height: expected X, got Y"`), pakkaustaso välin [minimi, tavoite] ulkopuolella tai virheellinen `coinbase_outputs`-merkintä
+- `RPC_VERIFY_REJECTED`: Lohkon tiiviste-ero, generoinnin allekirjoitusero, perustavoite-ero tai todisteen validointi epäonnistui
+- `RPC_INVALID_ADDRESS_OR_KEY`: Ei yksityistä avainta tehokkaalle allekirjoittajalle tai kelvoton osoite `coinbase_outputs`-kentässä
+- `RPC_TYPE_ERROR`: `amount_sat` sallitun alueen ulkopuolella `coinbase_outputs`-kentässä
 - `RPC_WALLET_UNLOCK_NEEDED`: Tehokkaan allekirjoittajan avaimen sisältävä lompakko on lukittu (avaa komennolla `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Lähetysjono täynnä
 - `RPC_INTERNAL_ERROR`: PoCX-ajastimen alustus epäonnistui
@@ -155,6 +167,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Esimerkki**:
 ```bash
@@ -200,7 +214,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -214,7 +229,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -235,6 +251,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Palautusarvot** (odottava operaatio mempoolissa, lisätään mihin tahansa yllä olevista):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` näkyy vain, kun `height`-parametria ei anneta ja mempoolissa on plotille vahvistamaton delegointi tai peruutus. `type` on `"assignment"` tai `"revocation"`; `forging_address` on mukana vain delegoinnissa. Kaikki muut kentät pysyvät vahvistettuna näkymänä.
 
 **Delegointitilat**:
 - `UNASSIGNED`: Ei delegointia
@@ -299,8 +333,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Virhekoodit**:
 - `RPC_WALLET_NOT_FOUND`: Ei lompakkoa saatavilla
 - `RPC_WALLET_UNLOCK_NEEDED`: Lompakko salattu ja lukittu
-- `RPC_WALLET_ERROR`: Transaktion luonti epäonnistui
-- `RPC_INVALID_ADDRESS_OR_KEY`: Kelvoton osoitemuoto
+- `RPC_WALLET_ERROR`: Transaktion luonti epäonnistui (ei-P2WPKH-osoite, ei kolikoita plotin osoitteessa, riittämättömät varat, maksun arviointi, allekirjoitus)
+- `RPC_TRANSACTION_REJECTED`: Paikallinen mempool hylkäsi transaktion (esim. `plot-not-available-for-assignment`, `assignment-conflict`); lompakko hylkää sen (abandon), joten plotin kolikko on jälleen käytettävissä
+
+Asetuksella `-walletbroadcast=0` transaktio vain kirjataan lompakkoon, sitä ei lähetetä eikä mempool-tarkistusta tehdä.
 
 **Esimerkki**:
 ```bash
@@ -345,7 +381,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Tuloste: Vaihtoraha palautetaan lompakkoon
 
 **Vaikutus**:
-- Tila siirtyy REVOKING-tilaan välittömästi
+- Tila siirtyy REVOKING-tilaan, kun peruutus vahvistuu (siihen asti `get_assignment` ilmoittaa sen `pending`-kentässä)
 - Forging-osoite voi yhä forgata viivejakson ajan
 - Muuttuu REVOKED-tilaan `nForgingRevocationDelay`-lohkojen jälkeen
 - Plotin omistaja voi forgata peruutuksen voimaantulon jälkeen
@@ -354,7 +390,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Virhekoodit**:
 - `RPC_WALLET_NOT_FOUND`: Ei lompakkoa saatavilla
 - `RPC_WALLET_UNLOCK_NEEDED`: Lompakko salattu ja lukittu
-- `RPC_WALLET_ERROR`: Transaktion luonti epäonnistui
+- `RPC_WALLET_ERROR`: Transaktion luonti epäonnistui (ei-P2WPKH-osoite, ei kolikoita plotin osoitteessa, riittämättömät varat, maksun arviointi, allekirjoitus)
+- `RPC_TRANSACTION_REJECTED`: Paikallinen mempool hylkäsi transaktion (esim. `cannot-revoke-inactive`, `revocation-conflict`); lompakko hylkää sen (abandon), joten plotin kolikko on jälleen käytettävissä
+
+Asetuksella `-walletbroadcast=0` transaktio vain kirjataan lompakkoon, sitä ei lähetetä eikä mempool-tarkistusta tehdä.
 
 **Esimerkki**:
 ```bash
@@ -363,7 +402,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Huomautukset**:
-- Idempotentti: voi peruuttaa vaikka ei olisi aktiivista delegointia
+- Vain ASSIGNED-tilassa olevan plotin delegoinnin voi peruuttaa; muissa tiloissa kutsu epäonnistuu virheellä `RPC_TRANSACTION_REJECTED` ja lompakko hylkää transaktion (abandon)
 - Peruutusta ei voi perua lähetyksen jälkeen
 
 **Toteutus**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -395,7 +434,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX:n lisäämät kentät**:
-- `time_since_last_block` (numeerinen) - Sekunteja edellisestä lohkosta (korvaa mediantimen)
+- `time_since_last_block` (numeerinen) - Sekunteja edellisestä lohkosta (lisätty mediantimen rinnalle)
 - `poc_time` (numeerinen) - Aikataivutettu forging-aika sekunteina
 - `base_target` (numeerinen) - PoCX-vaikeuden perustavoite
 - `generation_signature` (merkkijono hex) - Generoinnin allekirjoitus
@@ -406,11 +445,11 @@ bitcoin-cli getdifficulty
   - `compression` (numeerinen) - Käytetty skaalaustaso
   - `quality` (numeerinen) - Väitetty laatuarvo
 - `pubkey` (merkkijono hex) - Lohkon allekirjoittajan julkinen avain (33 tavua)
-- `signer_address` (merkkijono) - Lohkon allekirjoittajan osoite
+- `signer_address` (merkkijono, valinnainen) - Lohkon allekirjoittajan osoite (mukana vain, jos pubkey on kelvollinen)
 - `signature` (merkkijono hex) - Lohkon allekirjoitus (65 tavua)
 
 **PoCX:n poistamat kentät**:
-- `mediantime` - Poistettu (korvattu time_since_last_block:lla)
+- `nonce`, `bits`, `target` - Poistettu (PoW-spesifisiä; `mediantime` säilytetään)
 
 **Esimerkki**:
 ```bash
@@ -445,7 +484,7 @@ bitcoin-cli getblock <lohkotiiviste> 2  # verbose transaktiodetaljeillla
 - `difficulty` - Käyttää PoCX-laskentaa (kapasiteettipohjainen)
 
 **PoCX:n poistamat kentät**:
-- `mediantime` - Poistettu
+- `bits`, `target` - Poistettu (PoW-spesifisiä; `mediantime` säilytetään)
 
 **Esimerkki**:
 ```bash
@@ -453,6 +492,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Toteutus**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX:n lisäämät kentät** (chainstate-kohtaisesti):
+- `base_target` (numeerinen) - PoCX-vaikeuden perustavoite
+- `generation_signature` (merkkijono hex) - PoCX:n generoinnin allekirjoitus
+
+**PoCX:n poistamat kentät**:
+- `bits`, `target` - Poistettu (PoW-spesifisiä)
+
+**Toteutus**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX:n lisäämät kentät**:
+- `pocx_type` (merkkijono, valinnainen) - `assignment` tai `revocation`, jos transaktiossa on PoCX:n OP_RETURN-merkki; muuten kenttää ei ole
+
+**Toteutus**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -493,7 +554,7 @@ Seuraavat PoW-spesifiset RPC:t ovat **poistettu** PoCX-tilassa:
 - **Vaihtoehto**: Käytä `get_mining_info`-komentoa (PoCX-spesifinen)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Syy**: Prosessorilouhinta ei sovellu PoCX:ään (vaatii esigeneroidut plotit)
+- **Tila**: Käytettävissä piilotettuina komentoina (`generatetoaddress`, `generatetodescriptor`, `generateblock` toimivat regtestissä testausta varten; `generate` on tynkä, joka palauttaa aina virheen `RPC_METHOD_NOT_FOUND`, kuten Bitcoin Coressa)
 - **Vaihtoehto**: Käytä ulkoista plotteria + louhijaa + `submit_nonce`
 
 **Toteutus**: `src/rpc/mining.cpp` (RPC:t palauttavat virheen kun ENABLE_POCX määritelty)

@@ -104,7 +104,7 @@ Baassihtmärk on raskuse pöördväärtus - kõrgemad väärtused tähendavad ke
 - Kasutab hiljutiste baassihtmärkide libisevat keskmist
 - Piiratud, et takistada ekstreemseid raskuse kõikumisi
 
-**Implementatsioon:** `src/consensus/params.h`, raskuse kohandamine ploki loomisel
+**Implementatsioon:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (arvutatakse failis `src/node/blockstorage.cpp` plokiindeksi kirje loomisel ja puhverdatakse väärtusena `CBlockIndex::nNextBaseTarget`); akna suurus failis `src/consensus/params.h`
 
 ### Skaleerimistasemed
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Säilitab ohutuspiiri graafiku loomise ja otsimise kulude vahel
 - Maksimaalne skaleerimistase: 255
 
-**Implementatsioon:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Implementatsioon:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Näidatud on ainult PoCX-spetsiifilised väljad. Vastus sisaldab ka standardseid `getmininginfo` välju: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings` ning valikuliselt `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Implementatsioon:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Märkused:**
-- Vastuse genereerimisel lukke ei hoita
-- Konteksti hankimine käsitleb `cs_main` sisemiselt
-- `block_hash` on kaasas viitamiseks, kuid ei kasutata valideerimisel
+- `cs_main` hoitakse kogu kutse vältel
+- `target_quality` on alati uint64 maksimum (kasutamata)
+- `block_hash` on tipu räsi; see tuleb `submit_nonce` kutses tagasi saata ja see on aegumise indikaator
 
 ### 2. Väline kaevandamine
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Graafikufaili vorming:**
 - Põhineb POC2 vormingul (Burstcoin)
 - Täiustatud turvaparandustega ja skaleeritavuse täiustustega
-- Vaata omistust `CLAUDE.md`-s
 
 **Kaevandaja implementatsioon:** Väline (nt põhineb Scavenger'il)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Parameetrid:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (valikuline)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (valikuline)
 ```
+
+- `raw_quality` on informatiivne: sõlm arvutab kvaliteedi ise uuesti ega kasuta esitatud väärtust
+- `coinbase_outputs` on valikuline basseini väljamaksete jaotus, massiiv kujul `{address, amount_sat}`
+
+**Tulemus:** `{ "raw_quality": ..., "poc_time": ... }` (arvutatud kvaliteet ja ajapaindega sepistamisaeg sekundites)
 
 **Valideerimise voog (optimeeritud järjekord):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Kõrguse kontroll
 if (height != context.height) reject;
 
+// Ploki räsi kontroll
+if (block_hash != context.block_hash) reject;
+
 // Genereerimisallkirja kontroll
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### Samm 4: Rahakoti verifitseerimine
 ```cpp
 // Määra efektiivne allkirjastaja (arvestades ülesandeid)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Kontrolli, kas sõlmel on privaatvõti efektiivse allkirjastaja jaoks
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Kontrolli igast laaditud rahakotist efektiivse allkirjastaja privaatvõtit
+// haveAccountKey() tagastab Available, Locked või Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Ülesannete tugi:** Graafikuomanik võib määrata sepistamisõigused teisele aadressile. Rahakotis peab olema võti efektiivse allkirjastaja jaoks, mitte tingimata graafikuomaniku jaoks.
+**Ülesannete tugi:** Graafikuomanik võib määrata sepistamisõigused teisele aadressile. Rahakotis peab olema võti efektiivse allkirjastaja jaoks, mitte tingimata graafikuomaniku jaoks. Piisab ühest rahakotist, kus võti on saadaval; lukus rahakotist teatatakse eraldi, et operaator saaks selle lahti lukustada.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **Algoritm:**
 1. Dekodeeri genereerimisallkiri hex-ist
 2. Arvuta parim kvaliteet kompressioonivahemikus, kasutades SIMD-optimeeritud algoritme
-3. Valideeri, et kvaliteet vastab raskusnõuetele
+3. Arvuta töötlemata tähtaeg = quality / base_target (lävendikontrolli ei tehta)
 4. Tagasta töötlemata kvaliteediväärtus
 
 **Implementatsioon:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // valikuline basseini väljamaksete jaotus (tühi = üks väljund)
 );
 ```
 
 **Järjekorrapõhine disain:**
-- Esitamine õnnestub alati (lisatakse järjekorda)
+- Esitamine lisatakse järjekorda (lükatakse tagasi, kui järjekord on täis — `MAX_QUEUE_SIZE` = 1000, viga `"Submission queue is full, please try again later"`)
 - RPC tagastab kohe
 - Töötaja lõim töötleb asünkroonselt
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **Arhitektuur:**
 - Üks püsiv töötaja lõim
 - FIFO esitamise järjekord
-- Lukuvaba sepistamise olek (ainult töötaja lõim)
-- Pole pesastatud lukke (deadlock'i ennetamine)
+- Sepistamise olekut kaitseb `m_forging_mutex` (kirjutab töötaja lõim, loeb valideerimisest kutsutav kaitsva sepistamise tagasikutse)
+- `cs_main` võetakse ainult lühiajaliselt, seda ei hoita kunagi ootamise ajal
 
 **Töötaja lõime põhitsükkel:**
 ```cpp
 while (!shutdown) {
-    // 1. Kontrolli järjekorras esitamisi
+    // 1. Kaitsva sepistamise taotlus (kõrgeim prioriteet)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Kontrolli järjekorras esitamisi
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Oota tähtaega või uut esitamist
+    // 3. Oota tähtaega või uut esitamist
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // ärkab vähemalt iga 30 sekundi järel
     }
 }
 ```
+
+**Kaitsev sepistamine:** Kui saabub sama tipu jaoks konkureeriv plokk, kutsub valideerimine registreeritud tagasikutse kaudu välja `TryDefensiveForge()`. Kui lokaalsel lahendusel on parem (madalam) kvaliteet, sepistab töötaja kohe, selle asemel et oma tähtaega oodata, ja sissetulev plokk lükatakse tagasi põhjusega `"pocx-defensive-forge"`. Vaata [Peatükk 5: Ajasünkroniseerimine ja turvalisus](5-timing-security.md#kaitsev-sepistamismehhanism).
 
 **ProcessSubmission loogika:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Genereerimisallkirja mittevastavus -> loobu
    - Tipu ploki räsi muutunud (ümberkorraldus) -> lähtesta sepistamise olek
 
-3. Quality comparison (lower = better):
-   - Kui quality >= current_best -> loobu
-
-4. Arvuta ajapaindega tähtaeg:
+3. Arvuta ajapaindega tähtaeg:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Kvaliteedi võrdlus (madalam = parem):
+   - Kui quality >= current_best sama tipu jaoks -> loobu
 
 5. Uuenda sepistamise olekut:
    - Tühista olemasolev sepistamine (kui leiti parem)
-   - Salvesta: account_id, seed, nonce, quality, deadline
+   - Salvesta: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Arvuta: forge_time = block_time + deadline_seconds
    - Salvesta tipu räsi ümberkorralduse tuvastamiseks
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Hangi praegune kontekst: GetNewBlockContext(*chainman)
 
-2. Kõrguse valideerimine:
-   if (forging_height != current_height) {
+2. Tipu räsi valideerimine (katab kõrguse, gen_sig-i ja ümberkorraldused):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Genereerimisallkirja valideerimine:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Baassihtmärgi äärjuht:
+3. Baassihtmärgi äärjuht:
    if (forging_base_target != current_base_target) {
        // Arvuta tähtaeg ümber uue baassihtmärgiga
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Oota uuesti
    }
 
-5. Kõik kehtib -> ForgeBlock()
+4. Kõik kehtib -> ForgeBlock()
 ```
 
 **ForgeBlock protsess:**
 
 ```cpp
 1. Määra efektiivne allkirjastaja (ülesannete tugi):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Loo coinbase skript:
    coinbase_script = P2WPKH(effective_signer);  // Maksab efektiivsele allkirjastajale
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Loo ploki mall:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. Lisa PoCX tõestus:
+4. Valikuline basseini väljamaksete jaotus:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // ülejääk efektiivsele allkirjastajale
+
+5. Lisa PoCX tõestus:
    block.pocxProof.account_id = plot_address;    // Algne graafiku aadress
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Arvuta Merkle juur ümber:
+6. Arvuta Merkle juur ümber:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Allkirjasta plokk:
+7. Ainult kaitsva sepistamise korral: nihuta nTime edasi algse tähtajani (enne allkirjastamist)
+
+8. Allkirjasta plokk (wallet->signPoCXBlock):
    // Kasuta efektiivse allkirjastaja võtit (võib erineda graafikuomanikust)
+   block.vchPubKey = effective_signer_pubkey;    // määratakse esimesena, ploki räsi katab selle
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Esita ahelale:
+9. Esita ahelale:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Tulemuse käsitlemine:
+10. Tulemuse käsitlemine:
    if (accepted) {
        log_success();
        reset_forging_state();  // Valmis järgmiseks plokiks
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Implementatsioon:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Implementatsioon:**
+- Orkestreerimine: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- Sammud 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Allkirjastamine: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Põhilised disainiotsused:**
-- Coinbase maksab efektiivsele allkirjastajale (austab ülesandeid)
+- Coinbase maksab vaikimisi efektiivsele allkirjastajale (üks väljund, austab ülesandeid); valikuline `coinbase_outputs` jaotus maksab loetletud väljunditele ja saadab ülejäägi efektiivsele allkirjastajale. Coinbase'i sihtkohta konsensus ei jõusta
 - Tõestus sisaldab algset graafiku aadressi (valideerimiseks)
 - Allkiri efektiivse allkirjastaja võtmega (omandi tõestus)
 - Malli loomine kaasab automaatselt mempool'i tehinguid
@@ -449,33 +480,25 @@ Kui plokk saadakse võrgust või esitatakse lokaalselt, läbib see valideerimise
 **Kontekstivaba valideerimine:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX valideerimine (kui ENABLE_POCX on defineeritud):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Põhiline allkirja valideerimine (ülesannete tuge veel pole)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX valideerimine (kui ENABLE_POCX on defineeritud, fCheckPOW on seatud ja kõrgus > 0):**
 
-**Põhiline allkirja valideerimine:**
-1. Kontrolli pubkey ja allkirja väljade olemasolu
-2. Valideeri pubkey suurus (33 baiti kompresseeritud)
-3. Valideeri allkirja suurus (65 baiti kompaktne)
-4. Taasta pubkey allkirjast: `pubkey.RecoverCompact(hash, signature)`
-5. Verifitseeri, et taastatud pubkey vastab salvestatud pubkey-le
+1. **Allkirja valideerimine**: Verifitseeri ploki allkiri `VerifyPoCXBlockCompactSignature()` kaudu (viga: `"bad-pocx-sig"`)
+2. **Kompressioonivahemiku kontroll**: Verifitseeri, et `compression` on `GetPoCXCompressionBounds()` piirides (viga: `"bad-pocx-compression"`)
+3. **Mahtutõestus**: Täielik PoC tõestuse valideerimine `ValidateProofOfCapacity()` kaudu (viga: `"bad-pocx-proof"`)
+4. **Kvaliteedi vastavus**: Esitatud kvaliteet peab vastama arvutatud kvaliteedile (viga: `"bad-pocx-quality-mismatch"`)
 
-**Implementatsioon:** `src/validation.cpp:CheckBlockHeader()`
-**Allkirja loogika:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+Sammud 3 ja 4 jäetakse vahele, kui `skip_pocx_proof` on seatud, st päise tõestus on juba valideeritud (pakkvalideerimine päiste sünkroniseerimise ajal, `src/pocx/consensus/batch_validation.cpp`). Regtestis aktsepteeritakse nende asemel deterministlikku sünteetilist tõestust (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**Implementatsioon:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Etapp 2: Ploki valideerimine (CheckBlock)
 
@@ -500,8 +523,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +534,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +561,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Tuleviku piir:** Ajatempel on lokaalsest kellast kõige rohkem 15 sekundit ees
+5. **Monotoonne aeg:** Ajatempel ei ole varasem kui eelmise ploki oma
+6. **Tähtaja ajastus:** Ajapaindega tähtaeg peab olema ≤ möödunud aeg
+7. **Kaitsev sepistamine:** Plokist keeldutakse, kui lokaalsel sepistajal on sama tipu jaoks parem lahendus (vaata [Peatükk 5](5-timing-security.md#kaitsev-sepistamismehhanism))
 
 **Implementatsioon:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +576,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Laiendatud allkirja valideerimine ülesannete toega
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +587,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Laiendatud allkirja valideerimine:**
 1. Soorita põhiline allkirja valideerimine
 2. Ekstrakteeri konto ID taastatud pubkey-st
-3. Hangi efektiivne allkirjastaja graafiku aadressi jaoks: `GetEffectiveSigner(plot_address, height, view)`
+3. Hangi efektiivne allkirjastaja graafiku aadressi jaoks: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Verifitseeri, et pubkey konto vastab efektiivsele allkirjastajale
 
 **Ülesannete loogika:**
 ```cpp
+// Puhas funktsioon: kutsuja lahendab ülesande
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) kaudu ja annab selle edasi
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Tagasta määratud allkirjastaja
     }
@@ -645,16 +687,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Tõestab graafiku aadressi omandi
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // üks 44-baidine push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Valideerimisreeglid:**
-1. Sisend peab olema allkirjastatud graafikuomaniku poolt (tõestab omandi)
+1. Sisend peab olema allkirjastatud graafikuomaniku poolt (tõestab omandi): P2WPKH sisend graafiku aadressilt, allkirjastatud lihtsa SIGHASH_ALL-iga
 2. OP_RETURN sisaldab kehtivaid ülesande andmeid
 3. Graafik peab olema UNASSIGNED või REVOKED
-4. Pole duplikaatülesandeid ootamas mempool'is
+4. Pole duplikaatülesandeid ootamas mempool'is ning plokis on graafiku kohta kõige rohkem üks ülesanne
 5. Minimaalne tehingutasu makstud
 
 **Aktiveerimine:**
@@ -671,10 +713,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Tõestab graafiku aadressi omandi
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // üks 24-baidine push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Valideerimisreeglid:**
+1. Sama omanditõestus nagu ülesannete puhul
+2. Graafik peab olema ASSIGNED (viga: `"cannot-revoke-inactive"`); ülesannet, mis on alles aktiveerimisviivituses, ei saa tühistada
+3. Plokis on graafiku kohta kõige rohkem üks tühistamine ja see ei tohi olla samas plokis selle graafiku ülesandega
 
 **Tulemus:**
 - State transitions to REVOKING
@@ -687,11 +734,11 @@ Transaction {
 **Efektiivse allkirjastaja määramine:**
 ```cpp
 // submit_nonce valideerimisel
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Ploki sepistamisel
-coinbase_script = P2WPKH(effective_signer);  // Tasu läheb siia
+coinbase_script = P2WPKH(effective_signer);  // Tasu läheb vaikimisi siia
 
 // Ploki allkirjastamisel
 signature = effective_signer_key.SignCompact(hash);  // Peab allkirjastama efektiivse allkirjastajaga
@@ -700,7 +747,7 @@ signature = effective_signer_key.SignCompact(hash);  // Peab allkirjastama efekt
 **Ploki valideerimine:**
 ```cpp
 // VerifyPoCXBlockCompactSignature'is (laiendatud)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -708,7 +755,7 @@ if (pubkey_account != effective_signer) reject;
 **Põhiomadused:**
 - Tõestus sisaldab alati algset graafiku aadressi
 - Allkiri peab olema efektiivselt allkirjastajalt
-- Coinbase maksab efektiivsele allkirjastajale
+- Coinbase maksab vaikimisi efektiivsele allkirjastajale (valikuline `coinbase_outputs` jaotus, ülejääk efektiivsele allkirjastajale; konsensus seda ei jõusta)
 - Valideerimine kasutab ülesande olekut ploki kõrgusel
 
 ---
@@ -720,7 +767,7 @@ if (pubkey_account != effective_signer) reject;
 **Standardne Bitcoin P2P protokoll:**
 1. Sepistatud plokk esitatakse `ProcessNewBlock()` kaudu
 2. Plokk valideeritakse ja lisatakse ahelale
-3. Võrgu teavitus: `GetMainSignals().BlockConnected()`
+3. Võrgu teavitus: `m_options.signals->BlockConnected()`
 4. P2P kiht edastab ploki teistele sõlmedele
 
 **Implementatsioon:** Standardne Bitcoin Core net_processing
@@ -766,14 +813,15 @@ Lõim B: cs_wallet -> cs_main
 ```
 
 **Lahendus:**
-1. **submit_nonce:** Null cs_main kasutust
+1. **submit_nonce:** `cs_main` võetakse kaks korda lühiajaliselt, seda ei hoita kunagi tõestuse valideerimise ajal
    - `GetNewBlockContext()` käsitleb lukustamist sisemiselt
+   - Teine lühike haaramine ülesande otsinguks
    - Kogu valideerimine enne sepistajale esitamist
 
 2. **Sepistaja:** Järjekorrapõhine arhitektuur
    - Üks töötaja lõim (pole lõimede liitumisi)
    - Värske kontekst igal juurdepääsul
-   - Pole pesastatud lukke
+   - `cs_main` võetakse ainult lühikesteks tipu päringuteks, mitte kunagi `cs_wallet`-i hoides
 
 3. **Rahakoti kontrollid:** Tehakse enne kulukaid operatsioone
    - Varane tagasilükkamine, kui võtit pole
@@ -792,7 +840,7 @@ Lõim B: cs_wallet -> cs_main
 **Üks konteksti hankimine:**
 - Üks `GetNewBlockContext()` kutse esitamise kohta
 - Vahemälu tulemused mitmeks kontrolliks
-- Pole korduvaid cs_main haaramisi
+- Veel üks lühike cs_main haaramine (ülesande otsing RPC-s, tipu aeg sepistajas)
 
 **Järjekorra tõhusus:**
 - Kerge esitamise struktuur
@@ -802,7 +850,7 @@ Lõim B: cs_wallet -> cs_main
 ### Aegumise käsitlemine
 
 **"Lihtne" sepistaja disain:**
-- Pole plokiahela sündmuste tellimusi
+- Pole valideerimisliidese sündmuste tellimusi (ainus haak on päise valideerimisest kutsutav kaitsva sepistamise tagasikutse)
 - Laisk valideerimine vajadusel
 - Vaikne loobumine aegunud esitamistest
 
@@ -812,8 +860,7 @@ Lõim B: cs_wallet -> cs_main
 - Vastupidav äärjuhtudele
 
 **Käsitletud äärjuhud:**
-- Kõrguse muutused -> loobu
-- Genereerimisallkirja muutused -> loobu
+- Tipu räsi muutused (uus plokk, uus kõrgus, uus genereerimisallkiri) -> loobu
 - Baassihtmärgi muutused -> arvuta tähtaeg ümber
 - Ümberkorraldused -> lähtesta sepistamise olek
 
@@ -901,8 +948,8 @@ kus:
 1. Genereeri scoop genereerimisallkirjast ja kõrgusest
 2. Loe graafiku andmed arvutatud scoop'i jaoks
 3. Räsi: `Shabal256Lite(scoop_data, generation_signature)`
-4. Testi skaleerimistasemeid min-ist max-ini
-5. Tagasta parim leitud kvaliteet
+4. Genereeri scoop väidetaval skaleerimistasemel (2^tase baas-nonce'i XOR)
+5. Tagasta selle kvaliteet
 
 **Skaleerimine:**
 - Tase X0: POC2 baastase (teoreetiline)
@@ -921,10 +968,15 @@ kus:
 **Valem:**
 ```
 avg_base_target = moving_average(hiljutised baassihtmärgid)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // mitte kunagi kergem kui geneesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Geneesisele järgnev plokk kasutab geneesise baassihtmärki muutmata kujul.
 
 ---
 

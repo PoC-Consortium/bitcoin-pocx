@@ -104,7 +104,7 @@ Az alap célérték a nehézség inverze — magasabb értékek könnyebb bány�
 - Mozgóátlagot használ a legutóbbi alap célértékekből
 - Korlátozva a szélsőséges nehézségi kilengések megakadályozására
 
-**Implementáció:** `src/consensus/params.h`, nehézség beállítás a blokk létrehozásban
+**Implementáció:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (a `src/node/blockstorage.cpp`-ben számítva, amikor egy blokkindex-bejegyzés létrejön, és `CBlockIndex::nNextBaseTarget`-ként gyorsítótárazva); ablakméret a `src/consensus/params.h`-ban
 
 ### Skálázási Szintek
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Fenntartja a biztonsági határt a plot létrehozási és keresési költségek között
 - Maximum skálázási szint: 255
 
-**Implementáció:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**Implementáció:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+Csak a PoCX-specifikus mezők láthatók. A válasz a szabványos `getmininginfo` mezőket is tartalmazza: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings`, valamint opcionálisan `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **Implementáció:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **Megjegyzések:**
-- Nincs zár tartva a válasz generálás során
-- Kontextus beszerzés belsőleg kezeli a `cs_main`-t
-- `block_hash` hivatkozásként szerepel, de nem használt a validációban
+- A `cs_main` a hívás teljes időtartama alatt tartva van
+- A `target_quality` mindig a uint64 maximum (nem használt)
+- A `block_hash` a csúcs hash-e; a `submit_nonce`-ban vissza kell küldeni, és ez az elavultság jelzője
 
 ### 2. Külső Bányászat
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Plotfájl Formátum:**
 - POC2 formátumon alapul (Burstcoin)
 - Biztonsági javításokkal és skálázhatósági fejlesztésekkel kibővítve
-- Lásd attribúciót a `CLAUDE.md`-ben
 
 **Bányász Implementáció:** Külső (pl. Scavenger alapján)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **Paraméterek:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (opcionális)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (optional)
 ```
+
+- A `raw_quality` tájékoztató jellegű: a csomópont újraszámítja a minőséget, és nem használja a beküldött értéket
+- A `coinbase_outputs` opcionális pool kifizetési felosztás, `{address, amount_sat}` elemek tömbje
+
+**Eredmény:** `{ "raw_quality": ..., "poc_time": ... }` (a számított minőség és a Time Bended kovácsolási idő másodpercben)
 
 **Validációs Folyamat (Optimalizált Sorrend):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Magasság ellenőrzés
 if (height != context.height) reject;
 
+// Blokk hash ellenőrzés
+if (block_hash != context.block_hash) reject;
+
 // Generációs aláírás ellenőrzés
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### 4. Lépés: Tárca Ellenőrzés
 ```cpp
 // Effektív aláíró meghatározása (megbízások figyelembevételével)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// Ellenőrzés, hogy a csomópont rendelkezik-e privát kulccsal az effektív aláíróhoz
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// Minden betöltött tárca ellenőrzése az effektív aláíró privát kulcsára
+// A haveAccountKey() Available, Locked vagy Absent értéket ad vissza
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Megbízás Támogatás:** A plot tulajdonos kovácsolási jogokat rendelhet másik címhez. A tárcának az effektív aláíró kulcsával kell rendelkeznie, nem feltétlenül a plot tulajdonoséval.
+**Megbízás Támogatás:** A plot tulajdonos kovácsolási jogokat rendelhet másik címhez. A tárcának az effektív aláíró kulcsával kell rendelkeznie, nem feltétlenül a plot tulajdonoséval. Egyetlen tárca elérhető kulccsal elegendő; a zárolt tárcát a csomópont külön jelzi, hogy az üzemeltető feloldhassa.
 
 #### 5. Lépés: Bizonyíték Validáció
 ```cpp
@@ -240,7 +254,10 @@ bool success = pocx_validate_block(
 **Algoritmus:**
 1. Generációs aláírás dekódolása hex-ből
 2. Calculate quality at specified compression level
-3. Quality comparison (lower = better):** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
+3. Nyers határidő számítása = quality / base_target (nincs küszöbérték-ellenőrzés)
+4. Nyers minőségérték visszaadása
+
+**Implementáció:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
 #### 6. Lépés: Time Bending Számítás
 ```cpp
@@ -274,12 +291,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // opcionális pool kifizetési felosztás (üres = egyetlen kimenet)
 );
 ```
 
 **Sor-Alapú Tervezés:**
-- Beküldés mindig sikeres (hozzáadva a sorhoz)
+- Beküldés hozzáadva a sorhoz (elutasítva, ha a sor megtelt — `MAX_QUEUE_SIZE` = 1000, hiba: `"Submission queue is full, please try again later"`)
 - RPC azonnal visszatér
 - Munkaszál aszinkron módon dolgoz fel
 
@@ -290,26 +308,35 @@ g_pocx_scheduler->SubmitNonce(
 **Architektúra:**
 - Egyetlen perzisztens munkaszál
 - FIFO beküldési sor
-- Zármentes kovácsolási állapot (csak munkaszál)
-- Nincsenek beágyazott zárak (holtpont megelőzés)
+- A kovácsolási állapotot az `m_forging_mutex` védi (a munkaszál írja, a validációból hívott védelmi kovácsolási callback olvassa)
+- A `cs_main` csak rövid időre van lefoglalva, várakozás közben soha nincs tartva
 
 **Munkaszál Fő Ciklus:**
 ```cpp
 while (!shutdown) {
-    // 1. Sorban álló beküldések ellenőrzése
+    // 1. Védelmi kovácsolási kérés (legmagasabb prioritás)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. Sorban álló beküldések ellenőrzése
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Várakozás határidőre vagy új beküldésre
+    // 3. Várakozás határidőre vagy új beküldésre
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // legalább 30 másodpercenként felébred
     }
 }
 ```
+
+**Védelmi Kovácsolás:** Amikor ugyanarra a csúcsra versengő blokk érkezik, a validáció egy regisztrált callbacken keresztül meghívja a `TryDefensiveForge()` függvényt. Ha a helyi megoldás minősége jobb (alacsonyabb), a munkaszál azonnal kovácsol, ahelyett hogy megvárná a határidejét, a bejövő blokk pedig `"pocx-defensive-forge"` indokkal elutasításra kerül. Lásd [5. Fejezet: Időszinkronizáció és Biztonság](5-timing-security.md#védelmi-kovácsolási-mechanizmus).
 
 **ProcessSubmission Logika:**
 ```cpp
@@ -320,15 +347,15 @@ while (!shutdown) {
    - Generációs aláírás eltérés → eldobás
    - Csúcs blokk hash változott (reorg) → kovácsolási állapot visszaállítás
 
-3. Quality comparison (lower = better):
-   - Ha quality >= current_best → eldobás
-
-4. Time Bended határidő számítása:
+3. Time Bended határidő számítása:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. Minőség összehasonlítás (alacsonyabb = jobb):
+   - Ha quality >= current_best ugyanarra a csúcsra → eldobás
 
 5. Kovácsolási állapot frissítése:
    - Meglévő kovácsolás törlése (ha jobb találat)
-   - Tárolás: account_id, seed, nonce, quality, deadline
+   - Tárolás: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - Számítás: forge_time = block_time + deadline_seconds
    - Csúcs hash tárolása reorg észleléshez
 ```
@@ -343,6 +370,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -352,19 +380,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. Aktuális kontextus lekérése: GetNewBlockContext(*chainman)
 
-2. Magasság validáció:
-   if (forging_height != current_height) {
+2. Csúcs hash validáció (lefedi a magasságot, a gen_sig-et és a reorg-okat):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Generációs aláírás validáció:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Alap célérték szélső eset:
+3. Alap célérték szélső eset:
    if (forging_base_target != current_base_target) {
        // Határidő újraszámítása új alap célértékkel
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -372,14 +394,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Újra várakozás
    }
 
-5. Minden érvényes → ForgeBlock()
+4. Minden érvényes → ForgeBlock()
 ```
 
 **ForgeBlock Folyamat:**
 
 ```cpp
 1. Effektív aláíró meghatározása (megbízás támogatás):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Coinbase script létrehozása:
    coinbase_script = P2WPKH(effective_signer);  // Effektív aláírónak fizet
@@ -387,28 +410,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. Blokk sablon létrehozása:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. PoCX bizonyíték hozzáadása:
+4. Opcionális pool kifizetési felosztás:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // a maradék az effektív aláírónak
+
+5. PoCX bizonyíték hozzáadása:
    block.pocxProof.account_id = plot_address;    // Eredeti plot cím
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Merkle gyökér újraszámítása:
+6. Merkle gyökér újraszámítása:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. Blokk aláírása:
+7. Csak védelmi kovácsolásnál: az nTime előretolása az eredeti határidőre (aláírás előtt)
+
+8. Blokk aláírása (wallet->signPoCXBlock):
    // Effektív aláíró kulcsát használja (eltérhet a plot tulajdonostól)
+   block.vchPubKey = effective_signer_pubkey;    // előbb beállítva, a blokk hash lefedi
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. Beküldés a láncnak:
+9. Beküldés a láncnak:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. Eredmény kezelés:
+10. Eredmény kezelés:
    if (accepted) {
        log_success();
        reset_forging_state();  // Kész a következő blokkra
@@ -418,10 +449,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**Implementáció:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Implementáció:**
+- Vezérlés: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- 1–6. lépés: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- Aláírás: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Fő Tervezési Döntések:**
-- Coinbase az effektív aláírónak fizet (megbízások tiszteletben tartása)
+- Coinbase alapértelmezés szerint az effektív aláírónak fizet (egy kimenet, megbízások tiszteletben tartása); az opcionális `coinbase_outputs` felosztás a felsorolt kimeneteket fizeti ki, a maradékot pedig az effektív aláírónak küldi. A coinbase célcímét a konszenzus nem kényszeríti ki
 - Bizonyíték az eredeti plot címet tartalmazza (validációhoz)
 - Aláírás az effektív aláíró kulcsától (tulajdonjog bizonyítása)
 - Sablon létrehozás automatikusan tartalmazza a mempool tranzakciókat
@@ -439,33 +473,25 @@ Amikor egy blokk érkezik a hálózatról vagy helyben kerül beküldésre, vali
 **Kontextusfüggetlen Validáció:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX Validáció (amikor ENABLE_POCX definiálva):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Alapvető aláírás validáció (még nincs megbízás támogatás)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX Validáció (amikor ENABLE_POCX definiálva, fCheckPOW beállítva és magasság > 0):**
 
-**Alapvető Aláírás Validáció:**
-1. Pubkey és aláírás mezők meglétének ellenőrzése
-2. Pubkey méret validálása (33 bájt tömörített)
-3. Aláírás méret validálása (65 bájt kompakt)
-4. Pubkey helyreállítása aláírásból: `pubkey.RecoverCompact(hash, signature)`
-5. Helyreállított pubkey egyezésének ellenőrzése a tárolt pubkey-jel
+1. **Aláírás Validáció**: Blokk aláírás ellenőrzése `VerifyPoCXBlockCompactSignature()`-rel (hiba: `"bad-pocx-sig"`)
+2. **Tömörítési Tartomány Ellenőrzés**: A `compression` ellenőrzése a `GetPoCXCompressionBounds()` határain belül (hiba: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Teljes PoC bizonyíték validáció `ValidateProofOfCapacity()`-vel (hiba: `"bad-pocx-proof"`)
+4. **Minőség Egyezés**: A beküldött minőségnek egyeznie kell a számított minőséggel (hiba: `"bad-pocx-quality-mismatch"`)
 
-**Implementáció:** `src/validation.cpp:CheckBlockHeader()`
-**Aláírás Logika:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+A 3. és 4. lépés kimarad, ha a `skip_pocx_proof` be van állítva, azaz a fejléc bizonyítéka már validálva lett (kötegelt validáció fejléc-szinkronizálás közben, `src/pocx/consensus/batch_validation.cpp`). Regteszten ezek helyett egy determinisztikus szintetikus bizonyíték is elfogadott (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**Implementáció:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### 2. Szakasz: Blokk Validáció (CheckBlock)
 
@@ -490,8 +516,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -501,10 +527,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -513,7 +554,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **Jövőbeli Korlát:** Az időbélyeg legfeljebb 15 másodperccel járhat a helyi óra előtt
+5. **Monoton Idő:** Az időbélyeg nem lehet korábbi az előző blokkénál
+6. **Határidő Időzítés:** A time-bended határidőnek ≤ kell lennie az eltelt időnél
+7. **Védelmi Kovácsolás:** A blokk elutasításra kerül, ha a helyi kovácsoló jobb megoldással rendelkezik ugyanarra a csúcsra (lásd [5. Fejezet](5-timing-security.md#védelmi-kovácsolási-mechanizmus))
 
 **Implementáció:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -525,7 +569,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // Kiterjesztett aláírás validáció megbízás támogatással
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -535,18 +580,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **Kiterjesztett Aláírás Validáció:**
 1. Alapvető aláírás validáció végrehajtása
 2. Account ID kinyerése helyreállított pubkey-ből
-3. Effektív aláíró lekérése plot címhez: `GetEffectiveSigner(plot_address, height, view)`
+3. Effektív aláíró lekérése plot címhez: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Pubkey account egyezésének ellenőrzése az effektív aláíróval
 
 **Megbízás Logika:**
 ```cpp
+// Tiszta függvény: a hívó oldja fel a megbízást a
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) hívással, és átadja
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // Megbízott aláíró visszaadása
     }
@@ -635,16 +680,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Plot tulajdonjog bizonyítása
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // egyetlen 44 bájtos push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **Validációs Szabályok:**
-1. Bemenetet plot tulajdonosnak kell aláírnia (tulajdonjog bizonyítása)
+1. Bemenetet plot tulajdonosnak kell aláírnia (tulajdonjog bizonyítása): P2WPKH bemenet a plot címről, sima SIGHASH_ALL-lal aláírva
 2. OP_RETURN érvényes megbízás adatokat tartalmaz
 3. Plot UNASSIGNED vagy REVOKED állapotban kell legyen
-4. Nincs duplikált függő megbízás a mempool-ban
+4. Nincs duplikált függő megbízás a mempool-ban, és blokkonként plotonként legfeljebb egy megbízás
 5. Minimum tranzakciós díj fizetve
 
 **Aktiválás:**
@@ -661,10 +706,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Plot tulajdonjog bizonyítása
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // egyetlen 24 bájtos push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**Validációs Szabályok:**
+1. Ugyanaz a tulajdonjog-bizonyítás, mint a megbízásoknál
+2. Plot ASSIGNED állapotban kell legyen (hiba: `"cannot-revoke-inactive"`); az aktiválási késleltetésben lévő megbízás nem vonható vissza
+3. Blokkonként plotonként legfeljebb egy visszavonás, és nem lehet ugyanabban a blokkban, mint az adott plot megbízása
 
 **Hatás:**
 - State transitions to REVOKING
@@ -677,11 +727,11 @@ Transaction {
 **Effektív Aláíró Meghatározás:**
 ```cpp
 // submit_nonce validációban
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Blokk kovácsolásban
-coinbase_script = P2WPKH(effective_signer);  // Jutalom ide megy
+coinbase_script = P2WPKH(effective_signer);  // Jutalom alapértelmezés szerint ide megy
 
 // Blokk aláírásban
 signature = effective_signer_key.SignCompact(hash);  // Effektív aláíróval kell aláírni
@@ -690,7 +740,7 @@ signature = effective_signer_key.SignCompact(hash);  // Effektív aláíróval k
 **Blokk Validáció:**
 ```cpp
 // VerifyPoCXBlockCompactSignature-ban (kiterjesztett)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -698,7 +748,7 @@ if (pubkey_account != effective_signer) reject;
 **Fő Tulajdonságok:**
 - Bizonyíték mindig az eredeti plot címet tartalmazza
 - Aláírásnak az effektív aláírótól kell származnia
-- Coinbase az effektív aláírónak fizet
+- Coinbase alapértelmezés szerint az effektív aláírónak fizet (opcionális `coinbase_outputs` felosztás, a maradék az effektív aláírónak; a konszenzus nem kényszeríti ki)
 - Validáció a blokk magasságnál érvényes megbízás állapotot használja
 
 ---
@@ -710,7 +760,7 @@ if (pubkey_account != effective_signer) reject;
 **Szabványos Bitcoin P2P Protokoll:**
 1. Kovécsolt blokk beküldve `ProcessNewBlock()`-on keresztül
 2. Blokk validálva és lánchoz adva
-3. Hálózati értesítés: `GetMainSignals().BlockConnected()`
+3. Hálózati értesítés: `m_options.signals->BlockConnected()`
 4. P2P réteg terjeszti a blokkot társaknak
 
 **Implementáció:** Szabványos Bitcoin Core net_processing
@@ -756,14 +806,15 @@ B Szál: cs_wallet → cs_main
 ```
 
 **Megoldás:**
-1. **submit_nonce:** Nulla cs_main használat
+1. **submit_nonce:** A `cs_main` kétszer, rövid időre van lefoglalva, a bizonyíték validáció alatt soha nincs tartva
    - `GetNewBlockContext()` belsőleg kezeli a zárolást
+   - Második rövid beszerzés a megbízás lekérdezéséhez
    - Minden validáció kovácsoló beküldés előtt
 
 2. **Kovácsoló:** Sor-alapú architektúra
    - Egyetlen munkaszál (nincs szál csatlakozás)
    - Friss kontextus minden hozzáférésnél
-   - Nincsenek beágyazott zárak
+   - A `cs_main` csak rövid csúcs-lekérdezésekhez van lefoglalva, soha nem a `cs_wallet` tartása közben
 
 3. **Tárca ellenőrzések:** Költséges műveletek előtt végrehajtva
    - Korai elutasítás, ha nincs elérhető kulcs
@@ -782,7 +833,7 @@ B Szál: cs_wallet → cs_main
 **Egyetlen Kontextus Lekérés:**
 - Egy `GetNewBlockContext()` hívás beküldésenként
 - Eredmények gyorsítótárazása többszöri ellenőrzésekhez
-- Nincs ismételt cs_main beszerzés
+- Egy további rövid cs_main beszerzés (megbízás lekérdezés az RPC-ben, csúcs időpontja a kovácsolóban)
 
 **Sor Hatékonyság:**
 - Könnyűsúlyú beküldési struktúra
@@ -792,7 +843,7 @@ B Szál: cs_wallet → cs_main
 ### Elavultság Kezelés
 
 **"Buta" Kovácsoló Tervezés:**
-- Nincs blokklánc esemény feliratkozás
+- Nincs validációs-interfész esemény feliratkozás (az egyetlen kapcsolódási pont a fejléc validációból hívott védelmi kovácsolási callback)
 - Lusta validáció szükség esetén
 - Elavult beküldések csendes eldobása
 
@@ -802,8 +853,7 @@ B Szál: cs_wallet → cs_main
 - Robusztus szélső esetekben
 
 **Kezelt Szélső Esetek:**
-- Magasság változások → eldobás
-- Generációs aláírás változások → eldobás
+- Csúcs hash változások (új blokk, új magasság, új generációs aláírás) → eldobás
 - Alap célérték változások → határidő újraszámítása
 - Reorg-ok → kovácsolási állapot visszaállítás
 
@@ -891,8 +941,8 @@ ahol:
 1. Scoop generálása generációs aláírásból és magasságból
 2. Plot adat olvasása a számított scoop-hoz
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Skálázási szintek tesztelése min-től max-ig
-5. Legjobb talált minőség visszaadása
+4. Scoop generálása az állított skálázási szinten (2^szint alap nonce XOR-ja)
+5. Annak minőségének visszaadása
 
 **Skálázás:**
 - X0 szint: POC2 alapvonal (elméleti)
@@ -911,10 +961,15 @@ ahol:
 **Formula:**
 ```
 avg_base_target = mozgó_átlag(legutóbbi alap célértékek)
+tényleges_időtartam = korlátoz(tényleges_időtartam, cél_időtartam / 2, cél_időtartam * 2)
 adjustment_factor = tényleges_időtartam / cél_időtartam
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = korlátoz(new_base_target, min, max)
+new_base_target = min(new_base_target, genesis_base_target)   // soha nem könnyebb, mint a genezis
+new_base_target = max(new_base_target, 1)
 ```
+
+A genezist követő blokk változatlanul a genezis alap célértékét használja.
 
 ---
 

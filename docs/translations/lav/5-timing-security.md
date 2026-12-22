@@ -142,9 +142,9 @@ Kad cits kalnracis publicē bloku tajā pašā augstumā, kuru jūs iegūstat:
 1. **Noteikšana**: Jūsu mezgls identificē tā paša augstuma konkurenci
 2. **Validācija**: Iegūst un validē konkurējošā bloka kvalitāti
 3. **Salīdzināšana**: Pārbauda, vai jūsu kvalitāte ir labāka
-4. **Reakcija**: Ja labāka, nekavējoties kalš jūsu bloku
+4. **Reakcija**: Ja labāka, lokāli noraida konkurējošo bloku (nesodošs `pocx-defensive-forge`) un nekavējoties kalš jūsu bloku
 
-**Rezultāts:** Tīkls saņem abus blokus un izvēlas to ar labāku kvalitāti caur standarta dakšas atrisināšanu.
+**Rezultāts:** Pārējais tīkls saņem abus blokus un izvēlas to ar labāku kvalitāti caur standarta dakšas atrisināšanu.
 
 ### Kā tas darbojas
 
@@ -157,9 +157,11 @@ Laiks 150s: Kalnracis B (pulkstenis +10s) kalš ar kvalitāti 1000
 Laiks 150s: Jūsu mezgls saņem kalnrača B bloku
            → Nosaka: tas pats augstums, kvalitāte 1000
            → Jums ir: kvalitāte 800 (labāka!)
-           → Darbība: Nekavējoties kalst ar pareizu laikspiedogu (150s)
+           → Darbība: Lokāli noraidīt kalnrača B bloku, nekavējoties kalst
+           → Bloka laikspiedogs tiek pavirzīts uz priekšu par atlikušo termiņu, lai
+             termiņa pārbaude izdotos (jāpaliek 15s tolerances ietvaros)
 
-Laiks 152s: Tīkls validē abus blokus
+Laiks 152s: Pārējie mezgli validē abus blokus
            → Abi derīgi (15s tolerances ietvaros)
            → Kvalitāte 800 uzvar (zemāka = labāka)
            → Jūsu bloks kļūst par ķēdes virsotni
@@ -215,7 +217,7 @@ Jūsu kalnrūpniecības augstums 100, konkurents publicē bloku 99
 **Resursu lietojums:** Minimāls
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Atkārtoti izmanto esošo validācijas infrastruktūru
-- Viena bloķēšanas iegūšana
+- Divas īsas mutex iegūšanas
 
 **Saderība:** Pilna
 - Nav konsensa noteikumu izmaiņu
@@ -365,7 +367,7 @@ Mezgls **>15s aiz** ir katastrofāls:
 - PoCX apzināti izvairās paļauties uz tīkla iekšējiem laika avotiem
 - Sistēmas pulkstenis ir uzticamāks nekā vienaudžu konsensuss
 - Operatoriem jāsinhronizē, izmantojot NTP vai līdzvērtīgu ārēju laika avotu
-- Mezgli uzrauga savu nobīdi un izdod brīdinājumus, ja lokālais pulkstenis atšķiras no nesenajiem bloku laikspiedogiem
+- Mezgli uzrauga savu nobīdi un izdod brīdinājumus, ja lokālais pulkstenis par vairāk nekā 10 sekundēm atšķiras no laika nobīdes mediānas, ko ziņo izejošie vienaudži (tikai brīdinājums, pulkstenis nekad netiek koriģēts)
 
 ---
 
@@ -376,7 +378,7 @@ Mezgls **>15s aiz** ir katastrofāls:
 - Nākotnes tolerances konstante: `src/chain.h`
 - Brīdinājuma slieksnis: `src/node/timeoffsets.h`
 - Laika nobīdes uzraudzība: `src/node/timeoffsets.cpp`
-- Aizsardzības kalšana: `src/pocx/mining/scheduler.cpp`
+- Aizsardzības kalšana: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Saistītā dokumentācija**:
 - Laika līkumo algoritms: [3. nodaļa: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md#laika-līkumo-aprēķins)

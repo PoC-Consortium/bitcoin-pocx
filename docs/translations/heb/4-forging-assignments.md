@@ -26,9 +26,9 @@
 
 ```
 קלטים:
-  [0]: כל UTXO בשליטת בעל plot (מוכיח בעלות + משלם עמלות)
-       חייב להיות חתום עם מפתח פרטי של בעל plot
-  [1+]: קלטים נוספים אופציונליים לכיסוי עמלות
+  לפחות קלט אחד חייב להוציא פלט P2WPKH של כתובת ה-plot,
+  חתום ב-SIGHASH_ALL רגיל (מוכיח בעלות + משלם עמלות).
+  הארנק ממקם קלט זה ראשון; קלטים נוספים יכולים לכסות עמלות.
 
 פלטים:
   [0]: OP_RETURN (סמן POCX + כתובת plot + כתובת כרייה)
@@ -45,9 +45,9 @@
 
 ```
 קלטים:
-  [0]: כל UTXO בשליטת בעל plot (מוכיח בעלות + משלם עמלות)
-       חייב להיות חתום עם מפתח פרטי של בעל plot
-  [1+]: קלטים נוספים אופציונליים לכיסוי עמלות
+  לפחות קלט אחד חייב להוציא פלט P2WPKH של כתובת ה-plot,
+  חתום ב-SIGHASH_ALL רגיל (מוכיח בעלות + משלם עמלות).
+  הארנק ממקם קלט זה ראשון; קלטים נוספים יכולים לכסות עמלות.
 
 פלטים:
   [0]: OP_RETURN (סמן XCOP + כתובת plot)
@@ -71,7 +71,7 @@
 
 - עסקאות Bitcoin סטנדרטיות (ללא שינויי פרוטוקול)
 - פלטי OP_RETURN בלתי ניתנים להוצאה מוכחית (אף פעם לא נוספים למערך UTXO)
-- בעלות plot מוכחת על ידי חתימה על input[0] מכתובת plot
+- בעלות plot מוכחת על ידי חתימת SIGHASH_ALL על קלט כלשהו שמוציא מכתובת ה-plot
 - עלות נמוכה (~200 בתים, בדרך כלל <0.0001 BTC עמלה)
 - הארנק בוחר אוטומטית את ה-UTXO הגדול ביותר מכתובת plot להוכחת בעלות
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ קידומת 'C': COutPoint → Coin
 │
 └─ מצב הקצאות (תוספות PoCX)
-   └─ קידומת 'A': (plot_address, assignment_txid) → ForgingAssignment
+   └─ קידומת 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ היסטוריה מלאה: כל ההקצאות לכל plot לאורך זמן
 ```
 
@@ -176,9 +176,14 @@ for (const auto& tx : block.vtx) {
                 return state.Invalid("bad-assignment-ownership");
 
             // בדיקת מצב plot (חייב להיות UNASSIGNED או REVOKED)
-            ForgingState plotState = pocx::assignments::GetAssignmentState(plot_addr, height, view);
+            ForgingState plotState = pocx::assignments::GetAssignmentState(
+                height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
+
+            // לכל היותר הקצאה אחת לכל plot בכל בלוק
+            if (!plots_assigned_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-assignment-in-block");
 
             // יצירת הקצאה חדשה
             int activation_height = height + consensus.nForgingAssignmentDelay;
@@ -202,6 +207,13 @@ for (const auto& tx : block.vtx) {
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
+
+            // לכל היותר ביטול אחד לכל plot בכל בלוק, וללא ביטול עבור
+            // plot שהוקצה באותו בלוק
+            if (!plots_revoked_in_block.insert(plot_addr).second)
+                return state.Invalid("duplicate-revocation-in-block");
+            if (plots_assigned_in_block.contains(plot_addr))
+                return state.Invalid("revoke-after-assign-in-block");
 
             // אחסון מצב ישן ל-undo
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
@@ -231,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // בדוק שלפחות קלט אחד חתום על ידי בעל plot
+    // בדוק שלפחות קלט אחד חתום על ידי בעל plot ב-SIGHASH_ALL רגיל
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -244,12 +256,18 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            return true;  // Bitcoin Core already validated signature
+            // ה-witness של P2WPKH הוא <signature> <pubkey>; הבית האחרון של החתימה
+            // הוא סוג ה-hash. אימות הסקריפט בודק את החתימה עצמה.
+            const auto& stack = input.scriptWitness.stack;
+            if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
+                return true;
         }
     }
     return false;
 }
 ```
+
+רק `SIGHASH_ALL` רגיל מאשר את הסמן: `NONE` ו-`SINGLE` אינם מתחייבים לפלט ה-OP_RETURN, ו-`ALL|ANYONECANPAY` מוחרג ככלל מחמיר במכוון.
 
 **יישום:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
@@ -259,9 +277,9 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ```cpp
 // פרמטרי קונצנזוס (ניתנים להגדרה לכל רשת)
-// דוגמה: 30 בלוקים = ~שעה עם זמן בלוק של 2 דקות
-consensus.nForgingAssignmentDelay;   // עיכוב הפעלת הקצאה
-consensus.nForgingRevocationDelay;   // עיכוב הפעלת ביטול
+// ערכי mainnet/testnet (זמן בלוק של 2 דקות); regtest משתמש ב-4 וב-8
+consensus.nForgingAssignmentDelay = 30;    // עיכוב הפעלת הקצאה (~שעה)
+consensus.nForgingRevocationDelay = 720;   // עיכוב הפעלת ביטול (~יום)
 ```
 
 **מעברי מצב:**
@@ -288,17 +306,25 @@ consensus.nForgingRevocationDelay;   // עיכוב הפעלת ביטול
 
 #### אימות הקצאה
 
-1. **בעלות Plot:** עסקה חייבת להיות חתומה על ידי בעל plot
+1. **בעלות Plot:** עסקה חייבת להיות חתומה על ידי בעל plot (SIGHASH_ALL רגיל)
 2. **מצב Plot:** Plot חייב להיות UNASSIGNED (0) או REVOKED (4)
-3. **התנגשויות Mempool:** אין הקצאה אחרת ל-plot זה ב-mempool (ראשון שנראה מנצח)
+3. **התנגשויות Mempool:** אין הקצאה אחרת ל-plot זה ב-mempool (`assignment-conflict`), אלא אם עסקה זו מחליפה אותה באמצעות RBF
 
 #### אימות ביטול
 
-1. **בעלות Plot:** עסקה חייבת להיות חתומה על ידי בעל plot
+1. **בעלות Plot:** עסקה חייבת להיות חתומה על ידי בעל plot (SIGHASH_ALL רגיל)
 2. **הקצאה פעילה:** Plot חייב להיות במצב ASSIGNED (2) בלבד
-3. **התנגשויות Mempool:** אין ביטול אחר ל-plot זה ב-mempool
+3. **התנגשויות Mempool:** אין ביטול אחר ל-plot זה ב-mempool (`revocation-conflict`), אלא אם עסקה זו מחליפה אותו באמצעות RBF
+
+עסקאות הקצאה וביטול שנבנות על ידי הארנק מאותתות RBF, כך שניתן להעלות את העמלה של עסקה תקועה. חבילות נבדקות באותו אופן: שתי עסקאות בחבילה אחת אינן רשאיות לכוון לאותו plot (`package-assignment-conflict`).
 
 **יישום:** `src/validation.cpp:PreChecks()`
+
+### פינוי מה-Mempool
+
+לאחר חיבור בלוק או השלמת reorg, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` מפנה עסקאות הקצאה וביטול שמצב ה-plot שלהן כבר אינו מתיר אותן בגובה הבא (למשל, הקצאה שנייה ל-plot שזה עתה הוקצה בבלוק).
+
+**יישום:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
 ### זרימת אימות
 
@@ -363,50 +389,25 @@ ConnectBlock() [validation.cpp]
 כאשר `view.Flush()` נקרא במהלך חיבור בלוק:
 
 ```cpp
-bool CCoinsViewCache::Flush() {
-    // 1. כתוב שינויי coins לבסיס
+void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
-    bool fOk = base->BatchWrite(cursor, hashBlock);
 
-    // 2. כתוב שינויי הקצאה אטומית
-    if (fOk && !dirtyPlots.empty()) {
-        // אסוף הקצאות dirty
-        ForgingAssignmentsMap assignmentsToWrite;
-        DeletedAssignmentsSet deletedToWrite;
-
-        // Collect dirty assignments
-
-        for (const auto& plotAddr : dirtyPlots) {
-            auto it = pendingAssignments.find(plotAddr);
-            if (it != pendingAssignments.end()) {
-                for (const auto& assignment : it->second) {
-                    auto key = std::make_pair(plotAddr, assignment.assignment_txid);
-                    assignmentsToWrite[key] = assignment;
-                }
-            }
-        }
-
-        // כתוב למסד נתונים
-        // Merge deleted assignments into assignmentsToWrite (needed for height lookup)
-        // and build deletedToWrite set (plain key pairs)
-        for (const auto& [key, assignment] : deletedAssignments) {
-            assignmentsToWrite[key] = assignment;  // Provide assignment data for height
-            deletedToWrite.insert(key);             // Mark for deletion
-        }
-
-        fOk = base->BatchWriteAssignments(assignmentsToWrite, deletedToWrite);
+    // אסוף את שורות ההקצאה של כל ה-plots המסומנים dirty
+    ForgingAssignmentsMap assignmentsToWrite;
+    if (!dirtyPlots.empty()) {
+        GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
     }
 
-    if (fOk) {
-        cacheCoins.clear();
-        ReallocateCache();
-        pendingAssignments.clear();
-        deletedAssignments.clear();
-        dirtyPlots.clear();
-        cachedAssignmentsUsage = 0;
-    }
+    // קריאה אחת מעבירה coins, כתיבות הקצאה ו-tombstones ל-view הבסיסי
+    base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    return fOk;
+    // BatchWrite זורקת חריגה בכשל, כך שהגעה לכאן פירושה שהכתיבה בוצעה
+    cacheCoins.clear();
+    pendingAssignments.clear();
+    deletedAssignments.clear();
+    dirtyPlots.clear();
+    cachedAssignmentsUsage = 0;
+    if (reallocate_cache) ReallocateCache();
 }
 ```
 
@@ -415,71 +416,60 @@ bool CCoinsViewCache::Flush() {
 ### כתיבת אצווה למסד נתונים
 
 ```cpp
-bool CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock) {
-    CDBBatch batch(*m_db);  // אצוות LevelDB יחידה
-
-    // 1. סמן מצב מעבר
-    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
-
-    // 2. כתוב את כל שינויי coins
-    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
-        if (it->second.coin.IsSpent())
-            batch.Erase(CoinKey(it->first));
-        else
-            batch.Write(CoinKey(it->first), it->second.coin);
-    }
-
-    // 3. סמן מצב עקבי
-    batch.Write(DB_BEST_BLOCK, hashBlock);
-
-    // 4. COMMIT אטומי
-    bool ret = m_db->WriteBatch(batch);
-
-    return ret;
-}
-
-// הקצאות נכתבות בנפרד אך באותו הקשר עסקת מסד נתונים
-bool CCoinsViewDB::BatchWriteAssignments(
-    const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // set of (plot_addr, txid) pairs
-{
+void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
+                              const ForgingAssignmentsMap& assignments,
+                              const DeletedAssignmentsSet& deletedAssignments) {
     CDBBatch batch(*m_db);
 
-    // Write all assignment history entries
+    // 1. סמן מצב מעבר
+    batch.Erase(DB_BEST_BLOCK);
+    batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
+
+    // 2. כתוב את כל שינויי coins (flush גדול מפוצל למספר אצוות)
+    for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
+        if (it->second.coin.IsSpent())
+            batch.Erase(CoinEntry(&it->first));
+        else
+            batch.Write(CoinEntry(&it->first), it->second.coin);
+    }
+
+    // 3. הוסף את שינויי ההקצאה לאצווה הסופית
+    WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
+
+    // 4. סמן מצב עקבי
+    batch.Erase(DB_HEAD_BLOCKS);
+    batch.Write(DB_BEST_BLOCK, hashBlock);
+
+    // 5. COMMIT (זורק חריגה בכשל)
+    m_db->WriteBatch(batch);
+}
+
+void CCoinsViewDB::WriteAssignmentsToBatch(
+    CDBBatch& batch,
+    const ForgingAssignmentsMap& assignments,
+    const DeletedAssignmentsSet& deletedAssignments)  // קבוצה של מפתחות שורה (plot, height, txid)
+{
+    // כתוב שורות היסטוריה, תוך דילוג על שורות שעומדות להימחק
     for (const auto& [key, assignment] : assignments) {
-        const auto& [plot_addr, txid] = key;
-        batch.Write(AssignmentHistoryKey(plot_addr, assignment.assignment_height, txid), assignment);
+        if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
+        batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
+                                         assignment.assignment_txid), assignment);
     }
 
-    // Erase deleted assignments — look up height from assignments map
-    for (const auto& [plot_addr, txid] : deletedAssignments) {
-        auto it = assignments.find({plot_addr, txid});
-        if (it != assignments.end()) {
-            batch.Erase(AssignmentHistoryKey(plot_addr, it->second.assignment_height, txid));
-        }
+    // מחק שורות שסומנו ב-tombstone; כל tombstone מציין את השורה הפיזית שלו
+    for (const auto& row : deletedAssignments) {
+        batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
-
-    // ATOMIC COMMIT
-    return m_db->WriteBatch(batch);
 }
 ```
 
-**יישום:** `src/txdb.cpp:BatchWriteAssignments()`
+**יישום:** `src/txdb.cpp:BatchWrite()`, `src/txdb.cpp:WriteAssignmentsToBatch()`
 
 ### ערבויות אטומיות
 
-✅ **מה אטומי:**
-- כל שינויי coins בתוך בלוק נכתבים אטומית
-- כל שינויי הקצאה בתוך בלוק נכתבים אטומית
-- מסד נתונים נשאר עקבי בקריסות
-
-⚠️ **מגבלה נוכחית:**
-- Coins והקצאות נכתבים בפעולות אצווה LevelDB **נפרדות**
-- שתי הפעולות קורות במהלך `view.Flush()`, אך לא בכתיבה אטומית יחידה
-- בפועל: שתי האצוות מסתיימות ברצף מהיר לפני fsync לדיסק
-- הסיכון מינימלי: שניהם יצטרכו להיות מושמעים מחדש מאותו בלוק במהלך שחזור קריסה
-
-**הערה:** זה שונה מתוכנית הארכיטקטורה המקורית שקראה לאצווה מאוחדת יחידה. היישום הנוכחי משתמש בשתי אצוות אך שומר על עקביות דרך מנגנוני שחזור הקריסה הקיימים של Bitcoin Core (סמן DB_HEAD_BLOCKS).
+- כתיבות ומחיקות של הקצאות נכנסות לאצוות ה-coins הסופית ומבוצעות אטומית יחד עם סמן `DB_BEST_BLOCK`
+- Coins והקצאות לעולם אינם נכתבים בפעולות נפרדות
+- אם flush נקטע, שחזור הקריסה `DB_HEAD_BLOCKS` של Bitcoin Core משחזר (replay) את הבלוקים המושפעים ובונה מחדש הן את ה-coins והן את ההקצאות מנתוני הבלוקים (`ApplyAssignmentEffectsForReplay` ב-`src/pocx/assignments/replay.cpp`)
 
 ## טיפול ב-Reorg
 
@@ -560,13 +550,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // מטמוני הקצאה
-    mutable std::map<std::array<uint8_t, 20>, std::vector<ForgingAssignment>> pendingAssignments;
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → שורות הקצאה ממתינות
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // עקוב plots משונים
-    mutable ForgingAssignmentsMap deletedAssignments;  // Track deletions (map, not set)  // עקוב מחיקות
-    mutable size_t cachedAssignmentsUsage{0};  // מעקב זיכרון
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstones: שורות (plot, height, txid) למחיקה ב-flush
+    mutable size_t cachedAssignmentsUsage{0};              // מעקב זיכרון
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
+        // בטל tombstone עבור אותה שורה פיזית (tx שנכרתה מחדש באותו גובה)
+        deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
         cachedAssignmentsUsage += sizeof(ForgingAssignment);
@@ -574,20 +566,22 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        auto key = std::make_pair(plotAddress, assignment_txid);
-        deletedAssignments[key] = assignment;
-        dirtyPlots.insert(plotAddress);
-        if (cachedAssignmentsUsage >= sizeof(ForgingAssignment)) {
-            cachedAssignmentsUsage -= sizeof(ForgingAssignment);
+        // 1. הסר את השורה מ-pendingAssignments אם היא קיימת
+        // 2. סמן ב-tombstone כל שורה שכבר נכתבה עם txid זה, לפי המפתח הפיזי שלה
+        for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
+            if (assignment.assignment_txid != assignment_txid) continue;
+            deletedAssignments.insert(AssignmentRowKey(assignment));
+            dirtyPlots.insert(plotAddress);
         }
+        // 3. רשום אזהרה ללוג אם ההקצאה לא נמצאה באף אחד מהמקומות
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
-        pendingAssignments[assignment.plotAddress].push_back(assignment);
+        deletedAssignments.erase(AssignmentRowKey(assignment));
+        // החלף במקום שורה ממתינה קיימת עבור txid זה (שומר על שורה
+        // אחת לכל plot ו-txid); הוסף רק אם אין כזו
+        // ...
         dirtyPlots.insert(assignment.plotAddress);
-        auto key = std::make_pair(assignment.plotAddress, assignment.assignment_txid);
-        deletedAssignments.erase(key);
-        cachedAssignmentsUsage += sizeof(ForgingAssignment);
     }
 };
 ```
@@ -600,13 +594,14 @@ public:
 
 #### get_assignment
 ```bash
-bitcoin-cli get_assignment "pocx1qplot..."
+bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-מחזיר סטטוס הקצאה נוכחי לכתובת plot:
+מחזיר את סטטוס ההקצאה המאושר לכתובת plot, בקצה השרשרת הנוכחי או ב-`height` האופציונלי:
 ```json
 {
   "plot_address": "pocx1qplot...",
+  "height": 130,
   "has_assignment": true,
   "state": "ASSIGNED",
   "forging_address": "pocx1qforger...",
@@ -617,35 +612,47 @@ bitcoin-cli get_assignment "pocx1qplot..."
 }
 ```
 
+- הקצאה מבוטלת מדווחת בנוסף את `revocation_txid`, `revocation_height` ו-`revocation_effective_height`
+- plot ללא הקצאה מחזיר `has_assignment: false`, `state: "UNASSIGNED"` ו-`forging_address` ריק
+- כאשר `height` מושמט וה-mempool מחזיק הקצאה או ביטול לא מאושרים עבור ה-plot, מתווסף אובייקט `pending`: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` רק עבור הקצאות). כל שאר השדות נשארים התצוגה המאושרת.
+
 **יישום:** `src/pocx/rpc/assignments.cpp`
 
 ### פקודות ארנק (ארנק נדרש)
 
 #### create_assignment
 ```bash
-bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..."
+bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 יוצר עסקת הקצאה:
 - בוחר אוטומטית UTXO הגדול ביותר מכתובת plot להוכחת בעלות
-- בונה עסקה עם OP_RETURN + פלט עודף
+- בונה עסקה עם OP_RETURN + פלט עודף (העודף מושמט אם היה dust)
 - חותם עם מפתח בעל plot
 - משדר לרשת
+
+מחזיר `txid`, `hex`, `plot_address` ו-`forging_address`. ה-`fee_rate` האופציונלי נקוב ב-BTCX/kvB.
 
 **יישום:** `src/pocx/rpc/assignments_wallet.cpp`
 
 #### revoke_assignment
 ```bash
-bitcoin-cli revoke_assignment "pocx1qplot..."
+bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 יוצר עסקת ביטול:
 - בוחר אוטומטית UTXO הגדול ביותר מכתובת plot להוכחת בעלות
-- בונה עסקה עם OP_RETURN + פלט עודף
+- בונה עסקה עם OP_RETURN + פלט עודף (העודף מושמט אם היה dust)
 - חותם עם מפתח בעל plot
 - משדר לרשת
 
+מחזיר `txid`, `hex` ו-`plot_address`.
+
 **יישום:** `src/pocx/rpc/assignments_wallet.cpp`
+
+#### עסקאות שנדחו
+
+אם ה-mempool המקומי אינו מקבל את העסקה (למשל `plot-not-available-for-assignment`, `cannot-revoke-inactive` או התנגשות mempool), שתי הפקודות נכשלות עם `RPC_TRANSACTION_REJECTED` והארנק נוטש את העסקה, כך שהקלטים שלה ניתנים שוב להוצאה והיא אינה מוגשת מחדש מאוחר יותר. עם `-walletbroadcast=0` העסקה רק נרשמת בארנק ולא מתבצעת כל בדיקה.
 
 ### יצירת עסקת ארנק
 
@@ -653,18 +660,18 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 
 ```cpp
 1. פרסור ואימות כתובות (חייבות להיות P2WPKH bech32)
-2. מצא UTXO הגדול ביותר מכתובת plot (מוכיח בעלות)
-3. צור עסקה זמנית עם פלט placeholder
-4. חתום עסקה (קבל גודל מדויק עם נתוני witness)
-5. החלף פלט placeholder ב-OP_RETURN
-6. התאם עמלות פרופורציונלית על בסיס שינוי גודל
-7. חתום מחדש עסקה סופית
-8. שדר לרשת
+2. בנה את פלט ה-OP_RETURN
+3. קבע את קצב העמלה; נעשה שימוש רק ב-coins מאושרים
+4. התחל עם ה-UTXO הגדול ביותר מכתובת plot (מוכיח בעלות)
+5. הוסף קלטי plot נוספים, ולאחר מכן קלטי ארנק אחרים, עד לכיסוי העמלה
+6. הוסף פלט עודף, או וותר על עודף אם העודף היה dust
+7. חתום פעם אחת ב-SIGHASH_ALL
+8. ה-RPC מבצע commit לעסקה ומשדר אותה
 ```
 
 **תובנה מפתח:** הארנק חייב להוציא מכתובת plot להוכחת בעלות, אז הוא מאלץ אוטומטית בחירת coins מאותה כתובת.
 
-**יישום:** `src/pocx/assignments/transactions.cpp`
+**יישום:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
 ## מבנה קבצים
 
@@ -691,7 +698,7 @@ src/
     │   ├── replay.h               # ארגון מחדש/שחזור של אפקטי הקצאה
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (נתיב reorg)
     │   ├── transactions.h         # API יצירת עסקת ארנק
-    │   └── transactions.cpp       # פונקציות ארנק create_assignment, revoke_assignment
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
     ├── rpc/
     │   ├── assignments.h          # פקודות RPC צומת (ללא ארנק)
@@ -731,19 +738,6 @@ src/
 
 ## מגבלות נוכחיות ועבודה עתידית
 
-### מגבלת אטומיות
-
-**נוכחי:** Coins והקצאות נכתבים באצוות LevelDB נפרדות במהלך `view.Flush()`
-
-**השפעה:** סיכון תיאורטי לחוסר עקביות אם קריסה מתרחשת בין אצוות
-
-**הפחתה:**
-- שתי האצוות מסתיימות במהירות לפני fsync
-- שחזור קריסה של Bitcoin Core משתמש בסמן DB_HEAD_BLOCKS
-- בפועל: לא נצפה בבדיקות
-
-**שיפור עתידי:** איחוד לפעולת אצווה LevelDB יחידה
-
 ### גיזום היסטוריית הקצאות
 
 **נוכחי:** כל ההקצאות מאוחסנות לזמן בלתי מוגבל
@@ -777,22 +771,23 @@ src/
 
 ### כללי יצירת הקצאה
 
-1. **בעלות:** עסקה חייבת להיות חתומה על ידי בעל plot
+1. **בעלות:** עסקה חייבת להיות חתומה על ידי בעל plot (קלט P2WPKH מכתובת ה-plot, SIGHASH_ALL רגיל)
 2. **מצב:** Plot חייב להיות במצב UNASSIGNED או REVOKED
 3. **פורמט:** OP_RETURN תקף עם סמן POCX + 2x כתובות של 20 בתים
-4. **ייחודיות:** הקצאה פעילה אחת ל-plot בכל זמן
+4. **ייחודיות:** הקצאה פעילה אחת ל-plot בכל זמן, ולכל היותר הקצאה אחת לכל plot בכל בלוק
 
 ### כללי ביטול
 
-1. **בעלות:** עסקה חייבת להיות חתומה על ידי בעל plot
-2. **קיום:** הקצאה חייבת להתקיים ולא להיות כבר מבוטלת
+1. **בעלות:** עסקה חייבת להיות חתומה על ידי בעל plot (קלט P2WPKH מכתובת ה-plot, SIGHASH_ALL רגיל)
+2. **מצב:** Plot חייב להיות במצב ASSIGNED (לא ASSIGNING, REVOKING או REVOKED)
 3. **פורמט:** OP_RETURN תקף עם סמן XCOP + כתובת של 20 בתים
+4. **ייחודיות:** לכל היותר ביטול אחד לכל plot בכל בלוק, וללא ביטול עבור plot שהוקצה באותו בלוק
 
 ### כללי הפעלה
 
 - **הפעלת הקצאה:** `assignment_height + nForgingAssignmentDelay`
 - **הפעלת ביטול:** `revocation_height + nForgingRevocationDelay`
-- **עיכובים:** ניתנים להגדרה לכל רשת (למשל, 30 בלוקים = ~שעה עם זמן בלוק של 2 דקות)
+- **עיכובים:** ניתנים להגדרה לכל רשת (mainnet/testnet: 30 בלוקים ≈ שעה להקצאות, 720 בלוקים ≈ יום לביטולים; regtest: 4 ו-8)
 
 ### אימות בלוק
 

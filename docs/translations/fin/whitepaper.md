@@ -209,17 +209,17 @@ Todiste upottaa kaiken konsenssin kannalta oleellisen tiedon, jota validoijat ta
 
 ### 4.2 Generoinnin allekirjoitusketju
 
-Generoinnin allekirjoitus tarjoaa ennustamattomuuden, jota turvallinen Proof of Capacity -louhinta vaatii. Jokainen lohko johtaa generoinnin allekirjoituksensa edellisen lohkon allekirjoituksesta ja allekirjoittajasta varmistaen, että louhijat eivät voi ennakoida tulevia haasteita tai esigeneroida edullisia plottialueita:
+Generoinnin allekirjoitus tarjoaa ennustamattomuuden, jota turvallinen Proof of Capacity -louhinta vaatii. Jokainen lohko johtaa generoinnin allekirjoituksensa edellisen lohkon generoinnin allekirjoituksesta ja plottitilistä varmistaen, että louhijat eivät voi ennakoida tulevia haasteita tai esigeneroida edullisia plottialueita:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. Tämä tuottaa sarjan kryptografisesti vahvoja, louhijariippuvaisia entropia-arvoja. Koska louhijan account ID on tuntematon kunnes edellinen lohko julkaistaan, kukaan osallistuja ei voi ennustaa tulevia scoop-valintoja. Tämä estää valikoivan esigeneroinnin tai strategisen plottauksen ja varmistaa, että jokainen lohko tuo aidosti tuoretta louhintatyötä.
+Tässä `account_id` on edellisen lohkon todisteeseen kirjattu plottitili – plotin omistajan julkisen avaimen 20-tavuinen HASH160, riippumatta mahdollisesta forging-delegoinnista. Tämä tuottaa sarjan kryptografisesti vahvoja, louhijariippuvaisia entropia-arvoja. Koska louhijan account ID on tuntematon kunnes edellinen lohko julkaistaan, kukaan osallistuja ei voi ennustaa tulevia scoop-valintoja. Tämä estää valikoivan esigeneroinnin tai strategisen plottauksen ja varmistaa, että jokainen lohko tuo aidosti tuoretta louhintatyötä.
 
 ### 4.3 Forging-prosessi
 
 PoCX-louhinta koostuu tallennetun datan muuntamisesta todisteeksi, jota ohjaa kokonaan generoinnin allekirjoitus. Vaikka prosessi on deterministinen, allekirjoituksen ennustamattomuus varmistaa, että louhijat eivät voi valmistautua etukäteen ja heidän on toistuvasti käytettävä tallennettuja plottejaan.
 
-**Haasteen johtaminen (Scoop-valinta):** Louhija tiivistää nykyisen generoinnin allekirjoituksen lohkon korkeuden kanssa saadakseen scoop-indeksin välillä 0–4095. Tämä indeksi määrittää mikä 64-tavuinen segmentti jokaisesta tallennetusta noncesta osallistuu todisteeseen. Koska generoinnin allekirjoitus riippuu edellisen lohkon allekirjoittajasta, scoop-valinta tunnetaan vasta lohkon julkaisuhetkellä.
+**Haasteen johtaminen (Scoop-valinta):** Louhija tiivistää nykyisen generoinnin allekirjoituksen lohkon korkeuden kanssa saadakseen scoop-indeksin välillä 0–4095. Tämä indeksi määrittää mikä 64-tavuinen segmentti jokaisesta tallennetusta noncesta osallistuu todisteeseen. Koska generoinnin allekirjoitus riippuu edellisen lohkon plottitilistä, scoop-valinta tunnetaan vasta lohkon julkaisuhetkellä.
 
 **Todisteen evaluointi (Laadun laskenta):** Jokaiselle plotin noncelle louhija hakee valitun scoopin ja tiivistää sen yhdessä generoinnin allekirjoituksen kanssa laadun saamiseksi – 64-bittinen arvo, jonka suuruus määrittää louhijan kilpailukyvyn. Matalampi laatu vastaa parempaa todistetta.
 
@@ -245,13 +245,13 @@ PoCX säätelee lohkon tuotantoa perustavoitteella, käänteisellä vaikeusmital
 
 Vaikeus säätyy joka lohkossa käyttäen mitattua aikaa viimeaikaisten lohkojen välillä verrattuna tavoiteväliin. Tämä tiheä säätö on välttämätön, koska tallennuskapasiteettia voidaan lisätä tai poistaa nopeasti – toisin kuin Bitcoinin hash-tehoa, joka muuttuu hitaammin.
 
-Säätö noudattaa kahta ohjaavaa rajoitetta: **Asteittaisuus** – lohkokohtaiset muutokset on rajattu (±20 % maksimi) värähtelyjen tai manipuloinnin välttämiseksi; **Kovetus** – perustavoite ei voi ylittää genesis-arvoaan estäen verkko koskaan laskemasta vaikeutta alle alkuperäisten turvallisuusoletusten.
+Säätö noudattaa kahta ohjaavaa rajoitetta: **Asteittaisuus** – mitattu aikaväli rajataan puolen ja kaksinkertaisen tavoitearvonsa välille, ja lohkokohtaiset muutokset on rajattu (±20 % maksimi) värähtelyjen tai manipuloinnin välttämiseksi; **Kovetus** – perustavoite ei voi ylittää genesis-arvoaan estäen verkko koskaan laskemasta vaikeutta alle alkuperäisten turvallisuusoletusten.
 
 ### 4.6 Lohkon kelvollisuus
 
 PoCX:n lohko on kelvollinen kun se esittää konsensustilan kanssa yhdenmukaisen, varmennettavan tallennusjohdetun todisteen. Validoijat laskevat itsenäisesti uudelleen scoop-valinnan, johtavat odotetun laadun lähetetystä noncesta ja plotin metadatasta, soveltavat Time Bending -muunnoksen ja vahvistavat, että louhija oli oikeutettu forgaamaan lohkon ilmoitettuna aikana.
 
-Erityisesti kelvollinen lohko vaatii: deadline on täyttynyt edellisen lohkon jälkeen; lähetetty laatu vastaa todisteen laskettua laatua; skaalaustaso täyttää verkon minimin; generoinnin allekirjoitus vastaa odotettua arvoa; perustavoite vastaa odotettua arvoa; lohkon allekirjoitus on tehokkaalta allekirjoittajalta; ja coinbase maksaa tehokkaan allekirjoittajan osoitteelle.
+Erityisesti kelvollinen lohko vaatii: deadline on täyttynyt edellisen lohkon jälkeen; lähetetty laatu vastaa todisteen laskettua laatua; skaalaustaso on hyväksytyllä alueella (verkon minimi tai yksi taso sen yläpuolella); generoinnin allekirjoitus vastaa odotettua arvoa; perustavoite vastaa odotettua arvoa; ja lohkon allekirjoitus on tehokkaalta allekirjoittajalta. Coinbasen kohde ei kuulu näihin sääntöihin: oletuksena forgaava solmu maksaa yhden tulosteen tehokkaalle allekirjoittajalle, ja pooli voi sen sijaan määrittää maksunjaon, jonka loppuosa menee tehokkaalle allekirjoittajalle.
 
 ---
 
@@ -261,9 +261,9 @@ Erityisesti kelvollinen lohko vaatii: deadline on täyttynyt edellisen lohkon j�
 
 Forging-delegoinnit mahdollistavat plotin omistajien delegoida lohkon forging-valtuuden luovuttamatta koskaan plottiensa omistajuutta. Tämä mekanismi mahdollistaa poolilouhinnan ja kylmäsäilytysasetelmat säilyttäen PoCX:n turvallisuustakuut.
 
-Poolilouhinnassa plotin omistajat voivat valtuuttaa poolin forgaamaan lohkoja heidän puolestaan. Pooli kokoaa lohkot ja jakaa palkkiot, mutta se ei koskaan saa haltuunsa plotteja itseään. Delegointi on peruutettavissa milloin tahansa, ja plotin omistajat voivat vapaasti poistua poolista tai muuttaa konfiguraatioita ilman uudelleenplottausta.
+Poolilouhinnassa plotin omistajat voivat valtuuttaa poolin forgaamaan lohkoja heidän puolestaan. Pooli kokoaa lohkot ja jakaa palkkiot, mutta se ei koskaan saa haltuunsa plotteja itseään. Delegointi on peruutettavissa, kun se on aktiivinen, ja plotin omistajat voivat vapaasti poistua poolista tai muuttaa konfiguraatioita ilman uudelleenplottausta.
 
-Delegoinnit tukevat myös puhdasta erottelua kylmien ja kuumien avainten välillä. Plottia hallitseva yksityinen avain voi pysyä offline-tilassa, kun taas erillinen forging-avain – tallennettu online-koneelle – tuottaa lohkoja. Forging-avaimen vaarantuminen vaarantaa siksi vain forging-valtuuden, ei omistajuutta. Plotti pysyy turvassa ja delegointi voidaan peruuttaa, sulkien turvallisuusaukon välittömästi.
+Delegoinnit tukevat myös puhdasta erottelua kylmien ja kuumien avainten välillä. Plottia hallitseva yksityinen avain voi pysyä offline-tilassa, kun taas erillinen forging-avain – tallennettu online-koneelle – tuottaa lohkoja. Forging-avaimen vaarantuminen vaarantaa siksi vain forging-valtuuden, ei omistajuutta. Plotti pysyy turvassa ja delegointi voidaan peruuttaa, mikä päättää forging-avaimen valtuuden peruutusviiveen kuluttua.
 
 Forging-delegoinnit tarjoavat siten operatiivista joustavuutta säilyttäen periaatteen, että tallennetun kapasiteetin hallintaa ei koskaan siirretä välittäjille.
 
@@ -279,11 +279,11 @@ Delegointitila ylläpidetään konsensustason rakenteessa rinnakkain UTXO-joukon
 
 ### 5.3 Validointisäännöt
 
-Jokaiselle lohkolle validoijat määrittävät tehokkaan allekirjoittajan – osoitteen, jonka on allekirjoitettava lohko ja vastaanotettava coinbase-palkkio. Tämä allekirjoittaja riippuu yksinomaan delegointitilasta lohkon korkeudessa.
+Jokaiselle lohkolle validoijat määrittävät tehokkaan allekirjoittajan – osoitteen, jonka on allekirjoitettava lohko ja joka oletuksena vastaanottaa coinbase-palkkion. Tämä allekirjoittaja riippuu yksinomaan delegointitilasta lohkon korkeudessa.
 
 Jos delegointia ei ole tai delegointi ei ole vielä täyttänyt aktivointivaihettaan, plotin omistaja pysyy tehokkaana allekirjoittajana. Kun delegointi aktivoituu, delegoidun forging-osoitteen on allekirjoitettava. Peruutuksen aikana forging-osoite jatkaa allekirjoittamista kunnes peruutusviive täyttyy. Vasta sen jälkeen valtuus palautuu plotin omistajalle.
 
-Validoijat pakottavat, että lohkon allekirjoitus on tehokkaan allekirjoittajan tuottama, että coinbase maksaa samalle osoitteelle ja että kaikki siirtymät noudattavat määrättyjä aktivointi- ja peruutusviiveitä. Vain plotin omistaja voi luoda tai peruuttaa delegointeja; forging-avaimet eivät voi muokata tai laajentaa omia käyttöoikeuksiaan.
+Validoijat pakottavat, että lohkon allekirjoitus on tehokkaan allekirjoittajan tuottama ja että kaikki siirtymät noudattavat määrättyjä aktivointi- ja peruutusviiveitä. Coinbasen kohdetta ei valvota konsensuksessa: oletuksena forgaava solmu maksaa yhden tulosteen tehokkaalle allekirjoittajalle, ja valinnainen maksunjako voi luetella lisätulosteita, jolloin mahdollinen loppuosa menee tehokkaalle allekirjoittajalle. Vain plotin omistaja voi luoda tai peruuttaa delegointeja; forging-avaimet eivät voi muokata tai laajentaa omia käyttöoikeuksiaan.
 
 Forging-delegoinnit esittelevät siten joustavan delegoinnin ilman luottamusta. Alla olevan kapasiteetin omistajuus pysyy aina kryptografisesti ankkuroituna plotin omistajaan, kun taas forging-valtuus voidaan delegoida, kierrättää tai peruuttaa operatiivisten tarpeiden mukaan.
 
@@ -310,7 +310,7 @@ Kerroinsarake on ilmaistu suhteessa kovettamattomaan **POC2**-perustasoon. Koska
 
 Louhijat voivat valinnaisesti valmistella plotteja ylittäen nykyisen minimin yhdellä tasolla, mahdollistaen etukäteissuunnittelun ja välttäen välittömät päivitykset verkon siirtyessä seuraavaan epokkiin. Tämä valinnainen askel ei anna lisäetua lohkon todennäköisyyden suhteen – se ainoastaan mahdollistaa sujuvamman operatiivisen siirtymän.
 
-Lohkot, jotka sisältävät todisteita alle korkeudelle vaaditun vähimmäisskaalaustason, katsotaan kelvottomiksi. Validoijat tarkistavat todisteen ilmoitetun skaalaustason nykyistä verkkovaatimusta vasten konsensusvalidoinnin aikana varmistaen, että kaikki osallistuvat louhijat täyttävät kehittyvät turvallisuusodotukset.
+Lohkot, jotka sisältävät todisteita alle korkeudelle vaaditun vähimmäisskaalaustason tai yli yhden tason sen yläpuolella, katsotaan kelvottomiksi. Validoijat tarkistavat todisteen ilmoitetun skaalaustason nykyistä verkkovaatimusta vasten konsensusvalidoinnin aikana varmistaen, että kaikki osallistuvat louhijat täyttävät kehittyvät turvallisuusodotukset.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX erottaa konsensuksen kannalta kriittiset operaatiot resurssivaltaisista lou
 
 ### 7.1 Louhinnan RPC-rajapinta
 
-Louhijat vuorovaikuttavat solmun kanssa minimaalisen RPC-kutsujoukon kautta. get_mining_info-RPC tarjoaa nykyisen lohkon korkeuden, generoinnin allekirjoituksen, perustavoitteen, tavoitedeadlinen ja plotin skaalaustason hyväksyttävän alueen. Näiden tietojen avulla louhijat laskevat kandidaatti-noncet. submit_nonce-RPC mahdollistaa louhijoiden lähettää ehdotetun ratkaisun sisältäen plotin tunnisteen, nonce-indeksin, skaalaustason ja louhijatilin. Solmu evaluoi lähetyksen ja vastaa lasketulla deadlinella jos todiste on kelvollinen.
+Louhijat vuorovaikuttavat solmun kanssa minimaalisen RPC-kutsujoukon kautta. get_mining_info-RPC tarjoaa nykyisen lohkon korkeuden, generoinnin allekirjoituksen, perustavoitteen, tavoitelaadun, ketjun nykyisen kärjen tiivisteen ja plotin skaalaustason hyväksyttävän alueen. Näiden tietojen avulla louhijat laskevat kandidaatti-noncet. submit_nonce-RPC mahdollistaa louhijoiden lähettää ehdotetun ratkaisun sisältäen plotin tunnisteen, nonce-indeksin, skaalaustason ja louhijatilin. Solmu evaluoi lähetyksen ja vastaa lasketulla laadulla ja aikataivutetulla deadlinella jos todiste on kelvollinen.
 
 ### 7.2 Forging-ajastin
 
-Solmu ylläpitää forging-ajastinta, joka seuraa saapuvia lähetyksiä ja säilyttää vain parhaan ratkaisun kullekin lohkokorkeudelle. Lähetetyt noncet jonotetaan sisäänrakennetuilla suojauksilla lähetystulvaa tai palvelunestohyökkäyksiä vastaan. Ajastin odottaa kunnes laskettu deadline täyttyy tai parempi ratkaisu saapuu, jolloin se kokoaa lohkon, allekirjoittaa sen tehokkaalla forging-avaimella ja julkaisee sen verkkoon.
+Solmu ylläpitää forging-ajastinta, joka seuraa saapuvia lähetyksiä ja säilyttää vain parhaan ratkaisun ketjun nykyiselle kärjelle. Lähetetyt noncet jonotetaan sisäänrakennetuilla suojauksilla lähetystulvaa tai palvelunestohyökkäyksiä vastaan. Ajastin odottaa kunnes laskettu deadline täyttyy tai parempi ratkaisu saapuu, jolloin se kokoaa lohkon, allekirjoittaa sen tehokkaalla forging-avaimella ja julkaisee sen verkkoon.
 
 ### 7.3 Puolustava forging
 
@@ -356,7 +356,7 @@ Kapasiteettihyökkäyksiä on myös paljon vaikeampi vuokrata kuin hash-tehohyö
 
 Ajoituksella on kriittisempi rooli Proof of Capacityssä kuin Proof of Workissä. PoW:ssä aikaleimat vaikuttavat ensisijaisesti vaikeuden säätöön; PoC:ssä ne määrittävät onko louhijan deadline täyttynyt ja siten onko lohko oikeutettu forgaamiseen. Deadlinet mitataan suhteessa edellisen lohkon aikaleimaan, mutta solmun paikallista kelloa käytetään arvioimaan onko saapuva lohko liian kaukana tulevaisuudessa. Tästä syystä PoCX pakottaa tiukan aikaleiman toleranssin: lohkot eivät saa poiketa enempää kuin 15 sekuntia solmun paikallisesta kellosta (verrattuna Bitcoinin 2 tunnin ikkunaan). Tämä raja toimii molempiin suuntiin – liian kaukana tulevaisuudessa olevat lohkot hylätään, ja hitailla kelloilla olevat solmut saattavat virheellisesti hylätä kelvollisia saapuvia lohkoja.
 
-Solmujen tulisi siksi synkronoida kellonsa NTP:llä tai vastaavalla aikalähteellä. PoCX välttää tarkoituksella luottamasta verkon sisäisiin aikalähteisiin estääkseen hyökkääjiä manipuloimasta havaittua verkkoaikaa. Solmut seuraavat omaa driftiään ja lähettävät varoituksia jos paikallinen kello alkaa erkaantua viimeaikaisista lohkojen aikaleimoista.
+Solmujen tulisi siksi synkronoida kellonsa NTP:llä tai vastaavalla aikalähteellä. PoCX välttää tarkoituksella luottamasta verkon sisäisiin aikalähteisiin estääkseen hyökkääjiä manipuloimasta havaittua verkkoaikaa. Solmut seuraavat omaa driftiään ja antavat varoituksen, jos paikallinen kello poikkeaa yli 10 sekuntia vertaisten kellojen mediaanista; tämä vertailu on vain ohjeellinen eikä koskaan säädä validoinnissa käytettävää aikaa.
 
 Kellon kiihdyttäminen – nopean paikallisen kellon käyttö forgaamiseen hieman aikaisemmin – tarjoaa vain marginaalisen hyödyn. Sallitun toleranssin puitteissa puolustava forging (Osio 7.3) varmistaa, että louhija paremmalla ratkaisulla julkaisee välittömästi nähdessään huonomman aikaisen lohkon. Nopea kello auttaa louhijaa vain julkaisemaan jo voittavan ratkaisun muutama sekunti aikaisemmin; se ei voi muuntaa huonompaa todistetta voittavaksi.
 

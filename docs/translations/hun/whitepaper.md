@@ -209,17 +209,17 @@ A bizonyíték minden konszenzus-releváns információt beágyaz, amelyre a val
 
 ### 4.2 Generációs Aláírás Lánc
 
-A generációs aláírás biztosítja a biztonságos Proof of Capacity bányászathoz szükséges kiszámíthatatlanságot. Minden blokk az előző blokk aláírásából és aláírójából származtatja a generációs aláírását, biztosítva, hogy a bányászok ne tudjanak előre jelezni jövőbeli kihívásokat vagy előre kiszámítani előnyös plot régiókat:
+A generációs aláírás biztosítja a biztonságos Proof of Capacity bányászathoz szükséges kiszámíthatatlanságot. Minden blokk az előző blokk generációs aláírásából és plot fiókjából származtatja a generációs aláírását, biztosítva, hogy a bányászok ne tudjanak előre jelezni jövőbeli kihívásokat vagy előre kiszámítani előnyös plot régiókat:
 
-`generációsAláírás[n] = SHA256(generációsAláírás[n-1] || bányász_pubkey[n-1])`
+`generációsAláírás[n] = SHA256(generációsAláírás[n-1] || account_id[n-1])`
 
-Ez kriptográfiailag erős, bányász-függő entrópia értékek sorozatát állítja elő. Mivel a bányász publikus kulcsa ismeretlen az előző blokk közzétételéig, egyetlen résztvevő sem tudja előre megjósolni a jövőbeli scoop kiválasztásokat. Ez megakadályozza a szelektív előszámítást vagy stratégiai plotolást, és biztosítja, hogy minden blokk valóban friss bányászati munkát vezet be.
+Ahol az `account_id` az előző blokk bizonyítékában rögzített plot fiók — a plot tulajdonos publikus kulcsának 20 bájtos HASH160-ja, függetlenül bármilyen kovácsolási megbízástól. Ez kriptográfiailag erős, bányász-függő entrópia értékek sorozatát állítja elő. Mivel a bányász publikus kulcsa ismeretlen az előző blokk közzétételéig, egyetlen résztvevő sem tudja előre megjósolni a jövőbeli scoop kiválasztásokat. Ez megakadályozza a szelektív előszámítást vagy stratégiai plotolást, és biztosítja, hogy minden blokk valóban friss bányászati munkát vezet be.
 
 ### 4.3 Kovácsolási Folyamat
 
 A PoCX-ben a bányászat abból áll, hogy a tárolt adatokat a generációs aláírás által teljes mértékben vezérelt bizonyítékká alakítjuk. Bár a folyamat determinisztikus, az aláírás kiszámíthatatlansága biztosítja, hogy a bányászok ne tudjanak előre felkészülni, és ismételten hozzá kell férniük a tárolt plotjaikhoz.
 
-**Kihívás Származtatás (Scoop Kiválasztás):** A bányász az aktuális generációs aláírást a blokk magassággal hash-eli, hogy scoop indexet kapjon a 0–4095 tartományban. Ez az index határozza meg, hogy minden tárolt nonce melyik 64 bájtos szegmense vesz részt a bizonyítékban. Mivel a generációs aláírás az előző blokk aláírójától függ, a scoop kiválasztás csak a blokk közzétételének pillanatában válik ismertté.
+**Kihívás Származtatás (Scoop Kiválasztás):** A bányász az aktuális generációs aláírást a blokk magassággal hash-eli, hogy scoop indexet kapjon a 0–4095 tartományban. Ez az index határozza meg, hogy minden tárolt nonce melyik 64 bájtos szegmense vesz részt a bizonyítékban. Mivel a generációs aláírás az előző blokk plot fiókjától függ, a scoop kiválasztás csak a blokk közzétételének pillanatában válik ismertté.
 
 **Bizonyíték Kiértékelés (Minőség Számítás):** Egy plot minden nonce-ához a bányász lekéri a kiválasztott scoop-ot és a generációs aláírással együtt hash-eli, hogy minőséget kapjon — egy 64 bites értéket, amelynek nagysága meghatározza a bányász versenyképességét. Az alacsonyabb minőség jobb bizonyítéknak felel meg.
 
@@ -245,13 +245,13 @@ A PoCX az alap célérték használatával szabályozza a blokkgyártást, amely
 
 Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
 
-A beállítás két irányadó korlátozást követ: **Fokozatosság** — a blokkonkénti változások korlátozottak (maximum ±20%), az oszcillációk vagy manipuláció elkerülésére; **Megerősítés** — az alap célérték nem haladhatja meg a genezis értékét, megakadályozva, hogy a hálózat valaha is az eredeti biztonsági feltételezések alá csökkentse a nehézséget.
+A beállítás két irányadó korlátozást követ: **Fokozatosság** — a mért időtartam a célérték fele és kétszerese közé van korlátozva, és a blokkonkénti változások korlátozottak (maximum ±20%), az oszcillációk vagy manipuláció elkerülésére; **Megerősítés** — az alap célérték nem haladhatja meg a genezis értékét, megakadályozva, hogy a hálózat valaha is az eredeti biztonsági feltételezések alá csökkentse a nehézséget.
 
 ### 4.6 Blokk Érvényesség
 
 A PoCX-ben egy blokk akkor érvényes, ha a konszenzus állapottal konzisztens, ellenőrizhető tárolásból származó bizonyítékot mutat be. A validátorok függetlenül újraszámolják a scoop kiválasztást, a beküldött nonce-ból és plot metaadatokból származtatják a várt minőséget, alkalmazzák a Time Bending transzformációt, és megerősítik, hogy a bányász jogosult volt a blokk kovácsolására a deklarált időpontban.
 
-Konkrétan, egy érvényes blokk megköveteli: a határidő eltelt a szülő blokk óta; a beküldött minőség megegyezik a bizonyítékhoz számított minőséggel; a skálázási szint megfelel a hálózati minimumnak; a generációs aláírás megegyezik a várt értékkel; az alap célérték megegyezik a várt értékkel; a blokk aláírás az effektív aláírótól származik; és a coinbase az effektív aláíró címére fizet.
+Konkrétan, egy érvényes blokk megköveteli: a határidő eltelt a szülő blokk óta; a beküldött minőség megegyezik a bizonyítékhoz számított minőséggel; a skálázási szint az elfogadott tartományba esik (a hálózati minimum vagy egy szinttel fölötte); a generációs aláírás megegyezik a várt értékkel; az alap célérték megegyezik a várt értékkel; és a blokk aláírás az effektív aláírótól származik. A coinbase célcíme nem része ezeknek a szabályoknak: alapértelmezés szerint a kovácsoló csomópont egyetlen kimenetet fizet az effektív aláírónak, egy pool pedig ehelyett megadhat egy kifizetési felosztást, amelynek maradéka az effektív aláírónak megy.
 
 ---
 
@@ -261,9 +261,9 @@ Konkrétan, egy érvényes blokk megköveteli: a határidő eltelt a szülő blo
 
 A kovácsolási megbízások lehetővé teszik a plot tulajdonosoknak, hogy blokk-kovácsolási jogosultságot delegáljanak anélkül, hogy valaha is lemondanának a plotjaik tulajdonjogáról. Ez a mechanizmus lehetővé teszi a pool bányászatot és a hideg tárolási beállításokat, miközben megőrzi a PoCX biztonsági garanciáit.
 
-Pool bányászatban a plot tulajdonosok felhatalmazhatnak egy pool-t, hogy blokkokat kovácsoljon a nevükben. A pool összeállítja a blokkokat és elosztja a jutalmakat, de soha nem szerez letéteményt a plotok felett. A delegálás bármikor visszavonható, és a plot tulajdonosok szabadon elhagyhatnak egy pool-t vagy változtathatnak konfigurációkon újraplotolás nélkül.
+Pool bányászatban a plot tulajdonosok felhatalmazhatnak egy pool-t, hogy blokkokat kovácsoljon a nevükben. A pool összeállítja a blokkokat és elosztja a jutalmakat, de soha nem szerez letéteményt a plotok felett. A delegálás visszavonható, amint a megbízás aktív, és a plot tulajdonosok szabadon elhagyhatnak egy pool-t vagy változtathatnak konfigurációkon újraplotolás nélkül.
 
-A megbízások támogatják a hideg és forró kulcsok tiszta elválasztását is. A plotot irányító privát kulcs offline maradhat, míg egy külön kovácsolási kulcs — online gépen tárolva — blokkokat produkál. A kovácsolási kulcs kompromittálása ezért csak a kovácsolási jogosultságot kompromittálja, nem a tulajdonjogot. A plot biztonságban marad és a megbízás visszavonható, azonnal bezárva a biztonsági rést.
+A megbízások támogatják a hideg és forró kulcsok tiszta elválasztását is. A plotot irányító privát kulcs offline maradhat, míg egy külön kovácsolási kulcs — online gépen tárolva — blokkokat produkál. A kovácsolási kulcs kompromittálása ezért csak a kovácsolási jogosultságot kompromittálja, nem a tulajdonjogot. A plot biztonságban marad és a megbízás visszavonható, ami a visszavonási késleltetés letelte után megszünteti a kovácsolási kulcs jogosultságát.
 
 A kovácsolási megbízások tehát működési rugalmasságot biztosítanak, miközben fenntartják azt az elvet, hogy a tárolt kapacitás feletti kontroll soha nem adható át közvetítőknek.
 
@@ -279,11 +279,11 @@ A megbízás állapot egy, az UTXO halmazzal párhuzamos konszenzus-réteg struk
 
 ### 5.3 Validációs Szabályok
 
-Minden blokknál a validátorok meghatározzák az effektív aláírót — a címet, amelynek alá kell írnia a blokkot és meg kell kapnia a coinbase jutalmat. Ez az aláíró kizárólag a blokk magasságánál érvényes megbízás állapottól függ.
+Minden blokknál a validátorok meghatározzák az effektív aláírót — a címet, amelynek alá kell írnia a blokkot, és amely alapértelmezés szerint megkapja a coinbase jutalmat. Ez az aláíró kizárólag a blokk magasságánál érvényes megbízás állapottól függ.
 
 Ha nincs megbízás vagy a megbízás még nem fejezte be az aktiválási fázisát, a plot tulajdonos marad az effektív aláíró. Amint a megbízás aktívvá válik, a megbízott kovácsolási címnek kell aláírnia. Visszavonás alatt a kovácsolási cím folytatja az aláírást, amíg a visszavonási késleltetés le nem jár. Csak ezután tér vissza a jogosultság a plot tulajdonoshoz.
 
-A validátorok érvényesítik, hogy a blokk aláírás az effektív aláírótól származik, hogy a coinbase ugyanarra a címre fizet, és hogy minden átmenet követi az előírt aktiválási és visszavonási késleltetéseket. Csak a plot tulajdonos hozhat létre vagy vonhat vissza megbízásokat; a kovácsolási kulcsok nem módosíthatják vagy bővíthetik saját engedélyeiket.
+A validátorok érvényesítik, hogy a blokk aláírás az effektív aláírótól származik, és hogy minden átmenet követi az előírt aktiválási és visszavonási késleltetéseket. A coinbase célcímét a konszenzus nem kényszeríti ki: alapértelmezés szerint a kovácsoló csomópont egyetlen kimenetet fizet az effektív aláírónak, egy opcionális kifizetési felosztás pedig további kimeneteket sorolhat fel, a maradék pedig az effektív aláírónak megy. Csak a plot tulajdonos hozhat létre vagy vonhat vissza megbízásokat; a kovácsolási kulcsok nem módosíthatják vagy bővíthetik saját engedélyeiket.
 
 A kovácsolási megbízások tehát rugalmas delegálást vezetnek be bizalom bevezetése nélkül. Az alapul szolgáló kapacitás feletti tulajdonjog mindig kriptográfiailag horgonyzott marad a plot tulajdonoshoz, míg a kovácsolási jogosultság delegálható, forgatható vagy visszavonható, ahogy a működési igények fejlődnek.
 
@@ -310,7 +310,7 @@ A szorzó oszlop a megerősítetlen **POC2** alapvonalhoz viszonyítva van kifej
 
 A bányászok opcionálisan előkészíthetnek plotokat, amelyek egy szinttel meghaladják az aktuális minimumot, lehetővé téve számukra az előre tervezést és az azonnali frissítések elkerülését, amikor a hálózat a következő korszakba lép. Ez az opcionális lépés nem biztosít további előnyt a blokk valószínűség szempontjából — csupán simább működési átmenetet tesz lehetővé.
 
-A magasságuknál érvényes minimum skálázási szint alatti bizonyítékokat tartalmazó blokkok érvénytelennek tekintendők. A validátorok ellenőrzik a bizonyítékban deklarált skálázási szintet az aktuális hálózati követelményhez képest a konszenzus validáció során, biztosítva, hogy minden résztvevő bányász megfeleljen a fejlődő biztonsági elvárásoknak.
+A magasságuknál érvényes minimum skálázási szint alatti, vagy azt több mint egy szinttel meghaladó bizonyítékokat tartalmazó blokkok érvénytelennek tekintendők. A validátorok ellenőrzik a bizonyítékban deklarált skálázási szintet az aktuális hálózati követelményhez képest a konszenzus validáció során, biztosítva, hogy minden résztvevő bányász megfeleljen a fejlődő biztonsági elvárásoknak.
 
 ---
 
@@ -320,11 +320,11 @@ A PoCX elválasztja a konszenzus-kritikus műveleteket a bányászat erőforrás
 
 ### 7.1 Bányászati RPC Interfész
 
-A bányászok minimális RPC hívásokon keresztül kommunikálnak a csomóponttal. A get_mining_info RPC biztosítja az aktuális blokk magasságot, generációs aláírást, alap célértéket, cél határidőt és az elfogadható plot skálázási szintek tartományát. Ezen információk felhasználásával a bányászok jelölt nonce-okat számítanak. A submit_nonce RPC lehetővé teszi a bányászoknak egy javasolt megoldás beküldését, beleértve a plot azonosítót, nonce indexet, skálázási szintet és bányász fiókot. A csomópont kiértékeli a beküldést és a kiszámított határidővel válaszol, ha a bizonyíték érvényes.
+A bányászok minimális RPC hívásokon keresztül kommunikálnak a csomóponttal. A get_mining_info RPC biztosítja az aktuális blokk magasságot, generációs aláírást, alap célértéket, cél minőséget, az aktuális lánccsúcs hash-ét és az elfogadható plot skálázási szintek tartományát. Ezen információk felhasználásával a bányászok jelölt nonce-okat számítanak. A submit_nonce RPC lehetővé teszi a bányászoknak egy javasolt megoldás beküldését, beleértve a plot azonosítót, nonce indexet, skálázási szintet és bányász fiókot. A csomópont kiértékeli a beküldést, és a kiszámított minőséggel és a time-bended határidővel válaszol, ha a bizonyíték érvényes.
 
 ### 7.2 Kovácsolási Ütemező
 
-A csomópont egy kovácsolási ütemezőt tart fenn, amely nyomon követi a bejövő beküldéseket és minden blokk magasságra csak a legjobb megoldást tartja meg. A beküldött nonce-ok sorba kerülnek beépített védelemmel a beküldési elárasztás vagy szolgáltatásmegtagadási támadások ellen. Az ütemező vár, amíg a kiszámított határidő lejár vagy jobb megoldás érkezik, majd összeállít egy blokkot, aláírja az effektív kovácsolási kulccsal és közzéteszi a hálózatnak.
+A csomópont egy kovácsolási ütemezőt tart fenn, amely nyomon követi a bejövő beküldéseket és csak az aktuális lánccsúcsra vonatkozó legjobb megoldást tartja meg. A beküldött nonce-ok sorba kerülnek beépített védelemmel a beküldési elárasztás vagy szolgáltatásmegtagadási támadások ellen. Az ütemező vár, amíg a kiszámított határidő lejár vagy jobb megoldás érkezik, majd összeállít egy blokkot, aláírja az effektív kovácsolási kulccsal és közzéteszi a hálózatnak.
 
 ### 7.3 Védelmi Kovácsolás
 
@@ -356,7 +356,7 @@ Végül, a kapacitás támadások sokkal nehezebben bérelhetők, mint a hash-te
 
 Az időzítés kritikusabb szerepet játszik a Proof of Capacity-ben, mint a Proof of Work-ben. A PoW-ban az időbélyegek elsősorban a nehézség beállítást befolyásolják; a PoC-ben meghatározzák, hogy a bányász határideje lejárt-e, és így a blokk jogosult-e kovácsolásra. A határidők a szülő blokk időbélyegéhez viszonyítva mérettek, de a csomópont helyi óráját használják annak megítélésére, hogy egy bejövő blokk túl messze van-e a jövőben. Ezért a PoCX szoros időbélyeg tűrést érvényesít: a blokkok nem térhetnek el több mint 15 másodpercet a csomópont helyi órájától (a Bitcoin 2 órás ablakával szemben). Ez a korlát mindkét irányban működik — a túl távoli jövőbeli blokkok elutasításra kerülnek, és a lassú órával rendelkező csomópontok helytelenül elutasíthatják az érvényes bejövő blokkokat.
 
-A csomópontoknak ezért NTP-vel vagy egyenértékű időforrással szinkronizálniuk kell az órájukat. A PoCX szándékosan kerüli a hálózaton belüli időforrásokra támaszkodást, megakadályozva, hogy a támadók manipulálják az észlelt hálózati időt. A csomópontok figyelik saját eltérésüket és figyelmeztetéseket adnak, ha a helyi óra kezd eltérni a legutóbbi blokk időbélyegektől.
+A csomópontoknak ezért NTP-vel vagy egyenértékű időforrással szinkronizálniuk kell az órájukat. A PoCX szándékosan kerüli a hálózaton belüli időforrásokra támaszkodást, megakadályozva, hogy a támadók manipulálják az észlelt hálózati időt. A csomópontok figyelik saját eltérésüket és figyelmeztetést adnak, ha a helyi óra több mint 10 másodperccel eltér a társaik óráinak mediánjától; ez az összehasonlítás csak tájékoztató jellegű, és soha nem állítja át a validációhoz használt időt.
 
 Az óra gyorsítás — gyors helyi óra futtatása a kissé korábbi kovácsoláshoz — csak marginális előnyt biztosít. Az engedélyezett tűrésen belül a védelmi kovácsolás (7.3 szakasz) biztosítja, hogy a jobb megoldással rendelkező bányász azonnal közzéteszi, ha gyengébb korai blokkot lát. A gyors óra csak abban segít a bányásznak, hogy egy már nyerő megoldást néhány másodperccel korábban tegyen közzé; nem tud egy gyengébb bizonyítékot nyerőre alakítani.
 

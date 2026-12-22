@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Tiền tố Địa chỉ** (Base58):
-- PUBKEY_ADDRESS: `85` (địa chỉ bắt đầu với 'P')
-- SCRIPT_ADDRESS: `90` (địa chỉ bắt đầu với 'R')
+- PUBKEY_ADDRESS: `85` (địa chỉ bắt đầu với 'b')
+- SCRIPT_ADDRESS: `90` (địa chỉ bắt đầu với 'd')
 - SECRET_KEY: `128`
 
 **Timing Khối**:
@@ -233,13 +233,14 @@ Halving 3:  1.25000000 BTC  (khối 3150000 - 4199999)
 - **Không có Ủy quyền**: Coinbase trả địa chỉ plot (proof.account_id)
 - **Có Ủy quyền**: Coinbase trả địa chỉ forging (người ký hiệu quả)
 
-**Định dạng Đầu ra**: Chỉ P2WPKH
-- Coinbase phải trả đến địa chỉ bech32 SegWit v0
-- Được tạo từ khóa công khai của người ký hiệu quả
+**Định dạng Đầu ra**: Mặc định là P2WPKH
+- Mặc định: một đầu ra P2WPKH (bech32 SegWit v0) cho người ký hiệu quả
+- Phần chia `coinbase_outputs` tùy chọn (xem `submit_nonce`): các đầu ra được liệt kê được trả trước, phần còn lại thuộc về người ký hiệu quả
+- Không được đồng thuận thực thi: xác thực khối không kiểm tra đích đến của coinbase
 
 **Giải quyết Ủy quyền**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Các cấp độ mở rộng tăng theo **lịch trình mũ** dựa trên khoả
 
 **Quy tắc Xác thực**:
 - Bằng chứng gửi phải có cấp độ mở rộng >= tối thiểu
-- Bằng chứng với mở rộng > target được chấp nhận nhưng không hiệu quả
+- Bằng chứng với mở rộng > target: bị từ chối (`bad-pocx-compression`); phạm vi được chấp nhận là [tối thiểu, target]
 - Bằng chứng dưới tối thiểu: bị từ chối (PoW không đủ)
 
 **Lấy Giới hạn**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoint
 
-**Genesis Checkpoint**: Luôn là khối 0
+**Checkpoint**: Không có (nền tảng Bitcoin Core v31 không có cơ chế checkpoint)
 
-**Checkpoint Bổ sung**: Chưa được cấu hình
-
-**Tương lai**: Checkpoint sẽ được thêm khi mainnet tiến triển
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` và `defaultAssumeValid` hiện chưa được đặt (bằng không) trên mainnet và testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Thư mục Mặc định
 
-**Vị trí**: `.bitcoin/` (giống Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Vị trí**: `.bitcoin-pocx/` (tách biệt với Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` được sử dụng nếu nó đã tồn tại)
 
 ### Nội dung Thư mục
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Dữ liệu khối
 │   ├── blk*.dat        # Tệp khối
 │   ├── rev*.dat        # Dữ liệu undo

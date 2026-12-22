@@ -71,11 +71,11 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 | Unità | Satoshi | Visualizzazione |
 |-------|---------|-----------------|
 | **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1000,00 mBTCX |
-| **µBTCX** | 100 | 1000000,00 µBTCX |
+| **mBTCX** | 100000 | 1.000,00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1.000.000,00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Impostazioni GUI**: Preferenze → Visualizzazione → Unità
+**Impostazioni GUI**: Impostazioni → Opzioni… → Visualizzazione → Unità in cui mostrare gli importi (macOS: Preferenze)
 
 ---
 
@@ -113,7 +113,7 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
    - Mainnet/Testnet: 30 blocchi (~1 ora)
    - Regtest: 4 blocchi (~8 minuti a spaziatura di 120s)
 
-**Fee della transazione**: Default 10× `minRelayFee` (personalizzabile)
+**Fee della transazione**: Fissa a 10× `minRelayFee` nella GUI; gli RPC `create_assignment` / `revoke_assignment` accettano un `fee_rate` opzionale
 
 **Struttura della transazione**:
 - Input: UTXO dall'indirizzo del plot (dimostra la proprietà)
@@ -152,7 +152,7 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 
 **Scopo**: Interrogare lo stato corrente dell'assegnazione per qualsiasi indirizzo di plot.
 
-**Requisiti**: Nessuno (sola lettura, nessun wallet necessario)
+**Requisiti**: Wallet caricato (sola lettura, non servono chiavi private né sblocco). Senza wallet usare `bitcoin-cli get_assignment`.
 
 **Passaggi**:
 1. Selezionare la modalità "Controlla stato assegnazione"
@@ -187,18 +187,18 @@ Attivata all'altezza: 12030
 ```
 REVOKING - Revoca in corso
 Indirizzo di forging: pocx1qforger... (ancora attivo)
-Assegnazione creata all'altezza: 12000
+Assegnazione creata: 12000, attivata: 12030
 Revocata all'altezza: 12300
-Revoca effettiva all'altezza: 13020 (50 blocchi rimanenti)
+La revoca diventa effettiva a: 13020 (50 blocchi rimanenti)
 ```
 
 **Rosso - REVOKED**
 ```
 REVOKED - Assegnazione revocata
 Precedentemente assegnata a: pocx1qforger...
-Assegnazione creata all'altezza: 12000
+Assegnazione creata: 12000, attivata: 12030
 Revocata all'altezza: 12300
-Revoca effettiva all'altezza: 13020
+Revoca effettiva: 13020
 ```
 
 ---
@@ -216,10 +216,9 @@ Revoca effettiva all'altezza: 13020
 
 **Dettagli** (quando si clicca):
 - ID transazione
-- Indirizzo del plot
-- Indirizzo di forging (estratto dall'OP_RETURN)
-- Creata all'altezza
-- Altezza di attivazione
+- Indirizzo del plot dell'assegnazione
+- Indirizzo di forging dell'assegnazione (estratto dall'OP_RETURN)
+- Altezza di attivazione dell'assegnazione ("In attesa di conferma" fino alla conferma)
 - Fee della transazione
 - Timestamp
 
@@ -234,8 +233,7 @@ Revoca effettiva all'altezza: 13020
 
 **Dettagli** (quando si clicca):
 - ID transazione
-- Indirizzo del plot
-- Revocata all'altezza
+- Indirizzo del plot della revoca
 - Altezza effettiva della revoca
 - Fee della transazione
 - Timestamp
@@ -245,7 +243,7 @@ Revoca effettiva all'altezza: 13020
 **Filtri disponibili**:
 - "Tutti" (default, include assegnazioni/revoche)
 - Intervallo di date
-- Intervallo di importi
+- Importo minimo
 - Ricerca per indirizzo
 - Ricerca per ID transazione
 - Ricerca per etichetta (se l'indirizzo è etichettato)
@@ -273,9 +271,9 @@ Revoca effettiva all'altezza: 13020
 - Hash della chiave da 20 byte
 
 **NON supportati**:
-- P2PKH (legacy, che inizia con "1")
-- P2SH (SegWit wrapped, che inizia con "3")
-- P2TR (Taproot, che inizia con "bc1p")
+- P2PKH (legacy, che inizia con "b" su mainnet)
+- P2SH (SegWit wrapped, che inizia con "d" su mainnet)
+- P2TR (Taproot, che inizia con "pocx1p")
 
 **Motivazione**: Le firme dei blocchi PoCX richiedono il formato witness v0 specifico per la validazione della prova.
 
@@ -301,7 +299,7 @@ Revoca effettiva all'altezza: 13020
 - "Nessuna coin disponibile all'indirizzo del plot. Impossibile dimostrare la proprietà."
 - "Impossibile creare transazioni con wallet in sola lettura"
 - "Wallet non disponibile"
-- "Wallet bloccato" (da RPC)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (da RPC)
 
 ---
 
@@ -397,7 +395,12 @@ server=1
 
 ### Problemi comuni
 
-- Or use different plot address owned by wallet
+#### "Cannot create transactions with watch-only wallet"
+
+**Causa**: Il wallet ha importato l'indirizzo senza la chiave privata
+**Soluzione**:
+- Importare la chiave privata tramite l'RPC `importdescriptors` (es. un descriptor `wpkh(<WIF>)`)
+- Oppure usare un altro indirizzo del plot posseduto dal wallet
 
 #### "Esiste già un'assegnazione per questo plot"
 
@@ -407,21 +410,21 @@ server=1
 2. Attendere il ritardo di revoca (720 blocks mainnet/testnet))
 3. Creare la nuova assegnazione
 
-#### "Formato indirizzo non supportato"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Causa**: L'indirizzo non è P2WPKH bech32
 **Soluzione**:
 - Usare indirizzi che iniziano con "pocx1q" (mainnet) o "tpocx1q" (testnet)
 - Generare un nuovo indirizzo se necessario: `getnewaddress "" "bech32"`
 
-#### "Fee della transazione troppo bassa"
+#### "min relay fee not met"
 
 **Causa**: Congestione della mempool della rete o fee troppo bassa per il relay
 **Soluzione**:
 - Aumentare il parametro fee rate
 - Attendere che la mempool si svuoti
 
-#### "Assegnazione non ancora attiva"
+#### "ASSIGNING - Assegnazione in attesa di attivazione"
 
 **Causa**: Il ritardo di attivazione non è ancora trascorso
 **Soluzione**:
@@ -451,7 +454,7 @@ server=1
 2. **Verificare la proprietà dell'indirizzo**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Controllare: "iswatchonly": false, "ismine": true
+   # Controllare: "ismine": true, "solvable": true
    ```
 
 3. **Controllare lo stato dell'assegnazione**:
@@ -482,9 +485,8 @@ server=1
 - Solo il proprietario del plot può creare/revocare assegnazioni
 
 **Backup**:
-- Eseguire backup regolari del wallet (`dumpwallet` o `backupwallet`)
+- Eseguire backup regolari del wallet (`backupwallet`)
 - Memorizzare wallet.dat in una posizione sicura
-- Registrare le frasi di recupero se si usa un wallet HD
 
 ### Delega dell'indirizzo di forging
 

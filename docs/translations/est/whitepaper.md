@@ -209,17 +209,17 @@ Tõestus manustab kogu konsensuse jaoks vajaliku informatsiooni, mida valideerij
 
 ### 4.2 Genereerimisallkirja ahel
 
-Genereerimisallkiri pakub turvaliseks mahtutõestuse kaevandamiseks vajalikku ettearvamatust. Iga plokk tuletab oma genereerimisallkirja eelmise ploki allkirjast ja allkirjastajast, tagades, et kaevandajad ei saa ennustada tulevasi väljakutseid ega eelarvutada soodsaid graafikupiirkondi:
+Genereerimisallkiri pakub turvaliseks mahtutõestuse kaevandamiseks vajalikku ettearvamatust. Iga plokk tuletab oma genereerimisallkirja eelmise ploki genereerimisallkirjast ja graafikukontost, tagades, et kaevandajad ei saa ennustada tulevasi väljakutseid ega eelarvutada soodsaid graafikupiirkondi:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Where `account_id` is the 20-byte HASH160 of the miner\'s public key. See toodab krüptograafiliselt tugevate, kaevandajast sõltuvate entroopia väärtuste jada. Kuna kaevandaja account ID on teadmata kuni eelmise ploki avaldamiseni, ei saa ükski osaleja ennustada tulevasi scoop'i valikuid. See takistab selektiivset eelarvutust või strateegilist graafikukoostamist ja tagab, et iga plokk tutvustab genuiinselt värsket kaevandamistööd.
+Kus `account_id` on eelmise ploki tõestuses salvestatud graafikukonto - graafikuomaniku avaliku võtme 20-baidine HASH160, mis ei sõltu ühestki sepistamisülesandest. See toodab krüptograafiliselt tugevate, kaevandajast sõltuvate entroopia väärtuste jada. Kuna kaevandaja account ID on teadmata kuni eelmise ploki avaldamiseni, ei saa ükski osaleja ennustada tulevasi scoop'i valikuid. See takistab selektiivset eelarvutust või strateegilist graafikukoostamist ja tagab, et iga plokk tutvustab genuiinselt värsket kaevandamistööd.
 
 ### 4.3 Sepistamisprotsess
 
 Kaevandamine PoCX-is seisneb hoiustatud andmete teisendamises tõestuseks, mida juhib täielikult genereerimisallkiri. Kuigi protsess on deterministlik, tagab allkirja ettearvamatatus, et kaevandajad ei saa ette valmistada ja peavad korduvalt oma hoiustatud graafikutele juurde pääsema.
 
-**Väljakutse tuletus (scoop'i valik):** Kaevandaja räsib praeguse genereerimisallkirja ploki kõrgusega, et saada scoop indeks vahemikus 0-4095. See indeks määrab, milline 64-baidine segment igast hoiustatud nonce'ist osaleb tõestuses. Kuna genereerimisallkiri sõltub eelmise ploki allkirjastajast, saab scoop'i valik teatavaks alles ploki avaldamise hetkel.
+**Väljakutse tuletus (scoop'i valik):** Kaevandaja räsib praeguse genereerimisallkirja ploki kõrgusega, et saada scoop indeks vahemikus 0-4095. See indeks määrab, milline 64-baidine segment igast hoiustatud nonce'ist osaleb tõestuses. Kuna genereerimisallkiri sõltub eelmise ploki graafikukontost, saab scoop'i valik teatavaks alles ploki avaldamise hetkel.
 
 **Tõestuse hindamine (kvaliteedi arvutamine):** Iga graafiku nonce'i jaoks hangib kaevandaja valitud scoop'i ja räsib selle koos genereerimisallkirjaga, et saada kvaliteet - 64-bitine väärtus, mille suurus määrab kaevandaja konkurentsivõime. Madalam kvaliteet vastab paremale tõestusele.
 
@@ -245,13 +245,13 @@ PoCX reguleerib plokitootmist kasutades baassihtmärki, pöördraskuse mõõtu. 
 
 Raskus kohandub igal plokil, kasutades hiljutiste plokkide vahel mõõdetud aega võrreldes sihtintervalliga. See sage kohandamine on vajalik, sest hoiustusmahtu saab kiiresti lisada või eemaldada - erinevalt Bitcoin'i räsivõimsusest, mis muutub aeglasemalt.
 
-Kohandamine järgib kahte juhtivat piirangut: **Järkjärgulisus** - iga-ploki muudatused on piiratud (maksimaalselt ±20%), et vältida võnkumisi või manipuleerimist; **Karastamine** - baassihtmärk ei saa ületada oma genesise väärtust, takistades võrgul kunagi alandada raskust alla algsete turvaeelduste.
+Kohandamine järgib kahte juhtivat piirangut: **Järkjärgulisus** - mõõdetud ajavahemik on piiratud vahemikku pool kuni kahekordne sihtväärtus ning iga-ploki muudatused on piiratud (maksimaalselt ±20%), et vältida võnkumisi või manipuleerimist; **Karastamine** - baassihtmärk ei saa ületada oma genesise väärtust, takistades võrgul kunagi alandada raskust alla algsete turvaeelduste.
 
 ### 4.6 Ploki kehtivus
 
 Plokk PoCX-is on kehtiv, kui see esitab verifitseeritava hoiustusest tuletatud tõestuse, mis on kooskõlas konsensuse olekuga. Valideerijad arvutavad sõltumatult ümber scoop'i valiku, tuletavad oodatava kvaliteedi esitatud nonce'ist ja graafiku metaandmetest, rakendavad ajapainde teisendust ja kinnitavad, et kaevandajal oli õigus sepistada plokk deklareeritud ajal.
 
-Konkreetselt nõuab kehtiv plokk: tähtaeg on möödunud alates emaploklist; esitatud kvaliteet vastab tõestuse jaoks arvutatud kvaliteedile; skaleerimistase vastab võrgu miinimumile; genereerimisallkiri vastab oodatavale väärtusele; baassihtmärk vastab oodatavale väärtusele; ploki allkiri tuleb efektiivselt allkirjastajalt; ja coinbase maksab efektiivse allkirjastaja aadressile.
+Konkreetselt nõuab kehtiv plokk: tähtaeg on möödunud alates emaploklist; esitatud kvaliteet vastab tõestuse jaoks arvutatud kvaliteedile; skaleerimistase jääb aktsepteeritud vahemikku (võrgu miinimum või üks tase kõrgem); genereerimisallkiri vastab oodatavale väärtusele; baassihtmärk vastab oodatavale väärtusele; ja ploki allkiri tuleb efektiivselt allkirjastajalt. Coinbase'i sihtkoht ei kuulu nende reeglite hulka: vaikimisi maksab sepistav sõlm ühe väljundi efektiivsele allkirjastajale, kuid bassein võib selle asemel määrata väljamaksete jaotuse, mille ülejääk läheb efektiivsele allkirjastajale.
 
 ---
 
@@ -261,9 +261,9 @@ Konkreetselt nõuab kehtiv plokk: tähtaeg on möödunud alates emaploklist; esi
 
 Sepistamisülesanded võimaldavad graafikuomanikel delegeerida ploki sepistamise volitusi ilma kunagi loobumata oma graafikute omandist. See mehhanism võimaldab basseinikaevandamist ja külma hoiustuse seadistusi, säilitades samal ajal PoCX turvatagatised.
 
-Basseinikaevandamises saavad graafikuomanikud volitada basseini sepistama plokke nende nimel. Bassein koondab plokke ja jagab tasusid, kuid see ei saa kunagi graafikute hooldusõigust. Delegeerimine on igal ajal tühistatav ja graafikuomanikud võivad vabalt basseinidest lahkuda või konfiguratsioone muuta ilma uuesti graafikuid koostamata.
+Basseinikaevandamises saavad graafikuomanikud volitada basseini sepistama plokke nende nimel. Bassein koondab plokke ja jagab tasusid, kuid see ei saa kunagi graafikute hooldusõigust. Delegeerimine on tühistatav, kui ülesanne on aktiivne, ja graafikuomanikud võivad vabalt basseinidest lahkuda või konfiguratsioone muuta ilma uuesti graafikuid koostamata.
 
-Ülesanded toetavad ka puhast eraldust külmade ja kuumade võtmete vahel. Graafikut kontrolliv privaatvõti võib jääda võrguühenduseta, samas kui eraldi sepistamisvõti - hoiustatud võrguühendusega masinas - toodab plokke. Sepistamisvõtme kompromiteerimine ohustab seega ainult sepistamisvolitust, mitte omandit. Graafik jääb turvaliseks ja ülesande saab tühistada, sulgedes turvaaugu kohe.
+Ülesanded toetavad ka puhast eraldust külmade ja kuumade võtmete vahel. Graafikut kontrolliv privaatvõti võib jääda võrguühenduseta, samas kui eraldi sepistamisvõti - hoiustatud võrguühendusega masinas - toodab plokke. Sepistamisvõtme kompromiteerimine ohustab seega ainult sepistamisvolitust, mitte omandit. Graafik jääb turvaliseks ja ülesande saab tühistada, mis lõpetab sepistamisvõtme volituse pärast tühistamise viivituse möödumist.
 
 Sepistamisülesanded pakuvad seega operatiivset paindlikkust, säilitades samal ajal põhimõtte, et kontrolli hoiustatud mahtuvuse üle ei tohi kunagi üle kanda vahendajatele.
 
@@ -279,11 +279,11 @@ Tühistamised lähevad üle pikemasse viivitusperioodi 720 plokist, ligikaudu ü
 
 ### 5.3 Valideerimisreeglid
 
-Iga ploki jaoks määravad valideerijad efektiivse allkirjastaja - aadressi, mis peab allkirjastama ploki ja saama coinbase tasu. See allkirjastaja sõltub ainult ülesande olekust ploki kõrgusel.
+Iga ploki jaoks määravad valideerijad efektiivse allkirjastaja - aadressi, mis peab allkirjastama ploki ja mis vaikimisi saab coinbase tasu. See allkirjastaja sõltub ainult ülesande olekust ploki kõrgusel.
 
 Kui ülesannet pole või ülesanne pole veel lõpetanud oma aktiveerimisfaasi, jääb graafikuomanik efektiivseks allkirjastajaks. Kui ülesanne muutub aktiivseks, peab määratud sepistamise aadress allkirjastama. Tühistamise ajal jätkab sepistamise aadress allkirjastamist, kuni tühistamise viivitus möödub. Alles seejärel naaseb volitus graafikuomanikule.
 
-Valideerijad jõustavad, et ploki allkiri on toodetud efektiivse allkirjastaja poolt, et coinbase maksab samale aadressile ja et kõik üleminekud järgivad ettenähtud aktiveerimise ja tühistamise viivitusi. Ainult graafikuomanik saab luua või tühistada ülesandeid; sepistamisvõtmed ei saa muuta ega pikendada oma õigusi.
+Valideerijad jõustavad, et ploki allkiri on toodetud efektiivse allkirjastaja poolt ja et kõik üleminekud järgivad ettenähtud aktiveerimise ja tühistamise viivitusi. Coinbase'i sihtkohta konsensus ei jõusta: vaikimisi maksab sepistav sõlm ühe väljundi efektiivsele allkirjastajale ning valikuline väljamaksete jaotus võib loetleda täiendavaid väljundeid, kusjuures ülejääk läheb efektiivsele allkirjastajale. Ainult graafikuomanik saab luua või tühistada ülesandeid; sepistamisvõtmed ei saa muuta ega pikendada oma õigusi.
 
 Sepistamisülesanded tutvustavad seega paindlikku delegeerimist ilma usaldust tutvustamata. Aluseks oleva mahtuvuse omand jääb alati krüptograafiliselt ankurdatuks graafikuomanikule, samas kui sepistamisvolitust saab delegeerida, roteerida või tühistada vastavalt operatiivsetele vajadustele.
 
@@ -310,7 +310,7 @@ Kordaja veerg on väljendatud karastamata **POC2** baastaseme suhtes. Kuna karas
 
 Kaevandajad võivad valikuliselt valmistada graafikuid, mis ületavad praegust miinimumi ühe taseme võrra, võimaldades neil planeerida ette ja vältida koheseid uuendusi, kui võrk läheb üle järgmisesse epohhi. See valikuline samm ei anna täiendavat eelist ploki tõenäosuse osas - see lihtsalt võimaldab sujuvamat operatiivset üleminekut.
 
-Plokke, mis sisaldavad tõestusi alla minimaalse skaleerimistaseme oma kõrguse jaoks, peetakse kehtetuteks. Valideerijad kontrollivad tõestuses deklareeritud skaleerimistase praeguse võrgu nõude vastu konsensuse valideerimise ajal, tagades, et kõik osalevad kaevandajad vastavad arenevatele turvaootustele.
+Plokke, mis sisaldavad tõestusi alla minimaalse skaleerimistaseme oma kõrguse jaoks või rohkem kui ühe taseme võrra üle selle, peetakse kehtetuteks. Valideerijad kontrollivad tõestuses deklareeritud skaleerimistase praeguse võrgu nõude vastu konsensuse valideerimise ajal, tagades, et kõik osalevad kaevandajad vastavad arenevatele turvaootustele.
 
 ---
 
@@ -320,11 +320,11 @@ PoCX eraldab konsensuse jaoks kriitilised operatsioonid kaevandamise ressursimah
 
 ### 7.1 Kaevandamise RPC liides
 
-Kaevandajad suhtlevad sõlmega minimaalse RPC kutsete komplekti kaudu. get_mining_info RPC pakub praegust ploki kõrgust, genereerimisallkirja, baassihtmärki, sihttähtaega ja aktsepteeritavat graafikute skaleerimistasemete vahemikku. Seda informatsiooni kasutades arvutavad kaevandajad kandidaat-nonce'e. submit_nonce RPC võimaldab kaevandajatel esitada pakutud lahendust, sealhulgas graafiku identifikaatorit, nonce indeksit, skaleerimistase ja kaevandaja kontot. Sõlm hindab esitust ja vastab arvutatud tähtajaga, kui tõestus on kehtiv.
+Kaevandajad suhtlevad sõlmega minimaalse RPC kutsete komplekti kaudu. get_mining_info RPC pakub praegust ploki kõrgust, genereerimisallkirja, baassihtmärki, sihtkvaliteeti, praeguse ahelatipu räsi ja aktsepteeritavat graafikute skaleerimistasemete vahemikku. Seda informatsiooni kasutades arvutavad kaevandajad kandidaat-nonce'e. submit_nonce RPC võimaldab kaevandajatel esitada pakutud lahendust, sealhulgas graafiku identifikaatorit, nonce indeksit, skaleerimistase ja kaevandaja kontot. Sõlm hindab esitust ja vastab arvutatud kvaliteedi ja ajapaindega tähtajaga, kui tõestus on kehtiv.
 
 ### 7.2 Sepistamise planeerija
 
-Sõlm säilitab sepistamise planeerijat, mis jälgib sissetulevaid esitusi ja säilitab ainult parima lahenduse iga ploki kõrguse jaoks. Esitatud nonce'id seatakse järjekorda sisseehitatud kaitsemeetmetega esitamiste üleujutamise või teenuse tõkestamise rünnakute vastu. Planeerija ootab, kuni arvutatud tähtaeg möödub või parem lahendus saabub, mille järel ta koondab ploki, allkirjastab selle efektiivse sepistamisvõtmega ja avaldab selle võrku.
+Sõlm säilitab sepistamise planeerijat, mis jälgib sissetulevaid esitusi ja säilitab ainult parima lahenduse praeguse ahelatipu jaoks. Esitatud nonce'id seatakse järjekorda sisseehitatud kaitsemeetmetega esitamiste üleujutamise või teenuse tõkestamise rünnakute vastu. Planeerija ootab, kuni arvutatud tähtaeg möödub või parem lahendus saabub, mille järel ta koondab ploki, allkirjastab selle efektiivse sepistamisvõtmega ja avaldab selle võrku.
 
 ### 7.3 Kaitsev sepistamine
 
@@ -356,7 +356,7 @@ Lõpuks on mahtuvuse rünnakuid palju raskem rentida kui räsivõimsuse rünnaku
 
 Ajastus mängib mahtutõestuses kriitilisemat rolli kui tööst tuletatud tõestuses. PoW-s mõjutavad ajatemplid peamiselt raskuse kohandamist; PoC-s määravad need, kas kaevandaja tähtaeg on möödunud ja seega kas plokk on sepistamiseks kõlblik. Tähtaegu mõõdetakse suhtes emaoploki ajatempliga, kuid sõlme kohalikku kella kasutatakse hindamaks, kas sissetulev plokk on liiga kaugel tulevikus. Sel põhjusel jõustab PoCX ranget ajatempli tolerantsi: plokid ei tohi erineda rohkem kui 15 sekundit sõlme kohalikust kellast (võrreldes Bitcoin'i 2-tunnise aknaga). See piir töötab mõlemas suunas - liiga kaugel tulevikus olevad plokid lükatakse tagasi ja aeglaste kelladega sõlmed võivad valesti kehtivaid sissetulevaid plokke tagasi lükata.
 
-Sõlmed peaksid seega sünkroniseerima oma kellasid NTP või samaväärse ajaallika abil. PoCX väldib teadlikult võrgusisestele ajaallika te toetumist, et takistada ründajaid tajutavat võrguaega manipuleerimast. Sõlmed jälgivad oma nihett ja väljutavad hoiatusi, kui kohalik kell hakkab hiljutistest ploki ajatemplitest erinema.
+Sõlmed peaksid seega sünkroniseerima oma kellasid NTP või samaväärse ajaallika abil. PoCX väldib teadlikult võrgusisestele ajaallika te toetumist, et takistada ründajaid tajutavat võrguaega manipuleerimast. Sõlmed jälgivad oma nihet ja väljutavad hoiatuse, kui kohalik kell erineb rohkem kui 10 sekundit oma partnerite kellade mediaanist; see võrdlus on ainult informatiivne ega kohanda kunagi valideerimisel kasutatavat aega.
 
 Kella kiirendamine - kiire kohaliku kella käitamine veidi varem sepistamiseks - annab ainult marginaalset kasu. Lubatud tolerantsi piires tagab kaitsev sepistamine (jaotis 7.3), et parema lahendusega kaevandaja avaldab kohe, nähes kehvemat varast plokki. Kiire kell aitab kaevandajal ainult avaldada juba-võitvat lahendust mõne sekundi võrra varem; see ei saa teisendada kehvemat tõestust võitvaks.
 

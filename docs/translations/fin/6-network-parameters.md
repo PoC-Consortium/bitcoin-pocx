@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Osoite-etuliitteet** (Base58):
-- PUBKEY_ADDRESS: `85` (osoitteet alkavat 'P')
-- SCRIPT_ADDRESS: `90` (osoitteet alkavat 'R')
+- PUBKEY_ADDRESS: `85` (osoitteet alkavat 'b')
+- SCRIPT_ADDRESS: `90` (osoitteet alkavat 'd')
 - SECRET_KEY: `128`
 
 **Lohkoajoitus**:
@@ -233,13 +233,14 @@ Puolittuminen 3:  1.25000000 BTC  (lohkot 3150000 - 4199999)
 - **Ei delegointia**: Coinbase maksaa plotin osoitteelle (proof.account_id)
 - **Delegoinnilla**: Coinbase maksaa forging-osoitteelle (tehokas allekirjoittaja)
 
-**Tulostemuoto**: Vain P2WPKH
-- Coinbasen on maksettava bech32 SegWit v0 -osoitteelle
-- Generoidaan tehokkaan allekirjoittajan julkisesta avaimesta
+**Tulostemuoto**: Oletuksena P2WPKH
+- Oletus: yksi P2WPKH-tuloste (bech32 SegWit v0) tehokkaalle allekirjoittajalle
+- Valinnainen `coinbase_outputs`-jako (katso `submit_nonce`): luetellut tulosteet maksetaan ensin, loppuosa menee tehokkaalle allekirjoittajalle
+- Ei konsensuksen valvoma: lohkon validointi ei tarkista coinbasen kohdetta
 
 **Delegoinnin ratkaisu**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ Skaalaustasot kasvavat **eksponentiaalisella aikataululla** puolittumisvälejen 
 
 **Validointisäännöt**:
 - Lähetettyjen todisteiden skaalaustason on oltava ≥ minimi
-- Todisteet skaalauksella > tavoite hyväksytään mutta ovat tehottomia
+- Todisteet skaalauksella > tavoite: hylätään (`bad-pocx-compression`); hyväksytty alue on [minimi, tavoite]
 - Todisteet alle minimin: hylätään (riittämätön PoW)
 
 **Rajojen haku**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Tarkistuspisteet
 
-**Genesis-tarkistuspiste**: Aina lohko 0
+**Tarkistuspisteet**: Ei ole (Bitcoin Core v31 -pohjassa ei ole tarkistuspistemekanismia)
 
-**Lisätarkistuspisteet**: Ei tällä hetkellä konfiguroitu
-
-**Tulevaisuus**: Tarkistuspisteitä lisätään mainnetin edetessä
+**Vähimmäisketjutyö / Assume-Valid**: `nMinimumChainWork` ja `defaultAssumeValid` ovat tällä hetkellä asettamatta (nolla) mainnetissä ja testnetissä
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Oletushakemisto
 
-**Sijainti**: `.bitcoin/` (sama kuin Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Sijainti**: `.bitcoin-pocx/` (erillään Bitcoin Coresta)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` käytetään, jos se on jo olemassa)
 
 ### Hakemiston sisältö
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Lohkodata
 │   ├── blk*.dat        # Lohkotiedostot
 │   ├── rev*.dat        # Kumoamisdata

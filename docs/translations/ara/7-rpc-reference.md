@@ -21,28 +21,9 @@
 
 ## التكوين
 
-### وضع خادم التعدين
+### RPCs التعدين
 
-**العَلَم**: ``
-
-**الغرض**: يُفعّل وصول RPC للمُعدّنين الخارجيين لاستدعاء RPCs الخاصة بالتعدين
-
-**المتطلبات**:
-- مطلوب لعمل `submit_nonce`
-- مطلوب لظهور حوار تعيين الصياغة في محفظة Qt
-
-**الاستخدام**:
-```bash
-# سطر الأوامر
-./bitcoind
-
-# bitcoin.conf
-```
-
-**اعتبارات الأمان**:
-- لا مصادقة إضافية بخلاف بيانات اعتماد RPC القياسية
-- RPCs التعدين محدودة المعدل بسعة الطابور
-- مصادقة RPC القياسية لا تزال مطلوبة
+`get_mining_info` متاح دائماً عند التجميع مع `ENABLE_POCX=ON`؛ أما `submit_nonce` فيتطلب إضافةً بناءً مُفعّلة فيه المحفظة (`ENABLE_WALLET`). مصادقة RPC القياسية مطلوبة. RPCs التعدين محدودة المعدل بسعة الطابور.
 
 **التنفيذ**: `src/pocx/rpc/mining.cpp`
 
@@ -63,17 +44,26 @@
 **القيم المُرجعة**:
 ```json
 {
+  "blocks": 12344,                           // رقمي، ارتفاع الكتلة الحالي
+  "currentblockweight": 4000,                // رقمي، اختياري (آخر كتلة مُجمّعة)
+  "currentblocktx": 0,                       // رقمي، اختياري (آخر كتلة مُجمّعة)
+  "pooledtx": 3,                             // رقمي، معاملات mempool
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // اسم الشبكة
+  "signet_challenge": "5121...",             // hex، signet فقط
   "generation_signature": "abc123...",       // hex، 64 حرف
   "base_target": 36650387592,                // رقمي
   "height": 12345,                           // رقمي، ارتفاع الكتلة التالية
   "block_hash": "def456...",                 // hex، الكتلة السابقة
   "target_quality": 18446744073709551615,    // uint64_max (جميع الحلول مقبولة)
   "minimum_compression_level": 1,            // رقمي
-  "target_compression_level": 2              // رقمي
+  "target_compression_level": 2,             // رقمي
+  "warnings": []                             // مصفوفة سلاسل (تحذيرات الشبكة وسلسلة الكتل)
 }
 ```
 
 **أوصاف الحقول**:
+- `blocks`، `currentblockweight`، `currentblocktx`، `pooledtx`، `blockmintxfee`، `chain`، `signet_challenge`، `warnings`: حقول العقدة العامة، كما في `getmininginfo` الخاص بـ Bitcoin Core
 - `generation_signature`: إنتروبيا التعدين الحتمية لارتفاع الكتلة هذا
 - `base_target`: الصعوبة الحالية (أعلى = أسهل)
 - `height`: ارتفاع الكتلة الذي يجب أن يستهدفه المُعدّنون
@@ -83,7 +73,7 @@
 - `target_compression_level`: الضغط الموصى به للتعدين الأمثل
 
 **رموز الخطأ**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: العقدة لا تزال تتزامن
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: العقدة تستورد الكتل أو تعيد فهرستها (لا يُطرح أثناء مزامنة الشبكة العادية)
 
 **مثال**:
 ```bash
@@ -107,11 +97,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (بالضبط 40 حرف hex = 20 بايت؛ العنوان غير مقبول)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (بالضبط 40 حرف hex = 20 بايت؛ العنوان غير مقبول)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (مصفوفة، اختياري) - تقسيم مدفوعات المجمع `[{"address": "...", "amount_sat": n}, ...]`؛ الباقي (المكافأة غير المخصصة مع جميع الرسوم) يذهب للمُوقّع الفعال. عند حذفه = مخرج واحد للمُوقّع الفعال
 
 **القيم المُرجعة** (النجاح):
 ```json
@@ -141,9 +132,10 @@ bitcoin-cli get_mining_info
    - الكتلة ستُنشأ تلقائياً عند forge_time
 
 **رموز الخطأ** (تُطرح كـ `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: صيغة غير صالحة (account_id، seed) أو عدم تطابق الارتفاع (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: عدم تطابق توقيع التوليد أو فشل التحقق من الإثبات
-- `RPC_INVALID_ADDRESS_OR_KEY`: لا مفتاح خاص للمُوقّع الفعال
+- `RPC_INVALID_PARAMETER`: صيغة غير صالحة (account_id، seed)، أو عدم تطابق الارتفاع (`"Invalid height: expected X, got Y"`)، أو مستوى ضغط خارج [الأدنى، المستهدف]، أو مدخلة `coinbase_outputs` مشوّهة
+- `RPC_VERIFY_REJECTED`: عدم تطابق تجزئة الكتلة، أو عدم تطابق توقيع التوليد، أو عدم تطابق الهدف الأساسي، أو فشل التحقق من الإثبات
+- `RPC_INVALID_ADDRESS_OR_KEY`: لا مفتاح خاص للمُوقّع الفعال، أو عنوان غير صالح في `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` خارج النطاق في `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: المحفظة التي تحمل مفتاح المُوقّع الفعال مقفلة (افتحها بـ `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: طابور الإرسال ممتلئ
 - `RPC_INTERNAL_ERROR`: فشل تهيئة مجدول PoCX
@@ -155,6 +147,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **مثال**:
 ```bash
@@ -200,7 +194,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -214,7 +209,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -235,6 +231,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**القيم المُرجعة** (عملية معلقة في mempool، تُضاف إلى أي مما سبق):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+يظهر `pending` فقط عند عدم إعطاء `height` ووجود تعيين أو إلغاء غير مؤكد للرسم في mempool. `type` هو `"assignment"` أو `"revocation"`؛ و`forging_address` موجود للتعيين فقط. تبقى جميع الحقول الأخرى معبّرة عن الحالة المؤكدة.
 
 **حالات التعيين**:
 - `UNASSIGNED`: لا تعيين موجود
@@ -299,8 +313,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **رموز الخطأ**:
 - `RPC_WALLET_NOT_FOUND`: لا محفظة متاحة
 - `RPC_WALLET_UNLOCK_NEEDED`: المحفظة مشفرة ومقفلة
-- `RPC_WALLET_ERROR`: فشل إنشاء المعاملة
-- `RPC_INVALID_ADDRESS_OR_KEY`: صيغة عنوان غير صالحة
+- `RPC_WALLET_ERROR`: فشل إنشاء المعاملة (عنوان غير P2WPKH، لا عملات في عنوان الرسم، رصيد غير كافٍ، تقدير الرسوم، التوقيع)
+- `RPC_TRANSACTION_REJECTED`: mempool المحلي رفض المعاملة (مثلاً `plot-not-available-for-assignment`، `assignment-conflict`)؛ تتخلى المحفظة عنها، فتعود عملة الرسم قابلة للإنفاق
+
+مع `-walletbroadcast=0` تُسجَّل المعاملة في المحفظة فقط دون إرسالها، ولا يُجرى أي فحص mempool.
 
 **مثال**:
 ```bash
@@ -345,7 +361,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - المخرج: التغيير يُعاد للمحفظة
 
 **التأثير**:
-- الحالة تنتقل إلى REVOKING فوراً
+- الحالة تنتقل إلى REVOKING بمجرد تأكيد الإلغاء (وحتى ذلك الحين يُبلّغ عنه `get_assignment` كـ `pending`)
 - عنوان الصياغة لا يزال يمكنه الصياغة خلال فترة التأخير
 - يصبح REVOKED بعد `nForgingRevocationDelay` كتلة
 - مالك الرسم يمكنه الصياغة بعد أن يصبح الإلغاء فعالاً
@@ -354,7 +370,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **رموز الخطأ**:
 - `RPC_WALLET_NOT_FOUND`: لا محفظة متاحة
 - `RPC_WALLET_UNLOCK_NEEDED`: المحفظة مشفرة ومقفلة
-- `RPC_WALLET_ERROR`: فشل إنشاء المعاملة
+- `RPC_WALLET_ERROR`: فشل إنشاء المعاملة (عنوان غير P2WPKH، لا عملات في عنوان الرسم، رصيد غير كافٍ، تقدير الرسوم، التوقيع)
+- `RPC_TRANSACTION_REJECTED`: mempool المحلي رفض المعاملة (مثلاً `cannot-revoke-inactive`، `revocation-conflict`)؛ تتخلى المحفظة عنها، فتعود عملة الرسم قابلة للإنفاق
+
+مع `-walletbroadcast=0` تُسجَّل المعاملة في المحفظة فقط دون إرسالها، ولا يُجرى أي فحص mempool.
 
 **مثال**:
 ```bash
@@ -363,7 +382,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **ملاحظات**:
-- تماثل العملية: يمكن الإلغاء حتى لو لم يوجد تعيين نشط
+- لا يمكن إلغاء سوى رسم في حالة ASSIGNED؛ في أي حالة أخرى يفشل الاستدعاء بـ `RPC_TRANSACTION_REJECTED` ويُتخلى عن المعاملة
 - لا يمكن إلغاء الإلغاء بمجرد إرساله
 
 **التنفيذ**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -395,7 +414,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **الحقول المُضافة لـ PoCX**:
-- `time_since_last_block` (رقمي) - الثواني منذ الكتلة السابقة (يحل محل mediantime)
+- `time_since_last_block` (رقمي) - الثواني منذ الكتلة السابقة (يُضاف إلى جانب mediantime)
 - `poc_time` (رقمي) - وقت الصياغة المثني بالثواني
 - `base_target` (رقمي) - الهدف الأساسي لصعوبة PoCX
 - `generation_signature` (سلسلة hex) - توقيع التوليد
@@ -406,11 +425,11 @@ bitcoin-cli getdifficulty
   - `compression` (رقمي) - مستوى المقياس المستخدم
   - `quality` (رقمي) - قيمة الجودة المُدّعاة
 - `pubkey` (سلسلة hex) - المفتاح العام لموقّع الكتلة (33 بايت)
-- `signer_address` (سلسلة) - عنوان موقّع الكتلة
+- `signer_address` (سلسلة، اختياري) - عنوان موقّع الكتلة (موجود فقط إذا كان pubkey صالحاً)
 - `signature` (سلسلة hex) - توقيع الكتلة (65 بايت)
 
 **الحقول المُزالة لـ PoCX**:
-- `mediantime` - مُزال (يحل محله time_since_last_block)
+- `nonce`، `bits`، `target` - مُزالة (خاصة بـ PoW؛ `mediantime` مُحتفظ به)
 
 **مثال**:
 ```bash
@@ -445,7 +464,7 @@ bitcoin-cli getblock <blockhash> 2  # تفصيلي مع تفاصيل المعا�
 - `difficulty` - يستخدم حساب PoCX (قائم على السعة)
 
 **الحقول المُزالة لـ PoCX**:
-- `mediantime` - مُزال
+- `bits`، `target` - مُزالة (خاصة بـ PoW؛ `mediantime` مُحتفظ به)
 
 **مثال**:
 ```bash
@@ -453,6 +472,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **التنفيذ**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**الحقول المُضافة لـ PoCX** (لكل chainstate):
+- `base_target` (رقمي) - الهدف الأساسي لصعوبة PoCX
+- `generation_signature` (سلسلة hex) - توقيع توليد PoCX
+
+**الحقول المُزالة لـ PoCX**:
+- `bits`، `target` - مُزالة (خاصة بـ PoW)
+
+**التنفيذ**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction، listtransactions، listsinceblock
+
+**الحقول المُضافة لـ PoCX**:
+- `pocx_type` (سلسلة، اختياري) - `assignment` أو `revocation` إذا كانت المعاملة تحمل علامة OP_RETURN لـ PoCX؛ غائب في غير ذلك
+
+**التنفيذ**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -493,8 +534,9 @@ RPCs التالية الخاصة بـ PoW **مُعطّلة** في وضع PoCX:
 - **البديل**: استخدم `get_mining_info` (خاص بـ PoCX)
 
 ### generate، generatetoaddress، generatetodescriptor، generateblock
-- **السبب**: تعدين CPU غير قابل للتطبيق على PoCX (يتطلب رسومات مُولّدة مسبقاً)
-- **البديل**: استخدم راسم خارجي + مُعدّن + `submit_nonce`
+- **الحالة**: متاحة كأوامر مخفية (`generatetoaddress` و`generatetodescriptor` و`generateblock` تعمل في regtest للاختبار؛ أما `generate` فمجرد stub يُرجع دائماً `RPC_METHOD_NOT_FOUND`، كما في Bitcoin Core)
+- **ملاحظة**: في وضع PoCX على regtest، تمسح هذه الأوامر بحثاً عن إثباتات PoCX صالحة أثناء التنفيذ
+- **الإنتاج**: استخدم راسم خارجي + مُعدّن + `submit_nonce`
 
 **التنفيذ**: `src/rpc/mining.cpp` (RPCs تُرجع خطأ عند تعريف ENABLE_POCX)
 

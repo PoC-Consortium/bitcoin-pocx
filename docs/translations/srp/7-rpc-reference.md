@@ -44,6 +44,8 @@
 - RPC-ови за рударење су ограничени капацитетом реда чекања
 - Стандардна RPC аутентификација је и даље потребна
 
+`get_mining_info` је увек доступан када се компајлира са `ENABLE_POCX=ON`; `submit_nonce` додатно захтева build са омогућеним новчаником (`ENABLE_WALLET`).
+
 **Имплементација**: `src/pocx/rpc/mining.cpp`
 
 ---
@@ -63,17 +65,26 @@
 **Повратне вредности**:
 ```json
 {
+  "blocks": 12344,                           // нумерички, тренутна висина блока
+  "currentblockweight": 4000,                // нумерички, опционо (последњи састављени блок)
+  "currentblocktx": 0,                       // нумерички, опционо (последњи састављени блок)
+  "pooledtx": 3,                             // нумерички, трансакције у mempool-у
+  "blockmintxfee": 0.00000001,               // BTCX/kvB
+  "chain": "main",                           // име мреже
+  "signet_challenge": "5121...",             // хекс, само signet
   "generation_signature": "abc123...",       // хекс, 64 карактера
   "base_target": 36650387592,                // нумерички
   "height": 12345,                           // нумерички, висина следећег блока
   "block_hash": "def456...",                 // хекс, претходни блок
   "target_quality": 18446744073709551615,    // uint64_max (сва решења прихваћена)
   "minimum_compression_level": 1,            // нумерички
-  "target_compression_level": 2              // нумерички
+  "target_compression_level": 2,             // нумерички
+  "warnings": []                             // низ стрингова (упозорења мреже и блокчејна)
 }
 ```
 
 **Описи поља**:
+- `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Општа поља чвора, као у `getmininginfo` Bitcoin Core-а
 - `generation_signature`: Детерминистичка ентропија рударења за ову висину блока
 - `base_target`: Тренутна тежина (виша = лакше)
 - `height`: Висина блока коју рудари треба да циљају
@@ -83,7 +94,7 @@
 - `target_compression_level`: Препоручена компресија за оптимално рударење
 
 **Кодови грешака**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Чвор се још увек синхронизује
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Чвор увози или реиндексира блокове (не јавља се током нормалне синхронизације са мрежом)
 
 **Пример**:
 ```bash
@@ -106,11 +117,12 @@ bitcoin-cli get_mining_info
 2. `height` (numeric, required) - Block height
 3. `generation_signature` (string hex, required) - Generation signature (64 characters)
 4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string, required) - Account ID (тачно 40 хекс карактера = 20 бајтова; адреса се не прихвата)
-6. `seed` (string, required) - Plot seed (64 hex characters = 32 bytes)
+5. `account_id` (string hex, required) - Account ID (тачно 40 хекс карактера = 20 бајтова; адреса се не прихвата)
+6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
 7. `nonce` (numeric, required) - Mining nonce
 8. `compression` (numeric, required) - Compression level used (1-6)
 9. `raw_quality` (numeric, required) - Raw quality from proof validation
+10. `coinbase_outputs` (низ, опционо) - Подела исплате пула `[{"address": "...", "amount_sat": n}, ...]`; остатак (нерасподељена награда плус све накнаде) иде ефективном потписнику. Изостављено = један излаз ефективном потписнику
 
 **Повратне вредности** (успех):
 ```json
@@ -140,9 +152,10 @@ bitcoin-cli get_mining_info
    - Блок ће бити аутоматски креиран у forge_time
 
 **Кодови грешака** (бацају се као `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Неважећи формат (account_id, seed) или неподударање висине (`"Invalid height: expected X, got Y"`)
-- `RPC_VERIFY_REJECTED`: Неподударање генерацијског потписа или неуспела валидација доказа
-- `RPC_INVALID_ADDRESS_OR_KEY`: Нема приватног кључа за ефективног потписника
+- `RPC_INVALID_PARAMETER`: Неважећи формат (account_id, seed), неподударање висине (`"Invalid height: expected X, got Y"`), ниво компресије изван [минимум, target] или неисправан унос у `coinbase_outputs`
+- `RPC_VERIFY_REJECTED`: Неподударање хеша блока, неподударање генерацијског потписа, неподударање базног циља или неуспела валидација доказа
+- `RPC_INVALID_ADDRESS_OR_KEY`: Нема приватног кључа за ефективног потписника, или неважећа адреса у `coinbase_outputs`
+- `RPC_TYPE_ERROR`: `amount_sat` изван опсега у `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Новчаник који држи кључ ефективног потписника је закључан (откључајте са `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Ред чекања за слање је пун
 - `RPC_INTERNAL_ERROR`: Неуспела иницијализација PoCX планера
@@ -154,6 +167,8 @@ bitcoin-cli get_mining_info
 - `-100`: VALIDATION_ERROR_GENERATION_SIGNATURE_PARSE
 - `-101`: VALIDATION_ERROR_GENERATION_SIGNATURE_DECODE
 - `-106`: VALIDATION_ERROR_QUALITY_CALCULATION
+- `-107`: VALIDATION_ERROR_QUALITY_MISMATCH
+- `-108`: VALIDATION_ERROR_COMPRESSION_OUT_OF_RANGE
 
 **Пример**:
 ```bash
@@ -199,7 +214,8 @@ bitcoin-cli submit_nonce \
   "plot_address": "pocx1qplot...",
   "height": 12345,
   "has_assignment": false,
-  "state": "UNASSIGNED"
+  "state": "UNASSIGNED",
+  "forging_address": ""
 }
 ```
 
@@ -213,7 +229,8 @@ bitcoin-cli submit_nonce \
   "forging_address": "pocx1qforger...",
   "assignment_txid": "abc123...",
   "assignment_height": 12000,
-  "activation_height": 12030
+  "activation_height": 12030,
+  "revoked": false
 }
 ```
 
@@ -234,6 +251,24 @@ bitcoin-cli submit_nonce \
   "revocation_effective_height": 13020
 }
 ```
+
+**Повратне вредности** (операција на чекању у mempool-у, додаје се било ком од горенаведених):
+```json
+{
+  "plot_address": "pocx1qplot...",
+  "height": 12345,
+  "has_assignment": false,
+  "state": "UNASSIGNED",
+  "forging_address": "",
+  "pending": {
+    "type": "assignment",
+    "txid": "abc123...",
+    "forging_address": "pocx1qforger..."
+  }
+}
+```
+
+`pending` се појављује само када `height` није задат, а mempool садржи непотврђено додељивање или опозив за плот. `type` је `"assignment"` или `"revocation"`; `forging_address` је присутан само за додељивање. Сва остала поља остају потврђени приказ.
 
 **Стања додељивања**:
 - `UNASSIGNED`: Нема додељивања
@@ -298,8 +333,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Кодови грешака**:
 - `RPC_WALLET_NOT_FOUND`: Новчаник није доступан
 - `RPC_WALLET_UNLOCK_NEEDED`: Новчаник шифрован и закључан
-- `RPC_WALLET_ERROR`: Неуспело креирање трансакције
-- `RPC_INVALID_ADDRESS_OR_KEY`: Неважећи формат адресе
+- `RPC_WALLET_ERROR`: Неуспело креирање трансакције (адреса која није P2WPKH, нема монета на адреси плота, недовољно средстава, процена накнаде, потписивање)
+- `RPC_TRANSACTION_REJECTED`: Локални mempool је одбио трансакцију (нпр. `plot-not-available-for-assignment`, `assignment-conflict`); новчаник је напушта, тако да је монета плота поново потрошива
+
+Са `-walletbroadcast=0` трансакција се само бележи у новчанику, не шаље се, и не врши се провера mempool-а.
 
 **Пример**:
 ```bash
@@ -344,7 +381,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Излаз: Кусур враћен новчанику
 
 **Ефекат**:
-- Стање одмах прелази у REVOKING
+- Стање прелази у REVOKING када се опозив потврди (до тада га `get_assignment` пријављује као `pending`)
 - Адреса ковања може још увек ковати током периода кашњења
 - Постаје REVOKED након `nForgingRevocationDelay` блокова
 - Власник плота може ковати након ефективног опозива
@@ -353,7 +390,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Кодови грешака**:
 - `RPC_WALLET_NOT_FOUND`: Новчаник није доступан
 - `RPC_WALLET_UNLOCK_NEEDED`: Новчаник шифрован и закључан
-- `RPC_WALLET_ERROR`: Неуспело креирање трансакције
+- `RPC_WALLET_ERROR`: Неуспело креирање трансакције (адреса која није P2WPKH, нема монета на адреси плота, недовољно средстава, процена накнаде, потписивање)
+- `RPC_TRANSACTION_REJECTED`: Локални mempool је одбио трансакцију (нпр. `cannot-revoke-inactive`, `revocation-conflict`); новчаник је напушта, тако да је монета плота поново потрошива
+
+Са `-walletbroadcast=0` трансакција се само бележи у новчанику, не шаље се, и не врши се провера mempool-а.
 
 **Пример**:
 ```bash
@@ -362,7 +402,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Напомене**:
-- Идемпотентно: може опозвати чак и ако нема активног додељивања
+- Само ASSIGNED плот се може опозвати; у сваком другом стању позив не успева са `RPC_TRANSACTION_REJECTED` и трансакција се напушта
 - Не може отказати опозив када је послат
 
 **Имплементација**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -394,7 +434,7 @@ bitcoin-cli getdifficulty
 ### getblockheader
 
 **PoCX додата поља**:
-- `time_since_last_block` (нумерички) - Секунди од претходног блока (замењује mediantime)
+- `time_since_last_block` (нумерички) - Секунди од претходног блока (додато уз mediantime)
 - `poc_time` (нумерички) - Време ковања савијено временом у секундама
 - `base_target` (нумерички) - PoCX базни циљ тежине
 - `generation_signature` (стринг хекс) - Генерацијски потпис
@@ -405,11 +445,11 @@ bitcoin-cli getdifficulty
   - `compression` (нумерички) - Коришћени ниво скалирања
   - `quality` (нумерички) - Пријављена вредност квалитета
 - `pubkey` (стринг хекс) - Јавни кључ потписника блока (33 бајта)
-- `signer_address` (стринг) - Адреса потписника блока
+- `signer_address` (стринг, опционо) - Адреса потписника блока (присутна само ако је pubkey важећи)
 - `signature` (стринг хекс) - Потпис блока (65 бајтова)
 
 **PoCX уклоњена поља**:
-- `mediantime` - Уклоњено (замењено са time_since_last_block)
+- `nonce`, `bits`, `target` - Уклоњено (PoW-специфично; `mediantime` је задржан)
 
 **Пример**:
 ```bash
@@ -444,7 +484,7 @@ bitcoin-cli getblock <blockhash> 2  # опширно са детаљима tx
 - `difficulty` - Користи PoCX израчунавање (засновано на капацитету)
 
 **PoCX уклоњена поља**:
-- `mediantime` - Уклоњено
+- `bits`, `target` - Уклоњено (PoW-специфично; `mediantime` је задржан)
 
 **Пример**:
 ```bash
@@ -452,6 +492,28 @@ bitcoin-cli getblockchaininfo
 ```
 
 **Имплементација**: `src/rpc/blockchain.cpp`
+
+---
+
+### getchainstates
+
+**PoCX додата поља** (по chainstate-у):
+- `base_target` (нумерички) - PoCX базни циљ тежине
+- `generation_signature` (стринг хекс) - PoCX генерацијски потпис
+
+**PoCX уклоњена поља**:
+- `bits`, `target` - Уклоњено (PoW-специфично)
+
+**Имплементација**: `src/rpc/blockchain.cpp`
+
+---
+
+### gettransaction, listtransactions, listsinceblock
+
+**PoCX додата поља**:
+- `pocx_type` (стринг, опционо) - `assignment` или `revocation` ако трансакција носи PoCX OP_RETURN маркер; иначе изостаје
+
+**Имплементација**: `src/wallet/rpc/transactions.cpp`
 
 ---
 
@@ -492,7 +554,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **Алтернатива**: Користите `get_mining_info` (PoCX-специфично)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available as hidden commands (functional in regtest for testing)
+- **Статус**: Доступне као скривене команде (`generatetoaddress`, `generatetodescriptor`, `generateblock` функционалне у regtest-у за тестирање; `generate` је stub који увек враћа `RPC_METHOD_NOT_FOUND`, као у Bitcoin Core-у)
 - **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
 - **Production**: Use external plotter + miner + `submit_nonce`
 

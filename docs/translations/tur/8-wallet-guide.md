@@ -66,11 +66,11 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 | Birim | Satoshi | Görüntüleme |
 |-------|---------|-------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
-| **mBTCX** | 100000 | 1000.00 mBTCX |
-| **µBTCX** | 100 | 1000000.00 µBTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI Ayarları**: Tercihler → Görüntüleme → Birim
+**GUI Ayarları**: Ayarlar → Seçenekler… → Görüntüleme → Tutarların gösterileceği birim (macOS: Tercihler)
 
 ---
 
@@ -108,7 +108,7 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
    - Mainnet/Testnet: 30 blok (~1 saat)
    - Regtest: 4 blok (~8 dakika 120s aralıkta)
 
-**İşlem Ücreti**: Varsayılan 10× `minRelayFee` (özelleştirilebilir)
+**İşlem Ücreti**: GUI'de 10× `minRelayFee` olarak sabittir; `create_assignment` / `revoke_assignment` RPC'leri isteğe bağlı bir `fee_rate` kabul eder
 
 **İşlem Yapısı**:
 - Giriş: Plot adresinden UTXO (sahipliği kanıtlar)
@@ -147,7 +147,7 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 
 **Amaç**: Herhangi bir plot adresi için mevcut atama durumunu sorgula.
 
-**Gereksinimler**: Yok (salt okunur, cüzdan gerekmez)
+**Gereksinimler**: Yüklü bir cüzdan (salt okunur, özel anahtar veya kilit açma gerekmez). Cüzdan olmadan `bitcoin-cli get_assignment` kullanın.
 
 **Adımlar**:
 1. "Atama Durumunu Kontrol Et" modunu seç
@@ -182,18 +182,18 @@ Aktivasyon yüksekliği: 12030
 ```
 İPTAL EDİLİYOR - İptal bekleniyor
 Dövme Adresi: pocx1qforger... (hala aktif)
-Atama oluşturma yüksekliği: 12000
+Atama oluşturma: 12000, aktivasyon: 12030
 İptal yüksekliği: 12300
-İptal geçerlilik yüksekliği: 13020 (50 blok kaldı)
+İptalin geçerli olacağı yükseklik: 13020 (50 blok kaldı)
 ```
 
 **Kırmızı - REVOKED (İPTAL EDİLMİŞ)**
 ```
 İPTAL EDİLMİŞ - Atama iptal edildi
 Daha önce atanmış: pocx1qforger...
-Atama oluşturma yüksekliği: 12000
+Atama oluşturma: 12000, aktivasyon: 12030
 İptal yüksekliği: 12300
-İptal geçerlilik yüksekliği: 13020
+İptal geçerliliği: 13020
 ```
 
 ---
@@ -211,10 +211,9 @@ Atama oluşturma yüksekliği: 12000
 
 **Detaylar** (tıklandığında):
 - İşlem kimliği
-- Plot adresi
-- Dövme adresi (OP_RETURN'dan ayrıştırılmış)
-- Oluşturma yüksekliği
-- Aktivasyon yüksekliği
+- Atama plot adresi
+- Atama dövme adresi (OP_RETURN'dan ayrıştırılmış)
+- Atama aktivasyon yüksekliği (onaylanana kadar "Pending confirmation")
 - İşlem ücreti
 - Zaman damgası
 
@@ -229,8 +228,7 @@ Atama oluşturma yüksekliği: 12000
 
 **Detaylar** (tıklandığında):
 - İşlem kimliği
-- Plot adresi
-- İptal yüksekliği
+- İptal plot adresi
 - İptal geçerlilik yüksekliği
 - İşlem ücreti
 - Zaman damgası
@@ -240,7 +238,7 @@ Atama oluşturma yüksekliği: 12000
 **Mevcut Filtreler**:
 - "Tümü" (varsayılan, atamaları/iptalleri içerir)
 - Tarih aralığı
-- Miktar aralığı
+- Minimum miktar
 - Adrese göre ara
 - İşlem kimliğine göre ara
 - Etikete göre ara (adres etiketliyse)
@@ -268,9 +266,9 @@ Atama oluşturma yüksekliği: 12000
 - 20 baytlık anahtar hash'i
 
 **DESTEKLENMİYOR**:
-- P2PKH (eski, "1" ile başlar)
-- P2SH (sarılmış SegWit, "3" ile başlar)
-- P2TR (Taproot, "bc1p" ile başlar)
+- P2PKH (eski, mainnet'te "b" ile başlar)
+- P2SH (sarılmış SegWit, mainnet'te "d" ile başlar)
+- P2TR (Taproot, "pocx1p" ile başlar)
 
 **Gerekçe**: PoCX blok imzaları, kanıt doğrulaması için belirli witness v0 formatı gerektirir.
 
@@ -296,7 +294,7 @@ Atama oluşturma yüksekliği: 12000
 - "Plot adresinde coin yok. Sahiplik kanıtlanamıyor."
 - "Salt izleme cüzdanıyla işlem oluşturulamaz"
 - "Cüzdan mevcut değil"
-- "Cüzdan kilitli" (RPC'den)
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC'den)
 
 ---
 
@@ -396,7 +394,7 @@ server=1
 
 **Neden**: Cüzdan adresin sahibi değil
 **Çözüm**:
-- `importprivkey` RPC ile özel anahtarı içe aktar
+- `importdescriptors` RPC ile özel anahtarı içe aktar (örn. bir `wpkh(<WIF>)` tanımlayıcısı)
 - Veya cüzdana ait farklı plot adresi kullan
 
 #### "Bu plot için zaten atama mevcut"
@@ -407,21 +405,21 @@ server=1
 2. İptal gecikmesini bekle (testnet'te 720 blok)
 3. Yeni atama oluştur
 
-#### "Adres formatı desteklenmiyor"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Neden**: Adres P2WPKH bech32 değil
 **Çözüm**:
 - "pocx1q" (mainnet) veya "tpocx1q" (testnet) ile başlayan adresler kullan
 - Gerekirse yeni adres oluştur: `getnewaddress "" "bech32"`
 
-#### "İşlem ücreti çok düşük"
+#### "min relay fee not met"
 
 **Neden**: Ağ mempool tıkanıklığı veya iletim için ücret çok düşük
 **Çözüm**:
 - Ücret oranı parametresini artır
 - Mempool temizlenmesini bekle
 
-#### "Atama henüz aktif değil"
+#### "ATANIYOR - Atama aktivasyonu bekleniyor"
 
 **Neden**: Aktivasyon gecikmesi henüz geçmedi
 **Çözüm**:
@@ -456,7 +454,7 @@ server=1
 2. **Adres Sahipliğini Doğrula**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
-   # Kontrol: "iswatchonly": false, "ismine": true
+   # Kontrol: "ismine": true, "solvable": true
    ```
 
 3. **Atama Durumunu Kontrol Et**:
@@ -487,9 +485,8 @@ server=1
 - Yalnızca plot sahibi atama oluşturabilir/iptal edebilir
 
 **Yedekleme**:
-- Cüzdanı düzenli olarak yedekleyin (`dumpwallet` veya `backupwallet`)
+- Cüzdanı düzenli olarak yedekleyin (`backupwallet`)
 - wallet.dat'ı güvenli konumda saklayın
-- HD cüzdan kullanılıyorsa kurtarma ifadelerini kaydedin
 
 ### Dövme Adresi Devri
 

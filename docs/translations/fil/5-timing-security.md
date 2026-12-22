@@ -142,9 +142,9 @@ Kapag may ibang miner na nag-publish ng block sa parehong taas na minumina mo:
 1. **Pagtukoy**: Natukoy ng iyong node ang kompetisyon sa parehong taas
 2. **Validation**: Kinukuha at vine-validate ang kalidad ng nakikipagkumpitensyang block
 3. **Paghahambing**: Sinusuri kung mas mabuti ang iyong kalidad
-4. **Tugon**: Kung mas mabuti, agad na i-forge ang iyong block
+4. **Tugon**: Kung mas mabuti, tinatanggihan nang lokal ang nakikipagkumpitensyang block (`pocx-defensive-forge`, walang parusa sa peer) at agad na fino-forge ang iyong block
 
-**Resulta:** Natatanggap ng network ang parehong block at pinipili ang may mas mahusay na kalidad sa pamamagitan ng standard fork resolution.
+**Resulta:** Natatanggap ng iba pang bahagi ng network ang parehong block at pinipili ang may mas mahusay na kalidad sa pamamagitan ng standard fork resolution.
 
 ### Paano Ito Gumagana
 
@@ -157,9 +157,11 @@ Oras 150s: Miner B (orasan +10s) nag-forge na may quality 1000
 Oras 150s: Nakatanggap ang iyong node ng block ni Miner B
            → Natukoy: parehong taas, quality 1000
            → Mayroon ka: quality 800 (mas mabuti!)
-           → Aksyon: Mag-forge kaagad na may tamang timestamp (150s)
+           → Aksyon: Tanggihan nang lokal ang block ni Miner B, mag-forge kaagad
+           → Ang block timestamp ay iniuusad ng natitirang deadline upang
+             pumasa ang deadline check (dapat manatili sa loob ng 15s tolerance)
 
-Oras 152s: Vine-validate ng network ang parehong block
+Oras 152s: Vine-validate ng ibang mga node ang parehong block
            → Parehong valid (sa loob ng 15s tolerance)
            → Panalo ang Quality 800 (mas mababa = mas mabuti)
            → Ang iyong block ang nagiging chain tip
@@ -215,7 +217,7 @@ Ang iyong mining height 100, nag-publish ang kalaban ng block 99
 **Paggamit ng Mapagkukunan:** Minimal
 - ~20 linya ng core logic
 - Ginagamit ulit ang kasalukuyang validation infrastructure
-- Isang lock acquisition
+- Dalawang maikling mutex acquisition
 
 **Compatibility:** Buo
 - Walang mga pagbabago sa consensus rule
@@ -365,7 +367,7 @@ Ang isang node na **>15s huli** ay katastropiko:
 - Sinasadyang iwasan ng PoCX ang pag-asa sa mga network-internal time source
 - Ang system clock ay mas mapagkakatiwalaan kaysa sa peer consensus
 - Dapat mag-synchronize ang mga operator gamit ang NTP o katumbas na external time source
-- Sinusubaybayan ng mga node ang kanilang sariling drift at naglalabas ng mga babala kung ang lokal na orasan ay lumilihis mula sa mga kamakailang block timestamp
+- Sinusubaybayan ng mga node ang kanilang sariling drift at naglalabas ng mga babala kung ang lokal na orasan ay lumilihis nang higit sa 10 segundo mula sa median time offset na iniuulat ng mga outbound peer (babala lamang, hindi kailanman inaayos ang orasan)
 
 ---
 
@@ -376,7 +378,7 @@ Ang isang node na **>15s huli** ay katastropiko:
 - Future tolerance constant: `src/chain.h`
 - Warning threshold: `src/node/timeoffsets.h`
 - Time offset monitoring: `src/node/timeoffsets.cpp`
-- Defensive forging: `src/pocx/mining/scheduler.cpp`
+- Defensive forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Mga Kaugnay na Dokumentasyon**:
 - Time Bending algorithm: [Kabanata 3: Consensus at Mining](3-consensus-and-mining.md#time-bending-calculation)

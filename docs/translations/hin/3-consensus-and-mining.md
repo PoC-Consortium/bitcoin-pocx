@@ -104,7 +104,7 @@ Base target कठिनाई का विलोम है - उच्च म�
 - हाल के base targets के मूविंग एवरेज का उपयोग
 - अत्यधिक कठिनाई स्विंग रोकने के लिए क्लैंप
 
-**कार्यान्वयन:** `src/consensus/params.h`, ब्लॉक निर्माण में कठिनाई समायोजन
+**कार्यान्वयन:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (ब्लॉक इंडेक्स प्रविष्टि बनाते समय `src/node/blockstorage.cpp` में गणना की जाती है और `CBlockIndex::nNextBaseTarget` के रूप में कैश की जाती है); विंडो आकार `src/consensus/params.h` में
 
 ### स्केलिंग स्तर
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - Plot निर्माण और लुकअप लागत के बीच सुरक्षा मार्जिन बनाए रखता है
 - अधिकतम स्केलिंग स्तर: 255
 
-**कार्यान्वयन:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**कार्यान्वयन:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+केवल PoCX-विशिष्ट फ़ील्ड दिखाए गए हैं। प्रतिक्रिया में मानक `getmininginfo` फ़ील्ड भी होते हैं: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings`, और वैकल्पिक रूप से `currentblockweight`, `currentblocktx`, `signet_challenge`।
+
 **कार्यान्वयन:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **नोट्स:**
-- प्रतिक्रिया जनरेशन के दौरान कोई लॉक नहीं रखे जाते
-- संदर्भ अधिग्रहण आंतरिक रूप से `cs_main` को संभालता है
-- `block_hash` संदर्भ के लिए शामिल लेकिन सत्यापन में उपयोग नहीं
+- कॉल की पूरी अवधि के दौरान `cs_main` रखा जाता है
+- `target_quality` हमेशा uint64 का अधिकतम मान होता है (अप्रयुक्त)
+- `block_hash` टिप हैश है; इसे `submit_nonce` में वापस भेजना आवश्यक है और यही staleness संकेतक है
 
 ### 2. बाहरी माइनिंग
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **Plot फ़ाइल प्रारूप:**
 - POC2 प्रारूप (Burstcoin) पर आधारित
 - सुरक्षा सुधार और स्केलेबिलिटी संवर्द्धन के साथ
-- `CLAUDE.md` में एट्रिब्यूशन देखें
 
 **माइनर कार्यान्वयन:** बाहरी (जैसे, Scavenger पर आधारित)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **पैरामीटर:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (वैकल्पिक)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (वैकल्पिक)
 ```
+
+- `raw_quality` केवल सूचनात्मक है: नोड गुणवत्ता की पुनर्गणना करता है और सबमिट किए गए मान का उपयोग नहीं करता
+- `coinbase_outputs` एक वैकल्पिक पूल भुगतान विभाजन है, `{address, amount_sat}` की एक array
+
+**परिणाम:** `{ "raw_quality": ..., "poc_time": ... }` (गणना की गई गुणवत्ता और सेकंड में Time Bended फोर्ज समय)
 
 **सत्यापन प्रवाह (अनुकूलित क्रम):**
 
@@ -208,6 +215,9 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // ऊंचाई जांच
 if (height != context.height) reject;
 
+// ब्लॉक हैश जांच
+if (block_hash != context.block_hash) reject;
+
 // Generation signature जांच
 if (submitted_gen_sig != context.generation_signature) reject;
 ```
@@ -215,13 +225,17 @@ if (submitted_gen_sig != context.generation_signature) reject;
 #### चरण 4: वॉलेट सत्यापन
 ```cpp
 // प्रभावी हस्ताक्षरकर्ता निर्धारित करें (असाइनमेंट पर विचार करते हुए)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// जांचें कि नोड के पास प्रभावी हस्ताक्षरकर्ता के लिए निजी कुंजी है
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// प्रभावी हस्ताक्षरकर्ता की निजी कुंजी के लिए प्रत्येक लोड किए गए वॉलेट की जांच करें
+// haveAccountKey() Available, Locked या Absent लौटाता है
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**असाइनमेंट समर्थन:** Plot मालिक दूसरे पते को फोर्जिंग अधिकार असाइन कर सकता है। वॉलेट के पास प्रभावी हस्ताक्षरकर्ता के लिए कुंजी होनी चाहिए, जरूरी नहीं कि plot मालिक के लिए।
+**असाइनमेंट समर्थन:** Plot मालिक दूसरे पते को फोर्जिंग अधिकार असाइन कर सकता है। वॉलेट के पास प्रभावी हस्ताक्षरकर्ता के लिए कुंजी होनी चाहिए, जरूरी नहीं कि plot मालिक के लिए। उपलब्ध कुंजी वाला एक वॉलेट पर्याप्त है; लॉक किए गए वॉलेट की सूचना अलग से दी जाती है ताकि ऑपरेटर उसे अनलॉक कर सके।
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +261,7 @@ bool success = pocx_validate_block(
 **एल्गोरिथम:**
 1. हेक्स से generation signature डिकोड करें
 2. SIMD-अनुकूलित एल्गोरिथम का उपयोग करके compression रेंज में सर्वोत्तम गुणवत्ता गणना करें
-3. सत्यापित करें कि गुणवत्ता कठिनाई आवश्यकताओं को पूरा करती है
+3. रॉ deadline = quality / base_target गणना करें (कोई थ्रेशोल्ड जांच नहीं)
 4. रॉ गुणवत्ता मान लौटाएं
 
 **कार्यान्वयन:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +298,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // वैकल्पिक पूल भुगतान विभाजन (खाली = एकल आउटपुट)
 );
 ```
 
 **कतार-आधारित डिज़ाइन:**
-- सबमिशन हमेशा सफल (कतार में जोड़ा गया)
+- सबमिशन कतार में जोड़ा जाता है (कतार भरी होने पर अस्वीकृत — `MAX_QUEUE_SIZE` = 1000, त्रुटि `"Submission queue is full, please try again later"`)
 - RPC तुरंत लौटता है
 - वर्कर थ्रेड असिंक्रोनस रूप से प्रोसेस करता है
 
@@ -300,26 +315,35 @@ g_pocx_scheduler->SubmitNonce(
 **आर्किटेक्चर:**
 - एकल स्थायी वर्कर थ्रेड
 - FIFO सबमिशन कतार
-- लॉक-फ्री फोर्जिंग स्थिति (केवल वर्कर थ्रेड)
-- कोई नेस्टेड लॉक नहीं (डेडलॉक रोकथाम)
+- फोर्जिंग स्थिति `m_forging_mutex` द्वारा सुरक्षित (वर्कर थ्रेड द्वारा लिखी जाती है, सत्यापन से आने वाले डिफेंसिव-फोर्ज कॉलबैक द्वारा पढ़ी जाती है)
+- `cs_main` केवल थोड़ी देर के लिए लिया जाता है, प्रतीक्षा के दौरान कभी नहीं रखा जाता
 
 **वर्कर थ्रेड मुख्य लूप:**
 ```cpp
 while (!shutdown) {
-    // 1. कतारबद्ध सबमिशन की जांच करें
+    // 1. डिफेंसिव फोर्ज अनुरोध (सर्वोच्च प्राथमिकता)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. कतारबद्ध सबमिशन की जांच करें
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. Deadline या नए सबमिशन की प्रतीक्षा करें
+    // 3. Deadline या नए सबमिशन की प्रतीक्षा करें
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // कम से कम हर 30 सेकंड में जागता है
     }
 }
 ```
+
+**डिफेंसिव फोर्जिंग:** जब समान टिप के लिए कोई प्रतिस्पर्धी ब्लॉक आता है, तो सत्यापन एक पंजीकृत कॉलबैक के माध्यम से `TryDefensiveForge()` को कॉल करता है। यदि स्थानीय समाधान की गुणवत्ता बेहतर (कम) है, तो वर्कर अपनी deadline की प्रतीक्षा करने के बजाय तुरंत फोर्ज करता है, और आने वाला ब्लॉक `"pocx-defensive-forge"` के साथ अस्वीकार कर दिया जाता है। देखें [अध्याय 5: समय सिंक्रनाइज़ेशन और सुरक्षा](5-timing-security.md#डिफेंसिव-फोर्जिंग-तंत्र)।
 
 **ProcessSubmission लॉजिक:**
 ```cpp
@@ -330,15 +354,15 @@ while (!shutdown) {
    - Generation signature बेमेल → त्याग
    - टिप ब्लॉक हैश बदला (reorg) → फोर्जिंग स्थिति रीसेट
 
-3. गुणवत्ता तुलना:
-   - यदि quality >= current_best → त्याग
-
-4. Time Bended deadline गणना करें:
+3. Time Bended deadline गणना करें:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. गुणवत्ता तुलना (कम = बेहतर):
+   - यदि समान टिप के लिए quality >= current_best → त्याग
 
 5. फोर्जिंग स्थिति अपडेट करें:
    - मौजूदा फोर्जिंग रद्द करें (यदि बेहतर मिला)
-   - संग्रहीत करें: account_id, seed, nonce, quality, deadline
+   - संग्रहीत करें: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - गणना करें: forge_time = block_time + deadline_seconds
    - Reorg पहचान के लिए टिप हैश संग्रहीत करें
 ```
@@ -353,6 +377,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +387,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. वर्तमान संदर्भ प्राप्त करें: GetNewBlockContext(*chainman)
 
-2. ऊंचाई सत्यापन:
-   if (forging_height != current_height) {
+2. टिप हैश सत्यापन (ऊंचाई, gen_sig और reorgs को कवर करता है):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. Generation signature सत्यापन:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. Base target एज केस:
+3. Base target एज केस:
    if (forging_base_target != current_base_target) {
        // नए base target के साथ deadline पुनर्गणना करें
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +401,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // फिर से प्रतीक्षा करें
    }
 
-5. सभी वैध → ForgeBlock()
+4. सभी वैध → ForgeBlock()
 ```
 
 **ForgeBlock प्रक्रिया:**
 
 ```cpp
 1. प्रभावी हस्ताक्षरकर्ता निर्धारित करें (असाइनमेंट समर्थन):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. Coinbase स्क्रिप्ट बनाएं:
    coinbase_script = P2WPKH(effective_signer);  // प्रभावी हस्ताक्षरकर्ता को भुगतान
@@ -397,28 +417,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. ब्लॉक टेम्पलेट बनाएं:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. PoCX प्रमाण जोड़ें:
+4. वैकल्पिक पूल भुगतान विभाजन:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // शेष राशि प्रभावी हस्ताक्षरकर्ता को
+
+5. PoCX प्रमाण जोड़ें:
    block.pocxProof.account_id = plot_address;    // मूल plot पता
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. Merkle root पुनर्गणना करें:
+6. Merkle root पुनर्गणना करें:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. ब्लॉक पर हस्ताक्षर करें:
+7. केवल डिफेंसिव फोर्जिंग: nTime को मूल deadline तक आगे बढ़ाएं (हस्ताक्षर से पहले)
+
+8. ब्लॉक पर हस्ताक्षर करें (wallet->signPoCXBlock):
    // प्रभावी हस्ताक्षरकर्ता की कुंजी का उपयोग करें (plot मालिक से भिन्न हो सकती है)
+   block.vchPubKey = effective_signer_pubkey;    // पहले सेट करें, ब्लॉक हैश इसे कवर करता है
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. चेन में सबमिट करें:
+9. चेन में सबमिट करें:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. परिणाम हैंडलिंग:
+10. परिणाम हैंडलिंग:
    if (accepted) {
        log_success();
        reset_forging_state();  // अगले ब्लॉक के लिए तैयार
@@ -428,10 +456,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**कार्यान्वयन:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**कार्यान्वयन:**
+- ऑर्केस्ट्रेशन: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- चरण 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- हस्ताक्षर: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **मुख्य डिज़ाइन निर्णय:**
-- Coinbase प्रभावी हस्ताक्षरकर्ता को भुगतान करता है (असाइनमेंट का सम्मान)
+- Coinbase डिफ़ॉल्ट रूप से प्रभावी हस्ताक्षरकर्ता को भुगतान करता है (एक आउटपुट, असाइनमेंट का सम्मान); वैकल्पिक `coinbase_outputs` विभाजन सूचीबद्ध आउटपुट को भुगतान करता है और शेष राशि प्रभावी हस्ताक्षरकर्ता को भेजता है। Coinbase गंतव्य सहमति द्वारा लागू नहीं किया जाता
 - प्रमाण में मूल plot पता होता है (सत्यापन के लिए)
 - प्रभावी हस्ताक्षरकर्ता की कुंजी से हस्ताक्षर (स्वामित्व प्रमाण)
 - टेम्पलेट निर्माण स्वचालित रूप से mempool लेनदेन शामिल करता है
@@ -449,23 +480,23 @@ condition_variable.wait_until(forge_time, [&] {
 **संदर्भ-मुक्त सत्यापन:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**PoCX सत्यापन (जब ENABLE_POCX परिभाषित):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // बुनियादी हस्ताक्षर सत्यापन (अभी तक असाइनमेंट समर्थन नहीं)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**PoCX सत्यापन (जब ENABLE_POCX परिभाषित हो, fCheckPOW सेट हो और height > 0):**
+
+1. **हस्ताक्षर सत्यापन**: `VerifyPoCXBlockCompactSignature()` के माध्यम से ब्लॉक हस्ताक्षर सत्यापित करें (त्रुटि: `"bad-pocx-sig"`)
+2. **Compression रेंज जांच**: सत्यापित करें कि `compression` `GetPoCXCompressionBounds()` की सीमाओं के भीतर है (त्रुटि: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: `ValidateProofOfCapacity()` के माध्यम से पूर्ण PoC प्रमाण सत्यापन (त्रुटि: `"bad-pocx-proof"`)
+4. **गुणवत्ता मिलान**: सबमिट की गई गुणवत्ता गणना की गई गुणवत्ता से मेल खानी चाहिए (त्रुटि: `"bad-pocx-quality-mismatch"`)
+
+चरण 3 और 4 तब छोड़ दिए जाते हैं जब `skip_pocx_proof` सेट हो, अर्थात हेडर का प्रमाण पहले ही सत्यापित हो चुका हो (हेडर सिंक के दौरान बैच सत्यापन, `src/pocx/consensus/batch_validation.cpp`)। Regtest पर उनके स्थान पर एक नियतात्मक सिंथेटिक प्रमाण स्वीकार किया जाता है (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`)।
 
 **बुनियादी हस्ताक्षर सत्यापन:**
 1. Pubkey और signature फ़ील्ड की उपस्थिति जांचें
@@ -500,8 +531,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +542,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +569,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **भविष्य सीमा:** टाइमस्टैम्प स्थानीय घड़ी से अधिकतम 15 सेकंड आगे
+5. **मोनोटोनिक समय:** टाइमस्टैम्प पिछले ब्लॉक के टाइमस्टैम्प से पहले का नहीं
+6. **Deadline टाइमिंग:** Time-bended deadline ≤ बीता हुआ समय होना चाहिए
+7. **डिफेंसिव फोर्जिंग:** यदि स्थानीय forger के पास समान टिप के लिए बेहतर समाधान है तो ब्लॉक अस्वीकार कर दिया जाता है ([अध्याय 5](5-timing-security.md#डिफेंसिव-फोर्जिंग-तंत्र) देखें)
 
 **कार्यान्वयन:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +584,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // असाइनमेंट समर्थन के साथ विस्तारित हस्ताक्षर सत्यापन
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +595,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **विस्तारित हस्ताक्षर सत्यापन:**
 1. बुनियादी हस्ताक्षर सत्यापन करें
 2. पुनर्प्राप्त pubkey से account ID निकालें
-3. Plot पते के लिए प्रभावी हस्ताक्षरकर्ता प्राप्त करें: `GetEffectiveSigner(plot_address, height, view)`
+3. Plot पते के लिए प्रभावी हस्ताक्षरकर्ता प्राप्त करें: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. सत्यापित करें कि pubkey account प्रभावी हस्ताक्षरकर्ता से मेल खाता है
 
 **असाइनमेंट लॉजिक:**
 ```cpp
+// शुद्ध फ़ंक्शन: कॉलर असाइनमेंट को
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) के माध्यम से हल करके पास करता है
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // असाइन किया गया हस्ताक्षरकर्ता लौटाएं
     }
@@ -645,16 +695,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // Plot पते का स्वामित्व सिद्ध करता है
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // एक 44-बाइट push (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **सत्यापन नियम:**
-1. इनपुट plot मालिक द्वारा हस्ताक्षरित होना चाहिए (स्वामित्व सिद्ध करता है)
+1. इनपुट plot मालिक द्वारा हस्ताक्षरित होना चाहिए (स्वामित्व सिद्ध करता है): plot पते से एक P2WPKH इनपुट, सादे SIGHASH_ALL से हस्ताक्षरित
 2. OP_RETURN में वैध असाइनमेंट डेटा होता है
 3. Plot UNASSIGNED या REVOKED होना चाहिए
-4. Mempool में कोई डुप्लिकेट लंबित असाइनमेंट नहीं
+4. Mempool में कोई डुप्लिकेट लंबित असाइनमेंट नहीं, और एक ब्लॉक में प्रति plot अधिकतम एक असाइनमेंट
 5. न्यूनतम लेनदेन शुल्क भुगतान किया गया
 
 **सक्रियण:**
@@ -671,10 +721,15 @@ Transaction {
 Transaction {
     inputs: [any]  // Plot पते का स्वामित्व सिद्ध करता है
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // एक 24-बाइट push (REVOCATION_MARKER)
     ]
 }
 ```
+
+**सत्यापन नियम:**
+1. असाइनमेंट के समान स्वामित्व प्रमाण
+2. Plot ASSIGNED होना चाहिए (त्रुटि: `"cannot-revoke-inactive"`); जो असाइनमेंट अभी सक्रियण विलंब में है उसे निरस्त नहीं किया जा सकता
+3. एक ब्लॉक में प्रति plot अधिकतम एक निरस्तीकरण, और उसी ब्लॉक में नहीं जिसमें उस plot का असाइनमेंट हो
 
 **प्रभाव:**
 - REVOKED में तत्काल स्थिति संक्रमण
@@ -686,11 +741,11 @@ Transaction {
 **प्रभावी हस्ताक्षरकर्ता निर्धारण:**
 ```cpp
 // submit_nonce सत्यापन में
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // ब्लॉक फोर्जिंग में
-coinbase_script = P2WPKH(effective_signer);  // पुरस्कार यहां जाता है
+coinbase_script = P2WPKH(effective_signer);  // पुरस्कार डिफ़ॉल्ट रूप से यहां जाता है
 
 // ब्लॉक हस्ताक्षर में
 signature = effective_signer_key.SignCompact(hash);  // प्रभावी हस्ताक्षरकर्ता से हस्ताक्षर होना चाहिए
@@ -699,7 +754,7 @@ signature = effective_signer_key.SignCompact(hash);  // प्रभावी �
 **ब्लॉक सत्यापन:**
 ```cpp
 // VerifyPoCXBlockCompactSignature (विस्तारित) में
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -707,7 +762,7 @@ if (pubkey_account != effective_signer) reject;
 **मुख्य गुण:**
 - प्रमाण में हमेशा मूल plot पता होता है
 - हस्ताक्षर प्रभावी हस्ताक्षरकर्ता से होना चाहिए
-- Coinbase प्रभावी हस्ताक्षरकर्ता को भुगतान करता है
+- Coinbase डिफ़ॉल्ट रूप से प्रभावी हस्ताक्षरकर्ता को भुगतान करता है (वैकल्पिक `coinbase_outputs` विभाजन, शेष राशि प्रभावी हस्ताक्षरकर्ता को; सहमति द्वारा लागू नहीं)
 - सत्यापन ब्लॉक ऊंचाई पर असाइनमेंट स्थिति का उपयोग करता है
 
 ---
@@ -719,7 +774,7 @@ if (pubkey_account != effective_signer) reject;
 **मानक Bitcoin P2P प्रोटोकॉल:**
 1. `ProcessNewBlock()` के माध्यम से फोर्ज किया गया ब्लॉक सबमिट
 2. ब्लॉक सत्यापित और चेन में जोड़ा गया
-3. नेटवर्क सूचना: `GetMainSignals().BlockConnected()`
+3. नेटवर्क सूचना: `m_options.signals->BlockConnected()`
 4. P2P परत peers को ब्लॉक प्रसारित करती है
 
 **कार्यान्वयन:** मानक Bitcoin Core net_processing
@@ -765,14 +820,15 @@ Thread B: cs_wallet → cs_main
 ```
 
 **समाधान:**
-1. **submit_nonce:** शून्य cs_main उपयोग
+1. **submit_nonce:** `cs_main` दो बार थोड़ी देर के लिए लिया जाता है, प्रमाण सत्यापन के दौरान कभी नहीं रखा जाता
    - `GetNewBlockContext()` आंतरिक रूप से लॉकिंग संभालता है
+   - असाइनमेंट लुकअप के लिए दूसरा संक्षिप्त अधिग्रहण
    - Forger सबमिशन से पहले सभी सत्यापन
 
 2. **Forger:** कतार-आधारित आर्किटेक्चर
    - एकल वर्कर थ्रेड (कोई थ्रेड जॉइन नहीं)
    - प्रत्येक एक्सेस पर ताज़ा संदर्भ
-   - कोई नेस्टेड लॉक नहीं
+   - `cs_main` केवल संक्षिप्त टिप लुकअप के लिए लिया जाता है, `cs_wallet` रखते हुए कभी नहीं
 
 3. **वॉलेट जांच:** महंगे ऑपरेशन से पहले की जाती है
    - कोई कुंजी उपलब्ध नहीं होने पर जल्दी अस्वीकृति
@@ -791,7 +847,7 @@ Thread B: cs_wallet → cs_main
 **एकल संदर्भ फ़ेच:**
 - प्रति सबमिशन एक `GetNewBlockContext()` कॉल
 - कई जांचों के लिए परिणाम कैश करें
-- कोई दोहराया cs_main अधिग्रहण नहीं
+- एक और संक्षिप्त cs_main अधिग्रहण (RPC में असाइनमेंट लुकअप, forger में टिप समय)
 
 **कतार दक्षता:**
 - हल्की सबमिशन संरचना
@@ -801,7 +857,7 @@ Thread B: cs_wallet → cs_main
 ### Staleness हैंडलिंग
 
 **"Stupid" Forger डिज़ाइन:**
-- कोई ब्लॉकचेन ईवेंट सब्सक्रिप्शन नहीं
+- कोई validation-interface ईवेंट सब्सक्रिप्शन नहीं (एकमात्र हुक हेडर सत्यापन से कॉल किया जाने वाला डिफेंसिव-फोर्ज कॉलबैक है)
 - जब आवश्यक हो तब आलसी सत्यापन
 - Stale सबमिशन का मौन त्याग
 
@@ -811,8 +867,7 @@ Thread B: cs_wallet → cs_main
 - एज केस के प्रति मज़बूत
 
 **संभाले गए एज केस:**
-- ऊंचाई परिवर्तन → त्याग
-- Generation signature परिवर्तन → त्याग
+- टिप हैश परिवर्तन (नया ब्लॉक, नई ऊंचाई, नया generation signature) → त्याग
 - Base target परिवर्तन → deadline पुनर्गणना
 - Reorgs → फोर्जिंग स्थिति रीसेट
 
@@ -900,8 +955,8 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 1. Generation signature और ऊंचाई से scoop उत्पन्न करें
 2. गणना किए गए scoop के लिए plot डेटा पढ़ें
 3. हैश: `Shabal256Lite(scoop_data, generation_signature)`
-4. Min से max तक स्केलिंग स्तरों का परीक्षण करें
-5. मिली सर्वोत्तम गुणवत्ता लौटाएं
+4. दावा किए गए स्केलिंग स्तर पर scoop उत्पन्न करें (2^level बेस nonces का XOR)
+5. उसकी गुणवत्ता लौटाएं
 
 **स्केलिंग:**
 - स्तर X0: POC2 बेसलाइन (सैद्धांतिक)
@@ -923,11 +978,16 @@ avg_base_target = moving_average(recent base targets)
 
 // Hybrid correction: wall-clock time adjusted by bended deadlines
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // never easier than genesis
+new_base_target = max(new_base_target, 1)
 ```
+
+Genesis के बाद वाला ब्लॉक genesis base target को अपरिवर्तित उपयोग करता है।
 
 ---
 

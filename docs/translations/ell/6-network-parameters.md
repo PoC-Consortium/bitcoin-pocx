@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Bech32 HRP**: `pocx`
 
 **Προθέματα Διευθύνσεων** (Base58):
-- PUBKEY_ADDRESS: `85` (οι διευθύνσεις αρχίζουν με 'P')
-- SCRIPT_ADDRESS: `90` (οι διευθύνσεις αρχίζουν με 'R')
+- PUBKEY_ADDRESS: `85` (οι διευθύνσεις αρχίζουν με 'b')
+- SCRIPT_ADDRESS: `90` (οι διευθύνσεις αρχίζουν με 'd')
 - SECRET_KEY: `128`
 
 **Χρονισμός Block**:
@@ -233,13 +233,14 @@ Halving 3:  1.25000000 BTC  (blocks 3150000 - 4199999)
 - **Χωρίς Ανάθεση**: Το coinbase πληρώνει τη διεύθυνση plot (proof.account_id)
 - **Με Ανάθεση**: Το coinbase πληρώνει τη διεύθυνση σφυρηλάτησης (effective signer)
 
-**Μορφή Εξόδου**: Μόνο P2WPKH
-- Το coinbase πρέπει να πληρώνει σε διεύθυνση bech32 SegWit v0
-- Δημιουργείται από το δημόσιο κλειδί του effective signer
+**Μορφή Εξόδου**: P2WPKH εξ ορισμού
+- Προεπιλογή: μία έξοδος P2WPKH (bech32 SegWit v0) προς τον effective signer
+- Προαιρετικός επιμερισμός `coinbase_outputs` (δείτε `submit_nonce`): πληρώνονται πρώτα οι αναφερόμενες έξοδοι και το υπόλοιπο πηγαίνει στον effective signer
+- Δεν επιβάλλεται από τη συναίνεση: η επικύρωση block δεν ελέγχει τον προορισμό του coinbase
 
 **Επίλυση Ανάθεσης**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ struct PoCXCompressionBounds {
 
 **Κανόνες Επικύρωσης**:
 - Οι υποβληθείσες αποδείξεις πρέπει να έχουν επίπεδο κλιμάκωσης ≥ ελάχιστο
-- Αποδείξεις με κλιμάκωση > target γίνονται αποδεκτές αλλά αναποτελεσματικές
+- Αποδείξεις με κλιμάκωση > target: απορρίπτονται (`bad-pocx-compression`)· το αποδεκτό εύρος είναι [ελάχιστο, target]
 - Αποδείξεις κάτω από το ελάχιστο: απορρίπτονται (ανεπαρκές PoW)
 
 **Ανάκτηση Ορίων**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoints
 
-**Checkpoint Genesis**: Πάντα block 0
+**Checkpoints**: Κανένα (η βάση Bitcoin Core v31 δεν διαθέτει μηχανισμό checkpoints)
 
-**Επιπλέον Checkpoints**: Κανένα αυτή τη στιγμή διαμορφωμένο
-
-**Μέλλον**: Τα checkpoints θα προστεθούν καθώς προχωρά το mainnet
+**Minimum Chain Work / Assume-Valid**: Τα `nMinimumChainWork` και `defaultAssumeValid` δεν έχουν οριστεί προς το παρόν (μηδέν) σε mainnet και testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Προεπιλεγμένος Κατάλογος
 
-**Τοποθεσία**: `.bitcoin/` (ίδια με Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Τοποθεσία**: `.bitcoin-pocx/` (ξεχωριστή από το Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (το `%APPDATA%\Bitcoin-PocX\` χρησιμοποιείται αν υπάρχει ήδη)
 
 ### Περιεχόμενα Καταλόγου
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Δεδομένα block
 │   ├── blk*.dat        # Αρχεία block
 │   ├── rev*.dat        # Δεδομένα αναίρεσης

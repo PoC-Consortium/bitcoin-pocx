@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Megegyezik a Bitcoin Core-ral**:
 - **CPU**: Modern x86_64 processzor
 - **Memória**: 4-8 GB RAM
-- **Tárhely**: Új lánc, jelenleg üres (körülbelül 5× gyorsabban nőhet, mint a Bitcoin a 2 perces blokkok és a megbízás adatbázis miatt)
+- **Tárhely**: Új lánc, még kicsi (körülbelül 5× gyorsabban nőhet, mint a Bitcoin a 2 perces blokkok és a megbízás adatbázis miatt)
 - **Hálózat**: Stabil internetkapcsolat
 - **Óra**: NTP szinkronizáció ajánlott az optimális működéshez
 
@@ -193,8 +193,8 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build
-cmake -B build
+# Build (a bitcoin-qt-hez -DBUILD_GUI=ON szükséges)
+cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 

@@ -53,8 +53,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **HRP Bech32**: `pocx`
 
 **Prefissi degli indirizzi** (Base58):
-- PUBKEY_ADDRESS: `85` (gli indirizzi iniziano con 'P')
-- SCRIPT_ADDRESS: `90` (gli indirizzi iniziano con 'R')
+- PUBKEY_ADDRESS: `85` (gli indirizzi iniziano con 'b')
+- SCRIPT_ADDRESS: `90` (gli indirizzi iniziano con 'd')
 - SECRET_KEY: `128`
 
 **Timing dei blocchi**:
@@ -233,13 +233,14 @@ Halving 3:  1,25000000 BTC  (blocchi 3150000 - 4199999)
 - **Senza assegnazione**: Il coinbase paga l'indirizzo del plot (proof.account_id)
 - **Con assegnazione**: Il coinbase paga l'indirizzo di forging (firmatario effettivo)
 
-**Formato dell'output**: Solo P2WPKH
-- Il coinbase deve pagare a un indirizzo SegWit v0 bech32
-- Generato dalla chiave pubblica del firmatario effettivo
+**Formato dell'output**: P2WPKH per impostazione predefinita
+- Predefinito: un solo output P2WPKH (SegWit v0 bech32) al firmatario effettivo
+- Ripartizione opzionale `coinbase_outputs` (vedere `submit_nonce`): gli output elencati vengono pagati per primi, il resto va al firmatario effettivo
+- Non imposto dal consenso: la validazione dei blocchi non controlla la destinazione del coinbase
 
 **Risoluzione dell'assegnazione**:
 ```cpp
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
 ```
 
@@ -300,7 +301,7 @@ I livelli di scaling aumentano secondo un **programma esponenziale** basato sugl
 
 **Regole di validazione**:
 - Le prove inviate devono avere un livello di scaling ≥ minimo
-- Le prove con scaling > target sono accettate ma inefficienti
+- Prove con scaling > target: rifiutate (`bad-pocx-compression`); l'intervallo accettato è [minimo, target]
 - Le prove sotto il minimo: rifiutate (PoW insufficiente)
 
 **Recupero dei limiti**:
@@ -333,11 +334,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Checkpoint
 
-**Checkpoint genesis**: Sempre blocco 0
+**Checkpoint**: Nessuno (la base Bitcoin Core v31 non ha un meccanismo di checkpoint)
 
-**Checkpoint aggiuntivi**: Nessuno attualmente configurato
-
-**Futuro**: I checkpoint verranno aggiunti man mano che la mainnet progredisce
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` e `defaultAssumeValid` sono attualmente non impostati (zero) su mainnet e testnet
 
 ---
 
@@ -365,15 +364,15 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Directory predefinita
 
-**Posizione**: `.bitcoin/` (come Bitcoin Core)
-- Linux: `~/.bitcoin/`
-- macOS: `~/Library/Application Support/Bitcoin/`
-- Windows: `%APPDATA%\Bitcoin\`
+**Posizione**: `.bitcoin-pocx/` (separata da Bitcoin Core)
+- Linux: `~/.bitcoin-pocx/`
+- macOS: `~/Library/Application Support/Bitcoin-PocX/`
+- Windows: `%LOCALAPPDATA%\Bitcoin-PocX\` (`%APPDATA%\Bitcoin-PocX\` viene usata se esiste già)
 
 ### Contenuti della directory
 
 ```
-.bitcoin/
+.bitcoin-pocx/
 ├── blocks/              # Dati dei blocchi
 │   ├── blk*.dat        # File dei blocchi
 │   ├── rev*.dat        # Dati di undo

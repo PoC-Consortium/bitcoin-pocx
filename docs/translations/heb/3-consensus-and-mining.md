@@ -104,7 +104,7 @@ Base target הוא ההפוך של קושי - ערכים גבוהים יותר �
 - משתמש בממוצע נע של base targets אחרונים
 - מוגבל למניעת תנודות קושי קיצוניות
 
-**יישום:** `src/consensus/params.h`, לוגיקת התאמת קושי ביצירת בלוק
+**יישום:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (מחושב ב-`src/node/blockstorage.cpp` בעת יצירת רשומת אינדקס הבלוק ונשמר במטמון כ-`CBlockIndex::nNextBaseTarget`); גודל החלון ב-`src/consensus/params.h`
 
 ### רמות סילום
 
@@ -125,7 +125,7 @@ struct PoCXCompressionBounds {
 - שומר על מרווח בטיחות בין עלויות יצירת plot לעלויות חיפוש
 - רמת סילום מקסימלית: 255
 
-**יישום:** `src/pocx/consensus/params.h:GetPoCXCompressionBounds()`
+**יישום:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
 ---
 
@@ -153,12 +153,14 @@ struct PoCXCompressionBounds {
 }
 ```
 
+מוצגים רק השדות הספציפיים ל-PoCX. התשובה כוללת גם את שדות `getmininginfo` הסטנדרטיים: `blocks`, `pooledtx`, `blockmintxfee`, `chain`, `warnings`, ובאופן אופציונלי `currentblockweight`, `currentblocktx`, `signet_challenge`.
+
 **יישום:** `src/pocx/rpc/mining.cpp:get_mining_info()`
 
 **הערות:**
-- אין נעילות מוחזקות במהלך יצירת התשובה
-- רכישת הקשר מטפלת ב-`cs_main` פנימית
-- `block_hash` נכלל לעיון אך לא משמש באימות
+- `cs_main` מוחזק למשך כל הקריאה
+- `target_quality` הוא תמיד הערך המקסימלי של uint64 (אינו בשימוש)
+- `block_hash` הוא ה-hash של קצה השרשרת; יש להחזיר אותו ב-`submit_nonce` והוא מחוון ההתיישנות
 
 ### 2. כרייה חיצונית
 
@@ -171,7 +173,6 @@ struct PoCXCompressionBounds {
 **פורמט קובץ Plot:**
 - מבוסס על פורמט POC2 (Burstcoin)
 - משופר עם תיקוני אבטחה ושיפורי מדרוגיות
-- ראו ייחוס ב-`CLAUDE.md`
 
 **יישום כורה:** חיצוני (למשל, מבוסס על Scavenger)
 
@@ -181,8 +182,14 @@ struct PoCXCompressionBounds {
 
 **פרמטרים:**
 ```
-height, generation_signature, account_id, seed, nonce, quality (אופציונלי)
+block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
+coinbase_outputs (אופציונלי)
 ```
+
+- `raw_quality` הוא לידיעה בלבד: הצומת מחשב את האיכות מחדש ואינו משתמש בערך שהוגש
+- `coinbase_outputs` הוא פיצול תשלומים אופציונלי של בריכה, מערך של `{address, amount_sat}`
+
+**תוצאה:** `{ "raw_quality": ..., "poc_time": ... }` (האיכות המחושבת וזמן הכרייה עם עיקום זמן, בשניות)
 
 **זרימת אימות (סדר מותאם):**
 
@@ -208,20 +215,30 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // בדיקת גובה
 if (height != context.height) reject;
 
+// בדיקת hash הבלוק
+if (block_hash != context.block_hash) reject;
+
 // בדיקת חתימת יצירה
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// בדיקת base target
+if (base_target != context.base_target) reject;
 ```
 
 #### שלב 4: אימות ארנק
 ```cpp
 // קבע חותם אפקטיבי (בהתחשב בהקצאות)
-effective_signer = GetEffectiveSigner(plot_address, height, view);
+effective_signer = GetEffectiveSigner(plot_address, height,
+                                      view.GetForgingAssignment(plot_address, height));
 
-// בדוק אם לצומת יש מפתח פרטי לחותם האפקטיבי
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+// בדוק בכל ארנק טעון אם קיים המפתח הפרטי של החותם האפקטיבי
+// haveAccountKey() מחזירה Available, Locked או Absent
+for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**תמיכת הקצאות:** בעל plot עשוי להקצות זכויות כרייה לכתובת אחרת. הארנק חייב להחזיק במפתח לחותם האפקטיבי, לא בהכרח לבעל ה-plot.
+**תמיכת הקצאות:** בעל plot עשוי להקצות זכויות כרייה לכתובת אחרת. הארנק חייב להחזיק במפתח לחותם האפקטיבי, לא בהכרח לבעל ה-plot. די בארנק אחד שבו המפתח זמין; ארנק נעול מדווח בנפרד כדי שהמפעיל יוכל לבטל את נעילתו.
 
 #### Step 5: Compression Validation
 ```cpp
@@ -247,7 +264,7 @@ bool success = pocx_validate_block(
 **אלגוריתם:**
 1. פענח חתימת יצירה מ-hex
 2. חשב את האיכות הטובה ביותר בטווח דחיסה באמצעות אלגוריתמים מותאמי SIMD
-3. אמת שהאיכות עומדת בדרישות קושי
+3. חשב deadline גולמי = quality / base_target (ללא בדיקת סף)
 4. החזר ערך איכות גולמי
 
 **יישום:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
@@ -284,12 +301,13 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash        // sole staleness indicator
+    block_hash,       // sole staleness indicator
+    coinbase_outputs  // optional pool payout split (empty = single output)
 );
 ```
 
 **עיצוב מבוסס תור:**
-- הגשה תמיד מצליחה (נוספת לתור)
+- ההגשה נוספת לתור (נדחית אם התור מלא — `MAX_QUEUE_SIZE` = 1000, שגיאה `"Submission queue is full, please try again later"`)
 - RPC חוזר מיד
 - Thread עובד מעבד באופן אסינכרוני
 
@@ -300,45 +318,52 @@ g_pocx_scheduler->SubmitNonce(
 **ארכיטקטורה:**
 - Thread עובד יחיד מתמיד
 - תור הגשות FIFO
-- מצב כרייה ללא נעילה (thread עובד בלבד)
-- ללא נעילות מקוננות (מניעת קיפאון)
+- מצב הכרייה מוגן על ידי `m_forging_mutex` (נכתב על ידי ה-thread העובד, נקרא על ידי ה-callback של הכרייה ההגנתית מתוך האימות)
+- `cs_main` נלקח לזמן קצר בלבד, ולעולם אינו מוחזק בזמן המתנה
 
 **לולאה ראשית של Thread עובד:**
 ```cpp
 while (!shutdown) {
-    // 1. בדוק הגשות בתור
+    // 1. בקשת כרייה הגנתית (עדיפות עליונה)
+    if (defensive_forge_requested) {
+        ForgeBlock(/*defensive=*/true);
+        reset_forging_state();
+        continue;
+    }
+
+    // 2. בדוק הגשות בתור
     if (has_submission) {
         ProcessSubmission(submission);
         continue;
     }
 
-    // 2. המתן ל-deadline או הגשה חדשה
+    // 3. המתן ל-deadline או הגשה חדשה
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
-        WaitForNewSubmission();
+        WaitForNewSubmission();  // מתעורר לפחות כל 30 שניות
     }
 }
 ```
+
+**כרייה הגנתית:** כאשר מגיע בלוק מתחרה עבור אותו קצה שרשרת, האימות קורא ל-`TryDefensiveForge()` דרך callback רשום. אם לפתרון המקומי יש איכות טובה יותר (נמוכה יותר), ה-thread העובד כורה מיד במקום להמתין ל-deadline שלו, והבלוק הנכנס נדחה עם `"pocx-defensive-forge"`. ראו [פרק 5: סנכרון זמן ואבטחה](5-timing-security.md#defensive-forging-mechanism).
 
 **לוגיקת ProcessSubmission:**
 ```cpp
 1. קבל הקשר טרי: GetNewBlockContext(*chainman)
 
-2. בדיקות התיישנות (ביטול שקט):
-   - חוסר התאמה בגובה → ביטול
-   - חוסר התאמה בחתימת יצירה → ביטול
-   - Hash בלוק קצה השתנה (reorg) → איפוס מצב כרייה
+2. בדיקת התיישנות (ביטול שקט):
+   - חוסר התאמה ב-block_hash → ביטול (מכסה גובה, gen_sig ו-reorgs)
 
-3. השוואת איכות:
-   - אם quality >= current_best → ביטול
-
-4. חשב deadline עם עיקום זמן:
+3. חשב deadline עם עיקום זמן:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+
+4. השוואת איכות (נמוך יותר = טוב יותר):
+   - אם quality >= current_best עבור אותו קצה שרשרת → ביטול
 
 5. עדכן מצב כרייה:
    - בטל כרייה קיימת (אם נמצא טוב יותר)
-   - אחסן: account_id, seed, nonce, quality, deadline
+   - אחסן: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
    - חשב: forge_time = block_time + deadline_seconds
    - אחסן tip hash לזיהוי reorg
 ```
@@ -353,6 +378,7 @@ while (!shutdown) {
 ```cpp
 condition_variable.wait_until(forge_time, [&] {
     return shutdown ||
+           defensive_forge_requested ||
            !submission_queue.empty() ||
            forging_cancelled;
 });
@@ -362,19 +388,13 @@ condition_variable.wait_until(forge_time, [&] {
 ```cpp
 1. קבל הקשר נוכחי: GetNewBlockContext(*chainman)
 
-2. אימות גובה:
-   if (forging_height != current_height) {
+2. אימות hash של קצה השרשרת (מכסה גובה, gen_sig ו-reorgs):
+   if (forging_tip_block_hash != current_block_hash) {
        reset_forging_state();
        return;
    }
 
-3. אימות חתימת יצירה:
-   if (forging_gen_sig != current_gen_sig) {
-       reset_forging_state();
-       return;
-   }
-
-4. מקרה קצה base target:
+3. מקרה קצה base target:
    if (forging_base_target != current_base_target) {
        // חשב מחדש deadline עם base target חדש
        new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
@@ -382,14 +402,15 @@ condition_variable.wait_until(forge_time, [&] {
        return; // המתן שוב
    }
 
-5. הכל תקף → ForgeBlock()
+4. הכל תקף → ForgeBlock()
 ```
 
 **תהליך ForgeBlock:**
 
 ```cpp
 1. קבע חותם אפקטיבי (תמיכת הקצאות):
-   effective_signer = GetEffectiveSigner(plot_address, height, view);
+   effective_signer = GetEffectiveSigner(plot_address, height,
+                                         view.GetForgingAssignment(plot_address, height));
 
 2. צור סקריפט coinbase:
    coinbase_script = P2WPKH(effective_signer);  // משלם לחותם אפקטיבי
@@ -397,28 +418,36 @@ condition_variable.wait_until(forge_time, [&] {
 3. צור תבנית בלוק:
    options.coinbase_output_script = coinbase_script;
    options.use_mempool = true;
+   options.include_dummy_extranonce = true;
    template = mining->createNewBlock(options);
 
-4. הוסף הוכחת PoCX:
+4. פיצול תשלומי בריכה אופציונלי:
+   if (!coinbase_outputs.empty())
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // היתרה לחותם האפקטיבי
+
+5. הוסף הוכחת PoCX:
    block.pocxProof.account_id = plot_address;    // כתובת plot מקורית
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
+   block.pocxProof.quality = quality;
    block.pocxProof.compression = compression;
 
-5. חשב מחדש שורש merkle:
+6. חשב מחדש שורש merkle:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-6. חתום על בלוק:
+7. כרייה הגנתית בלבד: קדם את nTime ל-deadline המקורי (לפני החתימה)
+
+8. חתום על בלוק (wallet->signPoCXBlock):
    // השתמש במפתח החותם האפקטיבי (עשוי להיות שונה מבעל plot)
+   block.vchPubKey = effective_signer_pubkey;    // נקבע תחילה, hash הבלוק מכסה אותו
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
-   block.vchPubKey = effective_signer_pubkey;
 
-7. הגש לשרשרת:
+9. הגש לשרשרת:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
-8. טיפול בתוצאה:
+10. טיפול בתוצאה:
    if (accepted) {
        log_success();
        reset_forging_state();  // מוכן לבלוק הבא
@@ -428,10 +457,13 @@ condition_variable.wait_until(forge_time, [&] {
    }
 ```
 
-**יישום:** `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**יישום:**
+- תזמור: `src/pocx/mining/scheduler.cpp:ForgeBlock()`, `SubmitForgedBlock()`
+- שלבים 1-6: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- חתימה: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **החלטות עיצוב מפתח:**
-- Coinbase משלם לחותם אפקטיבי (מכבד הקצאות)
+- Coinbase משלם כברירת מחדל לחותם האפקטיבי (פלט יחיד, מכבד הקצאות); פיצול `coinbase_outputs` אופציונלי משלם לפלטים הרשומים ושולח את היתרה לחותם האפקטיבי. יעד ה-coinbase אינו נאכף בקונצנזוס
 - ההוכחה מכילה כתובת plot מקורית (לאימות)
 - חתימה ממפתח החותם האפקטיבי (הוכחת בעלות)
 - יצירת תבנית כוללת עסקאות mempool אוטומטית
@@ -449,33 +481,25 @@ condition_variable.wait_until(forge_time, [&] {
 **אימות ללא הקשר:**
 
 ```cpp
-static bool CheckBlockHeader(
+bool CheckBlockHeader(
     const CBlockHeader& block,
     BlockValidationState& state,
     const Consensus::Params& consensusParams,
-    bool fCheckPOW = true
+    bool fCheckPOW,
+    bool skip_pocx_proof
 )
 ```
 
-**אימות PoCX (כאשר ENABLE_POCX מוגדר):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // אימות חתימה בסיסי (ללא תמיכת הקצאות עדיין)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
+**אימות PoCX (כאשר ENABLE_POCX מוגדר, fCheckPOW מופעל והגובה > 0):**
 
-**אימות חתימה בסיסי:**
-1. בדוק נוכחות שדות pubkey וחתימה
-2. אמת גודל pubkey (33 בתים דחוס)
-3. אמת גודל חתימה (65 בתים קומפקטי)
-4. שחזר pubkey מחתימה: `pubkey.RecoverCompact(hash, signature)`
-5. אמת ש-pubkey משוחזר תואם ל-pubkey מאוחסן
+1. **אימות חתימה**: אמת את חתימת הבלוק באמצעות `VerifyPoCXBlockCompactSignature()` (שגיאה: `"bad-pocx-sig"`)
+2. **בדיקת טווח דחיסה**: אמת ש-`compression` נמצא בגבולות שמחזירה `GetPoCXCompressionBounds()` (שגיאה: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: אימות מלא של הוכחת PoC באמצעות `ValidateProofOfCapacity()` (שגיאה: `"bad-pocx-proof"`)
+4. **התאמת איכות**: האיכות שהוגשה חייבת להתאים לאיכות המחושבת (שגיאה: `"bad-pocx-quality-mismatch"`)
 
-**יישום:** `src/validation.cpp:CheckBlockHeader()`
-**לוגיקת חתימה:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+שלבים 3 ו-4 מדולגים כאשר `skip_pocx_proof` מוגדר, כלומר כאשר הוכחת הכותרת כבר אומתה (אימות באצווה במהלך סנכרון כותרות, `src/pocx/consensus/batch_validation.cpp`). ב-regtest מתקבלת במקומם הוכחה סינתטית דטרמיניסטית (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+
+**יישום:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### שלב 2: אימות בלוק (CheckBlock)
 
@@ -500,8 +524,8 @@ if (block.nHeight > 0 && fCheckPOW) {
     }
 
     // Step 2: Validate generation signature
-    uint256 expected_gen_sig = GetNextGenerationSignature(pindexPrev);
-    if (block.generationSignature != expected_gen_sig) {
+    if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
+            pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
@@ -511,10 +535,25 @@ if (block.nHeight > 0 && fCheckPOW) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Verify deadline timing
-    uint32_t elapsed_time = block.nTime - pindexPrev->nTime;
-    if (poc_time > elapsed_time) {
+    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
+    }
+
+    // Step 5: Timestamp does not go backwards
+    if (block.nTime < pindexPrev->nTime) {
+        return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
+    }
+
+    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
+                                   block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
+    }
+
+    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
+        return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
@@ -523,7 +562,10 @@ if (block.nHeight > 0 && fCheckPOW) {
 1. **Height:** Must be previous height + 1
 2. **Generation Signature:** Must match calculated value from previous block
 3. **Base Target:** Must match pre-computed value from previous block
-4. **Deadline Timing:** Time-bended deadline (`poc_time`) must be ≤ elapsed time
+4. **מגבלת עתיד:** חותמת הזמן מקדימה את השעון המקומי ב-15 שניות לכל היותר
+5. **זמן מונוטוני:** חותמת הזמן אינה מוקדמת מזו של הבלוק הקודם
+6. **תזמון deadline:** ה-deadline עם עיקום הזמן חייב להיות ≤ הזמן שעבר
+7. **כרייה הגנתית:** הבלוק נדחה אם הכורה המקומי מחזיק בפתרון טוב יותר עבור אותו קצה שרשרת (ראו [פרק 5](5-timing-security.md#defensive-forging-mechanism))
 
 **יישום:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -535,7 +577,8 @@ if (block.nHeight > 0 && fCheckPOW) {
 #ifdef ENABLE_POCX
     // אימות חתימה מורחב עם תמיכת הקצאות
     if (pindex->nHeight > 0 && !fJustCheck) {
-        if (!VerifyPoCXBlockCompactSignature(block, view, pindex->nHeight)) {
+        auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
+        if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
             return state.Invalid(BLOCK_CONSENSUS, "bad-pocx-assignment-sig");
         }
     }
@@ -545,18 +588,18 @@ if (block.nHeight > 0 && fCheckPOW) {
 **אימות חתימה מורחב:**
 1. בצע אימות חתימה בסיסי
 2. חלץ account ID מ-pubkey משוחזר
-3. קבל חותם אפקטיבי לכתובת plot: `GetEffectiveSigner(plot_address, height, view)`
+3. קבל חותם אפקטיבי לכתובת plot: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. אמת שחשבון pubkey תואם לחותם אפקטיבי
 
 **לוגיקת הקצאה:**
 ```cpp
+// פונקציה טהורה: הקורא מאתר את ההקצאה באמצעות
+// CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) ומעביר אותה כפרמטר
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
     int nHeight,
-    const CCoinsViewCache& view
+    const std::optional<ForgingAssignment>& assignment
 ) {
-    auto assignment = view.GetForgingAssignment(plotAddress, nHeight);
-
     if (assignment.has_value() && assignment->IsActiveAtHeight(nHeight)) {
         return assignment->forgingAddress;  // החזר חותם מוקצה
     }
@@ -645,16 +688,16 @@ enum class ForgingState : uint8_t {
 Transaction {
     inputs: [any]  // מוכיח בעלות על כתובת plot
     outputs: [
-        OP_RETURN <ASSIGN_MAGIC> <plot_address> <forging_address>
+        OP_RETURN <"POCX" || plot_address || forging_address>  // push יחיד של 44 בתים (ASSIGNMENT_MARKER)
     ]
 }
 ```
 
 **כללי אימות:**
-1. קלט חייב להיות חתום על ידי בעל plot (מוכיח בעלות)
+1. קלט חייב להיות חתום על ידי בעל plot (מוכיח בעלות): קלט P2WPKH מכתובת ה-plot, חתום ב-SIGHASH_ALL רגיל
 2. OP_RETURN מכיל נתוני הקצאה תקפים
 3. Plot חייב להיות UNASSIGNED או REVOKED
-4. אין הקצאות ממתינות כפולות ב-mempool
+4. אין הקצאות ממתינות כפולות ב-mempool, ולכל היותר הקצאה אחת לכל plot בבלוק
 5. עמלת עסקה מינימלית שולמה
 
 **הפעלה:**
@@ -671,10 +714,15 @@ Transaction {
 Transaction {
     inputs: [any]  // מוכיח בעלות על כתובת plot
     outputs: [
-        OP_RETURN <REVOKE_MAGIC> <plot_address>
+        OP_RETURN <"XCOP" || plot_address>  // push יחיד של 24 בתים (REVOCATION_MARKER)
     ]
 }
 ```
+
+**כללי אימות:**
+1. אותה הוכחת בעלות כמו בהקצאות
+2. Plot חייב להיות ASSIGNED (שגיאה: `"cannot-revoke-inactive"`); לא ניתן לבטל הקצאה שעדיין נמצאת בעיכוב ההפעלה שלה
+3. לכל היותר ביטול אחד לכל plot בבלוק, ולא באותו בלוק שבו יש הקצאה לאותו plot
 
 **אפקט:**
 - מעבר מצב מיידי ל-REVOKED
@@ -686,11 +734,11 @@ Transaction {
 **קביעת חותם אפקטיבי:**
 ```cpp
 // באימות submit_nonce
-effective_signer = GetEffectiveSigner(plot_address, height, view);
-if (!HaveAccountKey(effective_signer, wallet)) reject;
+effective_signer = GetEffectiveSigner(plot_address, height, assignment);
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // בכריית בלוק
-coinbase_script = P2WPKH(effective_signer);  // הפרס הולך לכאן
+coinbase_script = P2WPKH(effective_signer);  // הפרס הולך לכאן כברירת מחדל
 
 // בחתימת בלוק
 signature = effective_signer_key.SignCompact(hash);  // חייב לחתום עם חותם אפקטיבי
@@ -699,7 +747,7 @@ signature = effective_signer_key.SignCompact(hash);  // חייב לחתום עם
 **אימות בלוק:**
 ```cpp
 // ב-VerifyPoCXBlockCompactSignature (מורחב)
-effective_signer = GetEffectiveSigner(proof.account_id, height, view);
+effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
 if (pubkey_account != effective_signer) reject;
 ```
@@ -707,7 +755,7 @@ if (pubkey_account != effective_signer) reject;
 **תכונות מפתח:**
 - הוכחה תמיד מכילה כתובת plot מקורית
 - חתימה חייבת להיות מחותם אפקטיבי
-- Coinbase משלם לחותם אפקטיבי
+- Coinbase משלם לחותם אפקטיבי כברירת מחדל (פיצול `coinbase_outputs` אופציונלי, היתרה לחותם האפקטיבי; לא נאכף בקונצנזוס)
 - אימות משתמש במצב הקצאה בגובה בלוק
 
 ---
@@ -719,7 +767,7 @@ if (pubkey_account != effective_signer) reject;
 **פרוטוקול P2P Bitcoin סטנדרטי:**
 1. בלוק שנכרה מוגש דרך `ProcessNewBlock()`
 2. בלוק מאומת ומתווסף לשרשרת
-3. הודעת רשת: `GetMainSignals().BlockConnected()`
+3. הודעת רשת: `m_options.signals->BlockConnected()`
 4. שכבת P2P משדרת בלוק לעמיתים
 
 **יישום:** net_processing Bitcoin Core סטנדרטי
@@ -765,14 +813,15 @@ Thread B: cs_wallet → cs_main
 ```
 
 **פתרון:**
-1. **submit_nonce:** אפס שימוש ב-cs_main
+1. **submit_nonce:** `cs_main` נלקח פעמיים לזמן קצר, ולעולם אינו מוחזק במהלך אימות ההוכחה
    - `GetNewBlockContext()` מטפל בנעילה פנימית
+   - רכישה קצרה שנייה לצורך איתור ההקצאה
    - כל האימות לפני הגשה לכורה
 
 2. **כורה:** ארכיטקטורה מבוססת תור
    - Thread עובד יחיד (ללא צירופי threads)
    - הקשר טרי בכל גישה
-   - ללא נעילות מקוננות
+   - `cs_main` נלקח רק לבדיקות קצרות של קצה השרשרת, ולעולם לא בזמן החזקת `cs_wallet`
 
 3. **בדיקות ארנק:** מבוצעות לפני פעולות יקרות
    - דחייה מוקדמת אם אין מפתח זמין
@@ -791,7 +840,7 @@ Thread B: cs_wallet → cs_main
 **אחזור הקשר יחיד:**
 - קריאת `GetNewBlockContext()` אחת להגשה
 - שמירת תוצאות לבדיקות מרובות
-- ללא רכישות cs_main חוזרות
+- רכישת cs_main קצרה נוספת אחת (איתור ההקצאה ב-RPC, זמן קצה השרשרת בכורה)
 
 **יעילות תור:**
 - מבנה הגשה קל
@@ -801,7 +850,7 @@ Thread B: cs_wallet → cs_main
 ### טיפול בהתיישנות
 
 **עיצוב כורה "טיפש":**
-- אין הרשמות לאירועי blockchain
+- אין הרשמות לאירועי ממשק האימות (ה-hook היחיד הוא ה-callback של הכרייה ההגנתית, המופעל מתוך אימות הכותרות)
 - אימות עצל כשנדרש
 - ביטולים שקטים של הגשות מיושנות
 
@@ -811,8 +860,7 @@ Thread B: cs_wallet → cs_main
 - עמיד למקרי קצה
 
 **מקרי קצה מטופלים:**
-- שינויי גובה → ביטול
-- שינויי חתימת יצירה → ביטול
+- שינויי hash של קצה השרשרת (בלוק חדש, גובה חדש, חתימת יצירה חדשה) → ביטול
 - שינויי base target → חשב מחדש deadline
 - Reorgs → איפוס מצב כרייה
 
@@ -900,8 +948,8 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 1. צור scoop מחתימת יצירה וגובה
 2. קרא נתוני plot ל-scoop מחושב
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. בדוק רמות סילום ממינימום למקסימום
-5. החזר את האיכות הטובה ביותר שנמצאה
+4. צור את ה-scoop ברמת הסילום המוצהרת (XOR של 2^level nonces בסיסיים)
+5. החזר את איכותו
 
 **סילום:**
 - רמה X0: קו בסיס POC2 (תיאורטי)
@@ -920,10 +968,19 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **נוסחה:**
 ```
 avg_base_target = moving_average(base targets אחרונים)
+
+// תיקון היברידי: זמן שעון קיר מותאם לפי deadlines מעוקמים
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // לעולם לא קל יותר מבלוק הבראשית
+new_base_target = max(new_base_target, 1)
 ```
+
+הבלוק שאחרי בלוק הבראשית משתמש ב-base target של בלוק הבראשית ללא שינוי.
 
 ---
 
