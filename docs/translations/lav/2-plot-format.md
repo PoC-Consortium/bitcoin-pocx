@@ -80,7 +80,7 @@ Visi plotfaila metadati ir kodēti faila nosaukumā, izmantojot šo precīzo for
    - Piemērs: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SĒKLA** (64 heksadecimālie simboli)
-   - 32 baitu sēklas vērtība kā mazais heksadecimālais
+   - 32 baitu sēklas vērtība kā lielais heksadecimālais
    - **Jauns PoCX**: Nejauša 32 baitu sēkla faila nosaukumā aizstāj secīgo nonču numerāciju — novērš plotfailu pārklāšanos
    - Piemērs: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Visi plotfaila metadati ir kodēti faila nosaukumā, izmantojot šo precīzo for
 
 ### Faila nosaukumu piemēri
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 

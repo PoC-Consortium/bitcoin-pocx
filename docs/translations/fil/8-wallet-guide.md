@@ -16,7 +16,7 @@ Kumpletong gabay sa Bitcoin-PoCX Qt wallet at pamamahala ng forging assignment.
 4. [Kasaysayan ng Transaksyon](#kasaysayan-ng-transaksyon)
 5. [Mga Kinakailangan sa Address](#mga-kinakailangan-sa-address)
 6. [Integrasyon sa Mining](#integrasyon-sa-mining)
-7. [Troubleshooting](#troubleshooting)
+7. [Pag-troubleshoot](#pag-troubleshoot)
 8. [Mga Pinakamahusay na Kasanayan sa Seguridad](#mga-pinakamahusay-na-kasanayan-sa-seguridad)
 
 ---
@@ -28,7 +28,7 @@ Kumpletong gabay sa Bitcoin-PoCX Qt wallet at pamamahala ng forging assignment.
 Ang Bitcoin-PoCX Qt wallet (`bitcoin-qt`) ay nagbibigay ng:
 - Standard na functionality ng Bitcoin Core wallet (magpadala, makatanggap, pamamahala ng transaksyon)
 - **Forging Assignment Manager**: GUI para sa paggawa/pag-revoke ng mga plot assignment
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **Mga Tampok sa Mining**: Ang mga Mining RPC at forging assignment ay laging available kapag na-compile na may `ENABLE_POCX=ON`
 - **Kasaysayan ng Transaksyon**: Display ng assignment at revocation transaction
 
 ### Pagpapaandar ng Wallet
@@ -38,7 +38,7 @@ Ang Bitcoin-PoCX Qt wallet (`bitcoin-qt`) ay nagbibigay ng:
 ./build/bin/bitcoin-qt
 ```
 
-**May Mining** (pinapagana ang assignment dialog):
+**May RPC** (para sa mga external miner):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Ang Bitcoin-PoCX Qt wallet (`bitcoin-qt`) ay nagbibigay ng:
 ### Mga Kinakailangan sa Mining
 
 **Para sa mga Operasyon ng Mining**:
-- Kinakailangan ang `` flag
 - Wallet na may mga P2WPKH address at private key
 - External plotter (`pocx_plotter`) para sa plot generation
 - External miner (`pocx_miner`) para sa mining
@@ -83,7 +82,7 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 
 ### Pag-access sa Dialog
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**Toolbar Tab**: Mining icon sa pangunahing toolbar (nakikita kapag na-compile na may `ENABLE_POCX=ON`)
 **Laki ng Window**: 600×450 pixel
 
 ### Mga Mode ng Dialog
@@ -117,7 +116,7 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 
 **Istruktura ng Transaksyon**:
 - Input: UTXO mula sa plot address (nagpapatunay ng pagmamay-ari)
-- OP_RETURN output (46-byte script, 44-byte data payload): `POCX` marker + plot_address + forging_address
+- OP_RETURN output (46-byte na script, 44-byte na data payload): `POCX` marker + plot_address + forging_address
 - Change output: Ibinabalik sa wallet
 
 #### Mode 2: Mag-revoke ng Assignment
@@ -145,7 +144,7 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 
 **Istruktura ng Transaksyon**:
 - Input: UTXO mula sa plot address (nagpapatunay ng pagmamay-ari)
-- OP_RETURN output (26-byte script, 24-byte data payload): `XCOP` marker + plot_address
+- OP_RETURN output (26-byte na script, 24-byte na data payload): `XCOP` marker + plot_address
 - Change output: Ibinabalik sa wallet
 
 #### Mode 3: Suriin ang Assignment Status
@@ -162,43 +161,43 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 
 **Mga State Indicator** (may-kulay na coding):
 
-**Gray - UNASSIGNED**
+**Abo - UNASSIGNED**
 ```
-UNASSIGNED - Walang assignment
+UNASSIGNED - No assignment exists
 ```
 
-**Orange - ASSIGNING**
+**Kahel - ASSIGNING**
 ```
-ASSIGNING - Nakabinbin ang activation ng assignment
+ASSIGNING - Assignment pending activation
 Forging Address: pocx1qforger...
-Ginawa sa height: 12000
-Magka-activate sa height: 12030 (5 block ang natitira)
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
-**Green - ASSIGNED**
+**Berde - ASSIGNED**
 ```
-ASSIGNED - Aktibong assignment
+ASSIGNED - Active assignment
 Forging Address: pocx1qforger...
-Ginawa sa height: 12000
-Na-activate sa height: 12030
+Created at height: 12000
+Activated at height: 12030
 ```
 
-**Red-Orange - REVOKING**
+**Pula-Kahel - REVOKING**
 ```
-REVOKING - Nakabinbin ang revocation
-Forging Address: pocx1qforger... (aktibo pa rin)
-Ginawa ang assignment: 12000, na-activate: 12030
-Na-revoke sa height: 12300
-Magiging epektibo ang revocation sa: 13020 (50 block ang natitira)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
-**Red - REVOKED**
+**Pula - REVOKED**
 ```
-REVOKED - Na-revoke ang assignment
-Dating naka-assign sa: pocx1qforger...
-Ginawa ang assignment: 12000, na-activate: 12030
-Na-revoke sa height: 12300
-Epektibo ang revocation: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -234,7 +233,7 @@ Epektibo ang revocation: 13020
 **Mga Detalye** (kapag nag-click):
 - Transaction ID
 - Plot address ng revocation
-- Revocation effective height
+- Height kung kailan epektibo ang revocation
 - Transaction fee
 - Timestamp
 
@@ -252,12 +251,12 @@ Epektibo ang revocation: 13020
 
 ### Pag-sort ng Transaksyon
 
-**Pagkakasunud-sunod ng Pag-sort** (ayon sa uri):
-- Generated (type 0)
-- Received (type 1-3)
-- Assignment (type 4)
-- Revocation (type 5)
-- Sent (type 6+)
+**Pagkakasunud-sunod ng Pag-sort** (ayon sa UI sort key):
+- Ipinadala (SendToAddress, SendToOther)
+- Natanggap (RecvWithAddress, RecvFromOther)
+- Assignment (PoCXAssignment)
+- Revocation (PoCXRevocation)
+- Iba pa / Generated
 
 ---
 
@@ -267,8 +266,8 @@ Epektibo ang revocation: 13020
 
 **Kinakailangan ng mga forging operation ang**:
 - Mga Bech32 encoded address (nagsisimula sa "pocx1q" mainnet, "tpocx1q" testnet, "rpocx1q" regtest)
-- P2WPKH (Pay-to-Witness-Public-Key-Hash) format
-- 20-byte key hash
+- Format na P2WPKH (Pay-to-Witness-Public-Key-Hash)
+- 20-byte na key hash
 
 **HINDI Sinusuportahan**:
 - P2PKH (legacy, nagsisimula sa "b" sa mainnet)
@@ -285,7 +284,7 @@ Epektibo ang revocation: 13020
 - Ipinapakita ang format: "Label (address)" kung naka-label, kung hindi ay address lamang
 - Unang item: "-- Enter custom address --" para sa manual entry
 
-**Manual Entry**:
+**Manual na Paglalagay**:
 - Vine-validate ang format kapag inilagay
 - Dapat valid na bech32 P2WPKH
 - Naka-disable ang button kung invalid ang format
@@ -294,7 +293,7 @@ Epektibo ang revocation: 13020
 
 **Mga Dialog Error**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
+- Ang invalid na forging address ay tahimik na nagdi-disable sa Send button
 - "Invalid address format"
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
@@ -307,7 +306,7 @@ Epektibo ang revocation: 13020
 
 ### Mga Kinakailangan sa Setup
 
-**Node Configuration**:
+**Configuration ng Node**:
 ```bash
 # bitcoin.conf
 server=1
@@ -324,14 +323,14 @@ server=1
 
 ### Workflow
 
-#### Solo Mining
+#### Solo na Mining
 
 1. **Mag-generate ng mga Plot File**:
    ```bash
    pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Simulan ang Node** na may mining server:
+2. **Simulan ang Node** na naka-enable ang RPC:
    ```bash
    bitcoin-qt -server
    ```
@@ -352,7 +351,7 @@ server=1
    - Tinatawagan ang `submit_nonce` kapag may nakitang solusyon
    - Awtomatikong vine-validate ng node at nag-forge ng block
 
-#### Pool Mining
+#### Mining sa Pool
 
 1. **Mag-generate ng mga Plot File** (pareho sa solo mining)
 
@@ -361,7 +360,7 @@ server=1
    - Piliin ang plot address
    - Ilagay ang forging address ng pool
    - I-click ang "Send Assignment"
-   - Maghintay ng activation delay (30 blocks mainnet/testnet))
+   - Maghintay ng activation delay (30 block mainnet/testnet)
 
 3. **I-configure ang Miner**:
    - Ituro sa **pool** endpoint (hindi lokal na node)
@@ -385,30 +384,30 @@ server=1
 - Natatanggap ng miner ang bahagi mula sa pool
 
 **Iskedyul ng Reward**:
-- Initial: 10 BTCX bawat block
+- Panimula: 10 BTCX bawat block
 - Halving: Bawat 1050000 block (~4 na taon)
 - Iskedyul: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
-## Troubleshooting
+## Pag-troubleshoot
 
 ### Mga Karaniwang Isyu
 
-#### "Wallet does not have private key for plot address"
+#### "Cannot create transactions with watch-only wallet"
 
-**Sanhi**: Ang wallet ay hindi nagmamay-ari ng address
+**Sanhi**: Na-import ng wallet ang address nang walang private key
 **Solusyon**:
 - I-import ang private key sa pamamagitan ng `importdescriptors` RPC (hal. isang `wpkh(<WIF>)` descriptor)
 - O gumamit ng ibang plot address na pag-aari ng wallet
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Cause**: Plot is not in UNASSIGNED or REVOKED state
-**Solution**:
-1. Revoke existing assignment
-2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
-3. Create new assignment
+**Sanhi**: Ang plot ay wala sa UNASSIGNED o REVOKED state
+**Solusyon**:
+1. I-revoke ang kasalukuyang assignment
+2. Hintayin ang revocation delay (720 block mainnet/testnet, 8 block regtest)
+3. Gumawa ng bagong assignment
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
@@ -438,11 +437,6 @@ server=1
 1. Magpadala ng pondo sa plot address
 2. Maghintay ng 1 confirmation
 3. Subukang muli ang paggawa ng assignment
-
-#### "Hindi nakikita ang Forging Assignment tab"
-
-**Sanhi**: Sinimulan ang node nang walang `` flag
-**Solusyon**: I-restart gamit ang `bitcoin-qt -server`
 
 ### Mga Hakbang sa Debug
 
@@ -515,12 +509,12 @@ server=1
 
 ### Mga Assignment Delay
 
-**Activation Delay** (30 blocks mainnet/testnet)):
+**Activation Delay** (30 block mainnet/testnet):
 - Pumipigil sa mabilis na reassignment sa panahon ng mga chain fork
 - Pinapayagan ang network na maabot ang consensus
 - Hindi maaaring i-bypass
 
-**Revocation Delay** (720 blocks mainnet/testnet)):
+**Revocation Delay** (720 block mainnet/testnet):
 - Nagbibigay ng katatagan para sa mga mining pool
 - Pumipigil sa mga "griefing" attack ng assignment
 - Ang forging address ay nananatiling aktibo sa panahon ng delay
@@ -546,11 +540,11 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 
 ## Mga Sanggunian ng Code
 
-**Forging Assignment Dialog**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Transaction Display**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Transaction Parsing**: `src/qt/transactionrecord.cpp`
-**Wallet Integration**: `src/pocx/assignments/transactions.cpp`
-**Assignment RPCs**: `src/pocx/rpc/assignments_wallet.cpp`
+**Dialog ng Forging Assignment**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+**Display ng Transaksyon**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+**Pag-parse ng Transaksyon**: `src/qt/transactionrecord.cpp`
+**Integrasyon sa Wallet**: `src/pocx/assignments/transactions.cpp`
+**Mga Assignment RPC**: `src/pocx/rpc/assignments_wallet.cpp`
 **GUI Main**: `src/qt/bitcoingui.cpp`
 
 ---

@@ -3,7 +3,7 @@
 **גרסה**: 1.0
 **בסיס Bitcoin Core**: v31.3
 **סטטוס**: רשת ראשית פעילה (מאז 3 במאי 2026)
-**עדכון אחרון**: 2025-12-25
+**עדכון אחרון**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@
 → קראו את כל הפרקים ברצף
 → הצליבו עם קובצי היישום המצוינים לאורך התיעוד
 → בחנו את מבנה ספריית `src/pocx/`
-→ בנו גרסאות עם [GUIX](../bitcoin/contrib/guix/README.md)
+→ בנו גרסאות עם [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -114,7 +114,7 @@
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# הגדרת תצורה
 cmake -B build
 
 # בנייה
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### גרסאות שחרור
 
-לקבצים בינאריים משוחזרים, השתמשו במערכת בניית GUIX: ראו [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+לקבצים בינאריים משוחזרים, השתמשו במערכת בניית GUIX: ראו [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

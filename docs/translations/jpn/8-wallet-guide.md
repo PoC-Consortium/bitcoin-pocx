@@ -28,7 +28,7 @@ Bitcoin-PoCX Qtウォレットとフォージング割り当て管理の完全�
 Bitcoin-PoCX Qtウォレット（`bitcoin-qt`）は以下を提供します:
 - 標準Bitcoin Coreウォレット機能（送金、受取、トランザクション管理）
 - **フォージング割り当てマネージャー**: プロット割り当ての作成/取り消し用GUI
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **マイニング機能**: マイニングRPCとフォージング割り当ては、`ENABLE_POCX=ON`でコンパイルされていれば常に利用可能
 - **トランザクション履歴**: 割り当ておよび取り消しトランザクションの表示
 
 ### ウォレットの起動
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qtウォレット（`bitcoin-qt`）は以下を提供します:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**RPCあり**（外部マイナー用）:
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Bitcoin-PoCX Qtウォレット（`bitcoin-qt`）は以下を提供します:
 ### マイニング要件
 
 **マイニング操作用**:
-- ``フラグ必須
 - P2WPKHアドレスと秘密鍵を持つウォレット
 - プロット生成用の外部プロッター（`pocx_plotter`）
 - マイニング用の外部マイナー（`pocx_miner`）
@@ -72,10 +71,10 @@ Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
-| **μBTCX (bits)** | 100 | 1,000,000.00 bits |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI設定**: 設定 → オプション… → 表示 → 金額の表示単位（macOS: 環境設定）
+**GUI設定**: Settings → Options… → Display → Unit to show amounts in（macOS: Preferences）
 
 ---
 
@@ -83,7 +82,7 @@ Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
 
 ### ダイアログへのアクセス
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**ツールバータブ**: メインツールバーのマイニングアイコン（`ENABLE_POCX=ON`でコンパイルされている場合に表示）
 **ウィンドウサイズ**: 600×450ピクセル
 
 ### ダイアログモード
@@ -104,10 +103,10 @@ Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
 - プロットアドレスに確認済みUTXOがある
 
 **手順**:
-1. 「割り当ての作成」モードを選択
+1. 「Create Assignment」（割り当ての作成）モードを選択
 2. ドロップダウンからプロットアドレスを選択するか手動入力
 3. フォージングアドレス（プールまたは委譲先）を入力
-4. 「割り当て送信」をクリック（入力が有効な場合ボタンが有効）
+4. 「Send Assignment」（割り当てを送信）をクリック（入力が有効な場合ボタンが有効）
 5. トランザクションは即座にブロードキャスト
 6. `nForgingAssignmentDelay`ブロック後に割り当てがアクティブに:
    - メインネット/テストネット: 30ブロック（約1時間）
@@ -130,9 +129,9 @@ Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
 - プロットアドレスに確認済みUTXOがある
 
 **手順**:
-1. 「割り当ての取り消し」モードを選択
+1. 「Revoke Assignment」（割り当ての取り消し）モードを選択
 2. プロットアドレスを選択
-3. 「取り消し送信」をクリック
+3. 「Send Revocation」（取り消しを送信）をクリック
 4. トランザクションは即座にブロードキャスト
 5. `nForgingRevocationDelay`ブロック後に取り消しが有効に:
    - メインネット/テストネット: 720ブロック（約24時間）
@@ -155,50 +154,50 @@ Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
 **要件**: ロード済みのウォレット（読み取り専用、秘密鍵やアンロックは不要）。ウォレットがない場合は`bitcoin-cli get_assignment`を使用。
 
 **手順**:
-1. 「割り当てステータスの確認」モードを選択
+1. 「Check Assignment Status」（割り当てステータスの確認）モードを選択
 2. プロットアドレスを入力
-3. 「ステータス確認」をクリック
+3. 「Check Status」（ステータスを確認）をクリック
 4. ステータスボックスに詳細付きの現在の状態を表示
 
 **状態インジケーター**（色分け）:
 
 **グレー - UNASSIGNED**
 ```
-UNASSIGNED - 割り当てなし
+UNASSIGNED - No assignment exists
 ```
 
 **オレンジ - ASSIGNING**
 ```
-ASSIGNING - 割り当てアクティベーション保留中
-フォージングアドレス: pocx1qforger...
-作成高さ: 12000
-アクティベーション高さ: 12030（残り5ブロック）
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **グリーン - ASSIGNED**
 ```
-ASSIGNED - アクティブな割り当て
-フォージングアドレス: pocx1qforger...
-作成高さ: 12000
-アクティベーション高さ: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **レッドオレンジ - REVOKING**
 ```
-REVOKING - 取り消し保留中
-フォージングアドレス: pocx1qforger...（まだアクティブ）
-割り当て作成: 12000、アクティベーション: 12030
-取り消し高さ: 12300
-取り消しが有効になる高さ: 13020（残り50ブロック）
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **レッド - REVOKED**
 ```
-REVOKED - 割り当て取り消し済み
-以前の割り当て先: pocx1qforger...
-割り当て作成: 12000、アクティベーション: 12030
-取り消し高さ: 12300
-取り消し有効: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -241,23 +240,23 @@ REVOKED - 割り当て取り消し済み
 ### トランザクションフィルタリング
 
 **利用可能なフィルター**:
-- "すべて"（デフォルト、割り当て/取り消しを含む）
+- "All"（すべて。デフォルト、割り当て/取り消しを含む）
 - 日付範囲
 - 最小金額
 - アドレス検索
 - トランザクションID検索
 - ラベル検索（アドレスにラベル付けされている場合）
 
-**注意**: 割り当て/取り消しトランザクションは現在「すべて」フィルターに表示されます。専用タイプフィルターは未実装。
+**注意**: 割り当て/取り消しトランザクションは現在「All」フィルターに表示されます。専用タイプフィルターは未実装。
 
 ### トランザクションソート
 
-**ソート順序**（タイプ別）:
-- Generated（タイプ0）
-- Received（タイプ1-3）
-- Assignment（タイプ4）
-- Revocation（タイプ5）
-- Sent（タイプ6以上）
+**ソート順序**（UIのソートキー順）:
+- 送信（SendToAddress、SendToOther）
+- 受信（RecvWithAddress、RecvFromOther）
+- 割り当て（PoCXAssignment）
+- 取り消し（PoCXRevocation）
+- その他 / 生成
 
 ---
 
@@ -282,8 +281,8 @@ REVOKED - 割り当て取り消し済み
 **プロットアドレスコンボボックス**:
 - ウォレットの受取アドレスで自動入力
 - 非P2WPKHアドレスをフィルタリング
-- 形式表示: ラベル付きは「ラベル（アドレス）」、なければアドレスのみ
-- 最初の項目: 「-- カスタムアドレスを入力 --」で手動入力
+- 表示形式: ラベル付きは「Label (address)」（ラベル（アドレス））、なければアドレスのみ
+- 最初の項目: 手動入力用の「-- Enter custom address --」（カスタムアドレスを入力）
 
 **手動入力**:
 - 入力時にフォーマットを検証
@@ -293,13 +292,13 @@ REVOKED - 割り当て取り消し済み
 ### 検証エラーメッセージ
 
 **ダイアログエラー**:
-- 「プロットアドレスはP2WPKH（bech32）である必要があります」
-- 「フォージングアドレスはP2WPKH（bech32）である必要があります」
-- 「無効なアドレス形式」
-- 「プロットアドレスに利用可能なコインがありません。所有権を証明できません。」
-- 「ウォッチオンリーウォレットではトランザクションを作成できません」
-- 「ウォレットが利用できません」
-- 「Error: Please enter the wallet passphrase with walletpassphrase first.」（RPCから）
+- "Plot address must be segwit v0 (bech32)"（プロットアドレスはsegwit v0（bech32）である必要があります）
+- 無効なフォージングアドレスは、メッセージなしでSendボタンを無効化する
+- "Invalid address format"（無効なアドレス形式）
+- "No coins available at the plot address. Cannot prove ownership."（プロットアドレスに利用可能なコインがありません。所有権を証明できません。）
+- "Cannot create transactions with watch-only wallet"（ウォッチオンリーウォレットではトランザクションを作成できません）
+- "Wallet not available"（ウォレットが利用できません）
+- "Error: Please enter the wallet passphrase with walletpassphrase first."（RPCから）
 
 ---
 
@@ -331,7 +330,7 @@ server=1
    pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+2. RPCを有効にして**ノードを起動**:
    ```bash
    bitcoin-qt -server
    ```
@@ -360,8 +359,8 @@ server=1
    - フォージング割り当てダイアログを開く
    - プロットアドレスを選択
    - プールのフォージングアドレスを入力
-   - 「割り当て送信」をクリック
-   - アクティベーション遅延を待機（テストネット30ブロック）
+   - 「Send Assignment」をクリック
+   - アクティベーション遅延を待機（メインネット/テストネットは30ブロック）
 
 3. **マイナーの設定**:
    - **プール**エンドポイントを指定（ローカルノードではなく）
@@ -395,59 +394,49 @@ server=1
 
 ### よくある問題
 
-#### 「ウォレットにプロットアドレスの秘密鍵がありません」
+#### "Cannot create transactions with watch-only wallet"
 
-**原因**: ウォレットがアドレスを所有していない
+**原因**: ウォレットが秘密鍵なしでアドレスをインポートしている
 **解決策**:
 - `importdescriptors` RPCで秘密鍵をインポート（例: `wpkh(<WIF>)`ディスクリプタ）
 - またはウォレットが所有する別のプロットアドレスを使用
 
-#### 「このプロットには既に割り当てがあります」
+#### "Cannot create assignment: plot is in ... state"
 
-**原因**: プロットは既に別のアドレスに割り当て済み
+**原因**: プロットがUNASSIGNEDまたはREVOKED状態でない
 **解決策**:
 1. 既存の割り当てを取り消し
-2. 取り消し遅延を待機（テストネット720ブロック）
+2. 取り消し遅延を待機（メインネット/テストネットは720ブロック、regtestは8ブロック）
 3. 新しい割り当てを作成
 
-#### 「Plot address must be P2WPKH (bech32)」 / 「Forging address must be P2WPKH (bech32)」
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **原因**: アドレスがP2WPKH bech32でない
 **解決策**:
 - "pocx1q"（メインネット）または"tpocx1q"（テストネット）で始まるアドレスを使用
 - 必要なら新しいアドレスを生成: `getnewaddress "" "bech32"`
 
-#### 「min relay fee not met」
+#### "min relay fee not met"
 
 **原因**: ネットワークmempoolの混雑または手数料がリレーに低すぎる
 **解決策**:
 - 手数料率パラメータを増加
 - mempoolクリアを待機
 
-#### 「ASSIGNING - Assignment pending activation」
+#### "ASSIGNING - Assignment pending activation"
 
 **原因**: アクティベーション遅延がまだ経過していない
 **解決策**:
 - ステータスを確認: アクティベーションまでの残りブロック数
 - 遅延期間の完了を待機
 
-#### 「プロットアドレスに利用可能なコインがありません」
+#### "No coins available at the plot address"
 
 **原因**: プロットアドレスに確認済みUTXOがない
 **解決策**:
 1. プロットアドレスに資金を送金
 2. 1確認を待機
 3. 割り当て作成を再試行
-
-#### 「ウォッチオンリーウォレットではトランザクションを作成できません」
-
-**原因**: ウォレットは秘密鍵なしでアドレスをインポート
-**解決策**: アドレスだけでなく完全な秘密鍵をインポート
-
-#### 「フォージング割り当てタブが表示されない」
-
-**原因**: ノードが``フラグなしで起動
-**解決策**: `bitcoin-qt -server`で再起動
 
 ### デバッグ手順
 
@@ -520,12 +509,12 @@ server=1
 
 ### 割り当て遅延
 
-**アクティベーション遅延**（テストネット30ブロック）:
+**アクティベーション遅延**（メインネット/テストネットは30ブロック）:
 - チェーンフォーク中の急速な再割り当てを防止
 - ネットワークがコンセンサスに達することを許可
 - バイパス不可
 
-**取り消し遅延**（テストネット720ブロック）:
+**取り消し遅延**（メインネット/テストネットは720ブロック）:
 - マイニングプールに安定性を提供
 - 割り当て「グリーフィング」攻撃を防止
 - フォージングアドレスは遅延中もアクティブ

@@ -1,7 +1,7 @@
 # Bitcoin-PoCX : Consensus écoénergétique pour Bitcoin Core
 
-**Version** : 2.0 Brouillon
-**Date** : Décembre 2025
+**Version** : 2.1
+**Date** : Décembre 2026
 **Organisation** : Proof of Capacity Consortium
 
 ---
@@ -59,7 +59,7 @@ L'héritage de Burstcoin a établi le PoC comme un mécanisme de consensus prati
 Le minage PoC est basé sur de grands fichiers plot pré-calculés stockés sur disque. Ces plots contiennent du « calcul gelé » : le hachage coûteux est effectué une seule fois lors du plotting, et le minage consiste ensuite en des lectures de disque légères et une vérification simple. Les éléments fondamentaux comprennent :
 
 **Nonce :**
-L'unité de base des données de plot. Chaque nonce contient 4096 scoops (256 Kio au total) générés via Shabal256 à partir de l'adresse du mineur et de l'index du nonce.
+L'unité de base des données de plot. Chaque nonce contient 4096 scoops (256 KiB au total) générés via Shabal256 à partir de l'adresse du mineur et de l'index du nonce.
 
 **Scoop :**
 Un segment de 64 octets à l'intérieur d'un nonce. Pour chaque bloc, le réseau sélectionne de manière déterministe un index de scoop (0-4095) basé sur la signature de génération du bloc précédent. Seul ce scoop par nonce doit être lu.
@@ -68,7 +68,7 @@ Un segment de 64 octets à l'intérieur d'un nonce. Pour chaque bloc, le réseau
 Une valeur de 256 bits dérivée du bloc précédent. Elle fournit l'entropie pour la sélection du scoop et empêche les mineurs d'anticiper les futurs indices de scoop.
 
 **Warp :**
-Un groupe structurel de 4096 nonces (1 Gio). Les warps sont l'unité pertinente pour les formats de plot résistants à la compression.
+Un groupe structurel de 4096 nonces (1 GiB). Les warps sont l'unité pertinente pour les formats de plot résistants à la compression.
 
 ### 2.3 Processus de minage et pipeline de qualité
 
@@ -119,9 +119,9 @@ Les limitations des systèmes PoC antérieurs ont clairement montré qu'un minag
 
 ### 3.1 Construction du nonce de base
 
-Un nonce est une structure de données de 256 Kio dérivée de manière déterministe à partir de trois paramètres : un payload d'adresse de 20 octets, un seed de 32 octets et un index de nonce de 64 bits.
+Un nonce est une structure de données de 256 KiB dérivée de manière déterministe à partir de trois paramètres : un payload d'adresse de 20 octets, un seed de 32 octets et un index de nonce de 64 bits.
 
-La construction commence par combiner ces entrées et les hacher avec Shabal256 pour produire un hachage initial. Ce hachage sert de point de départ pour un processus d'expansion itératif : Shabal256 est appliqué de manière répétée, chaque étape dépendant des données générées précédemment, jusqu'à ce que le tampon entier de 256 Kio soit rempli. Ce processus chaîné représente le travail computationnel effectué pendant le plotting.
+La construction commence par combiner ces entrées et les hacher avec Shabal256 pour produire un hachage initial. Ce hachage sert de point de départ pour un processus d'expansion itératif : Shabal256 est appliqué de manière répétée, chaque étape dépendant des données générées précédemment, jusqu'à ce que le tampon entier de 256 KiB soit rempli. Ce processus chaîné représente le travail computationnel effectué pendant le plotting.
 
 Une étape de diffusion finale hache le tampon complété et XOR le résultat à travers tous les octets. Cela garantit que le tampon complet a été calculé et que les mineurs ne peuvent pas court-circuiter le calcul. Le shuffle POC2 est ensuite appliqué, échangeant les moitiés inférieure et supérieure de chaque scoop pour garantir que tous les scoops nécessitent un effort computationnel équivalent.
 
@@ -147,7 +147,7 @@ Cette disposition bénéficie aux mineurs CPU et GPU, permettant une évaluation
 
 ### 3.3 Structure de warp et encodage XOR-Transpose
 
-Un warp est l'unité de stockage fondamentale dans PoCX, consistant en 4096 nonces (1 Gio). Le format non compressé, appelé X0, contient les nonces de base exactement tels que produits par la construction de la section 3.1.
+Un warp est l'unité de stockage fondamentale dans PoCX, consistant en 4096 nonces (1 GiB). Le format non compressé, appelé X0, contient les nonces de base exactement tels que produits par la construction de la section 3.1.
 
 **Encodage XOR-Transpose (X1)**
 
@@ -213,7 +213,7 @@ La signature de génération fournit l'imprévisibilité requise pour un minage 
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Où `account_id` est le compte de plot enregistré dans la preuve du bloc précédent — le HASH160 de 20 octets de la clé publique du propriétaire du plot, indépendamment de toute assignation de forge. Cela produit une séquence de valeurs d'entropie cryptographiquement fortes et dépendantes du mineur. Parce que la account ID d'un mineur est inconnue jusqu'à la publication du bloc précédent, aucun participant ne peut prédire les futures sélections de scoop. Cela empêche le pré-calcul sélectif ou le plotting stratégique et garantit que chaque bloc introduit un travail de minage véritablement nouveau.
+Où `account_id` est le compte de plot enregistré dans la preuve du bloc précédent — le HASH160 de 20 octets de la clé publique du propriétaire du plot, indépendamment de toute assignation de forge. Cela produit une séquence de valeurs d'entropie cryptographiquement fortes et dépendantes du mineur. Parce que l'ID de compte d'un mineur est inconnu jusqu'à la publication du bloc précédent, aucun participant ne peut prédire les futures sélections de scoop. Cela empêche le pré-calcul sélectif ou le plotting stratégique et garantit que chaque bloc introduit un travail de minage véritablement nouveau.
 
 ### 4.3 Processus de forge
 
@@ -231,11 +231,11 @@ La preuve de capacité produit des deadlines distribuées exponentiellement. Apr
 
 Le Time Bending remodèle la distribution en appliquant une transformation par racine cubique :
 
-`deadline_bendée = échelle × (quality / base_target)^(1/3)`
+`deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Where `scale = block_time / (block_time^(1/3) × Γ(4/3))` and `Γ(4/3) ≈ 0.893`. The Gamma normalization ensures the expected block time (120 seconds) is preserved while dramatically reducing variance.
+Où `scale = block_time / (block_time^(1/3) × Γ(4/3))` et `Γ(4/3) ≈ 0.893`. La normalisation Gamma garantit que le temps de bloc attendu (120 secondes) est préservé tout en réduisant considérablement la variance. Les deadlines courtes sont allongées, améliorant la propagation des blocs et la sécurité du réseau. Les deadlines longues sont compressées, empêchant les valeurs aberrantes de retarder la chaîne.
 
-![Distributions des temps de bloc](blocktime_distributions.svg)
+![Distributions des temps de bloc](../../blocktime_distributions.svg)
 
 Le Time Bending maintient le contenu informationnel de la preuve sous-jacente. Il ne modifie pas la compétitivité entre les mineurs ; il réalloue seulement le temps d'attente pour produire des intervalles de bloc plus lisses et plus prévisibles. L'implémentation utilise l'arithmétique en virgule fixe (format Q42) et des entiers de 256 bits pour assurer des résultats déterministes sur toutes les plateformes.
 
@@ -243,7 +243,7 @@ Le Time Bending maintient le contenu informationnel de la preuve sous-jacente. I
 
 PoCX régule la production de blocs en utilisant la cible de base, une mesure de difficulté inverse. Le temps de bloc attendu est proportionnel au ratio `quality / base_target`, donc augmenter la cible de base accélère la création de blocs tandis que la diminuer ralentit la chaîne.
 
-Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
+La difficulté s'ajuste à chaque bloc en utilisant une fenêtre glissante de 24 blocs. Le délai réel est calculé comme une correction hybride : `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensant l'effet du Time Bending sur les temps de bloc observés. Cet ajustement fréquent est nécessaire car la capacité de stockage peut être ajoutée ou retirée rapidement — contrairement à la puissance de hachage de Bitcoin, qui évolue plus lentement.
 
 L'ajustement suit deux contraintes directrices : **Progressivité** — le délai mesuré est limité entre la moitié et le double de sa cible, et les changements par bloc sont limités (maximum ±20 %) pour éviter les oscillations ou la manipulation ; **Renforcement** — la cible de base ne peut pas dépasser sa valeur genesis, empêchant le réseau de jamais abaisser la difficulté en dessous des hypothèses de sécurité originales.
 
@@ -364,7 +364,7 @@ Les tentatives de manipulation de la difficulté via les horodatages sont limit�
 
 ### 8.4 Attaques par compromis temps-mémoire
 
-Les compromis temps-mémoire tentent de réduire les exigences de stockage en recalculant des parties du plot à la demande. Les systèmes de preuve de capacité antérieurs étaient vulnérables à de telles attaques, notamment le défaut de déséquilibre de scoop POC1 et l'attaque par compression XOR-transpose POC2 (Section 2.4). Les deux exploitaient des asymétries dans la coût de régénération de certaines portions des données de plot, permettant aux adversaires de réduire le stockage tout en ne payant qu'une petite pénalité computationnelle. De plus, les formats de plot alternatifs à POC2 souffrent de faiblesses TMTO similaires ; un exemple proéminent est Chia, dont le format de plot peut être arbitrairement réduit d'un facteur supérieur à 4.
+Les compromis temps-mémoire tentent de réduire les exigences de stockage en recalculant des parties du plot à la demande. Les systèmes de preuve de capacité antérieurs étaient vulnérables à de telles attaques, notamment le défaut de déséquilibre de scoop POC1 et l'attaque par compression XOR-transpose POC2 (Section 2.4). Les deux exploitaient des asymétries dans le coût de régénération de certaines portions des données de plot, permettant aux adversaires de réduire le stockage tout en ne payant qu'une petite pénalité computationnelle. De plus, les formats de plot alternatifs à POC2 souffrent de faiblesses TMTO similaires ; un exemple proéminent est Chia, dont le format de plot peut être arbitrairement réduit d'un facteur supérieur à 4.
 
 PoCX supprime entièrement ces surfaces d'attaque par sa construction de nonce et son format de warp. À l'intérieur de chaque nonce, l'étape de diffusion finale hache le tampon entièrement calculé et XOR le résultat à travers tous les octets, garantissant que chaque partie du tampon dépend de toutes les autres parties et ne peut pas être court-circuitée. Ensuite, le shuffle POC2 échange les moitiés inférieure et supérieure de chaque scoop, égalisant le coût computationnel de récupération de n'importe quel scoop.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Historique des modifications
+
+### Version 2.1 (décembre 2026)
+
+**Contrainte assouplie : destination du coinbase.** La version 2.0 indiquait qu'un bloc valide devait payer son coinbase à l'adresse du signataire effectif. Cette contrainte a été assouplie et n'est plus une règle de consensus. Le signataire effectif doit toujours signer le bloc, mais peut décider où va la récompense : par défaut, le nœud qui forge paie une seule sortie au signataire effectif, et un pool peut spécifier une répartition des paiements dont le reste va au signataire effectif. Cela permet à un pool de payer ses participants directement dans le coinbase. Les sections 4.6 et 5.3 sont modifiées en conséquence.
+
+**Corrections.** Les énoncés suivants ont été précisés pour correspondre à l'implémentation ; le protocole lui-même est inchangé :
+
+- Sections 4.2 et 4.3 : la signature de génération est dérivée de la signature de génération et du compte de plot du bloc précédent, indépendamment de toute assignation de forge.
+- Section 4.5 : le délai mesuré utilisé pour l'ajustement de difficulté est limité entre la moitié et le double de sa cible.
+- Sections 4.6 et 6 : le niveau de mise à l'échelle accepté est le minimum réseau ou un niveau au-dessus de celui-ci.
+- Section 5.1 : une révocation met fin à l'autorité de la clé de forge une fois le délai de révocation écoulé, et non immédiatement ; une assignation peut être révoquée une fois qu'elle est active.
+- Section 7.1 : `get_mining_info` rapporte la qualité cible et le hachage de la pointe de chaîne actuelle ; `submit_nonce` retourne la qualité calculée et la deadline time-bendée.
+- Section 7.2 : le planificateur conserve la meilleure solution pour la pointe de chaîne actuelle.
+- Section 8.3 : l'avertissement d'horloge compare l'horloge locale avec la médiane des horloges des pairs et est purement indicatif.
+
+### Version 2.0 (décembre 2025)
+
+Publication initiale, sous forme de brouillon. Le statut du réseau principal a été ajouté après le lancement du 3 mai 2026.
 
 ---
 

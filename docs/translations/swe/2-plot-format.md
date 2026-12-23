@@ -1,4 +1,4 @@
-[<- Föregående: Introduktion](1-introduction.md) | [Innehållsförteckning](index.md) | [Nästa: Konsensus och mining ->](3-consensus-and-mining.md)
+[← Föregående: Introduktion](1-introduction.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Konsensus och mining →](3-consensus-and-mining.md)
 
 ---
 
@@ -31,15 +31,15 @@ PoCX-plotfiler innehåller förberäknade Shabal256-hashvärden organiserade fö
 **Layoutoptimering**: Grundläggande sekventiell scoop-layout för HDD-effektivitet
 
 ### POC2-format (Burstcoin)
-- Fixad PoW-fördelningsbrist
-- XOR-transponeringssårbarhet förblev oåtgärdad
+- ✅ **Fixad PoW-fördelningsbrist**
+- ❌ **XOR-transponeringssårbarhet förblev oåtgärdad**
 - **Layout**: Bibehöll sekventiell scoop-optimering
 
 ### PoCX-format (nuvarande)
-- Fixad PoW-fördelning (ärvd från POC2)
-- Åtgärdad XOR-transponeringssårbarhet (unikt för PoCX)
-- Förbättrad SIMD/GPU-layout optimerad för parallell bearbetning och minneskoalescens
-- Skalbart proof-of-work förhindrar tid-minnesavvägningar när beräkningskraften växer (PoW utförs endast vid skapande eller uppgradering av plotfiler)
+- ✅ **Fixad PoW-fördelning** (ärvd från POC2)
+- ✅ **Åtgärdad XOR-transponeringssårbarhet** (unikt för PoCX)
+- ✅ **Förbättrad SIMD/GPU-layout** optimerad för parallell bearbetning och minneskoalescens
+- ✅ **Skalbart proof-of-work** förhindrar tid-minnesavvägningar när beräkningskraften växer (PoW utförs endast vid skapande eller uppgradering av plotfiler)
 
 ## XOR-transponering-kodning
 
@@ -80,7 +80,7 @@ All plotmetadata är kodad i filnamnet med detta exakta format:
    - Exempel: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 hexadecimala tecken)
-   - 32-byte seed-värde som gemena hexadecimaler
+   - 32-byte seed-värde som versala hexadecimaler
    - **Nytt i PoCX**: Slumpmässig 32-byte seed i filnamnet ersätter konsekutiv nonce-numrering - förhindrar plotöverlappningar
    - Exempel: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ All plotmetadata är kodad i filnamnet med detta exakta format:
 
 ### Exempelfilnamn
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -126,13 +126,13 @@ Plotfil (INGEN HEADER)
 | --------------- | ----------------------- | ----------------------------------------------- |
 | **HASH\_SIZE**  | 32 B                   | Enskild Shabal256-hashutdata                    |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Hashpar som läses i en miningrunda              |
-| **NUM\_SCOOPS** | 4096 (2^12)            | Scoops per nonce; en väljs per runda            |
+| **NUM\_SCOOPS** | 4096 (2¹²)             | Scoops per nonce; en väljs per runda            |
 | **NONCE\_SIZE** | 262144 B (256 KiB)     | Alla scoops av en nonce (PoC1/PoC2 minsta enhet)|
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Minsta enhet i PoCX                             |
 
 ### SIMD-optimerad plotfillayout
 
-PoCX implementerar ett SIMD-medvetet nonce-åtkomstmönster som möjliggör vektoriserad bearbetning av flera nonces samtidigt. Det bygger på koncept från [POC2×16-optimeringsforkning](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) för att maximera minnesgenomströmning och SIMD-effektivitet.
+PoCX implementerar ett SIMD-medvetet nonce-åtkomstmönster som möjliggör vektoriserad bearbetning av flera nonces samtidigt. Det bygger på koncept från [POC2×16-optimeringsforskning](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) för att maximera minnesgenomströmning och SIMD-effektivitet.
 
 ---
 
@@ -218,7 +218,7 @@ Ord2: [N0][N1][N2][N3]...[N15]
 - **X1**: XOR-transponeringsbaslinje - första härdade formatet (1× arbete)
 - **X2**: 2× X1-arbete (XOR över 2 warpar)
 - **X3**: 4× X1-arbete (XOR över 4 warpar)
-- **...**
+- **…**
 - **Xn**: 2^(n-1) × X1-arbete inbäddat
 
 ### Fördelar
@@ -237,21 +237,21 @@ Alternativt kan du fortsätta använda dina nuvarande plottar utan uppgradering,
 
 | Funktion | POC1 | POC2 | PoCX |
 |----------|------|------|------|
-| PoW-fördelning | Bristfällig | Fixad | Fixad |
-| XOR-transponeringsmotstånd | Sårbar | Sårbar | Fixad |
-| SIMD-optimering | Ingen | Ingen | Avancerad |
-| GPU-optimering | Ingen | Ingen | Optimerad |
-| Skalbart Proof-of-Work | Nej | Nej | Ja |
-| Seed-stöd | Nej | Nej | Ja |
+| PoW-fördelning | ❌ Bristfällig | ✅ Fixad | ✅ Fixad |
+| XOR-transponeringsmotstånd | ❌ Sårbar | ❌ Sårbar | ✅ Fixad |
+| SIMD-optimering | ❌ Ingen | ❌ Ingen | ✅ Avancerad |
+| GPU-optimering | ❌ Ingen | ❌ Ingen | ✅ Optimerad |
+| Skalbart Proof-of-Work | ❌ Nej | ❌ Nej | ✅ Ja |
+| Seed-stöd | ❌ Nej | ❌ Nej | ✅ Ja |
 
 PoCX-formatet representerar det aktuella state-of-the-art inom Proof of Capacity-plotformat och åtgärdar alla kända sårbarheter samtidigt som det ger betydande prestandaförbättringar för modern hårdvara.
 
 ## Referenser och vidare läsning
 
 - **POC1/POC2-bakgrund**: [Burstcoin Mining Overview](https://www.burstcoin.community/burstcoin-mining/) - Omfattande guide till traditionella Proof of Capacity-miningformat
-- **POC2×16-forskning**: [CIP Announcement: POC2×16 - A new optimized plot format](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Original SIMD-optimeringsforkning som inspirerade PoCX
+- **POC2×16-forskning**: [CIP Announcement: POC2×16 - A new optimized plot format](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Original SIMD-optimeringsforskning som inspirerade PoCX
 - **Shabal-hashalgoritm**: [The Saphir Project: Shabal, a Submission to NIST's Cryptographic Hash Algorithm Competition](https://www.cs.rit.edu/~ark/20090927/Round2Candidates/Shabal.pdf) - Teknisk specifikation av Shabal256-algoritmen som används i PoC-mining
 
 ---
 
-[<- Föregående: Introduktion](1-introduction.md) | [Innehållsförteckning](index.md) | [Nästa: Konsensus och mining ->](3-consensus-and-mining.md)
+[← Föregående: Introduktion](1-introduction.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Konsensus och mining →](3-consensus-and-mining.md)

@@ -1,4 +1,4 @@
-[<- Eelmine: Võrguparameetrid](6-network-parameters.md) | [Sisukord](index.md) | [Järgmine: Rahakoti juhend ->](8-wallet-guide.md)
+[← Eelmine: Võrguparameetrid](6-network-parameters.md) | [📘 Sisukord](index.md) | [Järgmine: Rahakoti juhend →](8-wallet-guide.md)
 
 ---
 
@@ -11,10 +11,10 @@ Täielik viide Bitcoin-PoCX RPC käskudele, sealhulgas kaevandamise RPC-d, üles
 ## Sisukord
 
 1. [Konfiguratsioon](#konfiguratsioon)
-2. [PoCX kaevandamise RPC-d](#pocx-kaevandamise-rpcd)
-3. [Ülesannete RPC-d](#ülesannete-rpcd)
-4. [Muudetud plokiahela RPC-d](#muudetud-plokiahela-rpcd)
-5. [Keelatud RPC-d](#keelatud-rpcd)
+2. [PoCX kaevandamise RPC-d](#pocx-kaevandamise-rpc-d)
+3. [Ülesannete RPC-d](#ülesannete-rpc-d)
+4. [Muudetud plokiahela RPC-d](#muudetud-plokiahela-rpc-d)
+5. [Keelatud RPC-d](#keelatud-rpc-d)
 6. [Integratsiooni näited](#integratsiooni-näited)
 
 ---
@@ -34,6 +34,7 @@ Täielik viide Bitcoin-PoCX RPC käskudele, sealhulgas kaevandamise RPC-d, üles
 ### get_mining_info
 
 **Kategooria**: mining
+
 **Nõuab rahakotti**: Ei
 
 **Eesmärk**: Tagastab praegused kaevandamisparameetrid, mida välised kaevandajad vajavad graafikufailide skaneerimiseks ja tähtaegade arvutamiseks.
@@ -90,22 +91,22 @@ bitcoin-cli get_mining_info
 
 **Eesmärk**: Esita PoCX kaevandamise lahendus. Valideerib tõestuse, seab järjekorda ajapaindega sepistamiseks ja loob automaatselt ploki planeeritud ajal.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (täpselt 40 hex tähemärki = 20 baiti; aadressi ei aktsepteerita)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parameetrid**:
+1. `block_hash` (string hex, nõutud) - Eelmise ploki räsi
+2. `height` (numbriline, nõutud) - Ploki kõrgus
+3. `generation_signature` (string hex, nõutud) - Genereerimisallkiri (64 tähemärki)
+4. `base_target` (numbriline, nõutud) - Selle ploki baassihtmärk
+5. `account_id` (string hex, nõutud) - Konto ID (täpselt 40 hex tähemärki = 20 baiti; aadressi ei aktsepteerita)
+6. `seed` (string hex, nõutud) - Graafiku seeme (64 hex tähemärki = 32 baiti)
+7. `nonce` (numbriline, nõutud) - Kaevandamise nonce
+8. `compression` (numbriline, nõutud) - Kasutatud kompressioonitase (1-6)
+9. `raw_quality` (numbriline, nõutud) - Töötlemata kvaliteet tõestuse valideerimisest
 10. `coinbase_outputs` (massiiv, valikuline) - Basseini väljamaksete jaotus `[{"address": "...", "amount_sat": n}, ...]`; ülejääk (jaotamata tasu pluss kõik tehingutasud) läheb efektiivsele allkirjastajale. Ära jäetud = üks väljund efektiivsele allkirjastajale
 
 **Tagastatavad väärtused** (õnnestumine):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // töötlemata kvaliteet tõestuse valideerimisest
   "poc_time": 45            // ajapaindega sepistamisaeg sekundites
 }
 ```
@@ -117,10 +118,10 @@ bitcoin-cli get_mining_info
    - Account ID: täpselt 40 hex tähemärki
    - Seed: täpselt 64 hex tähemärki
 2. **Konteksti valideerimine**:
-   - Block hash must match current tip
+   - Ploki räsi peab vastama praegusele tipule
    - Kõrgus peab vastama praegusele tipule + 1
    - Genereerimisallkiri peab vastama praegusele
-   - Base target must match current
+   - Baassihtmärk peab vastama praegusele
 3. **Rahakoti verifitseerimine**:
    - Määra efektiivne allkirjastaja (kontrolli aktiivseid ülesandeid)
    - Verifitseeri, et rahakotis on privaatvõti efektiivse allkirjastaja jaoks
@@ -179,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategooria**: mining
+
 **Nõuab rahakotti**: Ei
 
 **Eesmärk**: Päri sepistamisülesande staatust graafiku aadressi jaoks. Ainult lugemiseks, rahakotti pole vaja.
@@ -272,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategooria**: wallet
+
 **Nõuab rahakotti**: Jah (peab olema laetud ja lukustamata)
 
 **Eesmärk**: Loo sepistamisülesande tehing, et delegeerida sepistamisõigused teisele aadressile (nt kaevandamisbasseinile).
@@ -305,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktiveerimine**:
 - Ülesanne saab ASSIGNING oleku kinnitamisel
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Saab ASSIGNED oleku pärast `nForgingAssignmentDelay` plokki
 - Viivitus takistab kiiret ümberseadistamist ahela hargnemisel
 
 **Veakoodid**:
@@ -329,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategooria**: wallet
+
 **Nõuab rahakotti**: Jah (peab olema laetud ja lukustamata)
 
 **Eesmärk**: Tühista olemasolev sepistamisülesanne, tagastades sepistamisõigused graafikuomanikule.
@@ -358,7 +362,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Väljund: Vahetus tagastatud rahakotti
 
 **Tulemus**:
-- Olek läheb üle REVOKING-ile, kui tühistamine kinnitatakse (seni näitab `get_assignment` seda kui `pending`)
+- Olek läheb üle REVOKING-ks, kui tühistamine kinnitatakse (seni näitab `get_assignment` seda kui `pending`)
 - Sepistamise aadress saab endiselt sepistada viivitusperioodi jooksul
 - Saab REVOKED oleku pärast `nForgingRevocationDelay` plokki
 - Graafikuomanik saab sepistada pärast tühistamise jõustumist
@@ -391,7 +395,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ### getdifficulty
 
 **PoCX modifikatsioonid**:
-- **Arvutamine**: `viite_baassihtmärk / praegune_baassihtmärk`
+- **Arvutamine**: `reference_base_target / current_base_target`
 - **Viide**: 1 TiB võrgu maht (base_target = 36650387592)
 - **Tõlgendus**: Hinnanguline võrgu hoiustusmaht TiB-s
   - Näide: `1.0` = ~1 TiB
@@ -416,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numbriline) - PoCX raskuse baassihtmärk
 - `generation_signature` (string hex) - Genereerimisallkiri
 - `pocx_proof` (objekt):
-  - `account_id` (string hex) - Graafiku konto ID (20 baiti)
+  - `account_id` (string) - Graafiku konto bech32-aadressina
   - `seed` (string hex) - Graafiku seeme (32 baiti)
   - `nonce` (numbriline) - Kaevandamise nonce
   - `compression` (numbriline) - Kasutatud skaleerimistase
@@ -501,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numbriline) - Basseinikaevandamiseks
 
 **PoCX eemaldatud väljad**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Eemaldatud (asendatud väljaga `base_target`)
 - `noncerange` - Eemaldatud (PoW-spetsiifiline)
 - `bits` - Eemaldatud (PoW-spetsiifiline)
 
@@ -532,10 +536,10 @@ Järgmised PoW-spetsiifilised RPC-d on PoCX režiimis **keelatud**:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Staatus**: Saadaval peidetud käskudena (`generatetoaddress`, `generatetodescriptor`, `generateblock` toimivad regtestis testimiseks; `generate` on tühimeetod (stub), mis tagastab alati `RPC_METHOD_NOT_FOUND`, nagu Bitcoin Core'is)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Märkus**: Regtesti PoCX režiimis otsivad need käsud kehtivaid PoCX tõestusi lennult
+- **Tootmises**: Kasuta välist graafikukoostajat + kaevandajat + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementatsioon**: `src/rpc/mining.cpp`
 
 ---
 
@@ -568,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Skaneeri graafikufaile (väline implementatsioon)
@@ -587,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Lahendus aktsepteeritud! Kvaliteet: {result['raw_quality']}, "
-              f"Sepistamisaeg: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Tagasi lükatud: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Oota järgmist plokki
     time.sleep(10)  # Pollimise intervall
@@ -611,15 +615,15 @@ while True:
 **Ülesannete haldamine**:
 ```bash
 # Kaevandaja loob ülesande (kaevandaja rahakotist)
-bitcoin-cli create_assignment "pocx1qkaevandaja_graafik..." "pocx1qbassein..."
+bitcoin-cli create_assignment "pocx1qminer_plot..." "pocx1qpool..."
 
 # Oota aktiveerimist (30 plokki mainnet)
 
 # Bassein kontrollib ülesande staatust
-bitcoin-cli get_assignment "pocx1qkaevandaja_graafik..."
+bitcoin-cli get_assignment "pocx1qminer_plot..."
 
 # Bassein saab nüüd esitada nonce'e selle graafiku eest
-# (basseini rahakotis peab olema pocx1qbassein... privaatvõti)
+# (basseini rahakotis peab olema pocx1qpool... privaatvõti)
 ```
 
 ---
@@ -721,4 +725,4 @@ Seotud peatükid:
 
 ---
 
-[<- Eelmine: Võrguparameetrid](6-network-parameters.md) | [Sisukord](index.md) | [Järgmine: Rahakoti juhend ->](8-wallet-guide.md)
+[← Eelmine: Võrguparameetrid](6-network-parameters.md) | [📘 Sisukord](index.md) | [Järgmine: Rahakoti juhend →](8-wallet-guide.md)

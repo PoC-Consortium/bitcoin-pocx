@@ -1,4 +1,4 @@
-[← Precedente: Consenso e mining](3-consensus-and-mining.md) | [Indice](index.md) | [Successivo: Sincronizzazione temporale →](5-timing-security.md)
+[← Precedente: Consenso e mining](3-consensus-and-mining.md) | [📘 Indice](index.md) | [Successivo: Sincronizzazione temporale →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Questo documento descrive il sistema di assegnazione del forging PoCX **implementato** utilizzando un'architettura basata esclusivamente su OP_RETURN. Il sistema consente ai proprietari dei plot di delegare i diritti di forging a indirizzi separati attraverso transazioni on-chain, con piena sicurezza nelle riorganizzazioni e operazioni atomiche sul database.
 
-**Stato:** Completamente implementato e operativo
+**Stato:** ✅ Completamente implementato e operativo
 
 ## Filosofia di progettazione fondamentale
 
@@ -72,7 +72,7 @@ Output:
 - Transazioni Bitcoin standard (nessuna modifica al protocollo)
 - Gli output OP_RETURN sono dimostrabilmente non spendibili (mai aggiunti al set UTXO)
 - La proprietà del plot è dimostrata da una firma SIGHASH_ALL su un qualsiasi input che spende dall'indirizzo del plot
-- Basso costo (~200 byte, tipicamente <0,0001 BTC di fee)
+- Basso costo (~200 byte, tipicamente <0.0001 BTC di fee)
 - Il wallet seleziona automaticamente l'UTXO più grande dall'indirizzo del plot per dimostrare la proprietà
 
 ## Architettura del database
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Controllare se il witness program P2WPKH corrisponde all'indirizzo del plot
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -679,11 +679,11 @@ Il processo di creazione delle transazioni dal wallet:
 
 ```
 src/
-├── coins.h                        # Struttura ForgingAssignment, metodi CCoinsViewCache [710 righe]
-├── coins.cpp                      # Gestione cache, scritture batch [603 righe]
+├── coins.h                        # Struttura ForgingAssignment, metodi CCoinsViewCache
+├── coins.cpp                      # Gestione cache, scritture batch
 │
-├── txdb.h                         # Metodi assegnazioni CCoinsViewDB [90 righe]
-├── txdb.cpp                       # Lettura/scrittura database [349 righe]
+├── txdb.h                         # Metodi assegnazioni CCoinsViewDB
+├── txdb.cpp                       # Lettura/scrittura database
 │
 ├── undo.h                         # Struttura ForgingUndo per riorganizzazioni
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Formato OP_RETURN, parsing, verifica
-    │   ├── opcodes.cpp            # [259 righe] Definizioni marcatori, operazioni OP_RETURN, controllo proprietà
+    │   ├── opcodes.cpp            # Definizioni marcatori, operazioni OP_RETURN, controllo proprietà
     │   ├── assignment_state.h     # Helper GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Funzioni interrogazione stato assegnazioni
     │   ├── replay.h               # Reorg/replay degli effetti delle assegnazioni
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Comandi RPC nodo (senza wallet)
-    │   ├── assignments.cpp        # RPC get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Comandi RPC wallet
     │   └── assignments_wallet.cpp # RPC create_assignment, revoke_assignment
     │
@@ -734,7 +734,7 @@ Dove n = numero di assegnazioni per un plot (tipicamente piccolo, < 10)
 
 - **Per assegnazione:** ~200 byte su disco (con overhead LevelDB)
 - **10000 assegnazioni:** ~2 MB spazio disco
-- **Trascurabile rispetto al set UTXO:** <0,001% del tipico chainstate
+- **Trascurabile rispetto al set UTXO:** <0.001% del tipico chainstate
 
 ## Limitazioni attuali e lavoro futuro
 
@@ -752,15 +752,15 @@ Dove n = numero di assegnazioni per un plot (tipicamente piccolo, < 10)
 
 ### Test implementati
 
-- Parsing e validazione OP_RETURN
-- Verifica della proprietà
-- Creazione assegnazioni in ConnectBlock
-- Revoca in ConnectBlock
-- Gestione riorganizzazioni in DisconnectBlock
-- Operazioni lettura/scrittura database
-- Transizioni di stato (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-- Comandi RPC (get_assignment, create_assignment, revoke_assignment)
-- Creazione transazioni wallet
+✅ Parsing e validazione OP_RETURN
+✅ Verifica della proprietà
+✅ Creazione assegnazioni in ConnectBlock
+✅ Revoca in ConnectBlock
+✅ Gestione riorganizzazioni in DisconnectBlock
+✅ Operazioni lettura/scrittura database
+✅ Transizioni di stato (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ Comandi RPC (get_assignment, create_assignment, revoke_assignment)
+✅ Creazione transazioni wallet
 
 ### Aree di copertura dei test
 
@@ -799,13 +799,13 @@ Dove n = numero di assegnazioni per un plot (tipicamente piccolo, < 10)
 
 Il sistema di assegnazione del forging PoCX come implementato fornisce:
 
-- **Semplicità:** Transazioni Bitcoin standard, nessun UTXO speciale
-- **Economicità:** Nessun requisito dust, solo fee di transazione
-- **Sicurezza nelle riorganizzazioni:** Dati di undo completi ripristinano lo stato corretto
-- **Aggiornamenti atomici:** Consistenza del database attraverso batch LevelDB
-- **Storico completo:** Audit trail completo di tutte le assegnazioni nel tempo
-- **Architettura pulita:** Modifiche minime a Bitcoin Core, codice PoCX isolato
-- **Pronto per la produzione:** Completamente implementato, testato e operativo
+✅ **Semplicità:** Transazioni Bitcoin standard, nessun UTXO speciale
+✅ **Economicità:** Nessun requisito dust, solo fee di transazione
+✅ **Sicurezza nelle riorganizzazioni:** Dati di undo completi ripristinano lo stato corretto
+✅ **Aggiornamenti atomici:** Consistenza del database attraverso batch LevelDB
+✅ **Storico completo:** Audit trail completo di tutte le assegnazioni nel tempo
+✅ **Architettura pulita:** Modifiche minime a Bitcoin Core, codice PoCX isolato
+✅ **Pronto per la produzione:** Completamente implementato, testato e operativo
 
 ### Qualità dell'implementazione
 
@@ -816,14 +816,14 @@ Il sistema di assegnazione del forging PoCX come implementato fornisce:
 
 ### Decisioni di design chiave validate
 
-1. Approccio solo OP_RETURN (vs basato su UTXO)
-2. Storage separato nel database (vs Coin extraData)
-3. Tracciamento dello storico completo (vs solo corrente)
-4. Proprietà per firma (vs spesa UTXO)
-5. Ritardi di attivazione (prevengono attacchi di riorganizzazione)
+1. ✅ Approccio solo OP_RETURN (vs basato su UTXO)
+2. ✅ Storage separato nel database (vs Coin extraData)
+3. ✅ Tracciamento dello storico completo (vs solo corrente)
+4. ✅ Proprietà per firma (vs spesa UTXO)
+5. ✅ Ritardi di attivazione (prevengono attacchi di riorganizzazione)
 
 Il sistema raggiunge con successo tutti gli obiettivi architetturali con un'implementazione pulita e manutenibile.
 
 ---
 
-[← Precedente: Consenso e mining](3-consensus-and-mining.md) | [Indice](index.md) | [Successivo: Sincronizzazione temporale →](5-timing-security.md)
+[← Precedente: Consenso e mining](3-consensus-and-mining.md) | [📘 Indice](index.md) | [Successivo: Sincronizzazione temporale →](5-timing-security.md)

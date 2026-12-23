@@ -1,4 +1,4 @@
-[← Προηγούμενο: Εισαγωγή](1-introduction.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Συναίνεση και Εξόρυξη →](3-consensus-and-mining.md)
+[← Προηγούμενο: Εισαγωγή](1-introduction.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Συναίνεση και Εξόρυξη →](3-consensus-and-mining.md)
 
 ---
 
@@ -80,7 +80,7 @@
    - Παράδειγμα: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 χαρακτήρες hex)
-   - Τιμή seed 32-byte ως πεζά hex
+   - Τιμή seed 32-byte ως κεφαλαία hex
    - **Νέο στο PoCX**: Τυχαίο seed 32-byte στο όνομα αρχείου αντικαθιστά τη διαδοχική αρίθμηση nonce — αποτρέποντας επικαλύψεις plot
    - Παράδειγμα: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@
 
 ### Παραδείγματα Ονομάτων Αρχείων
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -256,4 +256,4 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ---
 
-[← Προηγούμενο: Εισαγωγή](1-introduction.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Συναίνεση και Εξόρυξη →](3-consensus-and-mining.md)
+[← Προηγούμενο: Εισαγωγή](1-introduction.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Συναίνεση και Εξόρυξη →](3-consensus-and-mining.md)

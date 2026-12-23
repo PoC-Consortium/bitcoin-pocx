@@ -72,7 +72,7 @@ Sorties :
 - Transactions Bitcoin standard (pas de changements de protocole)
 - Les sorties OP_RETURN sont prouvablement non dépensables (jamais ajoutées à l'ensemble UTXO)
 - Propriété du plot prouvée par une signature SIGHASH_ALL sur n'importe quelle entrée dépensant depuis l'adresse du plot
-- Faible coût (~200 octets, typiquement <0,0001 BTC de frais)
+- Faible coût (~200 octets, typiquement <0.0001 BTC de frais)
 - Le portefeuille sélectionne automatiquement le plus grand UTXO de l'adresse de plot pour prouver la propriété
 
 ## Architecture de base de données
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Vérifier si le programme witness P2WPKH correspond à l'adresse de plot
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Commandes RPC nœud (sans portefeuille)
-    │   ├── assignments.cpp        # RPCs get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Commandes RPC portefeuille
     │   └── assignments_wallet.cpp # RPCs create_assignment, revoke_assignment
     │
@@ -728,13 +728,13 @@ Où n = nombre d'assignations pour un plot (typiquement petit, < 10)
 
 - **Par assignation :** ~160 octets (structure ForgingAssignment)
 - **Surcharge de cache :** Surcharge de hash map pour le suivi dirty
-- **Bloc typique :** <10 assignations = <2 Ko mémoire
+- **Bloc typique :** <10 assignations = <2 KB mémoire
 
 ### Utilisation disque
 
 - **Par assignation :** ~200 octets sur disque (avec surcharge LevelDB)
-- **10000 assignations :** ~2 Mo d'espace disque
-- **Négligeable comparé à l'ensemble UTXO :** <0,001 % du chainstate typique
+- **10000 assignations :** ~2 MB d'espace disque
+- **Négligeable comparé à l'ensemble UTXO :** <0.001 % du chainstate typique
 
 ## Limitations actuelles et travail futur
 
@@ -746,7 +746,7 @@ Où n = nombre d'assignations pour un plot (typiquement petit, < 10)
 
 **Futur :** Élagage optionnel des assignations entièrement révoquées plus anciennes que N blocs
 
-**Note :** Peu probable d'être nécessaire - même 1 million d'assignations = 200 Mo
+**Note :** Peu probable d'être nécessaire - même 1 million d'assignations = 200 MB
 
 ## Statut des tests
 

@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energeticky úsporný konsenzus pro Bitcoin Core
 
-**Verze**: 2.0 Draft
-**Datum**: Prosinec 2025
+**Verze**: 2.1
+**Datum**: Prosinec 2026
 **Organizace**: Proof of Capacity Consortium
 
 ---
@@ -107,7 +107,7 @@ Během těžby, když je potřeba scoop S nonce N, útočník ho rekonstruuje:
 
 Toto snižuje úložiště o 50%, přičemž vyžaduje pouze dva výpočty nonces na vyhledávání — náklady daleko pod prahem potřebným pro vynucení úplného předpočítání. Útok je životaschopný, protože výpočet řádku (jedna nonce, 4096 scoopů) je levný, zatímco výpočet sloupce (jeden scoop napříč 4096 nonces) by vyžadoval regeneraci všech nonces. Transpoziční struktura odhaluje tuto nerovnováhu.
 
-Toto demonstrovalo potřebu formátu plotů, který zabraňuje takové strukturované rekombinaci a odstraňuje základní časově-paměťový kompromis. Sekce 3.3 popisuje, jak PoCX řeší a vyřešuje tuto slabinu.
+Toto demonstrovalo potřebu formátu plotů, který zabraňuje takové strukturované rekombinaci a odstraňuje základní časově-paměťový kompromis. Sekce 3.3 popisuje, jak PoCX tuto slabinu řeší a odstraňuje.
 
 ### 2.5 Přechod k PoCX
 
@@ -213,7 +213,7 @@ Generační podpis poskytuje nepředvídatelnost vyžadovanou pro bezpečnou tě
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Kde `account_id` je účet plotu zaznamenaný v důkazu předchozího bloku — 20bajtový HASH160 veřejného klíče vlastníka plotu, nezávislý na jakémkoliv forging přiřazení. Toto produkuje sekvenci kryptograficky silných, na těžaři závislých hodnot entropie. Protože veřejný klíč těžaře je neznámý, dokud není publikován předchozí blok, žádný účastník nemůže předpovídat budoucí výběry scoopů. Toto zabraňuje selektivnímu předpočítání nebo strategickému plottování a zajišťuje, že každý blok zavádí skutečně čerstvou těžební práci.
+Kde `account_id` je účet plotu zaznamenaný v důkazu předchozího bloku — 20bajtový HASH160 veřejného klíče vlastníka plotu, nezávislý na jakémkoliv forging přiřazení. Toto produkuje sekvenci kryptograficky silných, na těžaři závislých hodnot entropie. Protože account ID těžaře je neznámé, dokud není publikován předchozí blok, žádný účastník nemůže předpovídat budoucí výběry scoopů. Toto zabraňuje selektivnímu předpočítání nebo strategickému plottování a zajišťuje, že každý blok zavádí skutečně čerstvou těžební práci.
 
 ### 4.3 Proces forgingu
 
@@ -233,9 +233,9 @@ Time Bending přetváří distribuci aplikací transformace třetí odmocniny:
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Faktor měřítka zachovává očekávaný čas bloku (120 sekund) při dramatickém snížení variance. Krátké deadliny jsou rozšířeny, zlepšujíc propagaci bloků a bezpečnost sítě. Dlouhé deadliny jsou komprimovány, zabraňujíc outlierům ve zpožďování řetězce.
+Kde `scale = block_time / (block_time^(1/3) × Γ(4/3))` a `Γ(4/3) ≈ 0.893`. Normalizace funkcí Gamma zajišťuje, že očekávaný čas bloku (120 sekund) zůstane zachován při dramatickém snížení variance. Krátké deadliny jsou rozšířeny, zlepšujíc propagaci bloků a bezpečnost sítě. Dlouhé deadliny jsou komprimovány, zabraňujíc outlierům ve zpožďování řetězce.
 
-![Distribuce času bloků](blocktime_distributions.svg)
+![Distribuce času bloků](../../blocktime_distributions.svg)
 
 Time Bending zachovává informační obsah základního důkazu. Nemodifikuje konkurenceschopnost mezi těžaři; pouze přealokuje čekací čas pro produkci hladších, předvídatelnějších intervalů bloků. Implementace používá aritmetiku s pevnou řádovou čárkou (formát Q42) a 256bitová celá čísla pro zajištění deterministických výsledků napříč všemi platformami.
 
@@ -243,7 +243,7 @@ Time Bending zachovává informační obsah základního důkazu. Nemodifikuje k
 
 PoCX reguluje produkci bloků pomocí base target, inverzní míry obtížnosti. Očekávaný čas bloku je úměrný poměru `quality / base_target`, takže zvýšení base target urychluje vytváření bloků, zatímco jeho snížení řetězec zpomaluje.
 
-Obtížnost se upravuje každý blok pomocí měřeného času mezi nedávnými bloky v porovnání s cílovým intervalem. Tato častá úprava je nezbytná, protože úložná kapacita může být přidána nebo odebrána rychle — na rozdíl od hashpower Bitcoinu, který se mění pomaleji.
+Obtížnost se upravuje každý blok pomocí klouzavého okna 24 bloků. Skutečný časový rozsah se počítá jako hybridní korekce: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, čímž se kompenzuje vliv Time Bending na pozorované časy bloků. Tato častá úprava je nezbytná, protože úložná kapacita může být přidána nebo odebrána rychle — na rozdíl od hashpower Bitcoinu, který se mění pomaleji.
 
 Úprava sleduje dvě vodící omezení: **Gradualita** — naměřený časový rozsah je omezen na polovinu až dvojnásobek cílové hodnoty a změny per-blok jsou omezeny (max ±20%) pro zabránění oscilacím nebo manipulaci; **Zpevnění** — base target nemůže překročit svou genesis hodnotu, zabraňujíc síti kdy snížit obtížnost pod původní bezpečnostní předpoklady.
 
@@ -336,7 +336,7 @@ Pro prevenci útoků na časování nebo motivací k manipulaci s hodinami PoCX 
 
 ### 8.1 Model hrozeb
 
-PoCX modeluje protivníky s podstatnými, ale omezenými schopnostmi. Útočníci mohou pokoušet zahltit síť neplatnými transakcemi, malformovanými bloky nebo fabrikovanými důkazy pro stresové testování validačních cest. Mohou svobodně manipulovat se svými lokálními hodinami a mohou se pokoušet zneužít hraniční případy v chování konsenzu jako je zpracování časových značek, dynamika úpravy obtížnosti nebo pravidla reorganizací. Očekává se také, že protivníci budou zkoumat příležitosti k přepsání historie prostřednictvím cílených forků řetězce.
+PoCX modeluje protivníky s podstatnými, ale omezenými schopnostmi. Útočníci se mohou pokoušet zahltit síť neplatnými transakcemi, malformovanými bloky nebo fabrikovanými důkazy pro stresové testování validačních cest. Mohou svobodně manipulovat se svými lokálními hodinami a mohou se pokoušet zneužít hraniční případy v chování konsenzu jako je zpracování časových značek, dynamika úpravy obtížnosti nebo pravidla reorganizací. Očekává se také, že protivníci budou zkoumat příležitosti k přepsání historie prostřednictvím cílených forků řetězce.
 
 Model předpokládá, že žádná jediná strana nekontroluje většinu celkové síťové úložné kapacity. Jako u jakéhokoliv konsensuálního mechanismu založeného na zdrojích, útočník s 51% kapacitou může jednostranně reorganizovat řetězec; toto fundamentální omezení není specifické pro PoCX. PoCX také předpokládá, že útočníci nemohou počítat data plotů rychleji, než je poctiví těžaři mohou číst z disku. Harmonogram škálování (sekce 6) zajišťuje, že výpočetní mezera vyžadovaná pro bezpečnost roste v čase s tím, jak se hardware zlepšuje.
 
@@ -346,7 +346,7 @@ Následující sekce zkoumají každou hlavní třídu útoku podrobně a popisu
 
 Stejně jako PoW, útočník s většinovou kapacitou může přepsat historii (51% útok). Dosažení toho vyžaduje získání fyzické úložné stopy větší než poctivá síť — nákladný a logisticky náročný podnik. Jakmile je hardware získán, provozní náklady jsou nízké, ale počáteční investice vytváří silnou ekonomickou motivaci chovat se poctivě: podkopání řetězce by poškodilo hodnotu vlastní základny aktiv útočníka.
 
-PoC také vyhýbá problému nothing-at-stake spojenému s PoS. Ačkoliv těžaři mohou skenovat ploty proti více soutěžícím forkům, každé skenování spotřebovává reálný čas — typicky řádově desítky sekund na řetězec. Při 120sekundovém intervalu bloků toto inherentně omezuje těžbu více forků a pokus o těžbu mnoha forků současně degraduje výkon na všech z nich. Těžba forků proto není beznákladová; je fundamentálně omezena propustností I/O.
+PoC se také vyhýbá problému nothing-at-stake spojenému s PoS. Ačkoliv těžaři mohou skenovat ploty proti více soutěžícím forkům, každé skenování spotřebovává reálný čas — typicky řádově desítky sekund na řetězec. Při 120sekundovém intervalu bloků toto inherentně omezuje těžbu více forků a pokus o těžbu mnoha forků současně degraduje výkon na všech z nich. Těžba forků proto není beznákladová; je fundamentálně omezena propustností I/O.
 
 I kdyby budoucí hardware umožnil téměř okamžité skenování plotů (např. vysokorychlostní SSD), útočník by stále čelil podstatnému požadavku na fyzické zdroje pro kontrolu většiny síťové kapacity, činíc útok typu 51% nákladným a logisticky náročným.
 
@@ -356,9 +356,9 @@ Konečně, útoky na kapacitu jsou mnohem těžší pronajmout než útoky na ha
 
 Časování hraje kritičtější roli v Proof of Capacity než v Proof of Work. V PoW časové značky primárně ovlivňují úpravu obtížnosti; v PoC určují, zda deadline těžaře uplynul a tedy zda je blok způsobilý k forgingu. Deadliny jsou měřeny relativně k časové značce rodičovského bloku, ale lokální hodiny uzlu jsou použity k posouzení, zda příchozí blok leží příliš daleko v budoucnosti. Z tohoto důvodu PoCX vynucuje těsnou toleranci časových značek: bloky se nesmí odchýlit o více než 15 sekund od lokálních hodin uzlu (v porovnání s 2hodinovým oknem Bitcoinu). Tento limit funguje oběma směry — bloky příliš daleko v budoucnosti jsou odmítnuty a uzly s pomalými hodinami mohou nesprávně odmítnout platné příchozí bloky.
 
-Uzly by proto měly synchronizovat své hodiny pomocí NTP nebo ekvivalentního zdroje času. PoCX záměrně se vyhýbá spoléhání na vnitrosíťové zdroje času, aby zabránil útočníkům v manipulaci vnímaného síťového času. Uzly monitorují svůj vlastní drift a vydávají varování, pokud se lokální hodiny liší o více než 10 sekund od mediánu hodin jejich peerů; toto porovnání je pouze informativní a nikdy neupravuje čas používaný pro validaci.
+Uzly by proto měly synchronizovat své hodiny pomocí NTP nebo ekvivalentního zdroje času. PoCX se záměrně vyhýbá spoléhání na vnitrosíťové zdroje času, aby zabránil útočníkům v manipulaci vnímaného síťového času. Uzly monitorují svůj vlastní drift a vydávají varování, pokud se lokální hodiny liší o více než 10 sekund od mediánu hodin jejich peerů; toto porovnání je pouze informativní a nikdy neupravuje čas používaný pro validaci.
 
-Zrychlení hodin — provoz rychlých lokálních hodin pro dřívější forging — poskytuje pouze marginální výhodu. V rámci povolené tolerance obranný forging (sekce 7.3) zajišťuje, že těžař s lepším řešením okamžitě publikuje po viděním horšího předčasného bloku. Rychlé hodiny pomáhají těžaři pouze publikovat již vítězné řešení o několik sekund dříve; nemohou převést horší důkaz na vítězný.
+Zrychlení hodin — provoz rychlých lokálních hodin pro dřívější forging — poskytuje pouze marginální výhodu. V rámci povolené tolerance obranný forging (sekce 7.3) zajišťuje, že těžař s lepším řešením okamžitě publikuje, jakmile uvidí horší předčasný blok. Rychlé hodiny pomáhají těžaři pouze publikovat již vítězné řešení o několik sekund dříve; nemohou převést horší důkaz na vítězný.
 
 Pokusy o manipulaci obtížnosti prostřednictvím časových značek jsou omezeny ±20% limitem úpravy per-blok a 24blokovým klouzavým oknem, zabraňujíc těžařům smysluplně ovlivňovat obtížnost prostřednictvím krátkodobých časovacích her.
 
@@ -404,7 +404,7 @@ Izolováním funkcionalit PoCX tímto způsobem implementace zůstává auditova
 
 ## 10. Síťové parametry
 
-PoCX staví na síťové infrastruktuře Bitcoinu a znovu používá jeho framework parametrů řetězce. Pro podporu těžby založené na kapacitě, zpracování přiřazení a škálování plotů bylo několik parametrů rozšířeno nebo přepsáno. To zahrnuje cílový čas bloku, počáteční subsidy, harmonogram halvingů, aktivační a revokační zpoždění přiřazení, stejně jako síťové identifikátory jako magic bajty, porty a Bech32 prefixy. Prostředí testnet a regtest dále upravují tyto parametry pro umožnění rychlé iterace a testování s nízkou kapacitou.
+PoCX staví na síťové infrastruktuře Bitcoinu a znovu používá jeho framework parametrů řetězce. Pro podporu těžby založené na kapacitě, intervalů bloků, zpracování přiřazení a škálování plotů bylo několik parametrů rozšířeno nebo přepsáno. To zahrnuje cílový čas bloku, počáteční subsidy, harmonogram halvingů, aktivační a revokační zpoždění přiřazení, stejně jako síťové identifikátory jako magic bajty, porty a Bech32 prefixy. Prostředí testnet a regtest dále upravují tyto parametry pro umožnění rychlé iterace a testování s nízkou kapacitou.
 
 Tabulky níže shrnují výsledná nastavení pro mainnet, testnet a regtest, zdůrazňujíc jak PoCX adaptuje základní parametry Bitcoinu na konsensuální model vázaný na úložiště.
 
@@ -483,6 +483,28 @@ Spacemesh. *Dokumentace protokolu Spacemesh.* 2021.
 PoC Consortium. *Framework PoCX.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Integrace Bitcoin-PoCX.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Historie změn
+
+### Verze 2.1 (prosinec 2026)
+
+**Uvolněné omezení: cíl coinbase.** Verze 2.0 uváděla, že platný blok musí vyplatit svou coinbase na adresu efektivního podpisujícího. Toto omezení bylo uvolněno a již není konsensuálním pravidlem. Efektivní podpisující musí blok nadále podepsat, ale může rozhodnout, kam odměna půjde: ve výchozím nastavení forging uzel vyplácí jediný výstup efektivnímu podpisujícímu a pool může určit rozdělení výplaty, jehož zbytek jde efektivnímu podpisujícímu. To poolu umožňuje vyplácet své účastníky přímo v coinbase. Sekce 4.6 a 5.3 byly odpovídajícím způsobem změněny.
+
+**Opravy.** Následující tvrzení byla zpřesněna, aby odpovídala implementaci; samotný protokol se nemění:
+
+- Sekce 4.2 a 4.3: generační podpis je odvozen z generačního podpisu a účtu plotu předchozího bloku, nezávisle na jakémkoliv forging přiřazení.
+- Sekce 4.5: naměřený časový rozsah použitý pro úpravu obtížnosti je omezen na polovinu až dvojnásobek cílové hodnoty.
+- Sekce 4.6 a 6: přijímaná úroveň škálování je síťové minimum nebo o jednu úroveň výše.
+- Sekce 5.1: revokace ukončí autoritu forging klíče až po uplynutí revokačního zpoždění, nikoliv okamžitě; přiřazení lze revokovat, jakmile je aktivní.
+- Sekce 7.1: `get_mining_info` uvádí cílovou kvalitu a hash aktuálního tipu řetězce; `submit_nonce` vrací vypočítanou kvalitu a time-bended deadline.
+- Sekce 7.2: plánovač uchovává nejlepší řešení pro aktuální tip řetězce.
+- Sekce 8.3: varování o hodinách porovnává lokální hodiny s mediánem hodin peerů a je pouze informativní.
+
+### Verze 2.0 (prosinec 2025)
+
+První zveřejnění, jako draft. Stav mainnetu byl doplněn po spuštění 3. května 2026.
 
 ---
 

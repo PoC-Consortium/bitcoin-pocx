@@ -17,7 +17,7 @@ Bitcoin-PoCX 是一个 Bitcoin Core 集成项目，添加了**新一代容量证
 - **组织**：容量证明联盟（Proof of Capacity Consortium）
 - **项目名称**：Bitcoin-PoCX
 - **全称**：集成 PoCX 的 Bitcoin Core
-- **状态**：主网已上线（自 2026年5月3日）
+- **状态**：主网已上线（自 2026 年 5 月 3 日起）
 
 ---
 
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **上游兼容性**：通过隔离的集成点保持与 Bitcoin Core 更新的定期同步。
 
-**原生 C++ 实现**：标量加密算法（Shabal256、scoop 计算、压缩）直接集成到 Bitcoin Core 中用于共识验证。
+**原生 C++ 实现**：经 SIMD 优化的加密算法（采用 AVX2/SSE2 的 Shabal256、scoop 计算、压缩）直接集成到 Bitcoin Core 中用于共识验证。
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **区块结构**：PoCX 特定字段替换 PoW 的 nonce 和难度位
   - 生成签名（确定性挖矿熵）
   - 基础目标值（难度的倒数）
-  - PoCX 证明（账户 ID、种子、nonce）
+  - PoCX 证明（账户 ID、种子、nonce、压缩、质量）
   - 区块签名（证明绘图所有权）
 
 - **验证**：从头部检查到区块连接的 5 阶段验证管道
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **问题**：传统 PoC 区块时间遵循指数分布，当没有矿工找到好的解决方案时会导致长区块。
 
-**解决方案**：使用立方根将分布从指数分布转换为 Weibull 分布（形状 k=3）：`Y = scale × (X^(1/3))` where `X = raw_quality / base_target`。
+**解决方案**：使用立方根将分布从指数分布转换为 Weibull 分布（形状 k=3）：`Y = scale × (X^(1/3))`，其中 `X = raw_quality / base_target`。
 
-**效果**：非常好的解决方案会延迟锻造（网络有时间扫描所有磁盘，减少快速区块），较差的解决方案得到改善。平均区块时间保持在 120 秒，长区块减少。
+**效果**：极快的区块被延后，极慢的区块被缩短，在将平均区块时间保持在 120 秒的同时降低方差。
 
 **详情**：[第3章：共识与挖矿](3-consensus-and-mining.md)
 
@@ -155,7 +155,7 @@ bitcoin-pocx/
 | **能源消耗** | 高（持续哈希） | 低（仅磁盘 I/O） |
 | **挖矿过程** | 找到 hash < target 的 nonce | 找到 deadline < 经过时间的 nonce |
 | **难度** | `bits` 字段，每 2016 个区块调整 | `base_target` 字段，每个区块调整 |
-| **区块时间** | 约10分钟（指数分布） | 120 秒（时间弯曲，方差减少） |
+| **区块时间** | 约 10 分钟（指数分布） | 120 秒（时间弯曲，方差减少） |
 | **区块奖励** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **硬件** | ASIC（专用设备） | HDD（通用硬件） |
 | **挖矿身份** | 匿名 | 绘图所有者或委派者 |
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**详情**：参见 `bitcoin/doc/build-*.md` 了解特定平台的构建说明
 
 ### 2. 运行节点
 
@@ -305,7 +305,7 @@ cmake --build build
 
 ## 网络状态
 
-**主网**：已上线（自 2026年5月3日）
+**主网**：已上线（自 2026 年 5 月 3 日起）
 **测试网**：可用于测试
 **Regtest**：开发功能完整
 

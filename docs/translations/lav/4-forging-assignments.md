@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Pārbaudīt, vai P2WPKH liecības programma atbilst plotfaila adresei
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -365,7 +365,7 @@ Bloka validācija paliek autoritatīva konsensam.
 
 ```
 ┌─────────────────────────────────────────┐
-│   CCoinsViewCache (atmiņas kešatmiņa)   │  ← Piešķīrumu izmaiņas izsekots atmiņā
+│   CCoinsViewCache (atmiņas kešatmiņa)   │  ← Piešķīrumu izmaiņas izsekotas atmiņā
 │   - Monētas: cacheCoins                 │
 │   - Piešķīrumi: pendingAssignments      │
 │   - Netīru izsekošana: dirtyPlots       │
@@ -679,11 +679,11 @@ Maciņa darījumu izveides process:
 
 ```
 src/
-├── coins.h                        # ForgingAssignment struktūra, CCoinsViewCache metodes [710 rindas]
-├── coins.cpp                      # Kešatmiņas pārvaldība, partijas rakstīšana [603 rindas]
+├── coins.h                        # ForgingAssignment struktūra, CCoinsViewCache metodes
+├── coins.cpp                      # Kešatmiņas pārvaldība, partijas rakstīšana
 │
-├── txdb.h                         # CCoinsViewDB piešķīrumu metodes [90 rindas]
-├── txdb.cpp                       # Datu bāzes lasīšana/rakstīšana [349 rindas]
+├── txdb.h                         # CCoinsViewDB piešķīrumu metodes
+├── txdb.cpp                       # Datu bāzes lasīšana/rakstīšana
 │
 ├── undo.h                         # ForgingUndo struktūra reorganizācijām
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN formāts, parsēšana, verifikācija
-    │   ├── opcodes.cpp            # [259 rindas] Marķieru definīcijas, OP_RETURN ops, īpašumtiesību pārbaude
+    │   ├── opcodes.cpp            # Marķieru definīcijas, OP_RETURN ops, īpašumtiesību pārbaude
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState palīgi
     │   ├── assignment_state.cpp   # Piešķīrumu stāvokļa vaicājumu funkcijas
     │   ├── replay.h               # Piešķīrumu efektu reorganizācija/atkārtošana
@@ -801,7 +801,7 @@ PoCX kalšanas piešķīrumu sistēma, kā implementēta, nodrošina:
 
 ✅ **Vienkāršība:** Standarta Bitcoin darījumi, nav speciālu UTXO
 ✅ **Izmaksu efektivitāte:** Nav putekļu prasības, tikai darījumu maksas
-✅ **Reorganizāciju drošība:** Visaptverošs atsaukšanas dati atjauno pareizu stāvokli
+✅ **Reorganizāciju drošība:** Visaptveroši atsaukšanas dati atjauno pareizu stāvokli
 ✅ **Atomāri atjauninājumi:** Datu bāzes konsekvence caur LevelDB partijām
 ✅ **Pilna vēsture:** Pilnīga audita taka visiem piešķīrumiem laika gaitā
 ✅ **Tīra arhitektūra:** Minimālas Bitcoin Core modifikācijas, izolēts PoCX kods

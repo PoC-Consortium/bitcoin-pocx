@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Upstream Kompatibilitás**: Rendszeres szinkronizáció a Bitcoin Core frissítésekkel az izolált integrációs pontokon keresztül.
 
-**Natív C++ Implementáció**: Skaláris kriptográfiai algoritmusok (Shabal256, scoop számítás, tömörítés) közvetlenül integrálva a Bitcoin Core-ba a konszenzus validációhoz.
+**Natív C++ Implementáció**: SIMD-optimalizált kriptográfiai algoritmusok (Shabal256 AVX2/SSE2-vel, scoop számítás, tömörítés) közvetlenül integrálva a Bitcoin Core-ba a konszenzus validációhoz.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Blokk Szerkezet**: PoCX-specifikus mezők helyettesítik a PoW nonce-t és a difficulty biteket
   - Generációs aláírás (determinisztikus bányászati entrópia)
   - Alap célérték (nehézség inverze)
-  - PoCX bizonyíték (account ID, seed, nonce)
+  - PoCX bizonyíték (account ID, seed, nonce, tömörítés, minőség)
   - Blokk aláírás (plot tulajdonjog bizonyítása)
 
 - **Validáció**: 5-lépcsős validációs folyamat a fejléc ellenőrzéstől a blokk csatlakoztatásig
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Probléma**: A hagyományos PoC blokkidők exponenciális eloszlást követnek, ami hosszú blokkokhoz vezet, amikor egyetlen bányász sem talál jó megoldást.
 
-**Megoldás**: Eloszlás transzformáció exponenciálisról Weibull-ra (alak k=3) köbgyök használatával: `Y = skála × (X^(1/3))`.
+**Megoldás**: Eloszlás transzformáció exponenciálisról Weibull-ra (alak k=3) köbgyök használatával: `Y = scale × (X^(1/3))`, ahol `X = raw_quality / base_target`.
 
-**Hatás**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Hatás**: A rendkívül gyors blokkok késleltetésre, a rendkívül lassú blokkok rövidítésre kerülnek, ami csökkenti a szórást, miközben az átlagos blokkidő 120 másodperc marad.
 
 **Részletek**: [3. Fejezet: Konszenzus és Bányászat](3-consensus-and-mining.md)
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Részletek**: A platform-specifikus fordítási utasításokat lásd: `bitcoin/doc/build-*.md`
 
 ### 2. Csomópont Futtatása
 

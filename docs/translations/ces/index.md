@@ -3,7 +3,7 @@
 **Verze**: 1.0
 **Základ Bitcoin Core**: v31.3
 **Stav**: Mainnet aktivní (od 3. května 2026)
-**Poslední aktualizace**: 2025-12-25
+**Poslední aktualizace**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@ Uživatelská příručka pro Qt peněženku Bitcoin-PoCX: dialog forging přiř
 → Přečtěte si všechny kapitoly postupně
 → Křížově odkazujte implementační soubory uvedené v textu
 → Prozkoumejte strukturu adresáře `src/pocx/`
-→ Sestavujte release pomocí [GUIX](../bitcoin/contrib/guix/README.md)
+→ Sestavujte release pomocí [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -118,7 +118,7 @@ Uživatelská příručka pro Qt peněženku Bitcoin-PoCX: dialog forging přiř
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfigurace
 cmake -B build
 
 # Sestavení
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Release sestavení
 
-Pro reprodukovatelné release binárky použijte sestavovací systém GUIX: Viz [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Pro reprodukovatelné release binárky použijte sestavovací systém GUIX: Viz [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -168,9 +168,9 @@ Pro reprodukovatelné release binárky použijte sestavovací systém GUIX: Viz 
 
 ## Stav projektu
 
-**Funkce dokončeny**: Všechna konsensuální pravidla, těžba, přiřazení a funkce peněženky jsou implementovány.
+**✅ Funkce dokončeny**: Všechna konsensuální pravidla, těžba, přiřazení a funkce peněženky jsou implementovány.
 
-**Dokumentace dokončena**: Všech 8 kapitol je dokončeno a ověřeno proti kódové základně.
+**✅ Dokumentace dokončena**: Všech 8 kapitol je dokončeno a ověřeno proti kódové základně.
 
 **🚀 Mainnet aktivní**: Mainnet je aktivní od 3. května 2026.
 

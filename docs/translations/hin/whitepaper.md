@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Bitcoin Core के लिए ऊर्जा-कुशल सहमति
 
-**संस्करण**: 2.0 ड्राफ्ट
-**तिथि**: दिसंबर 2025
+**संस्करण**: 2.1
+**तिथि**: दिसंबर 2026
 **संगठन**: Proof of Capacity Consortium
 
 ---
@@ -175,7 +175,7 @@ PoCX plot फ़ाइलें कई consecutive X1 warps से मिलक�
 
 खंड 3.3 के XOR-transpose encoding के साथ संयुक्त, यह लेआउट सुनिश्चित करता है कि फ़ाइल दोनों **संरचनात्मक रूप से कठोर** और **संचालन रूप से कुशल** है: sequential scoop ordering इष्टतम डिस्क I/O का समर्थन करती है, जबकि SIMD-संरेखित memory layouts (खंड 3.2 देखें) उच्च-throughput, parallelized scoop evaluation की अनुमति देते हैं।
 
-### 3.5 Proof-of-Work Scaling (Xn)
+### 3.5 Proof-of-Work स्केलिंग (Xn)
 
 PoCX विकसित हार्डवेयर प्रदर्शन के अनुकूल होने के लिए scaling levels की अवधारणा के माध्यम से, जिसे Xn दर्शाया जाता है, scalable precomputation लागू करता है। Baseline X1 प्रारूप पहली XOR-transpose hardened warp संरचना का प्रतिनिधित्व करता है।
 
@@ -207,23 +207,23 @@ PoCX परिचित Bitcoin-शैली block header को बनाए �
 
 Proof में validators द्वारा चुनौती की पुनः-गणना, चुने हुए scoop को सत्यापित करने, और परिणामी गुणवत्ता की पुष्टि करने के लिए आवश्यक सभी consensus-relevant जानकारी एम्बेडेड है। Block संरचना को redesign करने के बजाय extend करके, PoCX माइनिंग कार्य के मौलिक रूप से भिन्न स्रोत को सक्षम करते हुए Bitcoin के साथ conceptually संरेखित रहता है।
 
-### 4.2 Generation Signature Chain
+### 4.2 Generation Signature श्रृंखला
 
 Generation signature सुरक्षित Proof of Capacity माइनिंग के लिए आवश्यक अप्रत्याशितता प्रदान करता है। प्रत्येक block अपना generation signature पिछले block के generation signature और plot account से व्युत्पन्न करता है, यह सुनिश्चित करते हुए कि miners भविष्य की चुनौतियों का अनुमान नहीं लगा सकते या लाभदायक plot क्षेत्रों की पूर्व-गणना नहीं कर सकते:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-जहाँ `account_id` पिछले block के proof में दर्ज plot account है—plot स्वामी की public key का 20-बाइट HASH160, किसी भी forging assignment से स्वतंत्र। यह cryptographically मजबूत, miner-dependent entropy मानों का एक अनुक्रम उत्पन्न करता है। क्योंकि miner की public key पिछला block प्रकाशित होने तक अज्ञात है, कोई भी प्रतिभागी भविष्य के scoop selections की भविष्यवाणी नहीं कर सकता। यह चुनिंदा precomputation या रणनीतिक plotting को रोकता है और सुनिश्चित करता है कि प्रत्येक block वास्तव में ताज़ा माइनिंग कार्य प्रस्तुत करता है।
+जहाँ `account_id` पिछले block के proof में दर्ज plot account है—plot स्वामी की public key का 20-बाइट HASH160, किसी भी forging assignment से स्वतंत्र। यह cryptographically मजबूत, miner-dependent entropy मानों का एक अनुक्रम उत्पन्न करता है। क्योंकि miner की account ID पिछला block प्रकाशित होने तक अज्ञात है, कोई भी प्रतिभागी भविष्य के scoop selections की भविष्यवाणी नहीं कर सकता। यह चुनिंदा precomputation या रणनीतिक plotting को रोकता है और सुनिश्चित करता है कि प्रत्येक block वास्तव में ताज़ा माइनिंग कार्य प्रस्तुत करता है।
 
 ### 4.3 Forging प्रक्रिया
 
 PoCX में माइनिंग पूरी तरह से generation signature द्वारा संचालित proof में संग्रहित डेटा को रूपांतरित करने से मिलकर बनती है। हालाँकि प्रक्रिया निर्धारिक है, signature की अप्रत्याशितता सुनिश्चित करती है कि miners पहले से तैयारी नहीं कर सकते और उन्हें बार-बार अपने संग्रहित plots तक पहुँचना होगा।
 
-**Challenge Derivation (Scoop Selection):** Miner वर्तमान generation signature को block height के साथ hash करता है ताकि 0–4095 की सीमा में एक scoop index प्राप्त हो। यह index निर्धारित करता है कि प्रत्येक संग्रहित nonce का कौन सा 64-बाइट खंड proof में भाग लेता है। क्योंकि generation signature पिछले block के plot account पर निर्भर करता है, scoop selection केवल block प्रकाशन के क्षण में ज्ञात होता है।
+**चुनौती व्युत्पत्ति (Scoop चयन):** Miner वर्तमान generation signature को block height के साथ hash करता है ताकि 0–4095 की सीमा में एक scoop index प्राप्त हो। यह index निर्धारित करता है कि प्रत्येक संग्रहित nonce का कौन सा 64-बाइट खंड proof में भाग लेता है। क्योंकि generation signature पिछले block के plot account पर निर्भर करता है, scoop selection केवल block प्रकाशन के क्षण में ज्ञात होता है।
 
-**Proof Evaluation (Quality Calculation):** Plot में प्रत्येक nonce के लिए, miner चयनित scoop को पुनर्प्राप्त करता है और गुणवत्ता प्राप्त करने के लिए इसे generation signature के साथ hash करता है—एक 64-bit मान जिसकी magnitude miner की प्रतिस्पर्धात्मकता निर्धारित करती है। निम्न गुणवत्ता बेहतर proof के अनुरूप है।
+**Proof मूल्यांकन (गुणवत्ता गणना):** Plot में प्रत्येक nonce के लिए, miner चयनित scoop को पुनर्प्राप्त करता है और गुणवत्ता प्राप्त करने के लिए इसे generation signature के साथ hash करता है—एक 64-bit मान जिसकी magnitude miner की प्रतिस्पर्धात्मकता निर्धारित करती है। निम्न गुणवत्ता बेहतर proof के अनुरूप है।
 
-**Deadline Formation (Time Bending):** Raw deadline गुणवत्ता के आनुपातिक और base target के व्युत्क्रमानुपाती है। Legacy PoC डिज़ाइनों में, ये deadlines अत्यधिक skewed exponential वितरण का पालन करती थीं, जो बिना अतिरिक्त सुरक्षा प्रदान किए लंबी tail delays उत्पन्न करती थीं। PoCX Time Bending (खंड 4.4) का उपयोग करके raw deadline को रूपांतरित करता है, variance को कम करता है और पूर्वानुमेय block intervals सुनिश्चित करता है। एक बार bended deadline बीतने के बाद, miner proof एम्बेड करके और इसे effective forging key से sign करके एक block forge करता है।
+**Deadline निर्माण (Time Bending):** Raw deadline गुणवत्ता के आनुपातिक और base target के व्युत्क्रमानुपाती है। Legacy PoC डिज़ाइनों में, ये deadlines अत्यधिक skewed exponential वितरण का पालन करती थीं, जो बिना अतिरिक्त सुरक्षा प्रदान किए लंबी tail delays उत्पन्न करती थीं। PoCX Time Bending (खंड 4.4) का उपयोग करके raw deadline को रूपांतरित करता है, variance को कम करता है और पूर्वानुमेय block intervals सुनिश्चित करता है। एक बार bended deadline बीतने के बाद, miner proof एम्बेड करके और इसे effective forging key से sign करके एक block forge करता है।
 
 ### 4.4 Time Bending
 
@@ -233,17 +233,17 @@ Time Bending cube root transformation लागू करके वितरण 
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Scale factor अपेक्षित block समय (120 सेकंड) को संरक्षित करता है जबकि variance को नाटकीय रूप से कम करता है। छोटी deadlines का विस्तार किया जाता है, block propagation और नेटवर्क सुरक्षा में सुधार करता है। लंबी deadlines को संपीड़ित किया जाता है, outliers को chain में देरी करने से रोकता है।
+जहाँ `scale = block_time / (block_time^(1/3) × Γ(4/3))` और `Γ(4/3) ≈ 0.893`। Gamma normalization सुनिश्चित करता है कि अपेक्षित block समय (120 सेकंड) संरक्षित रहे जबकि variance नाटकीय रूप से कम हो जाता है। छोटी deadlines का विस्तार किया जाता है, block propagation और नेटवर्क सुरक्षा में सुधार करता है। लंबी deadlines को संपीड़ित किया जाता है, outliers को chain में देरी करने से रोकता है।
 
-![Block Time Distributions](blocktime_distributions.svg)
+![Block समय वितरण](../../blocktime_distributions.svg)
 
 Time Bending अंतर्निहित proof की informational content को बनाए रखता है। यह miners के बीच प्रतिस्पर्धात्मकता को संशोधित नहीं करता; यह केवल smoother, अधिक पूर्वानुमेय block intervals उत्पन्न करने के लिए प्रतीक्षा समय को पुनर्आवंटित करता है। कार्यान्वयन सभी platforms में निर्धारिक परिणाम सुनिश्चित करने के लिए fixed-point arithmetic (Q42 format) और 256-bit integers का उपयोग करता है।
 
-### 4.5 Difficulty Adjustment
+### 4.5 कठिनाई समायोजन
 
 PoCX base target, एक inverse difficulty माप, का उपयोग करके block उत्पादन को नियंत्रित करता है। अपेक्षित block समय `quality / base_target` के अनुपात के आनुपातिक है, इसलिए base target बढ़ाना block निर्माण को तेज करता है जबकि इसे घटाना chain को धीमा करता है।
 
-Difficulty प्रत्येक block पर हाल के blocks के बीच मापे गए समय की तुलना target interval से करके adjust होती है। यह बार-बार adjustment आवश्यक है क्योंकि स्टोरेज क्षमता को जल्दी जोड़ा या हटाया जा सकता है—Bitcoin के hashpower के विपरीत, जो अधिक धीरे-धीरे बदलता है।
+Difficulty प्रत्येक block पर 24-block rolling window का उपयोग करके adjust होती है। वास्तविक timespan की गणना एक hybrid correction के रूप में की जाती है: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, जो देखे गए block समयों पर Time Bending के प्रभाव की भरपाई करता है। यह बार-बार adjustment आवश्यक है क्योंकि स्टोरेज क्षमता को जल्दी जोड़ा या हटाया जा सकता है—Bitcoin के hashpower के विपरीत, जो अधिक धीरे-धीरे बदलता है।
 
 Adjustment दो मार्गदर्शक बाधाओं का पालन करता है: **Graduality**—मापा गया timespan अपने target के आधे और दोगुने के बीच सीमित रहता है, और प्रति-block परिवर्तन bounded हैं (अधिकतम ±20%) oscillations या manipulation से बचने के लिए; **Hardening**—base target अपने genesis मान से अधिक नहीं हो सकता, नेटवर्क को मूल सुरक्षा धारणाओं से नीचे difficulty कम करने से रोकता है।
 
@@ -255,7 +255,7 @@ PoCX में एक block तब वैध होता है जब यह c
 
 ---
 
-## 5. Forging Assignments
+## 5. फोर्जिंग असाइनमेंट
 
 ### 5.1 प्रेरणा
 
@@ -267,7 +267,7 @@ Assignments cold और hot keys के बीच स्वच्छ पृथ�
 
 इस प्रकार Forging assignments इस सिद्धांत को बनाए रखते हुए संचालन लचीलापन प्रदान करते हैं कि संग्रहित क्षमता पर नियंत्रण कभी मध्यस्थों को स्थानांतरित नहीं होना चाहिए।
 
-### 5.2 Assignment Protocol
+### 5.2 असाइनमेंट प्रोटोकॉल
 
 Assignments को UTXO सेट की अनावश्यक वृद्धि से बचने के लिए OP_RETURN लेनदेन के माध्यम से घोषित किया जाता है। एक assignment लेनदेन plot address और उस forging address को निर्दिष्ट करता है जो उस plot की क्षमता का उपयोग करके blocks उत्पन्न करने के लिए अधिकृत है। एक revocation लेनदेन में केवल plot address होता है। दोनों मामलों में, plot स्वामी लेनदेन के spending input पर हस्ताक्षर करके नियंत्रण साबित करता है।
 
@@ -289,7 +289,7 @@ Validators यह लागू करते हैं कि block signature eff
 
 ---
 
-## 6. Dynamic Scaling
+## 6. डायनामिक स्केलिंग
 
 जैसे-जैसे hardware विकसित होता है, plots की गणना करने की लागत डिस्क से precomputed कार्य पढ़ने के सापेक्ष घटती है। प्रतिउपायों के बिना, हमलावर अंततः honest miners के संग्रहित कार्य पढ़ने से तेज़ी से proofs on-the-fly उत्पन्न कर सकते हैं, Proof of Capacity के सुरक्षा मॉडल को कमज़ोर करते हुए।
 
@@ -318,15 +318,15 @@ Miners वैकल्पिक रूप से वर्तमान न्य
 
 PoCX माइनिंग के संसाधन-गहन कार्यों से consensus-critical संचालन को अलग करता है, सुरक्षा और दक्षता दोनों सक्षम करता है। नोड blockchain बनाए रखता है, blocks को validate करता है, mempool प्रबंधित करता है, और एक RPC interface expose करता है। External miners plot स्टोरेज, scoop reading, quality calculation, और deadline प्रबंधन संभालते हैं। यह पृथक्करण consensus logic को सरल और auditable रखता है जबकि miners को डिस्क throughput के लिए optimize करने की अनुमति देता है।
 
-### 7.1 माइनिंग RPC Interface
+### 7.1 माइनिंग RPC इंटरफ़ेस
 
 Miners नोड के साथ RPC calls के एक न्यूनतम सेट के माध्यम से interact करते हैं। get_mining_info RPC वर्तमान block height, generation signature, base target, target quality, वर्तमान chain tip का hash, और plot scaling levels की स्वीकार्य सीमा प्रदान करता है। इस जानकारी का उपयोग करके, miners candidate nonces की गणना करते हैं। submit_nonce RPC miners को एक प्रस्तावित समाधान सबमिट करने की अनुमति देता है, जिसमें plot identifier, nonce index, scaling level, और miner account शामिल है। नोड submission का मूल्यांकन करता है और proof वैध होने पर गणना की गई गुणवत्ता और time-bended deadline के साथ प्रतिक्रिया देता है।
 
-### 7.2 Forging Scheduler
+### 7.2 फोर्जिंग शेड्यूलर
 
 नोड एक forging scheduler बनाए रखता है, जो incoming submissions को track करता है और वर्तमान chain tip के लिए केवल सर्वोत्तम समाधान रखता है। सबमिट किए गए nonces submission flooding या denial-of-service हमलों के विरुद्ध built-in सुरक्षाओं के साथ queue किए जाते हैं। Scheduler तब तक प्रतीक्षा करता है जब तक गणना की गई deadline समाप्त नहीं हो जाती या एक बेहतर समाधान नहीं आ जाता, जिस बिंदु पर यह एक block assemble करता है, इसे effective forging key का उपयोग करके sign करता है, और इसे नेटवर्क पर publish करता है।
 
-### 7.3 Defensive Forging
+### 7.3 डिफेंसिव फोर्जिंग
 
 Timing हमलों या clock manipulation के लिए प्रोत्साहनों को रोकने के लिए, PoCX defensive forging लागू करता है। यदि समान height के लिए एक competing block आता है, तो scheduler स्थानीय समाधान की तुलना नए block से करता है। यदि स्थानीय गुणवत्ता बेहतर है, तो नोड मूल deadline की प्रतीक्षा करने के बजाय तुरंत forge करता है। यह सुनिश्चित करता है कि miners केवल स्थानीय clocks को समायोजित करके लाभ प्राप्त नहीं कर सकते; सर्वोत्तम समाधान हमेशा प्रबल होता है, निष्पक्षता और नेटवर्क सुरक्षा को संरक्षित करता है।
 
@@ -334,7 +334,7 @@ Timing हमलों या clock manipulation के लिए प्रो�
 
 ## 8. सुरक्षा विश्लेषण
 
-### 8.1 Threat Model
+### 8.1 खतरा मॉडल
 
 PoCX पर्याप्त लेकिन bounded क्षमताओं वाले adversaries को मॉडल करता है। हमलावर सत्यापन paths को stress-test करने के लिए अमान्य transactions, malformed blocks, या fabricated proofs के साथ नेटवर्क को overload करने का प्रयास कर सकते हैं। वे अपनी स्थानीय clocks को स्वतंत्र रूप से manipulate कर सकते हैं और timestamp handling, difficulty adjustment dynamics, या reorganization rules जैसे consensus व्यवहार में edge cases का exploit करने का प्रयास कर सकते हैं। Adversaries से targeted chain forks के माध्यम से history को rewrite करने के अवसरों की भी जाँच की अपेक्षा है।
 
@@ -342,7 +342,7 @@ PoCX पर्याप्त लेकिन bounded क्षमताओं �
 
 अगले खंड प्रत्येक प्रमुख हमला वर्ग की विस्तार से जाँच करते हैं और PoCX में निर्मित प्रतिउपायों का वर्णन करते हैं।
 
-### 8.2 Capacity Attacks
+### 8.2 क्षमता हमले
 
 PoW की तरह, बहुमत क्षमता वाला हमलावर history को rewrite कर सकता है (51% हमला)। इसे प्राप्त करने के लिए honest नेटवर्क से बड़ा physical स्टोरेज footprint प्राप्त करना आवश्यक है—एक महंगा और logistically मांग वाला उपक्रम। Hardware प्राप्त होने के बाद, operating costs कम हैं, लेकिन प्रारंभिक निवेश ईमानदारी से व्यवहार करने के लिए एक मजबूत आर्थिक प्रोत्साहन बनाता है: chain को कमज़ोर करना हमलावर के अपने asset base के मूल्य को नुकसान पहुँचाएगा।
 
@@ -352,7 +352,7 @@ PoC PoS से जुड़े nothing-at-stake मुद्दे से भी
 
 अंत में, capacity attacks को hashpower attacks की तुलना में किराए पर लेना कहीं अधिक कठिन है। GPU compute को demand पर प्राप्त किया जा सकता है और किसी भी PoW chain पर तुरंत redirect किया जा सकता है। इसके विपरीत, PoC के लिए physical hardware, time-intensive plotting, और ongoing I/O operations की आवश्यकता होती है। ये बाधाएँ short-term, opportunistic हमलों को कहीं कम feasible बनाती हैं।
 
-### 8.3 Timing Attacks
+### 8.3 टाइमिंग हमले
 
 Proof of Capacity में Proof of Work की तुलना में timing अधिक महत्वपूर्ण भूमिका निभाती है। PoW में, timestamps मुख्य रूप से difficulty adjustment को प्रभावित करते हैं; PoC में, वे निर्धारित करते हैं कि miner की deadline बीत चुकी है या नहीं और इस प्रकार block forging के योग्य है या नहीं। Deadlines को parent block के timestamp के सापेक्ष मापा जाता है, लेकिन नोड की स्थानीय clock का उपयोग यह judge करने के लिए किया जाता है कि incoming block भविष्य में बहुत दूर है या नहीं। इस कारण PoCX एक tight timestamp tolerance लागू करता है: blocks नोड की स्थानीय clock से 15 सेकंड से अधिक विचलित नहीं हो सकते (Bitcoin की 2-घंटे की विंडो की तुलना में)। यह सीमा दोनों दिशाओं में काम करती है—भविष्य में बहुत दूर के blocks reject किए जाते हैं, और धीमी clocks वाले nodes वैध incoming blocks को गलत तरीके से reject कर सकते हैं।
 
@@ -362,7 +362,7 @@ Clock acceleration—थोड़ा पहले forge करने के ल�
 
 Timestamps के माध्यम से difficulty को manipulate करने के प्रयास ±20% प्रति-block adjustment cap और 24-block rolling window द्वारा bounded हैं, miners को short-term timing games के माध्यम से difficulty को meaningfully प्रभावित करने से रोकता है।
 
-### 8.4 Time–Memory Tradeoff Attacks
+### 8.4 Time–Memory Tradeoff हमले
 
 Time–memory tradeoffs demand पर plot के parts को recomputing करके स्टोरेज आवश्यकताओं को कम करने का प्रयास करते हैं। पूर्व Proof of Capacity सिस्टम ऐसे हमलों के प्रति vulnerable थे, विशेष रूप से POC1 scoop-imbalance flaw और POC2 XOR-transpose compression हमला (खंड 2.4)। दोनों ने plot डेटा के certain portions को regenerate करना कितना महंगा था इसमें asymmetries का exploit किया, adversaries को केवल small computational penalty देते हुए स्टोरेज कम करने की अनुमति दी। साथ ही, PoC2 के वैकल्पिक plot प्रारूप भी similar TMTO कमजोरियों से पीड़ित हैं; एक प्रमुख उदाहरण Chia है, जिसका plot प्रारूप 4 से अधिक के factor से arbitrarily कम किया जा सकता है।
 
@@ -372,7 +372,7 @@ PoCX अपने hardened X1 प्रारूप को derive करके P
 
 परिणामस्वरूप, पूर्ण plot को संग्रहित करना miners के लिए एकमात्र computationally viable रणनीति है। कोई known shortcut—चाहे partial plotting, selective regeneration, structured compression, या hybrid compute-storage approaches—meaningful advantage प्रदान नहीं करता। PoCX सुनिश्चित करता है कि माइनिंग strictly storage-bound रहे और क्षमता real, physical commitment को reflect करे।
 
-### 8.5 Assignment Attacks
+### 8.5 असाइनमेंट हमले
 
 PoCX सभी plot-to-forger assignments को govern करने के लिए एक deterministic state machine का उपयोग करता है। प्रत्येक assignment अच्छी तरह से परिभाषित states—UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED—से enforced activation और revocation विलंबों के साथ गुज़रता है। यह सुनिश्चित करता है कि miner system को cheat करने या तेज़ी से forging authority switch करने के लिए तुरंत assignments नहीं बदल सकता।
 
@@ -380,7 +380,7 @@ PoCX सभी plot-to-forger assignments को govern करने के ल�
 
 State-machine governance, enforced विलंब, और cryptographic proof का संयोजन assignment-based cheating को practically असंभव बनाता है: miners assignments को hijack नहीं कर सकते, block races के दौरान rapid reassignment नहीं कर सकते, या revocation schedules को circumvent नहीं कर सकते।
 
-### 8.6 Signature Security
+### 8.6 हस्ताक्षर सुरक्षा
 
 PoCX में Block signatures एक proof और effective forging key के बीच एक critical link के रूप में कार्य करते हैं, यह सुनिश्चित करते हुए कि केवल authorized miners valid blocks उत्पन्न कर सकते हैं।
 
@@ -398,7 +398,7 @@ Integration केवल Proof of Capacity का समर्थन करन�
 
 सभी consensus-critical operations deterministic C++ में external dependencies के बिना implement किए गए हैं, cross-platform consistency सुनिश्चित करते हुए। Shabal256 का उपयोग hashing के लिए किया जाता है, जबकि Time Bending और quality calculation fixed-point arithmetic और 256-bit operations पर rely करते हैं। Cryptographic operations जैसे signature verification Bitcoin Core की existing secp256k1 library का leverage करते हैं।
 
-इस तरह PoCX functionality को isolate करके, implementation auditable, maintainable, और ongoing Bitcoin Core development के साथ पूर्ण रूप से compatible रहता है, यह demonstrating करते हुए कि एक fundamentally नया storage-bound consensus mechanism एक mature proof-of-work codebase के साथ उसकी integrity या usability को disrupt किए बिना coexist कर सकता है।
+इस तरह PoCX functionality को isolate करके, implementation auditable, maintainable, और ongoing Bitcoin Core development के साथ पूर्ण रूप से compatible रहता है, और यह दर्शाता है कि एक मौलिक रूप से नया storage-bound consensus mechanism एक mature proof-of-work codebase के साथ उसकी integrity या usability को disrupt किए बिना coexist कर सकता है।
 
 ---
 
@@ -406,31 +406,31 @@ Integration केवल Proof of Capacity का समर्थन करन�
 
 PoCX Bitcoin के network infrastructure पर build करता है और इसके chain parameter framework को reuse करता है। Capacity-based माइनिंग, block intervals, assignment handling, और plot scaling का समर्थन करने के लिए, कई parameters को extend या override किया गया है। इसमें block time target, initial subsidy, halving schedule, assignment activation और revocation विलंब, साथ ही network identifiers जैसे magic bytes, ports, और Bech32 prefixes शामिल हैं। Testnet और regtest environments rapid iteration और low-capacity testing सक्षम करने के लिए इन parameters को और adjust करते हैं।
 
-नीचे दी गई tables resulting mainnet, testnet, और regtest settings को summarize करती हैं, highlighting करते हुए कि PoCX Bitcoin के core parameters को storage-bound consensus model में कैसे adapt करता है।
+नीचे दी गई tables resulting mainnet, testnet, और regtest settings को summarize करती हैं और दर्शाती हैं कि PoCX Bitcoin के core parameters को storage-bound consensus model में कैसे adapt करता है।
 
 ### 10.1 Mainnet
 
 | पैरामीटर | मान |
 |----------|-----|
 | Magic bytes | `0xa7 0x3c 0x91 0x5e` |
-| Default port | 8338 |
+| डिफ़ॉल्ट पोर्ट | 8338 |
 | Bech32 HRP | `pocx` |
-| Block time target | 120 सेकंड |
-| Initial subsidy | 10 BTCX |
-| Halving interval | 1050000 blocks (~4 वर्ष) |
-| Total supply | ~21 मिलियन BTCX |
-| Assignment activation | 30 blocks |
+| Block समय लक्ष्य | 120 सेकंड |
+| प्रारंभिक subsidy | 10 BTCX |
+| Halving अंतराल | 1050000 blocks (~4 वर्ष) |
+| कुल आपूर्ति | ~21 मिलियन BTCX |
+| Assignment सक्रियण | 30 blocks |
 | Assignment revocation | 720 blocks |
-| Rolling window | 24 blocks |
+| Rolling विंडो | 24 blocks |
 
 ### 10.2 Testnet
 
 | पैरामीटर | मान |
 |----------|-----|
 | Magic bytes | `0x6d 0xf2 0x48 0xb4` |
-| Default port | 18338 |
+| डिफ़ॉल्ट पोर्ट | 18338 |
 | Bech32 HRP | `tpocx` |
-| Block time target | 120 सेकंड |
+| Block समय लक्ष्य | 120 सेकंड |
 | अन्य पैरामीटर | Mainnet जैसे |
 
 ### 10.3 Regtest
@@ -438,13 +438,13 @@ PoCX Bitcoin के network infrastructure पर build करता है औ�
 | पैरामीटर | मान |
 |----------|-----|
 | Magic bytes | `0xfa 0xbf 0xb5 0xda` |
-| Default port | 18444 |
+| डिफ़ॉल्ट पोर्ट | 18444 |
 | Bech32 HRP | `rpocx` |
-| Block time target | 120 सेकंड |
-| Halving interval | 500 blocks |
-| Assignment activation | 4 blocks |
+| Block समय लक्ष्य | 120 सेकंड |
+| Halving अंतराल | 500 blocks |
+| Assignment सक्रियण | 4 blocks |
 | Assignment revocation | 8 blocks |
-| Low-capacity mode | Enabled (~16 MiB plots, 64 nonces) |
+| Low-capacity मोड | सक्षम (~16 MiB plots, 64 nonces) |
 
 ---
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## परिवर्तन इतिहास
+
+### संस्करण 2.1 (दिसंबर 2026)
+
+**शिथिल की गई बाधा: coinbase का गंतव्य।** संस्करण 2.0 में कहा गया था कि एक वैध block को अपना coinbase effective signer के पते पर भुगतान करना होगा। यह बाधा शिथिल कर दी गई है और अब consensus नियम नहीं है। Effective signer को अब भी block पर हस्ताक्षर करना होगा, लेकिन वह तय कर सकता है कि पुरस्कार कहाँ जाए: डिफ़ॉल्ट रूप से forging नोड effective signer को एकल output का भुगतान करता है, और एक पूल ऐसा payout split निर्दिष्ट कर सकता है जिसकी शेष राशि effective signer को जाती है। इससे पूल अपने प्रतिभागियों को सीधे coinbase में भुगतान कर सकता है। खंड 4.6 और 5.3 तदनुसार बदले गए हैं।
+
+**सुधार।** निम्नलिखित कथनों को कार्यान्वयन से मेल खाने के लिए अधिक सटीक बनाया गया; प्रोटोकॉल स्वयं अपरिवर्तित है:
+
+- खंड 4.2 और 4.3: generation signature पिछले block के generation signature और plot account से व्युत्पन्न होता है, किसी भी forging assignment से स्वतंत्र।
+- खंड 4.5: difficulty adjustment के लिए उपयोग किया जाने वाला मापा गया timespan अपने target के आधे और दोगुने के बीच सीमित रहता है।
+- खंड 4.6 और 6: स्वीकृत scaling level नेटवर्क न्यूनतम या उससे एक level ऊपर है।
+- खंड 5.1: revocation, forging key का अधिकार revocation विलंब बीत जाने के बाद समाप्त करता है, तुरंत नहीं; assignment को सक्रिय हो जाने के बाद रद्द किया जा सकता है।
+- खंड 7.1: `get_mining_info` target quality और वर्तमान chain tip का hash बताता है; `submit_nonce` गणना की गई गुणवत्ता और time-bended deadline लौटाता है।
+- खंड 7.2: scheduler वर्तमान chain tip के लिए सर्वोत्तम समाधान रखता है।
+- खंड 8.3: clock चेतावनी स्थानीय clock की तुलना peers की clocks की माध्यिका (median) से करती है और केवल सूचनात्मक है।
+
+### संस्करण 2.0 (दिसंबर 2025)
+
+प्रारंभिक प्रकाशन, ड्राफ्ट के रूप में। Mainnet स्थिति 3 मई 2026 को लॉन्च के बाद जोड़ी गई।
 
 ---
 

@@ -35,11 +35,11 @@
 
 **計算値**:
 - メインネット/テストネット/Signet（120秒）: `36650387592`
-- Regtest（120秒）: 低容量キャリブレーションモードを使用 (base_power 2^58)
+- Regtest（120秒）: 低容量キャリブレーションモードを使用（base_power 2^58）
 
 ### ジェネシスメッセージ
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+各ネットワークは独自のジェネシスメッセージを持ちます。詳細は`src/kernel/chainparams.cpp`を参照してください。
 
 ---
 
@@ -162,7 +162,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **MAX_FUTURE_BLOCK_TIME**: `15`秒
 - PoCX固有（Bitcoinは2時間を使用）
 - 根拠: PoCタイミングはほぼリアルタイムの検証を必要とする
-- 15秒以上先のブロックは拒否
+- 15秒を超えて未来のブロックは拒否
 
 **時刻オフセット警告**: `10`秒
 - ノードクロックがネットワーク時刻から10秒以上ずれると運用者に警告
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # ネットワーク選択
 #testnet=1
 #regtest=1
-
-# PoCXマイニングサーバー（外部マイナーに必要）
 
 # RPC設定
 server=1

@@ -3,7 +3,7 @@
 **Versioon**: 1.0
 **Bitcoin Core baas**: v31.3
 **Staatus**: Põhivõrk töötab (alates 3. maist 2026)
-**Viimati uuendatud**: 2025-12-25
+**Viimati uuendatud**: 2026-06-08
 
 ---
 
@@ -75,25 +75,25 @@ Kasutusjuhend Bitcoin-PoCX Qt rahakotile: sepistamisülesannete dialoog, tehingu
 ## Kiirnavigeerimine
 
 ### Sõlmeoperaatoritele
--> Alusta [Peatükk 1: Sissejuhatus](1-introduction.md)
--> Seejärel vaata [Peatükk 6: Võrguparameetrid](6-network-parameters.md)
--> Seadista kaevandamine [Peatükk 8: Rahakoti juhend](8-wallet-guide.md)
+→ Alusta [Peatükk 1: Sissejuhatus](1-introduction.md)
+→ Seejärel vaata [Peatükk 6: Võrguparameetrid](6-network-parameters.md)
+→ Seadista kaevandamine [Peatükk 8: Rahakoti juhend](8-wallet-guide.md)
 
 ### Kaevandajatele
--> Mõista [Peatükk 2: Graafikuvorming](2-plot-format.md)
--> Õpi protsessi [Peatükk 3: Konsensus ja kaevandamine](3-consensus-and-mining.md)
--> Integreeri kasutades [Peatükk 7: RPC viide](7-rpc-reference.md)
+→ Mõista [Peatükk 2: Graafikuvorming](2-plot-format.md)
+→ Õpi protsessi [Peatükk 3: Konsensus ja kaevandamine](3-consensus-and-mining.md)
+→ Integreeri kasutades [Peatükk 7: RPC viide](7-rpc-reference.md)
 
 ### Basseinioperaatoritele
--> Vaata [Peatükk 4: Sepistamisülesanded](4-forging-assignments.md)
--> Uuri [Peatükk 7: RPC viide](7-rpc-reference.md)
--> Rakenda ülesannete RPC-de ja submit_nonce abil
+→ Vaata [Peatükk 4: Sepistamisülesanded](4-forging-assignments.md)
+→ Uuri [Peatükk 7: RPC viide](7-rpc-reference.md)
+→ Rakenda ülesannete RPC-de ja submit_nonce abil
 
 ### Arendajatele
--> Loe kõik peatükid järjest läbi
--> Ristkontrolli läbi dokumentatsioonis viidatud lähtefaile
--> Uuri `src/pocx/` kataloogi struktuuri
--> Kompileeri väljalasked [GUIX-iga](../bitcoin/contrib/guix/README.md)
+→ Loe kõik peatükid järjest läbi
+→ Ristkontrolli läbi dokumentatsioonis viidatud lähtefaile
+→ Uuri `src/pocx/` kataloogi struktuuri
+→ Kompileeri väljalasked [GUIX-iga](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -114,11 +114,11 @@ Kasutusjuhend Bitcoin-PoCX Qt rahakotile: sepistamisülesannete dialoog, tehingu
 ### Arenduskompileerimine
 
 ```bash
-# Klooni koos alamoodulitega
+# Klooni koos alammoodulitega
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfigureeri
 cmake -B build
 
 # Kompileeri
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Väljalaske kompileerimine
 
-Korratavate väljalaske binaarfailide jaoks kasuta GUIX kompileerimissüsteemi: Vaata [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Korratavate väljalaske binaarfailide jaoks kasuta GUIX kompileerimissüsteemi: Vaata [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -168,11 +168,11 @@ Korratavate väljalaske binaarfailide jaoks kasuta GUIX kompileerimissüsteemi: 
 
 ## Projekti staatus
 
-**Funktsioonid valmis**: Kõik konsensusreeglid, kaevandamine, ülesanded ja rahakoti funktsioonid on implementeeritud.
+**✅ Funktsioonid valmis**: Kõik konsensusreeglid, kaevandamine, ülesanded ja rahakoti funktsioonid on implementeeritud.
 
-**Dokumentatsioon valmis**: Kõik 8 peatükki on valmis ja kontrollitud koodibaasi vastu.
+**✅ Dokumentatsioon valmis**: Kõik 8 peatükki on valmis ja kontrollitud koodibaasi vastu.
 
-**Põhivõrk töötab**: Põhivõrk on töötanud alates 3. maist 2026.
+**🚀 Põhivõrk töötab**: Põhivõrk on töötanud alates 3. maist 2026.
 
 ---
 
@@ -181,7 +181,7 @@ Korratavate väljalaske binaarfailide jaoks kasuta GUIX kompileerimissüsteemi: 
 Dokumentatsiooni täiendused on teretulnud. Palun järgi:
 - Tehniline täpsus enne paljusõnalisust
 - Lühikesed ja täpsed selgitused
-- Dokumentatsioonis koodi ega pseudokoodi (viita lähtefailidele)
+- Dokumentatsioonis ei ole koodi ega pseudokoodi (viita selle asemel lähtefailidele)
 - Ainult implementeeritu (mitte spekulatiivsed funktsioonid)
 
 ---
@@ -194,4 +194,4 @@ PoCX raamistiku omistus on dokumenteeritud [Peatükk 2: Graafikuvorming](2-plot-
 
 ---
 
-**Alusta lugemist**: [Peatükk 1: Sissejuhatus ja ülevaade ->](1-introduction.md)
+**Alusta lugemist**: [Peatükk 1: Sissejuhatus ja ülevaade →](1-introduction.md)

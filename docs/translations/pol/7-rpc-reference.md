@@ -1,4 +1,4 @@
-[← Poprzedni: Parametry sieci](6-network-parameters.md) | [Spis treści](index.md) | [Dalej: Przewodnik po portfelu →](8-wallet-guide.md)
+[← Poprzedni: Parametry sieci](6-network-parameters.md) | [📘 Spis treści](index.md) | [Dalej: Przewodnik po portfelu →](8-wallet-guide.md)
 
 ---
 
@@ -21,28 +21,9 @@ Kompletna dokumentacja poleceń RPC Bitcoin-PoCX, w tym RPC wydobycia, zarządza
 
 ## Konfiguracja
 
-### Tryb serwera wydobywczego
+### RPC wydobycia
 
-**Flaga**: ``
-
-**Cel**: Włącza dostęp RPC dla zewnętrznych górników do wywoływania RPC specyficznych dla wydobycia
-
-**Wymagania**:
-- Wymagany do działania `submit_nonce`
-- Wymagany dla widoczności dialogu przydziału kucia w portfelu Qt
-
-**Użycie**:
-```bash
-# Linia poleceń
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Rozważania bezpieczeństwa**:
-- Brak dodatkowej autentykacji poza standardowymi poświadczeniami RPC
-- RPC wydobycia są ograniczone przepustowością kolejki
-- Standardowa autentykacja RPC nadal wymagana
+`get_mining_info` jest zawsze dostępne po skompilowaniu z `ENABLE_POCX=ON`; `submit_nonce` wymaga dodatkowo kompilacji z obsługą portfela (`ENABLE_WALLET`). Wymagane jest standardowe uwierzytelnianie RPC. RPC wydobycia są ograniczone pojemnością kolejki.
 
 **Implementacja**: `src/pocx/rpc/mining.cpp`
 
@@ -53,7 +34,7 @@ Kompletna dokumentacja poleceń RPC Bitcoin-PoCX, w tym RPC wydobycia, zarządza
 ### get_mining_info
 
 **Kategoria**: mining
-**Wymaga serwera wydobywczego**: Nie
+
 **Wymaga portfela**: Nie
 
 **Cel**: Zwraca aktualne parametry wydobycia potrzebne zewnętrznym górnikom do skanowania plików plot i obliczania deadline'ów.
@@ -106,21 +87,20 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategoria**: mining
-**Wymaga serwera wydobywczego**: Tak
 **Wymaga portfela**: Tak (dla kluczy prywatnych)
 
 **Cel**: Zgłoś rozwiązanie wydobywcze PoCX. Waliduje dowód, kolejkuje do zgiętego czasowo kucia i automatycznie tworzy blok w zaplanowanym czasie.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (dokładnie 40 znaków hex = 20 bajtów; adres nie jest akceptowany)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parametry**:
+1. `block_hash` (string hex, wymagany) - Hash poprzedniego bloku
+2. `height` (numeryczny, wymagany) - Wysokość bloku
+3. `generation_signature` (string hex, wymagany) - Sygnatura generacji (64 znaki)
+4. `base_target` (numeryczny, wymagany) - Base target dla tego bloku
+5. `account_id` (string hex, wymagany) - ID konta (dokładnie 40 znaków hex = 20 bajtów; adres nie jest akceptowany)
+6. `seed` (string hex, wymagany) - Seed plotu (64 znaki hex = 32 bajty)
+7. `nonce` (numeryczny, wymagany) - Nonce wydobywczy
+8. `compression` (numeryczny, wymagany) - Użyty poziom kompresji (1-6)
+9. `raw_quality` (numeryczny, wymagany) - Surowa jakość z walidacji dowodu
 10. `coinbase_outputs` (tablica, opcjonalny) - Podział wypłaty puli `[{"address": "...", "amount_sat": n}, ...]`; reszta (nieprzydzielona część nagrody plus wszystkie opłaty) trafia do efektywnego podpisującego. Pominięty = jedno wyjście dla efektywnego podpisującego
 
 **Wartości zwracane** (sukces):
@@ -138,8 +118,10 @@ Nie ma pola `accepted`. Przy odrzuceniu RPC **nie** zwraca obiektu JSON — zgł
    - ID konta: dokładnie 40 znaków hex
    - Seed: dokładnie 64 znaki hex
 2. **Walidacja kontekstu**:
+   - Hash bloku musi pasować do aktualnej końcówki
    - Wysokość musi pasować do aktualnej końcówki + 1
    - Sygnatura generacji musi pasować do aktualnej
+   - Base target musi pasować do aktualnego
 3. **Weryfikacja portfela**:
    - Określ efektywnego podpisującego (sprawdź aktywne przydziały)
    - Zweryfikuj czy portfel ma klucz prywatny dla efektywnego podpisującego
@@ -198,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategoria**: mining
-**Wymaga serwera wydobywczego**: Nie
+
 **Wymaga portfela**: Nie
 
 **Cel**: Zapytaj o status przydziału kucia dla adresu plotu. Tylko odczyt, portfel nie wymagany.
@@ -292,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategoria**: wallet
-**Wymaga serwera wydobywczego**: Nie
+
 **Wymaga portfela**: Tak (musi być załadowany i odblokowany)
 
 **Cel**: Utwórz transakcję przydziału kucia, aby delegować prawa kucia na inny adres (np. pulę wydobywczą).
@@ -326,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktywacja**:
 - Przydział staje się ASSIGNING przy potwierdzeniu
-- Staje się ACTIVE po `nForgingAssignmentDelay` blokach
+- Staje się ASSIGNED po `nForgingAssignmentDelay` blokach
 - Opóźnienie zapobiega szybkim zmianom przydziałów podczas forków łańcucha
 
 **Kody błędów**:
@@ -350,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategoria**: wallet
-**Wymaga serwera wydobywczego**: Nie
+
 **Wymaga portfela**: Tak (musi być załadowany i odblokowany)
 
 **Cel**: Cofnij istniejący przydział kucia, zwracając prawa kucia właścicielowi plotu.
@@ -413,7 +395,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ### getdifficulty
 
 **Modyfikacje PoCX**:
-- **Obliczenie**: `referencyjny_base_target / aktualny_base_target`
+- **Obliczenie**: `reference_base_target / current_base_target`
 - **Odniesienie**: Pojemność sieci 1 TiB (base_target = 36650387592)
 - **Interpretacja**: Szacowana pojemność pamięci sieci w TiB
   - Przykład: `1.0` = ~1 TiB
@@ -438,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numeryczny) - Base target trudności PoCX
 - `generation_signature` (string hex) - Sygnatura generacji
 - `pocx_proof` (obiekt):
-  - `account_id` (string hex) - ID konta plotu (20 bajtów)
+  - `account_id` (string) - Konto plotu jako adres bech32
   - `seed` (string hex) - Seed plotu (32 bajty)
   - `nonce` (numeryczny) - Nonce wydobywczy
   - `compression` (numeryczny) - Użyty poziom skalowania
@@ -523,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numeryczny) - Dla wydobycia w puli
 
 **Usunięte pola PoCX**:
-- `target` - Usunięty (specyficzny dla PoW)
+- `target` - Usunięty (zastąpiony przez `base_target`)
 - `noncerange` - Usunięty (specyficzny dla PoW)
 - `bits` - Usunięty (specyficzny dla PoW)
 
@@ -554,10 +536,10 @@ Następujące RPC specyficzne dla PoW są **wyłączone** w trybie PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Dostępne jako ukryte polecenia (`generatetoaddress`, `generatetodescriptor`, `generateblock` działają w regtest na potrzeby testów; `generate` to zaślepka, która zawsze zwraca `RPC_METHOD_NOT_FOUND`, tak jak w Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Uwaga**: W trybie regtest PoCX polecenia te wyszukują prawidłowe dowody PoCX w locie
+- **Produkcja**: Użyj zewnętrznego plottera + górnika + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementacja**: `src/rpc/mining.cpp`
 
 ---
 
@@ -590,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Skanuj pliki plot (zewnętrzna implementacja)
@@ -609,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Rozwiązanie zaakceptowane! Jakość: {result['raw_quality']}, "
-              f"Czas kucia: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Odrzucono: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Czekaj na następny blok
     time.sleep(10)  # Interwał odpytywania
@@ -705,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Brak dostępnego klucza prywatnego dla efektywnego podpisującego"
+  "message": "No private key available for effective signer"
 }
 ```
 **Rozwiązanie**: Zaimportuj klucz dla adresu plotu lub kucia
@@ -743,4 +725,4 @@ Powiązane rozdziały:
 
 ---
 
-[← Poprzedni: Parametry sieci](6-network-parameters.md) | [Spis treści](index.md) | [Dalej: Przewodnik po portfelu →](8-wallet-guide.md)
+[← Poprzedni: Parametry sieci](6-network-parameters.md) | [📘 Spis treści](index.md) | [Dalej: Przewodnik po portfelu →](8-wallet-guide.md)

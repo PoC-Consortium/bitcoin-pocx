@@ -1,4 +1,4 @@
-[<- Eelmine: Konsensus ja kaevandamine](3-consensus-and-mining.md) | [Sisukord](index.md) | [Järgmine: Ajasünkroniseerimine ->](5-timing-security.md)
+[← Eelmine: Konsensus ja kaevandamine](3-consensus-and-mining.md) | [📘 Sisukord](index.md) | [Järgmine: Ajasünkroniseerimine →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 See dokument kirjeldab **implementeeritud** PoCX sepistamisülesannete süsteemi, mis kasutab OP_RETURN-ainult arhitektuuri. Süsteem võimaldab graafikuomanikel delegeerida sepistamisõigused eraldi aadressidele läbi ahelas olevate tehingute, täieliku ümberkorralduste ohutuse ja aatomiliste andmebaasi operatsioonidega.
 
-**Staatus:** Täielikult implementeeritud ja töökorras
+**Staatus:** ✅ Täielikult implementeeritud ja töökorras
 
 ## Põhidisaini filosoofia
 
@@ -84,10 +84,10 @@ Kõik ülesannete andmed hoitakse samas LevelDB andmebaasis kui UTXO kogum (`cha
 ```
 chainstate/ LevelDB:
 ├─ UTXO kogum (Bitcoin Core standard)
-│  └─ 'C' prefiks: COutPoint -> Coin
+│  └─ 'C' prefiks: COutPoint → Coin
 │
 └─ Ülesannete olek (PoCX lisandused)
-   └─ 'A' prefiks: (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
+   └─ 'A' prefiks: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Täielik ajalugu: kõik ülesanded graafiku kohta aja jooksul
 ```
 
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Kontrolli, kas P2WPKH tunnistajaprogramm vastab graafiku aadressile
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -283,8 +283,8 @@ consensus.nForgingRevocationDelay = 720;   // Tühistamise aktiveerimise viivitu
 ```
 
 **Oleku üleminekud:**
-- Ülesanne: `UNASSIGNED -> ASSIGNING (viivitus) -> ASSIGNED`
-- Tühistamine: `ASSIGNED -> REVOKING (viivitus) -> REVOKED`
+- Ülesanne: `UNASSIGNED → ASSIGNING (viivitus) → ASSIGNED`
+- Tühistamine: `ASSIGNED → REVOKING (viivitus) → REVOKED`
 
 **Implementatsioon:** `src/consensus/params.h`, `src/kernel/chainparams.cpp`
 
@@ -332,22 +332,22 @@ Pärast ploki ühendamist või ümberkorralduse lõppemist tõrjub `Chainstate::
 Tehingu edastamine
        ↓
 CheckTransaction() [tx_check.cpp]
-  Maks üks POCX OP_RETURN
+  ✓ Maks üks POCX OP_RETURN
        ↓
 MemPoolAccept::PreChecks() [validation.cpp]
-  Verifitseeri graafiku omand
-  Kontrolli ülesande olekut
-  Kontrolli mempool'i konflikte
+  ✓ Verifitseeri graafiku omand
+  ✓ Kontrolli ülesande olekut
+  ✓ Kontrolli mempool'i konflikte
        ↓
-   Kehtiv -> Aktsepteeri mempool'i
-   Kehtetu -> Lükka tagasi (ära levita)
+   Kehtiv → Aktsepteeri mempool'i
+   Kehtetu → Lükka tagasi (ära levita)
        ↓
 Ploki kaevandamine
        ↓
 ConnectBlock() [validation.cpp]
-  Valideeri kõik kontrollid uuesti (kaitse sügavuti)
-  Rakenda oleku muudatused
-  Salvesta tagasivõtmise info
+  ✓ Valideeri kõik kontrollid uuesti (kaitse sügavuti)
+  ✓ Rakenda oleku muudatused
+  ✓ Salvesta tagasivõtmise info
 ```
 
 ### Kaitse sügavuti
@@ -365,7 +365,7 @@ Ploki valideerimine jääb konsensuse jaoks autoriteediks.
 
 ```
 ┌─────────────────────────────────────────┐
-│   CCoinsViewCache (mälu vahemälu)       │  <- Ülesannete muudatused jälgitakse mälus
+│   CCoinsViewCache (mälu vahemälu)       │  ← Ülesannete muudatused jälgitakse mälus
 │   - Mündid: cacheCoins                  │
 │   - Ülesanded: pendingAssignments       │
 │   - Muudetud jälgimine: dirtyPlots      │
@@ -374,12 +374,12 @@ Ploki valideerimine jääb konsensuse jaoks autoriteediks.
 └─────────────────────────────────────────┘
                     ↓ Flush()
 ┌─────────────────────────────────────────┐
-│   CCoinsViewDB (andmebaasi kiht)        │  <- Üks aatomiline kirjutamine
+│   CCoinsViewDB (andmebaasi kiht)        │  ← Üks aatomiline kirjutamine
 │   - BatchWrite(): UTXO-d + ülesanded    │
 └─────────────────────────────────────────┘
                     ↓ WriteBatch()
 ┌─────────────────────────────────────────┐
-│   LevelDB (ketta hoiustus)              │  <- ACID garantiid
+│   LevelDB (ketta hoiustus)              │  ← ACID garantiid
 │   - Aatomiline tehing                   │
 └─────────────────────────────────────────┘
 ```
@@ -550,7 +550,7 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Ülesannete vahemälud
-    mutable PendingAssignmentsMap pendingAssignments;      // graafik -> ootel ülesanderead
+    mutable PendingAssignmentsMap pendingAssignments;      // graafik → ootel ülesanderead
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Jälgi muudetud graafikuid
     mutable DeletedAssignmentsSet deletedAssignments;      // Kustutusmärked: read (plot, height, txid), mis flush'il kustutatakse
     mutable size_t cachedAssignmentsUsage{0};              // Mälu jälgimine
@@ -695,7 +695,7 @@ src/
     │   ├── opcodes.cpp            # Markeri definitsioonid, OP_RETURN op-d, omandi kontroll
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState abistajad
     │   ├── assignment_state.cpp   # Ülesande oleku päringufunktsioonid
-    │   ├── replay.h               # Ümberkorralduse/kordusvõimaluse rakendamine ülesande mõjudele
+    │   ├── replay.h               # Ülesande mõjude ümberkorraldus/taasesitus
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (ümberkorralduse tee)
     │   ├── transactions.h         # Rahakoti tehingu loomise API
     │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
@@ -707,7 +707,7 @@ src/
     │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPC-d
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, geneesise baassihtmärk, kompressioonigraafik
+        └── params.h               # PoCXCompressionBounds, geneesise baassihtmärk, kompressiooni ajakava
 ```
 
 > **Märkus:** Ülesande viivituse konstandid `nForgingAssignmentDelay` / `nForgingRevocationDelay` asuvad Bitcoin Core'i `Consensus::Params` struktuuris (`src/consensus/params.h`) ja määratakse võrgupõhiselt failis `src/kernel/chainparams.cpp` — mitte failis `pocx/consensus/params.h`.
@@ -752,15 +752,15 @@ Kus n = ülesannete arv graafiku kohta (tavaliselt väike, < 10)
 
 ### Implementeeritud testid
 
-- OP_RETURN parsimine ja valideerimine
-- Omandi verifitseerimine
-- ConnectBlock ülesande loomine
-- ConnectBlock tühistamine
-- DisconnectBlock ümberkorralduste käsitlemine
-- Andmebaasi lugemis/kirjutamisoperatsioonid
-- Oleku üleminekud (UNASSIGNED -> ASSIGNING -> ASSIGNED -> REVOKING -> REVOKED)
-- RPC käsud (get_assignment, create_assignment, revoke_assignment)
-- Rahakoti tehingu loomine
+✅ OP_RETURN parsimine ja valideerimine
+✅ Omandi verifitseerimine
+✅ ConnectBlock ülesande loomine
+✅ ConnectBlock tühistamine
+✅ DisconnectBlock ümberkorralduste käsitlemine
+✅ Andmebaasi lugemis/kirjutamisoperatsioonid
+✅ Oleku üleminekud (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ RPC käsud (get_assignment, create_assignment, revoke_assignment)
+✅ Rahakoti tehingu loomine
 
 ### Testi katvuse valdkonnad
 
@@ -791,7 +791,7 @@ Kus n = ülesannete arv graafiku kohta (tavaliselt väike, < 10)
 
 ### Ploki valideerimine
 
-- Kehtetu ülesanne/tühistamine -> plokk lükatakse tagasi (konsensuse ebaõnnestumine)
+- Kehtetu ülesanne/tühistamine → plokk lükatakse tagasi (konsensuse ebaõnnestumine)
 - OP_RETURN väljundid välistatakse automaatselt UTXO kogumist (standardne Bitcoin käitumine)
 - Ülesannete töötlemine toimub enne UTXO uuendusi ConnectBlock'is
 
@@ -799,13 +799,13 @@ Kus n = ülesannete arv graafiku kohta (tavaliselt väike, < 10)
 
 Implementeeritud PoCX sepistamisülesannete süsteem pakub:
 
-**Lihtsus:** Standardsed Bitcoin tehingud, pole erilisi UTXO-sid
-**Kulutõhusus:** Pole tolmunõuet, ainult tehingutasud
-**Ümberkorralduste ohutus:** Põhjalikud tagasivõtmise andmed taastavad korrektse oleku
-**Aatomilised uuendused:** Andmebaasi järjepidevus läbi LevelDB pakkide
-**Täielik ajalugu:** Täielik auditijälg kõigist ülesannetest aja jooksul
-**Puhas arhitektuur:** Minimaalsed Bitcoin Core'i modifikatsioonid, isoleeritud PoCX kood
-**Tootmisvalmis:** Täielikult implementeeritud, testitud ja töökorras
+✅ **Lihtsus:** Standardsed Bitcoin tehingud, pole erilisi UTXO-sid
+✅ **Kulutõhusus:** Pole tolmunõuet, ainult tehingutasud
+✅ **Ümberkorralduste ohutus:** Põhjalikud tagasivõtmise andmed taastavad korrektse oleku
+✅ **Aatomilised uuendused:** Andmebaasi järjepidevus läbi LevelDB pakkide
+✅ **Täielik ajalugu:** Täielik auditijälg kõigist ülesannetest aja jooksul
+✅ **Puhas arhitektuur:** Minimaalsed Bitcoin Core'i modifikatsioonid, isoleeritud PoCX kood
+✅ **Tootmisvalmis:** Täielikult implementeeritud, testitud ja töökorras
 
 ### Implementatsiooni kvaliteet
 
@@ -816,14 +816,14 @@ Implementeeritud PoCX sepistamisülesannete süsteem pakub:
 
 ### Põhilised disainiotsused valideeritud
 
-1. OP_RETURN-ainult lähenemine (vs UTXO-põhine)
-2. Eraldi andmebaasi hoiustus (vs Coin extraData)
-3. Täielik ajaloo jälgimine (vs ainult praegune)
-4. Omand allkirjaga (vs UTXO kulutamine)
-5. Aktiveerimise viivitused (takistab ümberkorralduse rünnakuid)
+1. ✅ OP_RETURN-ainult lähenemine (vs UTXO-põhine)
+2. ✅ Eraldi andmebaasi hoiustus (vs Coin extraData)
+3. ✅ Täielik ajaloo jälgimine (vs ainult praegune)
+4. ✅ Omand allkirjaga (vs UTXO kulutamine)
+5. ✅ Aktiveerimise viivitused (takistab ümberkorralduse rünnakuid)
 
 Süsteem saavutab edukalt kõik arhitektuursed eesmärgid puhta, hooldatava implementatsiooniga.
 
 ---
 
-[<- Eelmine: Konsensus ja kaevandamine](3-consensus-and-mining.md) | [Sisukord](index.md) | [Järgmine: Ajasünkroniseerimine ->](5-timing-security.md)
+[← Eelmine: Konsensus ja kaevandamine](3-consensus-and-mining.md) | [📘 Sisukord](index.md) | [Järgmine: Ajasünkroniseerimine →](5-timing-security.md)

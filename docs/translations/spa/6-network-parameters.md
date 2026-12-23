@@ -1,4 +1,4 @@
-[← Anterior: Sincronización temporal](5-timing-security.md) | [Tabla de contenidos](index.md) | [Siguiente: Referencia RPC →](7-rpc-reference.md)
+[← Anterior: Sincronización temporal](5-timing-security.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Referencia RPC →](7-rpc-reference.md)
 
 ---
 
@@ -24,14 +24,14 @@ Referencia completa para la configuración de red de Bitcoin-PoCX en todos los t
 
 ### Cálculo del objetivo base
 
-**Fórmula**: `objetivo_base_genesis = 2^42 / tiempo_bloque_segundos`
+**Fórmula**: `genesis_base_target = 2^42 / block_time_seconds`
 
 **Justificación**:
 - Cada nonce representa 256 KiB (64 bytes × 4096 scoops)
 - 1 TiB = 2^22 nonces (suposición de capacidad inicial de red)
 - Calidad mínima esperada para n nonces ≈ 2^64 / n
 - Para 1 TiB: E(calidad) = 2^64 / 2^22 = 2^42
-- Por lo tanto: objetivo_base = 2^42 / tiempo_bloque
+- Por lo tanto: base_target = 2^42 / block_time
 
 **Valores calculados**:
 - Mainnet/Testnet/Signet (120s): `36650387592`
@@ -39,7 +39,7 @@ Referencia completa para la configuración de red de Bitcoin-PoCX en todos los t
 
 ### Mensaje del génesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Cada red tiene su propio mensaje del génesis. Consulte `src/kernel/chainparams.cpp` para más detalles.
 
 ---
 
@@ -262,7 +262,7 @@ struct PoCXCompressionBounds {
 };
 ```
 
-**Relación**: `objetivo = mínimo + 1` (siempre un nivel por encima del mínimo)
+**Relación**: `target = min + 1` (siempre un nivel por encima del mínimo)
 
 ### Programa de incremento de escalado
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# Servidor de minería PoCX (requerido para mineros externos)
-
 # Configuración RPC
 server=1
-rpcuser=tuusuario
-rpcpassword=tucontraseña
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -448,4 +446,4 @@ Capítulos relacionados:
 
 ---
 
-[← Anterior: Sincronización temporal](5-timing-security.md) | [Tabla de contenidos](index.md) | [Siguiente: Referencia RPC →](7-rpc-reference.md)
+[← Anterior: Sincronización temporal](5-timing-security.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Referencia RPC →](7-rpc-reference.md)

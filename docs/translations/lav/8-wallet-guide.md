@@ -28,7 +28,7 @@ Pilnīgs Bitcoin-PoCX Qt maka un kalšanas piešķīrumu pārvaldības ceļvedis
 Bitcoin-PoCX Qt maciņš (`bitcoin-qt`) nodrošina:
 - Standarta Bitcoin Core maka funkcionalitāti (sūtīt, saņemt, darījumu pārvaldība)
 - **Kalšanas piešķīrumu pārvaldnieks**: GUI piešķīrumu izveidei/atsaukšanai
-- **Kalnrūpniecības servera režīms**: `` karodziņš iespējo ar kalnrūpniecību saistītas funkcijas
+- **Kalnrūpniecības funkcijas**: Kalnrūpniecības RPC un kalšanas piešķīrumi vienmēr ir pieejami, ja kompilēts ar `ENABLE_POCX=ON`
 - **Darījumu vēsture**: Piešķīrumu un atsaukšanas darījumu attēlošana
 
 ### Maka palaišana
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qt maciņš (`bitcoin-qt`) nodrošina:
 ./build/bin/bitcoin-qt
 ```
 
-**Ar kalnrūpniecību** (iespējo piešķīrumu dialogu):
+**Ar RPC** (ārējiem kalnračiem):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Bitcoin-PoCX Qt maciņš (`bitcoin-qt`) nodrošina:
 ### Kalnrūpniecības prasības
 
 **Kalnrūpniecības operācijām**:
-- `` karodziņš nepieciešams
 - Maciņš ar P2WPKH adresēm un privātajām atslēgām
 - Ārējs ploteris (`pocx_plotter`) plotfailu ģenerēšanai
 - Ārējs kalnracis (`pocx_miner`) kalnrūpniecībai
@@ -83,7 +82,7 @@ Bitcoin-PoCX izmanto **BTCX** valūtas vienību (nevis BTC):
 
 ### Piekļuve dialogam
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**Rīkjoslas cilne**: Kalnrūpniecības ikona galvenajā rīkjoslā (redzama, ja kompilēts ar `ENABLE_POCX=ON`)
 **Loga izmērs**: 600×450 pikseļi
 
 ### Dialoga režīmi
@@ -139,7 +138,7 @@ Bitcoin-PoCX izmanto **BTCX** valūtas vienību (nevis BTC):
    - Regtest: 8 bloki (~16 minūtes pie 120s intervāla)
 
 **Efekts**:
-- Kalšanas adrese joprojām var kalst aizkaves periodā
+- Kalšanas adrese joprojām var kalt aizkaves periodā
 - Plotfaila īpašnieks atgūst tiesības pēc atsaukšanas pabeigšanas
 - Var izveidot jaunu piešķīrumu pēc tam
 
@@ -164,41 +163,41 @@ Bitcoin-PoCX izmanto **BTCX** valūtas vienību (nevis BTC):
 
 **Pelēks - UNASSIGNED**
 ```
-UNASSIGNED - Piešķīrums neeksistē
+UNASSIGNED - No assignment exists
 ```
 
 **Oranžs - ASSIGNING**
 ```
-ASSIGNING - Piešķīrums gaida aktivizāciju
-Kalšanas adrese: pocx1qforger...
-Izveidots augstumā: 12000
-Aktivizējas augstumā: 12030 (5 bloki atlikuši)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Zaļš - ASSIGNED**
 ```
-ASSIGNED - Aktīvs piešķīrums
-Kalšanas adrese: pocx1qforger...
-Izveidots augstumā: 12000
-Aktivizēts augstumā: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Sarkani oranžs - REVOKING**
 ```
-REVOKING - Atsaukšana gaida
-Kalšanas adrese: pocx1qforger... (joprojām aktīva)
-Piešķīrums izveidots: 12000, aktivizēts: 12030
-Atsaukts augstumā: 12300
-Atsaukšana stājas spēkā: 13020 (50 bloki atlikuši)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Sarkans - REVOKED**
 ```
-REVOKED - Piešķīrums atsaukts
-Iepriekš piešķirts: pocx1qforger...
-Piešķīrums izveidots: 12000, aktivizēts: 12030
-Atsaukts augstumā: 12300
-Atsaukšana stājās spēkā: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -252,12 +251,12 @@ Atsaukšana stājās spēkā: 13020
 
 ### Darījumu kārtošana
 
-**Kārtošanas secība** (pēc tipa):
-- Ģenerēts (tips 0)
-- Saņemts (tips 1-3)
-- Piešķīrums (tips 4)
-- Atsaukšana (tips 5)
-- Nosūtīts (tips 6+)
+**Kārtošanas secība** (pēc saskarnes kārtošanas atslēgas):
+- Nosūtīts (SendToAddress, SendToOther)
+- Saņemts (RecvWithAddress, RecvFromOther)
+- Piešķīrums (PoCXAssignment)
+- Atsaukšana (PoCXRevocation)
+- Cits / Ģenerēts
 
 ---
 
@@ -282,7 +281,7 @@ Atsaukšana stājās spēkā: 13020
 **Plotfaila adreses ComboBox**:
 - Automātiski aizpildīts ar maka saņemšanas adresēm
 - Filtrē ārā ne-P2WPKH adreses
-- Parāda formātu: "Iezīme (adrese)" ja iezīmēta, citādi tikai adrese
+- Parāda formātu: "Label (address)" (iezīme un adrese), ja iezīmēta, citādi tikai adrese
 - Pirmais elements: "-- Enter custom address --" manuālai ievadei
 
 **Manuāla ievade**:
@@ -294,7 +293,7 @@ Atsaukšana stājās spēkā: 13020
 
 **Dialoga kļūdas**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
+- Nederīga kalšanas adrese bez paziņojuma atspējo pogu Send
 - "Invalid address format"
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
@@ -331,7 +330,7 @@ server=1
    pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Palaist mezglu** ar kalnrūpniecības serveri:
+2. **Palaist mezglu** ar iespējotu RPC:
    ```bash
    bitcoin-qt -server
    ```
@@ -350,7 +349,7 @@ server=1
    - Kalnracis izsauc `get_mining_info` katru bloku
    - Skenē plotfailus labākajam termiņam
    - Izsauc `submit_nonce`, kad atrasts risinājums
-   - Mezgls automātiski validē un kalš bloku
+   - Mezgls automātiski validē un kaļ bloku
 
 #### Pūla kalnrūpniecība
 
@@ -361,7 +360,7 @@ server=1
    - Izvēlēties plotfaila adresi
    - Ievadīt pūla kalšanas adresi
    - Noklikšķināt "Send Assignment"
-   - Gaidīt aktivizācijas aizkavi (30 bloki testnet)
+   - Gaidīt aktivizācijas aizkavi (30 bloki mainnet/testnet)
 
 3. **Konfigurēt kalnraci**:
    - Norādīt uz **pūla** galapunktu (ne lokālo mezglu)
@@ -369,7 +368,7 @@ server=1
 
 4. **Pūla darbība**:
    - Pūla maciņam ir kalšanas adreses privātās atslēgas
-   - Pūls validē iesniegums no kalnračiem
+   - Pūls validē kalnraču iesniegumus
    - Pūls izsauc `submit_nonce` uz blokķēdi
    - Pūls izplata atlīdzības saskaņā ar pūla politiku
 
@@ -395,16 +394,20 @@ server=1
 
 ### Biežākās problēmas
 
+#### "Cannot create transactions with watch-only wallet"
+
+**Cēlonis**: Maciņā adrese importēta bez privātās atslēgas
+**Risinājums**:
 - Importēt privāto atslēgu ar `importdescriptors` RPC (piem., `wpkh(<WIF>)` deskriptoru)
-- Or use different plot address owned by wallet
+- Vai izmantot citu plotfaila adresi, kas pieder maciņam
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Cause**: Plot is not in UNASSIGNED or REVOKED state
-**Solution**:
-1. Revoke existing assignment
-2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
-3. Create new assignment
+**Cēlonis**: Plotfails nav UNASSIGNED vai REVOKED stāvoklī
+**Risinājums**:
+1. Atsaukt esošo piešķīrumu
+2. Gaidīt atsaukšanas aizkavi (720 bloki mainnet/testnet, 8 bloki regtest)
+3. Izveidot jaunu piešķīrumu
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
@@ -506,12 +509,12 @@ server=1
 
 ### Piešķīrumu aizkaves
 
-**Aktivizācijas aizkave** (30 bloki testnet):
+**Aktivizācijas aizkave** (30 bloki mainnet/testnet):
 - Novērš ātru pārpiešķiršanu ķēdes dakšu laikā
 - Ļauj tīklam sasniegt konsensus
 - Nevar apiet
 
-**Atsaukšanas aizkave** (720 bloki testnet):
+**Atsaukšanas aizkave** (720 bloki mainnet/testnet):
 - Nodrošina stabilitāti kalnrūpniecības pūliem
 - Novērš piešķīrumu "griefing" uzbrukumus
 - Kalšanas adrese paliek aktīva aizkaves laikā
@@ -520,12 +523,12 @@ server=1
 
 **Iespējot šifrēšanu**:
 ```bash
-bitcoin-cli encryptwallet "jusu_parole"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Atbloķēt darījumiem**:
 ```bash
-bitcoin-cli walletpassphrase "jusu_parole" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Labākā prakse**:

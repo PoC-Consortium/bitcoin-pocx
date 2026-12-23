@@ -1,4 +1,4 @@
-[← Anterior: Introducción](1-introduction.md) | [Tabla de contenidos](index.md) | [Siguiente: Consenso y minería →](3-consensus-and-mining.md)
+[← Anterior: Introducción](1-introduction.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Consenso y minería →](3-consensus-and-mining.md)
 
 ---
 
@@ -31,15 +31,15 @@ Los archivos de parcela PoCX contienen valores hash Shabal256 precalculados orga
 **Optimización de disposición**: Disposición secuencial básica de scoops para eficiencia en HDD
 
 ### Formato POC2 (Burstcoin)
-- Fallo de distribución PoW corregido
-- La vulnerabilidad XOR-transposición permaneció sin parchear
+- ✅ **Fallo de distribución PoW corregido**
+- ❌ **La vulnerabilidad XOR-transposición permaneció sin parchear**
 - **Disposición**: Mantuvo la optimización secuencial de scoops
 
 ### Formato PoCX (actual)
-- Distribución PoW corregida (heredada de POC2)
-- Vulnerabilidad XOR-transposición parcheada (exclusivo de PoCX)
-- Disposición SIMD/GPU mejorada optimizada para procesamiento paralelo y coalescencia de memoria
-- Prueba de trabajo escalable previene compensaciones tiempo-memoria a medida que crece el poder de cómputo (PoW se realiza solo al crear o actualizar archivos de parcela)
+- ✅ **Distribución PoW corregida** (heredada de POC2)
+- ✅ **Vulnerabilidad XOR-transposición parcheada** (exclusivo de PoCX)
+- ✅ **Disposición SIMD/GPU mejorada** optimizada para procesamiento paralelo y coalescencia de memoria
+- ✅ **Prueba de trabajo escalable** previene compensaciones tiempo-memoria a medida que crece el poder de cómputo (PoW se realiza solo al crear o actualizar archivos de parcela)
 
 ## Codificación XOR-transposición
 
@@ -80,7 +80,7 @@ Todos los metadatos de parcela se codifican en el nombre de archivo usando este 
    - Ejemplo: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEMILLA** (64 caracteres hexadecimales)
-   - Valor de semilla de 32 bytes como hexadecimal minúscula
+   - Valor de semilla de 32 bytes como hexadecimal mayúscula
    - **Nuevo en PoCX**: Semilla aleatoria de 32 bytes en el nombre de archivo reemplaza la numeración consecutiva de nonces, previniendo superposiciones de parcelas
    - Ejemplo: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Todos los metadatos de parcela se codifican en el nombre de archivo usando este 
 
 ### Ejemplos de nombres de archivo
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -237,12 +237,12 @@ Alternativamente, puedes continuar usando tus parcelas actuales sin actualizar, 
 
 | Característica | POC1 | POC2 | PoCX |
 |----------------|------|------|------|
-| Distribución PoW | Con fallas | Corregida | Corregida |
-| Resistencia XOR-transposición | Vulnerable | Vulnerable | Corregida |
-| Optimización SIMD | Ninguna | Ninguna | Avanzada |
-| Optimización GPU | Ninguna | Ninguna | Optimizada |
-| Prueba de trabajo escalable | Ninguna | Ninguna | Sí |
-| Soporte de semilla | Ninguno | Ninguno | Sí |
+| Distribución PoW | ❌ Con fallas | ✅ Corregida | ✅ Corregida |
+| Resistencia XOR-transposición | ❌ Vulnerable | ❌ Vulnerable | ✅ Corregida |
+| Optimización SIMD | ❌ Ninguna | ❌ Ninguna | ✅ Avanzada |
+| Optimización GPU | ❌ Ninguna | ❌ Ninguna | ✅ Optimizada |
+| Prueba de trabajo escalable | ❌ Ninguna | ❌ Ninguna | ✅ Sí |
+| Soporte de semilla | ❌ Ninguno | ❌ Ninguno | ✅ Sí |
 
 El formato PoCX representa el estado del arte actual en formatos de parcela de Prueba de Capacidad, abordando todas las vulnerabilidades conocidas mientras proporciona mejoras significativas de rendimiento para hardware moderno.
 
@@ -254,4 +254,4 @@ El formato PoCX representa el estado del arte actual en formatos de parcela de P
 
 ---
 
-[← Anterior: Introducción](1-introduction.md) | [Tabla de contenidos](index.md) | [Siguiente: Consenso y minería →](3-consensus-and-mining.md)
+[← Anterior: Introducción](1-introduction.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Consenso y minería →](3-consensus-and-mining.md)

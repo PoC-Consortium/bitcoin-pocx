@@ -62,8 +62,8 @@ Mga Output:
 
 ### Mga Marker
 
-- **Assignment Marker:** `POCX` (0x50, 0x4F, 0x43, 0x58) = "Proof of Capacity neXt"
-- **Revocation Marker:** `XCOP` (0x58, 0x43, 0x4F, 0x50) = "eXit Capacity OPeration"
+- **Marker ng Assignment:** `POCX` (0x50, 0x4F, 0x43, 0x58) = "Proof of Capacity neXt"
+- **Marker ng Revocation:** `XCOP` (0x58, 0x43, 0x4F, 0x50) = "eXit Capacity OPeration"
 
 **Implementasyon:** `src/pocx/assignments/opcodes.cpp`
 
@@ -93,7 +93,7 @@ chainstate/ LevelDB:
 
 **Implementasyon:** `src/txdb.cpp`
 
-### ForgingAssignment Structure
+### Istruktura ng ForgingAssignment
 
 ```cpp
 struct ForgingAssignment {
@@ -304,13 +304,13 @@ Ginagawa sa `src/consensus/tx_check.cpp` nang walang chain state access:
 
 Ginagawa sa `src/validation.cpp` na may buong chain state at mempool access:
 
-#### Assignment Validation
+#### Validation ng Assignment
 
 1. **Pagmamay-ari ng Plot:** Ang transaksyon ay dapat nilagdaan ng may-ari ng plot (plain SIGHASH_ALL)
 2. **State ng Plot:** Ang plot ay dapat UNASSIGNED (0) o REVOKED (4)
 3. **Mga Conflict sa Mempool:** Walang ibang assignment para sa plot na ito sa mempool (`assignment-conflict`), maliban kung pinapalitan ito ng transaksyong ito sa pamamagitan ng RBF
 
-#### Revocation Validation
+#### Validation ng Revocation
 
 1. **Pagmamay-ari ng Plot:** Ang transaksyon ay dapat nilagdaan ng may-ari ng plot (plain SIGHASH_ALL)
 2. **Aktibong Assignment:** Ang plot ay dapat nasa ASSIGNED (2) state lamang
@@ -350,7 +350,7 @@ ConnectBlock() [validation.cpp]
   ✓ I-record ang undo info
 ```
 
-### Defense in Depth
+### Defense in Depth (Patong-patong na Depensa)
 
 Lahat ng mempool validation check ay muling isinasagawa sa panahon ng `ConnectBlock()` upang protektahan laban sa:
 - Mga mempool bypass attack
@@ -413,7 +413,7 @@ void CCoinsViewCache::Flush(bool reallocate_cache) {
 
 **Implementasyon:** `src/coins.cpp:Flush()`
 
-### Database Batch Write
+### Batch Write sa Database
 
 ```cpp
 void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashBlock,
@@ -679,11 +679,11 @@ Ang proseso ng paggawa ng wallet transaction:
 
 ```
 src/
-├── coins.h                        # ForgingAssignment struct, mga CCoinsViewCache method [710 linya]
-├── coins.cpp                      # Pamamahala ng cache, batch write [603 linya]
+├── coins.h                        # ForgingAssignment struct, mga CCoinsViewCache method
+├── coins.cpp                      # Pamamahala ng cache, batch write
 │
-├── txdb.h                         # Mga CCoinsViewDB assignment method [90 linya]
-├── txdb.cpp                       # Database read/write [349 linya]
+├── txdb.h                         # Mga CCoinsViewDB assignment method
+├── txdb.cpp                       # Database read/write
 │
 ├── undo.h                         # ForgingUndo structure para sa mga reorg
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN format, parsing, verification
-    │   ├── opcodes.cpp            # [259 linya] Mga marker definition, OP_RETURN op, ownership check
+    │   ├── opcodes.cpp            #Mga marker definition, OP_RETURN op, ownership check
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState helper
     │   ├── assignment_state.cpp   # Mga function ng assignment state query
     │   ├── replay.h               # Reorg/replay ng mga epekto ng assignment
@@ -789,9 +789,9 @@ Kung saan n = bilang ng mga assignment para sa isang plot (karaniwang maliit, < 
 - **Activation ng revocation:** `revocation_height + nForgingRevocationDelay`
 - **Mga delay:** Nako-configure bawat network (mainnet/testnet: 30 block ≈ 1 oras para sa mga assignment, 720 block ≈ 1 araw para sa mga revocation; regtest: 4 at 8)
 
-### Block Validation
+### Validation ng Block
 
-- Invalid assignment/revocation → block rejected (consensus failure)
+- Invalid na assignment/revocation → tinatanggihan ang block (consensus failure)
 - Ang mga OP_RETURN output ay awtomatikong hindi kasama sa UTXO set (standard Bitcoin behavior)
 - Ang pagpoproseso ng assignment ay nangyayari bago ang mga UTXO update sa ConnectBlock
 

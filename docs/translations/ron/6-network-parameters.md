@@ -39,7 +39,7 @@ Referință completă pentru configurarea rețelei Bitcoin-PoCX în toate tipuri
 
 ### Mesajul genesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Fiecare rețea are propriul mesaj genesis. Consultați `src/kernel/chainparams.cpp` pentru detalii.
 
 ---
 
@@ -336,7 +336,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Puncte de control**: Niciunul (baza Bitcoin Core v31 nu are un mecanism de puncte de control)
 
-**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` și `defaultAssumeValid` sunt în prezent nesetate (zero) pe mainnet și testnet
+**Lucrul minim al lanțului / Assume-Valid**: `nMinimumChainWork` și `defaultAssumeValid` sunt în prezent nesetate (zero) pe mainnet și testnet
 
 ---
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# Server de minerit PoCX (necesar pentru minerii externi)
-
 # Setări RPC
 server=1
-rpcuser=numeutilizator
-rpcpassword=paroladumneavoastra
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 

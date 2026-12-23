@@ -3,7 +3,7 @@
 **Sürüm**: 1.0
 **Bitcoin Core Temeli**: v31.3
 **Durum**: Ana Ağ Yayında (3 Mayıs 2026'dan beri)
-**Son Güncelleme**: 2025-12-25
+**Son Güncelleme**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Bitcoin-PoCX Qt cüzdanı kullanım kılavuzu: dövme atama penceresi, işlem ge
 → Tüm bölümleri sırasıyla okuyun
 → Dokümantasyonda belirtilen kaynak dosyalarını inceleyin
 → `src/pocx/` dizin yapısını araştırın
-→ Sürümleri [GUIX](../bitcoin/contrib/guix/README.md) ile oluşturun
+→ Sürümleri [GUIX](../../../bitcoin/contrib/guix/README.md) ile oluşturun
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX Qt cüzdanı kullanım kılavuzu: dövme atama penceresi, işlem ge
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Yapılandırın
 cmake -B build
 
 # Derleyin
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Sürüm Derlemeleri
 
-Yeniden üretilebilir sürüm dosyaları için GUIX derleme sistemini kullanın: [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md) dosyasına bakın
+Yeniden üretilebilir sürüm dosyaları için GUIX derleme sistemini kullanın: [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md) dosyasına bakın
 
 ---
 
@@ -164,9 +164,9 @@ Yeniden üretilebilir sürüm dosyaları için GUIX derleme sistemini kullanın:
 
 ## Proje Durumu
 
-**Tamamlandı**: Tüm konsensüs kuralları, madencilik, atamalar ve cüzdan özellikleri uygulandı.
+**✅ Özellikler Tamamlandı**: Tüm konsensüs kuralları, madencilik, atamalar ve cüzdan özellikleri uygulandı.
 
-**Dokümantasyon Tamamlandı**: Tüm 8 bölüm tamamlandı ve kod tabanına göre doğrulandı.
+**✅ Dokümantasyon Tamamlandı**: Tüm 8 bölüm tamamlandı ve kod tabanına göre doğrulandı.
 
 **🚀 Ana Ağ Yayında**: Ana ağ 3 Mayıs 2026'dan beri yayında.
 

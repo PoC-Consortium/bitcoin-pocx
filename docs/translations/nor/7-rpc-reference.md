@@ -21,16 +21,20 @@ Fullstendig referanse for Bitcoin-PoCX RPC-kommandoer, inkludert mining-RPC-er, 
 
 ## Konfigurasjon
 
-### Mining RPCs
+### Mining-RPC-er
 
 `get_mining_info` er alltid tilgjengelig når det er kompilert med `ENABLE_POCX=ON`; `submit_nonce` krever i tillegg et bygg med lommebokstøtte (`ENABLE_WALLET`). Standard RPC-autentisering kreves. Mining-RPC-er er ratebegrenset av køkapasiteten.
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**Implementasjon**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## PoCX mining-RPC-er
 
 ### get_mining_info
 
 **Kategori**: mining
-**Krever mining-server**: Nei
+
 **Krever lommebok**: Nei
 
 **Formål**: Returnerer gjeldende miningparametere som trengs for at eksterne minere skal skanne plotfiler og beregne deadlines.
@@ -87,16 +91,16 @@ bitcoin-cli get_mining_info
 
 **Formål**: Send inn en PoCX mining-løsning. Validerer bevis, køer for time-bended forging og oppretter automatisk blokk ved planlagt tidspunkt.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (nøyaktig 40 hex-tegn = 20 bytes; en adresse godtas ikke)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parametere**:
+1. `block_hash` (streng hex, påkrevd) - Forrige blokkhash
+2. `height` (numerisk, påkrevd) - Blokkhøyde
+3. `generation_signature` (streng hex, påkrevd) - Generasjonssignatur (64 tegn)
+4. `base_target` (numerisk, påkrevd) - Base target for denne blokken
+5. `account_id` (streng hex, påkrevd) - Konto-ID (nøyaktig 40 hex-tegn = 20 bytes; en adresse godtas ikke)
+6. `seed` (streng hex, påkrevd) - Plot-seed (64 hex-tegn = 32 bytes)
+7. `nonce` (numerisk, påkrevd) - Mining-nonce
+8. `compression` (numerisk, påkrevd) - Komprimeringsnivå brukt (1-6)
+9. `raw_quality` (numerisk, påkrevd) - Rå kvalitet fra bevisvalidering
 10. `coinbase_outputs` (liste, valgfritt) - Fordeling av pool-utbetaling `[{"address": "...", "amount_sat": n}, ...]`; resten (ufordelt belønning pluss alle gebyrer) går til den effektive signereren. Utelatt = én utdata til den effektive signereren
 
 **Returverdier** (suksess):
@@ -107,15 +111,17 @@ bitcoin-cli get_mining_info
 }
 ```
 
-Det finnes ikke noe `accepted`-felt. Ved avvisning returnerer ikke RPC-en et JSON-objekt — den kaster en `JSONRPCError` (se Feilkoder nedenfor).
+Det finnes ikke noe `accepted`-felt. Ved avvisning returnerer RPC-en **ikke** et JSON-objekt — den kaster en `JSONRPCError` (se Feilkoder nedenfor).
 
 **Valideringstrinn**:
 1. **Formatvalidering** (rask-feil):
    - Konto-ID: nøyaktig 40 hex-tegn
    - Seed: nøyaktig 64 hex-tegn
 2. **Kontekstvalidering**:
+   - Blokkhash må samsvare med gjeldende tipp
    - Høyde må samsvare med gjeldende tipp + 1
    - Generasjonssignatur må samsvare med gjeldende
+   - Base target må samsvare med gjeldende
 3. **Lommebokverifisering**:
    - Bestem effektiv signerer (sjekk for aktive tildelinger)
    - Verifiser at lommebok har privat nøkkel for effektiv signerer
@@ -174,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategori**: mining
-**Krever mining-server**: Nei
+
 **Krever lommebok**: Nei
 
 **Formål**: Spør forging-tildelingsstatus for en plotadresse. Skrivebeskyttet, ingen lommebok påkrevd.
@@ -268,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategori**: wallet
-**Krever mining-server**: Nei
+
 **Krever lommebok**: Ja (må være lastet og ulåst)
 
 **Formål**: Opprett forging-tildelingstransaksjon for å delegere forging-rettigheter til en annen adresse (f.eks. mining-pool).
@@ -302,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktivering**:
 - Tildeling blir ASSIGNING ved bekreftelse
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Blir ASSIGNED etter `nForgingAssignmentDelay` blokker
 - Forsinkelse forhindrer rask omtildeling under kjedegafler
 
 **Feilkoder**:
@@ -326,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategori**: wallet
-**Krever mining-server**: Nei
+
 **Krever lommebok**: Ja (må være lastet og ulåst)
 
 **Formål**: Opphev eksisterende forging-tildeling og returner forging-rettigheter til ploteier.
@@ -414,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numerisk) - PoCX-vanskelighets base target
 - `generation_signature` (streng hex) - Generasjonssignatur
 - `pocx_proof` (objekt):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (streng) - Plotkonto som bech32-adresse
   - `seed` (streng hex) - Plot-seed (32 bytes)
   - `nonce` (numerisk) - Mining-nonce
   - `compression` (numerisk) - Skaleringsnivå brukt
@@ -499,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numerisk) - For pool-mining
 
 **PoCX-fjernede felt**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Fjernet (erstattet av `base_target`)
 - `noncerange` - Fjernet (PoW-spesifikk)
 - `bits` - Fjernet (PoW-spesifikk)
 
@@ -530,10 +536,10 @@ Følgende PoW-spesifikke RPC-er er **deaktivert** i PoCX-modus:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Tilgjengelige som skjulte kommandoer (`generatetoaddress`, `generatetodescriptor`, `generateblock` fungerer i regtest for testing; `generate` er en stub som alltid returnerer `RPC_METHOD_NOT_FOUND`, som i Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Merk**: I regtest PoCX-modus søker disse kommandoene etter gyldige PoCX-bevis fortløpende
+- **Produksjon**: Bruk ekstern plotter + miner + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementasjon**: `src/rpc/mining.cpp`
 
 ---
 
@@ -566,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Skann plotfiler (ekstern implementasjon)
@@ -585,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Løsning akseptert! Kvalitet: {result['raw_quality']}, "
-              f"Forgetid: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Avvist: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Vent på neste blokk
     time.sleep(10)  # Pollingintervall

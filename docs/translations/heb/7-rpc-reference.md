@@ -34,7 +34,7 @@
 ### get_mining_info
 
 **קטגוריה**: mining
-**דורש שרת כרייה**: לא
+
 **דורש ארנק**: לא
 
 **מטרה**: מחזיר פרמטרי כרייה נוכחיים הנדרשים לכורים חיצוניים לסרוק קובצי plot ולחשב deadlines.
@@ -87,27 +87,26 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **קטגוריה**: mining
-**דורש שרת כרייה**: כן
 **דורש ארנק**: כן (למפתחות פרטיים)
 
 **מטרה**: הגש פתרון כריית PoCX. מאמת הוכחה, מכניס לתור לכרייה עם עיקום זמן, ויוצר בלוק אוטומטית בזמן המתוזמן.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (בדיוק 40 תווי hex = 20 בתים; כתובת אינה מתקבלת)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, optional) - פיצול תשלומי בריכה `[{"address": "...", "amount_sat": n}, ...]`; היתרה (תגמול שלא הוקצה בתוספת כל העמלות) עוברת לחותם האפקטיבי. אם מושמט = פלט יחיד לחותם האפקטיבי
+**פרמטרים**:
+1. `block_hash` (מחרוזת hex, נדרש) - hash הבלוק הקודם
+2. `height` (מספרי, נדרש) - גובה בלוק
+3. `generation_signature` (מחרוזת hex, נדרש) - חתימת יצירה (64 תווים)
+4. `base_target` (מספרי, נדרש) - base target לבלוק זה
+5. `account_id` (מחרוזת hex, נדרש) - מזהה חשבון (בדיוק 40 תווי hex = 20 בתים; כתובת אינה מתקבלת)
+6. `seed` (מחרוזת hex, נדרש) - seed של ה-plot (64 תווי hex = 32 בתים)
+7. `nonce` (מספרי, נדרש) - nonce כרייה
+8. `compression` (מספרי, נדרש) - רמת הדחיסה שבשימוש (1-6)
+9. `raw_quality` (מספרי, נדרש) - איכות גולמית מאימות ההוכחה
+10. `coinbase_outputs` (מערך, אופציונלי) - פיצול תשלומי בריכה `[{"address": "...", "amount_sat": n}, ...]`; היתרה (תגמול שלא הוקצה בתוספת כל העמלות) עוברת לחותם האפקטיבי. אם מושמט = פלט יחיד לחותם האפקטיבי
 
 **ערכי החזרה** (הצלחה):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // איכות גולמית מאימות ההוכחה
   "poc_time": 45            // זמן כרייה עם עיקום זמן בשניות
 }
 ```
@@ -119,8 +118,10 @@ bitcoin-cli get_mining_info
    - Account ID: בדיוק 40 תווי hex
    - Seed: בדיוק 64 תווי hex
 2. **אימות הקשר**:
+   - hash הבלוק חייב להתאים ל-tip הנוכחי
    - גובה חייב להתאים ל-tip נוכחי + 1
    - חתימת יצירה חייבת להתאים לנוכחית
+   - Base target חייב להתאים לנוכחי
 3. **אימות ארנק**:
    - קבע חותם אפקטיבי (בדוק הקצאות פעילות)
    - אמת שלארנק יש מפתח פרטי לחותם אפקטיבי
@@ -179,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **קטגוריה**: mining
-**דורש שרת כרייה**: לא
+
 **דורש ארנק**: לא
 
 **מטרה**: שאילתת סטטוס הקצאת כרייה לכתובת plot. קריאה בלבד, אין צורך בארנק.
@@ -273,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **קטגוריה**: wallet
-**דורש שרת כרייה**: לא
+
 **דורש ארנק**: כן (חייב להיות טעון ופתוח)
 
 **מטרה**: יצירת עסקת הקצאת כרייה להאצלת זכויות כרייה לכתובת אחרת (למשל, בריכת כרייה).
@@ -307,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **הפעלה**:
 - הקצאה הופכת ל-ASSIGNING באישור
-- הופכת ל-ACTIVE לאחר `nForgingAssignmentDelay` בלוקים
+- הופכת ל-ASSIGNED לאחר `nForgingAssignmentDelay` בלוקים
 - עיכוב מונע הקצאה מחדש מהירה במהלך פיצולי שרשרת
 
 **קודי שגיאה**:
@@ -331,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **קטגוריה**: wallet
-**דורש שרת כרייה**: לא
+
 **דורש ארנק**: כן (חייב להיות טעון ופתוח)
 
 **מטרה**: ביטול הקצאת כרייה קיימת, החזרת זכויות כרייה לבעל plot.
@@ -419,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (מספרי) - base target קושי PoCX
 - `generation_signature` (מחרוזת hex) - חתימת יצירה
 - `pocx_proof` (אובייקט):
-  - `account_id` (מחרוזת hex) - מזהה חשבון plot (20 בתים)
+  - `account_id` (מחרוזת) - חשבון ה-plot ככתובת bech32
   - `seed` (מחרוזת hex) - seed של plot (32 בתים)
   - `nonce` (מספרי) - nonce כרייה
   - `compression` (מספרי) - רמת סילום שנעשה בה שימוש
@@ -504,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (מספרי) - לכריית בריכה
 
 **שדות PoCX שהוסרו**:
-- `target` - הוסר (ספציפי ל-PoW)
+- `target` - הוסר (הוחלף ב-`base_target`)
 - `noncerange` - הוסר (ספציפי ל-PoW)
 - `bits` - הוסר (ספציפי ל-PoW)
 
@@ -535,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **סטטוס**: זמינות כפקודות מוסתרות (`generatetoaddress`, `generatetodescriptor`, `generateblock` פועלות ב-regtest לצורכי בדיקה; `generate` היא stub שתמיד מחזירה `RPC_METHOD_NOT_FOUND`, כמו ב-Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **הערה**: במצב PoCX ב-regtest, פקודות אלה סורקות בזמן אמת אחר הוכחות PoCX תקפות
+- **ייצור**: השתמש ב-plotter חיצוני + כורה + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**יישום**: `src/rpc/mining.cpp`
 
 ---
 
@@ -571,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. סרוק קובצי plot (יישום חיצוני)
@@ -590,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"פתרון התקבל! איכות: {result['raw_quality']}, "
-              f"זמן כרייה: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"נדחה: {e}")
+        print(f"Rejected: {e}")
 
     # 4. המתן לבלוק הבא
     time.sleep(10)  # מרווח תשאול

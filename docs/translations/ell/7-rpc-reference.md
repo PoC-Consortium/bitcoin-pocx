@@ -1,4 +1,4 @@
-[← Προηγούμενο: Παράμετροι Δικτύου](6-network-parameters.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Οδηγός Πορτοφολιού →](8-wallet-guide.md)
+[← Προηγούμενο: Παράμετροι Δικτύου](6-network-parameters.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Οδηγός Πορτοφολιού →](8-wallet-guide.md)
 
 ---
 
@@ -21,28 +21,9 @@
 
 ## Διαμόρφωση
 
-### Λειτουργία Διακομιστή Εξόρυξης
+### RPCs Εξόρυξης
 
-**Σημαία**: ``
-
-**Σκοπός**: Ενεργοποιεί πρόσβαση RPC για εξωτερικούς εξορύκτες να καλούν RPCs ειδικά για εξόρυξη
-
-**Απαιτήσεις**:
-- Απαιτείται για να λειτουργήσει το `submit_nonce`
-- Απαιτείται για ορατότητα του διαλόγου ανάθεσης σφυρηλάτησης στο πορτοφόλι Qt
-
-**Χρήση**:
-```bash
-# Γραμμή εντολών
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Θεωρήσεις Ασφάλειας**:
-- Χωρίς επιπλέον πιστοποίηση πέραν των τυπικών διαπιστευτηρίων RPC
-- Τα RPCs εξόρυξης περιορίζονται από τη χωρητικότητα ουράς
-- Απαιτείται ακόμα τυπική πιστοποίηση RPC
+Το `get_mining_info` είναι πάντα διαθέσιμο όταν η μεταγλώττιση γίνεται με `ENABLE_POCX=ON`· το `submit_nonce` απαιτεί επιπλέον build με υποστήριξη πορτοφολιού (`ENABLE_WALLET`). Απαιτείται η τυπική πιστοποίηση RPC. Τα RPCs εξόρυξης περιορίζονται από τη χωρητικότητα της ουράς.
 
 **Υλοποίηση**: `src/pocx/rpc/mining.cpp`
 
@@ -53,7 +34,7 @@
 ### get_mining_info
 
 **Κατηγορία**: mining
-**Απαιτεί Διακομιστή Εξόρυξης**: Όχι
+
 **Απαιτεί Πορτοφόλι**: Όχι
 
 **Σκοπός**: Επιστρέφει τρέχουσες παραμέτρους εξόρυξης που χρειάζονται οι εξωτερικοί εξορύκτες για να σαρώσουν αρχεία plot και να υπολογίσουν deadlines.
@@ -106,22 +87,21 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Κατηγορία**: mining
-**Απαιτεί Διακομιστή Εξόρυξης**: Ναι
 **Απαιτεί Πορτοφόλι**: Ναι (για ιδιωτικά κλειδιά)
 
 **Σκοπός**: Υποβάλλει λύση εξόρυξης PoCX. Επικυρώνει την απόδειξη, προσθέτει σε ουρά για time-bended σφυρηλάτηση και δημιουργεί αυτόματα block την προγραμματισμένη ώρα.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (ακριβώς 40 χαρακτήρες hex = 20 bytes· διεύθυνση δεν γίνεται δεκτή)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, optional) - Επιμερισμός πληρωμών pool `[{"address": "...", "amount_sat": n}, ...]`· το υπόλοιπο (η μη κατανεμημένη ανταμοιβή συν όλα τα τέλη) πηγαίνει στον effective signer. Αν παραλειφθεί = μία έξοδος προς τον effective signer
+**Παράμετροι**:
+1. `block_hash` (string hex, υποχρεωτικό) - Hash προηγούμενου block
+2. `height` (αριθμητικό, υποχρεωτικό) - Ύψος block
+3. `generation_signature` (string hex, υποχρεωτικό) - Generation signature (64 χαρακτήρες)
+4. `base_target` (αριθμητικό, υποχρεωτικό) - Base target για αυτό το block
+5. `account_id` (string hex, υποχρεωτικό) - Account ID (ακριβώς 40 χαρακτήρες hex = 20 bytes· διεύθυνση δεν γίνεται δεκτή)
+6. `seed` (string hex, υποχρεωτικό) - Seed plot (64 χαρακτήρες hex = 32 bytes)
+7. `nonce` (αριθμητικό, υποχρεωτικό) - Nonce εξόρυξης
+8. `compression` (αριθμητικό, υποχρεωτικό) - Επίπεδο συμπίεσης που χρησιμοποιήθηκε (1-6)
+9. `raw_quality` (αριθμητικό, υποχρεωτικό) - Ακατέργαστη ποιότητα από την επικύρωση απόδειξης
+10. `coinbase_outputs` (πίνακας, προαιρετικό) - Επιμερισμός πληρωμών pool `[{"address": "...", "amount_sat": n}, ...]`· το υπόλοιπο (η μη κατανεμημένη ανταμοιβή συν όλα τα τέλη) πηγαίνει στον effective signer. Αν παραλειφθεί = μία έξοδος προς τον effective signer
 
 **Τιμές Επιστροφής** (επιτυχία):
 ```json
@@ -138,15 +118,17 @@ bitcoin-cli get_mining_info
    - Account ID: ακριβώς 40 χαρακτήρες hex
    - Seed: ακριβώς 64 χαρακτήρες hex
 2. **Επικύρωση Context**:
+   - Το block hash πρέπει να ταιριάζει με το τρέχον tip
    - Το ύψος πρέπει να ταιριάζει με τρέχον tip + 1
    - Η generation signature πρέπει να ταιριάζει με την τρέχουσα
+   - Το base target πρέπει να ταιριάζει με το τρέχον
 3. **Επαλήθευση Πορτοφολιού**:
    - Προσδιορισμός effective signer (έλεγχος για ενεργές αναθέσεις)
    - Επαλήθευση ότι το πορτοφόλι έχει ιδιωτικό κλειδί για effective signer
 4. **Επικύρωση Απόδειξης** (ακριβή):
    - Επικύρωση απόδειξης PoCX με όρια συμπίεσης
    - Υπολογισμός ακατέργαστης ποιότητας
-5. **Υποβολή Σχεδιαστή**:
+5. **Υποβολή στον Scheduler**:
    - Προσθήκη nonce σε ουρά για time-bended σφυρηλάτηση
    - Το block θα δημιουργηθεί αυτόματα στο forge_time
 
@@ -157,7 +139,7 @@ bitcoin-cli get_mining_info
 - `RPC_TYPE_ERROR`: `amount_sat` εκτός εύρους στο `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: Το πορτοφόλι που κρατά το κλειδί του effective signer είναι κλειδωμένο (ξεκλειδώστε με `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Η ουρά υποβολής είναι γεμάτη
-- `RPC_INTERNAL_ERROR`: Αποτυχία αρχικοποίησης σχεδιαστή PoCX
+- `RPC_INTERNAL_ERROR`: Αποτυχία αρχικοποίησης του scheduler PoCX
 
 **Κωδικοί Σφάλματος Επικύρωσης Απόδειξης**:
 - `0`: VALIDATION_SUCCESS
@@ -198,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Κατηγορία**: mining
-**Απαιτεί Διακομιστή Εξόρυξης**: Όχι
+
 **Απαιτεί Πορτοφόλι**: Όχι
 
 **Σκοπός**: Ερωτά την κατάσταση ανάθεσης σφυρηλάτησης για μια διεύθυνση plot. Μόνο ανάγνωση, δεν απαιτείται πορτοφόλι.
@@ -292,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Κατηγορία**: wallet
-**Απαιτεί Διακομιστή Εξόρυξης**: Όχι
+
 **Απαιτεί Πορτοφόλι**: Ναι (πρέπει να είναι φορτωμένο και ξεκλείδωτο)
 
 **Σκοπός**: Δημιουργεί συναλλαγή ανάθεσης σφυρηλάτησης για ανάθεση δικαιωμάτων σφυρηλάτησης σε άλλη διεύθυνση (π.χ., pool εξόρυξης).
@@ -326,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Ενεργοποίηση**:
 - Η ανάθεση γίνεται ASSIGNING κατά την επιβεβαίωση
-- Γίνεται ACTIVE μετά από `nForgingAssignmentDelay` blocks
+- Γίνεται ASSIGNED μετά από `nForgingAssignmentDelay` blocks
 - Η καθυστέρηση αποτρέπει γρήγορη επανανάθεση κατά τη διάρκεια forks αλυσίδας
 
 **Κωδικοί Σφάλματος**:
@@ -350,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Κατηγορία**: wallet
-**Απαιτεί Διακομιστή Εξόρυξης**: Όχι
+
 **Απαιτεί Πορτοφόλι**: Ναι (πρέπει να είναι φορτωμένο και ξεκλείδωτο)
 
 **Σκοπός**: Ανακαλεί υπάρχουσα ανάθεση σφυρηλάτησης, επιστρέφοντας τα δικαιώματα σφυρηλάτησης στον ιδιοκτήτη plot.
@@ -438,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (αριθμητικό) - Base target δυσκολίας PoCX
 - `generation_signature` (string hex) - Generation signature
 - `pocx_proof` (αντικείμενο):
-  - `account_id` (string hex) - ID λογαριασμού plot (20 bytes)
+  - `account_id` (string) - Λογαριασμός plot ως διεύθυνση bech32
   - `seed` (string hex) - Seed plot (32 bytes)
   - `nonce` (αριθμητικό) - Nonce εξόρυξης
   - `compression` (αριθμητικό) - Επίπεδο κλιμάκωσης που χρησιμοποιήθηκε
@@ -523,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (αριθμητικό) - Για εξόρυξη pool
 
 **Αφαιρεθέντα Πεδία PoCX**:
-- `target` - Αφαιρέθηκε (ειδικό για PoW)
+- `target` - Αφαιρέθηκε (αντικαταστάθηκε από το `base_target`)
 - `noncerange` - Αφαιρέθηκε (ειδικό για PoW)
 - `bits` - Αφαιρέθηκε (ειδικό για PoW)
 
@@ -554,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Κατάσταση**: Διαθέσιμα ως κρυφές εντολές (τα `generatetoaddress`, `generatetodescriptor`, `generateblock` λειτουργούν σε regtest για δοκιμές· το `generate` είναι stub που επιστρέφει πάντα `RPC_METHOD_NOT_FOUND`, όπως στο Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Σημείωση**: Σε λειτουργία PoCX regtest, αυτές οι εντολές αναζητούν έγκυρες αποδείξεις PoCX επιτόπου
+- **Παραγωγή**: Χρησιμοποιήστε εξωτερικό plotter + εξορύκτη + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Υλοποίηση**: `src/rpc/mining.cpp`
 
 ---
 
@@ -590,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Σάρωση αρχείων plot (εξωτερική υλοποίηση)
@@ -609,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Λύση έγινε αποδεκτή! Ποιότητα: {result['raw_quality']}, "
-              f"Χρόνος σφυρηλάτησης: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Απορρίφθηκε: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Αναμονή για επόμενο block
     time.sleep(10)  # Διάστημα ερωτήματος
@@ -705,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Δεν υπάρχει διαθέσιμο ιδιωτικό κλειδί για effective signer"
+  "message": "No private key available for effective signer"
 }
 ```
 **Λύση**: Εισαγάγετε κλειδί για διεύθυνση plot ή σφυρηλάτησης
@@ -743,4 +725,4 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ---
 
-[← Προηγούμενο: Παράμετροι Δικτύου](6-network-parameters.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Οδηγός Πορτοφολιού →](8-wallet-guide.md)
+[← Προηγούμενο: Παράμετροι Δικτύου](6-network-parameters.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Οδηγός Πορτοφολιού →](8-wallet-guide.md)

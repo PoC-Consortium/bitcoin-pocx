@@ -34,7 +34,7 @@
 ### get_mining_info
 
 **الفئة**: mining
-**يتطلب خادم التعدين**: لا
+
 **يتطلب محفظة**: لا
 
 **الغرض**: يُرجع معلمات التعدين الحالية اللازمة للمُعدّنين الخارجيين لمسح ملفات الرسم وحساب المواعيد النهائية.
@@ -87,21 +87,20 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **الفئة**: mining
-**يتطلب خادم التعدين**: نعم
 **يتطلب محفظة**: نعم (للمفاتيح الخاصة)
 
 **الغرض**: إرسال حل تعدين PoCX. يتحقق من الإثبات، يضعه في طابور للصياغة المثنية للوقت، ويُنشئ الكتلة تلقائياً في الوقت المجدول.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (بالضبط 40 حرف hex = 20 بايت؛ العنوان غير مقبول)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**المعلمات**:
+1. `block_hash` (سلسلة hex، مطلوب) - تجزئة الكتلة السابقة
+2. `height` (رقمي، مطلوب) - ارتفاع الكتلة
+3. `generation_signature` (سلسلة hex، مطلوب) - توقيع التوليد (64 حرف)
+4. `base_target` (رقمي، مطلوب) - الهدف الأساسي لهذه الكتلة
+5. `account_id` (سلسلة hex، مطلوب) - معرف الحساب (بالضبط 40 حرف hex = 20 بايت؛ العنوان غير مقبول)
+6. `seed` (سلسلة hex، مطلوب) - بذرة الرسم (64 حرف hex = 32 بايت)
+7. `nonce` (رقمي، مطلوب) - nonce التعدين
+8. `compression` (رقمي، مطلوب) - مستوى الضغط المستخدم (1-6)
+9. `raw_quality` (رقمي، مطلوب) - الجودة الخام من التحقق من الإثبات
 10. `coinbase_outputs` (مصفوفة، اختياري) - تقسيم مدفوعات المجمع `[{"address": "...", "amount_sat": n}, ...]`؛ الباقي (المكافأة غير المخصصة مع جميع الرسوم) يذهب للمُوقّع الفعال. عند حذفه = مخرج واحد للمُوقّع الفعال
 
 **القيم المُرجعة** (النجاح):
@@ -119,8 +118,10 @@ bitcoin-cli get_mining_info
    - Account ID: بالضبط 40 حرف hex
    - Seed: بالضبط 64 حرف hex
 2. **التحقق من السياق**:
+   - تجزئة الكتلة يجب أن تطابق الرأس الحالي
    - الارتفاع يجب أن يطابق الرأس الحالي + 1
    - توقيع التوليد يجب أن يطابق الحالي
+   - الهدف الأساسي يجب أن يطابق الحالي
 3. **التحقق من المحفظة**:
    - تحديد المُوقّع الفعال (التحقق من التعيينات النشطة)
    - التحقق من أن المحفظة تملك المفتاح الخاص للمُوقّع الفعال
@@ -179,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **الفئة**: mining
-**يتطلب خادم التعدين**: لا
+
 **يتطلب محفظة**: لا
 
 **الغرض**: استعلام حالة تعيين الصياغة لعنوان رسم. للقراءة فقط، لا تتطلب محفظة.
@@ -273,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **الفئة**: wallet
-**يتطلب خادم التعدين**: لا
+
 **يتطلب محفظة**: نعم (يجب أن تكون مُحمّلة ومفتوحة)
 
 **الغرض**: إنشاء معاملة تعيين صياغة لتفويض حقوق الصياغة لعنوان آخر (مثلاً، مجمع تعدين).
@@ -307,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **التفعيل**:
 - التعيين يصبح ASSIGNING عند التأكيد
-- يصبح ACTIVE بعد `nForgingAssignmentDelay` كتلة
+- يصبح ASSIGNED بعد `nForgingAssignmentDelay` كتلة
 - التأخير يمنع إعادة التعيين السريعة أثناء تفرعات السلسلة
 
 **رموز الخطأ**:
@@ -331,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **الفئة**: wallet
-**يتطلب خادم التعدين**: لا
+
 **يتطلب محفظة**: نعم (يجب أن تكون مُحمّلة ومفتوحة)
 
 **الغرض**: إلغاء تعيين صياغة موجود، إعادة حقوق الصياغة لمالك الرسم.
@@ -419,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (رقمي) - الهدف الأساسي لصعوبة PoCX
 - `generation_signature` (سلسلة hex) - توقيع التوليد
 - `pocx_proof` (كائن):
-  - `account_id` (سلسلة hex) - معرف حساب الرسم (20 بايت)
+  - `account_id` (سلسلة) - حساب الرسم كعنوان bech32
   - `seed` (سلسلة hex) - بذرة الرسم (32 بايت)
   - `nonce` (رقمي) - nonce التعدين
   - `compression` (رقمي) - مستوى المقياس المستخدم
@@ -504,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (رقمي) - لتعدين المجمعات
 
 **الحقول المُزالة لـ PoCX**:
-- `target` - مُزال (خاص بـ PoW)
+- `target` - مُزال (استُبدل بـ `base_target`)
 - `noncerange` - مُزال (خاص بـ PoW)
 - `bits` - مُزال (خاص بـ PoW)
 
@@ -538,7 +539,7 @@ RPCs التالية الخاصة بـ PoW **مُعطّلة** في وضع PoCX:
 - **ملاحظة**: في وضع PoCX على regtest، تمسح هذه الأوامر بحثاً عن إثباتات PoCX صالحة أثناء التنفيذ
 - **الإنتاج**: استخدم راسم خارجي + مُعدّن + `submit_nonce`
 
-**التنفيذ**: `src/rpc/mining.cpp` (RPCs تُرجع خطأ عند تعريف ENABLE_POCX)
+**التنفيذ**: `src/rpc/mining.cpp`
 
 ---
 
@@ -571,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. مسح ملفات الرسم (تنفيذ خارجي)
@@ -590,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"الحل مقبول! الجودة: {result['raw_quality']}، "
-              f"وقت الصياغة: {result['poc_time']}ث")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"مرفوض: {e}")
+        print(f"Rejected: {e}")
 
     # 4. انتظار الكتلة التالية
     time.sleep(10)  # فترة الاستطلاع
@@ -686,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "لا مفتاح خاص متاح للمُوقّع الفعال"
+  "message": "No private key available for effective signer"
 }
 ```
 **الحل**: استورد المفتاح لعنوان الرسم أو عنوان الصياغة

@@ -3,7 +3,7 @@
 **Версия**: 1.0
 **Базова версия на Bitcoin Core**: v31.3
 **Статус**: Mainnet активна (от 3 май 2026)
-**Последна актуализация**: 2025-12-25
+**Последна актуализация**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@
 → Прочетете всички глави последователно
 → Сравнявайте с имплементационните файлове, посочени в документацията
 → Разгледайте структурата на директория `src/pocx/`
-→ Изграждайте версии с [GUIX](../bitcoin/contrib/guix/README.md)
+→ Изграждайте версии с [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -118,7 +118,7 @@
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Конфигуриране
 cmake -B build
 
 # Изграждане
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Издания
 
-За възпроизводими бинарни файлове използвайте GUIX системата за изграждане: Вижте [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+За възпроизводими бинарни файлове използвайте GUIX системата за изграждане: Вижте [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

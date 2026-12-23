@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Перевірка, чи witness-програма P2WPKH збігається з адресою плоту
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -368,7 +368,7 @@ ConnectBlock() [validation.cpp]
 │   CCoinsViewCache (Кеш пам'яті)         │  ← Зміни призначень відстежуються в пам'яті
 │   - Coins: cacheCoins                   │
 │   - Assignments: pendingAssignments     │
-│   - Відстеження dirty: dirtyPlots      │
+│   - Відстеження dirty: dirtyPlots       │
 │   - Видалення: deletedAssignments       │
 │   - Відстеження пам'яті: cachedAssignmentsUsage │
 └─────────────────────────────────────────┘
@@ -679,11 +679,11 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 ```
 src/
-├── coins.h                        # Структура ForgingAssignment, методи CCoinsViewCache [710 рядків]
-├── coins.cpp                      # Управління кешем, пакетні записи [603 рядки]
+├── coins.h                        # Структура ForgingAssignment, методи CCoinsViewCache
+├── coins.cpp                      # Управління кешем, пакетні записи
 │
-├── txdb.h                         # Методи CCoinsViewDB для призначень [90 рядків]
-├── txdb.cpp                       # Читання/запис бази даних [349 рядків]
+├── txdb.h                         # Методи CCoinsViewDB для призначень
+├── txdb.cpp                       # Читання/запис бази даних
 │
 ├── undo.h                         # Структура ForgingUndo для реорганізацій
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Формат OP_RETURN, парсинг, верифікація
-    │   ├── opcodes.cpp            # [259 рядків] Визначення маркерів, операції OP_RETURN, перевірка володіння
+    │   ├── opcodes.cpp            # Визначення маркерів, операції OP_RETURN, перевірка володіння
     │   ├── assignment_state.h     # Хелпери GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Функції запиту стану призначення
     │   ├── replay.h               # Реорганізація/повтор ефектів призначень
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Команди RPC вузла (без гаманця)
-    │   ├── assignments.cpp        # RPC get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Команди RPC гаманця
     │   └── assignments_wallet.cpp # RPC create_assignment, revoke_assignment
     │

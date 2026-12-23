@@ -74,7 +74,7 @@ if (poc_time > elapsed_time) {
 
 ### Интеграция на Time Bending
 
-Алгоритъмът Time Bending (подробно описан в [Глава 3](3-consensus-and-mining.md#изчисляване-на-time-bending)) трансформира сурови крайни срокове, използвайки кубичен корен:
+Алгоритъмът Time Bending (подробно описан в [Глава 3](3-consensus-and-mining.md#стъпка-7-изчисляване-на-time-bending)) трансформира сурови крайни срокове, използвайки кубичен корен:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -215,7 +215,7 @@ Bitcoin-PoCX следи отклонението на времето между 
 - Валидацията завършва за милисекунди
 
 **Използване на ресурси:** Минимално
-- ~20 реда основна логика
+- Компактна имплементация в `scheduler.cpp` и `defensive_forge.cpp`
 - Използва повторно съществуваща инфраструктура за валидация
 - Две кратки придобивания на mutex
 
@@ -381,7 +381,7 @@ Bitcoin-PoCX следи отклонението на времето между 
 - Защитно подписване: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Свързана документация**:
-- Алгоритъм Time Bending: [Глава 3: Консенсус и копаене](3-consensus-and-mining.md#изчисляване-на-time-bending)
+- Алгоритъм Time Bending: [Глава 3: Консенсус и копаене](3-consensus-and-mining.md#стъпка-7-изчисляване-на-time-bending)
 - Валидация на блок: [Глава 3: Валидация на блокове](3-consensus-and-mining.md#валидация-на-блокове)
 
 ---

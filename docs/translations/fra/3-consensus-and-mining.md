@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Le niveau de mise à l'échelle minimum augmente de 1
 - Le niveau de mise à l'échelle cible augmente de 1
 - Maintient la marge de sécurité entre les coûts de création et de consultation de plot
-- Niveau de mise à l'échelle maximum : 255
+- Niveau de mise à l'échelle maximum : 7 (cible = min + 1, le min étant plafonné à 6)
 
 **Implémentation :** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -183,7 +183,7 @@ Seuls les champs spécifiques à PoCX sont montrés. La réponse contient égale
 **Paramètres :**
 ```
 block_hash, height, generation_signature, base_target, account_id, seed, nonce, compression, raw_quality,
-coinbase_outputs (optional)
+coinbase_outputs (optionnel)
 ```
 
 - `raw_quality` est indicatif : le nœud recalcule la qualité et n'utilise pas la valeur soumise
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Retourne : height, generation_signature, base_target, block_hash
 ```
 
-**Verrouillage :** `cs_main` géré en interne, aucun verrou maintenu dans le thread RPC
+**Verrouillage :** `cs_main` acquis brièvement pendant l'acquisition du contexte et la vérification du portefeuille
 
 #### Étape 3 : Validation du contexte
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Vérification de la signature de génération
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Vérification de la cible de base
+if (base_target != context.base_target) reject;
 ```
 
 #### Étape 4 : Vérification du portefeuille
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Support des assignations :** Le propriétaire du plot peut assigner les droits de forge à une autre adresse. Le portefeuille doit avoir la clé pour le signataire effectif, pas nécessairement le propriétaire du plot. Un seul portefeuille disposant d'une clé disponible suffit ; un portefeuille verrouillé est signalé séparément afin que l'opérateur puisse le déverrouiller.
 
-#### Step 5: Compression Validation
+#### Étape 5 : Validation de la compression
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### Étape 6 : Validation de la preuve
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 octets
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 octets
     compression,
-    &result             // Output: quality
+    &result             // Sortie : qualité
 );
 ```
 
 **Algorithme :**
 1. Décoder la signature de génération depuis l'hex
-2. Calculate quality at specified compression level
+2. Calculer la qualité au niveau de compression spécifié
 3. Calculer la deadline brute = quality / base_target (aucune vérification de seuil)
 4. Retourner la valeur de qualité brute
 
 **Implémentation :** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Étape 6 : Calcul du Time Bending
+#### Étape 7 : Calcul du Time Bending
 ```cpp
 // Deadline brute ajustée à la difficulté (secondes)
 uint64_t deadline_seconds = quality / base_target;
@@ -279,10 +282,10 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 
 **Formule Time Bending :**
 ```
-Y = échelle * (X^(1/3))
+Y = scale * (X^(1/3))
 où :
   X = quality / base_target
-  échelle = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = block_time / (cbrt(block_time) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -290,7 +293,7 @@ où :
 
 **Implémentation :** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission : Soumission au forgeur
+#### Étape 8 : Soumission au forgeur
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // seul indicateur d'obsolescence
     coinbase_outputs  // répartition optionnelle des paiements de pool (vide = sortie unique)
 );
 ```
@@ -349,10 +352,8 @@ while (!shutdown) {
 ```cpp
 1. Obtenir un contexte frais : GetNewBlockContext(*chainman)
 
-2. Vérifications d'obsolescence (rejet silencieux) :
-   - Différence de hauteur → rejeter
-   - Différence de signature de génération → rejeter
-   - Hachage de bloc de pointe changé (réorg) → réinitialiser l'état de forge
+2. Vérification d'obsolescence (rejet silencieux) :
+   - block_hash différent → rejeter (couvre hauteur, gen_sig et réorgs)
 
 3. Calculer la deadline Time Bended :
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -490,26 +491,15 @@ bool CheckBlockHeader(
 ```
 
 **Validation PoCX (quand ENABLE_POCX est défini, fCheckPOW activé et hauteur > 0) :**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Validation de signature basique (pas de support d'assignation encore)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
 
-**Validation de signature basique :**
-1. Vérifier la présence des champs pubkey et signature
-2. Valider la taille de la pubkey (33 octets compressés)
-3. Valider la taille de la signature (65 octets compact)
-4. Récupérer la pubkey depuis la signature : `pubkey.RecoverCompact(hash, signature)`
-5. Vérifier que la pubkey récupérée correspond à la pubkey stockée
+1. **Validation de signature** : Vérifier la signature du bloc via `VerifyPoCXBlockCompactSignature()` (erreur : `"bad-pocx-sig"`)
+2. **Vérification de la plage de compression** : Vérifier que `compression` se situe dans les bornes de `GetPoCXCompressionBounds()` (erreur : `"bad-pocx-compression"`)
+3. **Preuve de capacité** : Validation complète de la preuve PoC via `ValidateProofOfCapacity()` (erreur : `"bad-pocx-proof"`)
+4. **Correspondance de qualité** : La qualité soumise doit correspondre à la qualité calculée (erreur : `"bad-pocx-quality-mismatch"`)
 
-La validation complète de la preuve PoC (`ValidateProofOfCapacity()`) et la vérification de correspondance de la qualité sont ignorées lorsque `skip_pocx_proof` est activé, c'est-à-dire lorsque la preuve de l'en-tête a déjà été validée (validation par lots pendant la synchronisation des en-têtes, `src/pocx/consensus/batch_validation.cpp`). Sur regtest, une preuve synthétique déterministe est acceptée à leur place (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+Les étapes 3 et 4 sont ignorées lorsque `skip_pocx_proof` est activé, c'est-à-dire lorsque la preuve de l'en-tête a déjà été validée (validation par lots pendant la synchronisation des en-têtes, `src/pocx/consensus/batch_validation.cpp`). Sur regtest, une preuve synthétique déterministe est acceptée à leur place (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
-**Implémentation :** `src/validation.cpp:CheckBlockHeader()`
-**Logique de signature :** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+**Implémentation :** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Étape 2 : Validation de bloc (CheckBlock)
 
@@ -520,7 +510,7 @@ La validation complète de la preuve PoC (`ValidateProofOfCapacity()`) et la vé
 - Limites de taille de bloc
 - Règles de consensus Bitcoin standard
 
-**Implémentation :** `src/consensus/validation.cpp:CheckBlock()`
+**Implémentation :** `src/validation.cpp:CheckBlock()`
 
 ### Étape 3 : Validation d'en-tête contextuelle (ContextualCheckBlockHeader)
 
@@ -528,50 +518,50 @@ La validation complète de la preuve PoC (`ValidateProofOfCapacity()`) et la vé
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Étape 1 : Valider la hauteur de bloc
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Étape 2 : Valider la signature de génération
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Étape 3 : Valider la cible de base
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // Étape 4 : Horodatage pas trop loin dans le futur (MAX_FUTURE_BLOCK_TIME = 15 secondes)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // Étape 5 : L'horodatage ne recule pas
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // Étape 6 : Vérifier le timing de deadline (deadline time-bendée <= temps écoulé)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // Étape 7 : Forge défensive (pas une règle de validité, le pair n'est pas pénalisé)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Étapes de validation :**
+1. **Hauteur :** Doit être la hauteur précédente + 1
+2. **Signature de génération :** Doit correspondre à la valeur calculée à partir du bloc précédent
+3. **Cible de base :** Doit correspondre à la valeur pré-calculée à partir du bloc précédent
 4. **Limite dans le futur :** Horodatage au plus 15 secondes en avance sur l'horloge locale
 5. **Temps monotone :** Horodatage non antérieur à celui du bloc précédent
 6. **Timing de deadline :** La deadline time-bendée doit être ≤ au temps écoulé
@@ -646,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Recevoir le bloc
     ↓
-CheckBlockHeader (signature, compression, PoC proof, quality match)
+CheckBlockHeader (signature, compression, preuve PoC, correspondance de qualité)
     ↓
 CheckBlock (transactions, merkle)
     ↓
-ContextualCheckBlockHeader (gen sig, cible de base, preuve PoC, deadline)
+ContextualCheckBlockHeader (hauteur, gen sig, cible de base, deadline)
     ↓
 ConnectBlock (signature étendue avec assignations, transitions d'état)
     ↓
@@ -735,10 +725,10 @@ Transaction {
 3. Au plus une révocation par plot dans un bloc, et pas dans le même bloc qu'une assignation pour ce plot
 
 **Effet :**
-- State transitions to REVOKING
-- After `nForgingRevocationDelay` blocks (720 mainnet, 8 regtest), transitions to REVOKED
-- Plot owner can forge again after revocation becomes effective
-- Can create new assignment afterward
+- L'état passe à REVOKING
+- Après `nForgingRevocationDelay` blocs (720 mainnet, 8 regtest), passe à REVOKED
+- Le propriétaire du plot peut à nouveau forger une fois la révocation effective
+- Peut créer une nouvelle assignation ensuite
 
 ### Validation d'assignation pendant le minage
 
@@ -802,7 +792,7 @@ if (pubkey_account != effective_signer) reject;
 if (current_tip_hash != stored_tip_hash) {
     // Réorganisation de chaîne détectée
     reset_forging_state();
-    log("Pointe de chaîne changée, réinitialisation de la forge");
+    log("Chain tip changed, resetting forging");
 }
 ```
 
@@ -830,7 +820,7 @@ Thread B: cs_wallet → cs_main
    - Toute la validation avant la soumission au forgeur
 
 2. **Forgeur :** Architecture basée sur file d'attente
-   - Thread worker unique (pas de joins de thread)
+   - Thread worker unique (joint à l'arrêt)
    - Contexte frais à chaque accès
    - `cs_main` pris uniquement pour de brèves consultations de la pointe, jamais en détenant `cs_wallet`
 
@@ -884,7 +874,7 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **Hachage de signature de bloc :**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Utilise HashWriter (double-SHA256) avec la sérialisation Bitcoin (chaînes préfixées par leur longueur)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -919,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Implémentations principales :**
 - Interface RPC : `src/pocx/rpc/mining.cpp`
 - File de forge : `src/pocx/mining/scheduler.cpp`
-- Validation de consensus : `src/pocx/consensus/proof.cpp`
-- Validation de preuve : `src/pocx/consensus/signature.cpp`
+- Validation de preuve : `src/pocx/consensus/proof.cpp`
+- Validation de signature : `src/pocx/consensus/signature.cpp`
 - Time Bending : `src/pocx/algorithms/time_bending.cpp`
 - Validation de bloc : `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Logique d'assignation : `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -941,10 +931,10 @@ hash = hasher.GetHash();  // double-SHA256
 ```
 deadline_seconds = quality / base_target  (brut)
 
-time_bended_deadline = échelle * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (deadline_seconds)^(1/3)
 
 où :
-  échelle = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = block_time / (cbrt(block_time) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -978,13 +968,17 @@ où :
 
 **Formule :**
 ```
-avg_base_target = moyenne_mobile(cibles de base récentes)
-délai_réel = clamp(délai_réel, délai_cible / 2, délai_cible * 2)
-facteur_ajustement = délai_réel / délai_cible
-nouvelle_base_target = avg_base_target * facteur_ajustement
-nouvelle_base_target = clamp(nouvelle_base_target, min, max)
-nouvelle_base_target = min(nouvelle_base_target, base_target_genesis)   // jamais plus facile que le genesis
-nouvelle_base_target = max(nouvelle_base_target, 1)
+avg_base_target = moving_average(cibles de base récentes)
+
+// Correction hybride : temps réel ajusté par les deadlines time-bendées
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
+adjustment_factor = actual_timespan / target_timespan
+new_base_target = avg_base_target * adjustment_factor
+new_base_target = clamp(new_base_target, ±20% de prev_base_target)
+new_base_target = min(new_base_target, genesis_base_target)   // jamais plus facile que le genesis
+new_base_target = max(new_base_target, 1)
 ```
 
 Le bloc qui suit le genesis utilise la cible de base du genesis sans modification.

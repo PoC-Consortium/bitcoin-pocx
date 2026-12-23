@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Uhrenabweichung | Sync möglich? | Mining möglich? | Validierungsstatus | Wettbewerbseffekt |
 |-----------------|---------------|-----------------|-------------------|-------------------|
-| -30s langsam | NEIN - Zukunftsprüfung schlägt fehl | N/A | **TOTER NODE** | Kann nicht teilnehmen |
-| -14s langsam | Ja | Ja | Spätes Forging, besteht Validierung | Verliert Rennen |
-| 0s perfekt | Ja | Ja | Optimal | Optimal |
-| +14s schnell | Ja | Ja | Frühes Forging, besteht Validierung | Gewinnt Rennen |
-| +16s schnell | Ja | NEIN - Zukunftsprüfung schlägt fehl | Kann Blöcke nicht propagieren | Kann syncen, nicht minen |
+| -30s langsam | ❌ NEIN - Zukunftsprüfung schlägt fehl | N/A | **TOTER NODE** 💀 | Kann nicht teilnehmen |
+| -14s langsam | ✅ Ja | ✅ Ja | Spätes Forging, besteht Validierung | Verliert Rennen |
+| 0s perfekt | ✅ Ja | ✅ Ja | Optimal | Optimal |
+| +14s schnell | ✅ Ja | ✅ Ja | Frühes Forging, besteht Validierung | Gewinnt Rennen ⚠️ |
+| +16s schnell | ✅ Ja | ❌ Zukunftsprüfung schlägt fehl | Kann Blöcke nicht propagieren | Kann syncen, nicht minen |
 
-**Wichtige Erkenntnis**: Das 15-Sekunden-Fenster ist symmetrisch für Teilnahme (±14,9s), aber schnelle Uhren bieten unfairen Wettbewerbsvorteil innerhalb der Toleranz.
+**Wichtige Erkenntnis**: Das 15-Sekunden-Fenster ist symmetrisch für Teilnahme (±14.9s), aber schnelle Uhren bieten unfairen Wettbewerbsvorteil innerhalb der Toleranz.
 
 ### Time-Bending-Integration
 
-Der Time-Bending-Algorithmus (detailliert in [Kapitel 3](3-consensus-and-mining.md#time-bending-berechnung)) transformiert rohe Deadlines mittels Kubikwurzel:
+Der Time-Bending-Algorithmus (detailliert in [Kapitel 3](3-consensus-and-mining.md#schritt-7-time-bending-berechnung)) transformiert rohe Deadlines mittels Kubikwurzel:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX überwacht die Zeitabweichung zwischen lokalem Node und Netzwerk-Peers.
 
 **Warnmeldung** (wenn Drift 10 Sekunden überschreitet):
-> "Datum und Uhrzeit Ihres Computers scheinen mehr als 10 Sekunden vom Netzwerk abzuweichen, dies kann zu PoCX-Konsensfehlern führen. Bitte überprüfen Sie Ihre Systemuhr."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Deutsch: „Datum und Uhrzeit Ihres Computers scheinen mehr als 10 Sekunden vom Netzwerk abzuweichen, dies kann zu PoCX-Konsensfehlern führen. Bitte überprüfen Sie Ihre Systemuhr.“)
 
 **Implementierung**: `src/node/timeoffsets.cpp`
 
@@ -215,7 +217,7 @@ Ihre Mining-Höhe 100, Konkurrent veröffentlicht Block 99
 - Validierung ist in Millisekunden abgeschlossen
 
 **Ressourcenverbrauch:** Minimal
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Kompakte Implementierung in `scheduler.cpp` und `defensive_forge.cpp`
 - Nutzt bestehende Validierungsinfrastruktur wieder
 - Zwei kurze Mutex-Erfassungen
 
@@ -225,7 +227,7 @@ Ihre Mining-Höhe 100, Konkurrent veröffentlicht Block 99
 - Optionales Monitoring via Debug-Logs
 
 **Status**: Aktiv in allen Bitcoin-PoCX-Releases
-**Erstmals eingeführt**: 10.10.2025
+**Erstmals eingeführt**: 2025-10-10
 
 ---
 
@@ -242,7 +244,7 @@ Ein Miner mit einer Uhr **+14s voraus** kann:
 5. **Gewinnt Rennen** gegen ehrliche Miner
 
 **Auswirkung ohne defensives Forging**:
-Der Vorteil ist auf 14,9 Sekunden begrenzt (nicht genug, um signifikante PoC-Arbeit zu überspringen), bietet aber konsistenten Vorteil in Block-Rennen.
+Der Vorteil ist auf 14.9 Sekunden begrenzt (nicht genug, um signifikante PoC-Arbeit zu überspringen), bietet aber konsistenten Vorteil in Block-Rennen.
 
 **Abschwächung (Defensives Forging)**:
 - Ehrliche Miner erkennen Konkurrenz auf gleicher Höhe
@@ -310,7 +312,7 @@ Ein Node **>15s zurück** ist katastrophal:
 
 ### Fehlerbehebung
 
-**Warnung: "10 Sekunden nicht synchron"**
+**Warnung: "10 seconds out of sync"**
 - Aktion: Systemuhr-Synchronisation prüfen und beheben
 - Auswirkung: 5-Sekunden-Puffer vor kritischem Ausfall
 - Werkzeuge: NTP, chrony, systemd-timesyncd
@@ -381,12 +383,12 @@ Ein Node **>15s zurück** ist katastrophal:
 - Defensives Forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Verwandte Dokumentation**:
-- Time-Bending-Algorithmus: [Kapitel 3: Konsens und Mining](3-consensus-and-mining.md#time-bending-berechnung)
+- Time-Bending-Algorithmus: [Kapitel 3: Konsens und Mining](3-consensus-and-mining.md#schritt-7-time-bending-berechnung)
 - Blockvalidierung: [Kapitel 3: Blockvalidierung](3-consensus-and-mining.md#blockvalidierung)
 
 ---
 
-**Erstellt**: 10.10.2025
+**Erstellt**: 2025-10-10
 **Status**: Vollständige Implementierung
 **Abdeckung**: Zeitsynchronisationsanforderungen, Uhrendrift-Behandlung, defensives Forging
 

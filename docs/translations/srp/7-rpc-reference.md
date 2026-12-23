@@ -21,30 +21,9 @@
 
 ## Конфигурација
 
-### Режим сервера за рударење
+### RPC-ови за рударење
 
-**Флаг**: ``
-
-**Сврха**: Омогућава RPC приступ за спољне рударе да позивају RPC-ове специфичне за рударење
-
-**Захтеви**:
-- Потребан да `submit_nonce` функционише
-- Потребан за видљивост дијалога додељивања ковања у Qt новчанику
-
-**Употреба**:
-```bash
-# Командна линија
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Безбедносна разматрања**:
-- Без додатне аутентификације изван стандардних RPC акредитива
-- RPC-ови за рударење су ограничени капацитетом реда чекања
-- Стандардна RPC аутентификација је и даље потребна
-
-`get_mining_info` је увек доступан када се компајлира са `ENABLE_POCX=ON`; `submit_nonce` додатно захтева build са омогућеним новчаником (`ENABLE_WALLET`).
+`get_mining_info` је увек доступан када се компајлира са `ENABLE_POCX=ON`; `submit_nonce` додатно захтева build са омогућеним новчаником (`ENABLE_WALLET`). Стандардна RPC аутентификација је обавезна. RPC-ови за рударење су ограничени капацитетом реда чекања.
 
 **Имплементација**: `src/pocx/rpc/mining.cpp`
 
@@ -55,7 +34,7 @@
 ### get_mining_info
 
 **Категорија**: mining
-**Захтева сервер за рударење**: Не
+
 **Захтева новчаник**: Не
 
 **Сврха**: Враћа тренутне параметре рударења потребне спољним рударима за скенирање плот датотека и израчунавање рокова.
@@ -112,16 +91,16 @@ bitcoin-cli get_mining_info
 
 **Сврха**: Шаље PoCX решење рударења. Валидира доказ, ставља у ред чекања за ковање са савијањем времена, и аутоматски креира блок у заказано време.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (тачно 40 хекс карактера = 20 бајтова; адреса се не прихвата)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Параметри**:
+1. `block_hash` (стринг хекс, обавезан) - Хеш претходног блока
+2. `height` (нумерички, обавезан) - Висина блока
+3. `generation_signature` (стринг хекс, обавезан) - Генерацијски потпис (64 карактера)
+4. `base_target` (нумерички, обавезан) - Базни циљ за овај блок
+5. `account_id` (стринг хекс, обавезан) - ID налога (тачно 40 хекс карактера = 20 бајтова; адреса се не прихвата)
+6. `seed` (стринг хекс, обавезан) - Seed плота (64 хекс карактера = 32 бајта)
+7. `nonce` (нумерички, обавезан) - Nonce рударења
+8. `compression` (нумерички, обавезан) - Коришћени ниво компресије (1-6)
+9. `raw_quality` (нумерички, обавезан) - Сирови квалитет из валидације доказа
 10. `coinbase_outputs` (низ, опционо) - Подела исплате пула `[{"address": "...", "amount_sat": n}, ...]`; остатак (нерасподељена награда плус све накнаде) иде ефективном потписнику. Изостављено = један излаз ефективном потписнику
 
 **Повратне вредности** (успех):
@@ -139,8 +118,10 @@ bitcoin-cli get_mining_info
    - Account ID: тачно 40 хекс карактера
    - Seed: тачно 64 хекс карактера
 2. **Валидација контекста**:
+   - Хеш блока мора одговарати тренутном врху
    - Висина мора одговарати тренутном врху + 1
    - Генерацијски потпис мора одговарати тренутном
+   - Базни циљ мора одговарати тренутном
 3. **Верификација новчаника**:
    - Одреди ефективног потписника (провери активна додељивања)
    - Верификуј да новчаник има приватни кључ за ефективног потписника
@@ -199,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Категорија**: mining
-**Захтева сервер за рударење**: Не
+
 **Захтева новчаник**: Не
 
 **Сврха**: Упит статуса додељивања ковања за адресу плота. Само за читање, новчаник није потребан.
@@ -293,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Категорија**: wallet
-**Захтева сервер за рударење**: Не
+
 **Захтева новчаник**: Да (мора бити учитан и откључан)
 
 **Сврха**: Креира трансакцију додељивања за делегирање права ковања другој адреси (нпр. пулу за рударење).
@@ -327,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Активација**:
 - Додељивање постаје ASSIGNING при потврди
-- Постаје ACTIVE након `nForgingAssignmentDelay` блокова
+- Постаје ASSIGNED након `nForgingAssignmentDelay` блокова
 - Кашњење спречава брзо поновно додељивање током вилица ланца
 
 **Кодови грешака**:
@@ -351,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Категорија**: wallet
-**Захтева сервер за рударење**: Не
+
 **Захтева новчаник**: Да (мора бити учитан и откључан)
 
 **Сврха**: Опозива постојеће додељивање ковања, враћајући права ковања власнику плота.
@@ -439,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (нумерички) - PoCX базни циљ тежине
 - `generation_signature` (стринг хекс) - Генерацијски потпис
 - `pocx_proof` (објекат):
-  - `account_id` (стринг хекс) - ID налога плота (20 бајтова)
+  - `account_id` (стринг) - Налог плота као bech32 адреса
   - `seed` (стринг хекс) - Seed плота (32 бајта)
   - `nonce` (нумерички) - Nonce рударења
   - `compression` (нумерички) - Коришћени ниво скалирања
@@ -524,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (нумерички) - За рударење у пулу
 
 **PoCX уклоњена поља**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Уклоњено (замењено са `base_target`)
 - `noncerange` - Уклоњено (PoW-специфично)
 - `bits` - Уклоњено (PoW-специфично)
 
@@ -555,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Статус**: Доступне као скривене команде (`generatetoaddress`, `generatetodescriptor`, `generateblock` функционалне у regtest-у за тестирање; `generate` је stub који увек враћа `RPC_METHOD_NOT_FOUND`, као у Bitcoin Core-у)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Напомена**: У regtest PoCX режиму ове команде у лету траже важеће PoCX доказе
+- **Продукција**: Користите спољни плотер + рудар + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Имплементација**: `src/rpc/mining.cpp`
 
 ---
 
@@ -591,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Скенирај плот датотеке (спољна имплементација)
@@ -610,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Решење прихваћено! Квалитет: {result['raw_quality']}, "
-              f"Време ковања: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Одбијено: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Сачекај следећи блок
     time.sleep(10)  # Интервал испитивања
@@ -706,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Нема доступног приватног кључа за ефективног потписника"
+  "message": "No private key available for effective signer"
 }
 ```
 **Решење**: Увези кључ за адресу плота или ковања

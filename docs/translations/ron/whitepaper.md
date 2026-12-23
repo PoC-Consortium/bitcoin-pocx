@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Consens eficient energetic pentru Bitcoin Core
 
-**Versiune**: 2.0 Draft
-**Dată**: Decembrie 2025
+**Versiune**: 2.1
+**Dată**: Decembrie 2026
 **Organizație**: Proof of Capacity Consortium
 
 ---
@@ -213,7 +213,7 @@ Semnătura de generare furnizează imprevizibilitatea necesară pentru mineritul
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Unde `account_id` este contul de plot înregistrat în dovada blocului anterior - HASH160-ul de 20 de octeți al cheii publice a proprietarului plot-ului, independent de orice atribuire de forjare. Aceasta produce o secvență de valori de entropie puternice criptografic, dependente de miner. Deoarece cheia publică a unui miner este necunoscută până când blocul anterior este publicat, niciun participant nu poate prezice selecțiile de scoop viitoare. Aceasta previne precalcularea selectivă sau crearea strategică de plot-uri și asigură că fiecare bloc introduce muncă de minerit cu adevărat proaspătă.
+Unde `account_id` este contul de plot înregistrat în dovada blocului anterior - HASH160-ul de 20 de octeți al cheii publice a proprietarului plot-ului, independent de orice atribuire de forjare. Aceasta produce o secvență de valori de entropie puternice criptografic, dependente de miner. Deoarece ID-ul de cont al unui miner este necunoscut până când blocul anterior este publicat, niciun participant nu poate prezice selecțiile de scoop viitoare. Aceasta previne precalcularea selectivă sau crearea strategică de plot-uri și asigură că fiecare bloc introduce muncă de minerit cu adevărat proaspătă.
 
 ### 4.3 Procesul de forjare
 
@@ -233,9 +233,9 @@ Time Bending reformează distribuția prin aplicarea unei transformări cu răd�
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Factorul de scalare păstrează timpul de bloc așteptat (120 secunde) reducând dramatic varianța. Deadline-urile scurte sunt extinse, îmbunătățind propagarea blocurilor și siguranța rețelei. Deadline-urile lungi sunt comprimate, prevenind valorile extreme să întârzie lanțul.
+Unde `scale = block_time / (block_time^(1/3) × Γ(4/3))` și `Γ(4/3) ≈ 0.893`. Normalizarea Gamma asigură păstrarea timpului de bloc așteptat (120 secunde), reducând în același timp dramatic varianța. Deadline-urile scurte sunt extinse, îmbunătățind propagarea blocurilor și siguranța rețelei. Deadline-urile lungi sunt comprimate, prevenind valorile extreme să întârzie lanțul.
 
-![Distribuții timp bloc](blocktime_distributions.svg)
+![Distribuții timp bloc](../../blocktime_distributions.svg)
 
 Time Bending menține conținutul informațional al dovezii subiacente. Nu modifică competitivitatea între mineri; realocă doar timpul de așteptare pentru a produce intervale de bloc mai netede, mai previzibile. Implementarea folosește aritmetică în virgulă fixă (format Q42) și numere întregi pe 256 de biți pentru a asigura rezultate deterministe pe toate platformele.
 
@@ -243,7 +243,7 @@ Time Bending menține conținutul informațional al dovezii subiacente. Nu modif
 
 PoCX reglează producția de blocuri folosind ținta de bază, o măsură inversă a dificultății. Timpul de bloc așteptat este proporțional cu raportul `quality / base_target`, deci creșterea țintei de bază accelerează crearea blocurilor în timp ce scăderea ei încetinește lanțul.
 
-Dificultatea se ajustează la fiecare bloc folosind timpul măsurat între blocurile recente comparativ cu intervalul țintă. Această ajustare frecventă este necesară deoarece capacitatea de stocare poate fi adăugată sau eliminată rapid - spre deosebire de puterea de hash a Bitcoin, care se schimbă mai lent.
+Dificultatea se ajustează la fiecare bloc folosind o fereastră rulantă de 24 de blocuri. Intervalul de timp real este calculat ca o corecție hibridă: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensând efectul Time Bending asupra timpilor de bloc observați. Această ajustare frecventă este necesară deoarece capacitatea de stocare poate fi adăugată sau eliminată rapid - spre deosebire de puterea de hash a Bitcoin, care se schimbă mai lent.
 
 Ajustarea urmează două constrângeri directoare: **Gradualitate** - intervalul de timp măsurat este limitat între jumătate și dublul țintei sale, iar modificările per-bloc sunt limitate (maximum ±20%) pentru a evita oscilațiile sau manipularea; **Întărire** - ținta de bază nu poate depăși valoarea sa genesis, prevenind rețeaua să scadă vreodată dificultatea sub ipotezele de securitate originale.
 
@@ -450,7 +450,7 @@ Tabelele de mai jos rezumă setările rezultate pentru mainnet, testnet și regt
 
 ## 11. Lucrări conexe
 
-De-a lungul anilor, mai multe proiecte blockchain și de consens au explorat modele de minerit bazate pe stocare sau hibride. PoCX construiește pe această linie păstrând în același timp îmbunătățiri în securitate, eficiență și compatibilitate.
+De-a lungul anilor, mai multe proiecte blockchain și de consens au explorat modele de minerit bazate pe stocare sau hibride. PoCX construiește pe această linie introducând în același timp îmbunătățiri în securitate, eficiență și compatibilitate.
 
 **Burstcoin / Signum.** Burstcoin a introdus primul sistem practic Proof-of-Capacity (PoC) în 2014, definind concepte de bază precum plot-uri, nonce-uri, scoop-uri și minerit bazat pe deadline. Succesorii săi, în special Signum (fostul Burstcoin), au extins ecosistemul și în cele din urmă au evoluat în ceea ce este cunoscut ca Proof-of-Commitment (PoC+), combinând angajamentul de stocare cu staking opțional pentru a influența capacitatea efectivă. PoCX moștenește fundația de minerit bazată pe stocare de la aceste proiecte, dar diverge semnificativ prin format de plot întărit (codificare XOR-transpose), scalare dinamică a muncii de plot, netezirea deadline-urilor („Time Bending") și un sistem flexibil de atribuiri - toate acestea ancorate în baza de cod Bitcoin Core mai degrabă decât menținerea unui fork de rețea independent.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Istoricul modificărilor
+
+### Versiunea 2.1 (decembrie 2026)
+
+**Constrângere relaxată: destinația coinbase.** Versiunea 2.0 afirma că un bloc valid trebuie să își plătească coinbase-ul către adresa semnatarului efectiv. Această constrângere a fost relaxată și nu mai este o regulă de consens. Semnatarul efectiv trebuie în continuare să semneze blocul, dar poate decide unde merge recompensa: implicit, nodul care forjează plătește o singură ieșire către semnatarul efectiv, iar un pool poate specifica o împărțire a plăților al cărei rest merge către semnatarul efectiv. Aceasta permite unui pool să își plătească participanții direct în coinbase. Secțiunile 4.6 și 5.3 au fost modificate în consecință.
+
+**Corecții.** Următoarele afirmații au fost formulate mai precis pentru a corespunde implementării; protocolul în sine este neschimbat:
+
+- Secțiunile 4.2 și 4.3: semnătura de generare este derivată din semnătura de generare și contul de plot ale blocului anterior, independent de orice atribuire de forjare.
+- Secțiunea 4.5: intervalul de timp măsurat folosit pentru ajustarea dificultății este limitat între jumătate și dublul țintei sale.
+- Secțiunile 4.6 și 6: nivelul de scalare acceptat este minimul rețelei sau un nivel peste acesta.
+- Secțiunea 5.1: o revocare pune capăt autorității cheii de forjare odată ce întârzierea de revocare a trecut, nu imediat; o atribuire poate fi revocată odată ce este activă.
+- Secțiunea 7.1: `get_mining_info` raportează calitatea țintă și hash-ul vârfului curent al lanțului; `submit_nonce` returnează calitatea calculată și deadline-ul time-bended.
+- Secțiunea 7.2: planificatorul păstrează cea mai bună soluție pentru vârful curent al lanțului.
+- Secțiunea 8.3: avertizarea privind ceasul compară ceasul local cu mediana ceasurilor peer-ilor și este doar orientativă.
+
+### Versiunea 2.0 (decembrie 2025)
+
+Publicare inițială, ca versiune preliminară (draft). Starea mainnet a fost adăugată după lansarea din 3 mai 2026.
 
 ---
 

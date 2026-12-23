@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Makubaliano ya Ufanisi wa Nishati kwa Bitcoin Core
 
-**Toleo**: 2.0 Rasimu
-**Tarehe**: Desemba 2025
+**Toleo**: 2.1
+**Tarehe**: Desemba 2026
 **Shirika**: Proof of Capacity Consortium
 
 ---
@@ -24,7 +24,7 @@ Bitcoin-PoCX inahifadhi usanifu wa Bitcoin Core kupitia marekebisho madogo yaliy
 
 ### 1.1 Motisha
 
-Makubaliano ya Proof-of-Work (PoW) ya Bitcoin yamethibitishwa kuwa salama kwa zaidi ya miongo, lakini kwa gharama kubwa: wachimbaji lazima watumie rasilimali za hesabu kwa kuendelea, na kusababisha matumizi makubwa ya nishati. Zaidi ya wasiwasi wa ufanisi, kuna motisha pana: kuchunguza taratibu mbadala za makubaliano zinazohifadhi usalama huku zikipunguza vikwazo vya kushiriki. PoC inaruhusu karibu mtu yeyote mwenye vifaa vya kuhifadhi vya kawaida kuchimba kwa ufanisi, kupunguza shinikizo la uwekaji mkuu linalopatikana katika uchimbaji wa PoW unaotawaliwa na ASIC.
+Makubaliano ya Proof-of-Work (PoW) ya Bitcoin yamethibitishwa kuwa salama kwa zaidi ya muongo mmoja, lakini kwa gharama kubwa: wachimbaji lazima watumie rasilimali za hesabu kwa kuendelea, na kusababisha matumizi makubwa ya nishati. Zaidi ya wasiwasi wa ufanisi, kuna motisha pana: kuchunguza taratibu mbadala za makubaliano zinazohifadhi usalama huku zikipunguza vikwazo vya kushiriki. PoC inaruhusu karibu mtu yeyote mwenye vifaa vya kuhifadhi vya kawaida kuchimba kwa ufanisi, kupunguza shinikizo la uwekaji mkuu linalopatikana katika uchimbaji wa PoW unaotawaliwa na ASIC.
 
 Proof of Capacity (PoC) inafanikisha hili kwa kupata nguvu ya uchimbaji kutoka kwa ahadi ya kuhifadhi badala ya hesabu inayoendelea. Wachimbaji wanahesabu mapema seti kubwa za hash zilizohifadhiwa kwenye diski—plot—wakati wa hatua ya uundaji wa plot inayofanywa mara moja. Kuchimba kisha kunajumuisha utafutaji mwepesi, kupunguza sana matumizi ya nishati huku kukihifadhi mawazo ya usalama ya makubaliano yanayotegemea rasilimali.
 
@@ -123,7 +123,7 @@ Nonce ni muundo wa data wa KiB 256 unaotokana kwa njia ya kubainisha kutoka vige
 
 Ujenzi unaanza kwa kuchanganya pembejeo hizi na kuzihesabu na Shabal256 kupata hash ya awali. Hash hii inatumika kama hatua ya kuanzia kwa mchakato wa upanuzi wa kurudia: Shabal256 inatumika mara kwa mara, na kila hatua ikitegemea data iliyozalishwa awali, hadi bafa yote ya KiB 256 ijae. Mchakato huu wa mnyororo unawakilisha kazi ya hesabu inayofanywa wakati wa uundaji wa plot.
 
-Hatua ya mwisho ya usambazaji inahesabu hash ya bafa iliyokamilishwa na ku-XOR matokeo kwa baiti zote. Hii inahakikisha kuwa bafa yote imehesabiwa na kwamba wachimbaji hawawezi kufupisha hesabu. Kushusha kwa PoC2 kisha kunatumika, kubadilisha nusu za chini na juu za kila scoop kuhakikisha kuwa scoop zote zinahitaji juhudi sawa za hesabu.
+Hatua ya mwisho ya usambazaji inahesabu hash ya bafa iliyokamilishwa na ku-XOR matokeo kwa baiti zote. Hii inahakikisha kuwa bafa yote imehesabiwa na kwamba wachimbaji hawawezi kufupisha hesabu. Uchanganyaji (shuffle) wa PoC2 kisha unatumika, ukibadilishana nusu za chini na juu za kila scoop kuhakikisha kuwa scoop zote zinahitaji juhudi sawa za hesabu.
 
 Nonce ya mwisho inajumuisha scoop 4096 za baiti 64 kila moja na inafanya kitengo cha msingi kinachotumika katika uchimbaji.
 
@@ -213,7 +213,7 @@ Saini ya uzalishaji inatoa kutotabirika kunakohitajika kwa uchimbaji salama wa P
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Ambapo `account_id` ni akaunti ya plot iliyorekodiwa katika uthibitisho wa block iliyotangulia—HASH160 ya baiti 20 ya funguo ya umma ya mmiliki wa plot, isiyotegemea ugawaji wowote wa uundaji. Hii inazalisha mfuatano wa thamani za entropy zenye nguvu za kriptografia, zinazotegemea mchimbaji. Kwa sababu funguo ya umma ya mchimbaji haijulikani hadi block iliyotangulia ichapishwe, hakuna mshiriki anayeweza kutabiri uchaguzi wa scoop za baadaye. Hii inazuia kuhesabu mapema kwa kuchagua au kupanga plot kwa kimkakati na inahakikisha kuwa kila block inaanzisha kazi ya uchimbaji mpya kweli.
+Ambapo `account_id` ni akaunti ya plot iliyorekodiwa katika uthibitisho wa block iliyotangulia—HASH160 ya baiti 20 ya funguo ya umma ya mmiliki wa plot, isiyotegemea ugawaji wowote wa uundaji. Hii inazalisha mfuatano wa thamani za entropy zenye nguvu za kriptografia, zinazotegemea mchimbaji. Kwa sababu kitambulisho cha akaunti cha mchimbaji hakijulikani hadi block iliyotangulia ichapishwe, hakuna mshiriki anayeweza kutabiri uchaguzi wa scoop za baadaye. Hii inazuia kuhesabu mapema kwa kuchagua au kupanga plot kwa kimkakati na inahakikisha kuwa kila block inaanzisha kazi ya uchimbaji mpya kweli.
 
 ### 4.3 Mchakato wa Uundaji
 
@@ -227,23 +227,23 @@ Uchimbaji katika PoCX unajumuisha kubadilisha data iliyohifadhiwa kuwa uthibitis
 
 ### 4.4 Time Bending
 
-Proof of Capacity inazalisha tarehe za mwisho zilizosambazwa kwa exponential. Baada ya kipindi kifupi—kawaida sekunde chache za kumi—kila mchimbaji tayari amebainisha uthibitisho wao bora, na muda wowote wa ziada wa kusubiri unachangia tu latency, si usalama.
+Proof of Capacity inazalisha tarehe za mwisho zilizosambazwa kwa exponential. Baada ya kipindi kifupi—kawaida makumi machache ya sekunde—kila mchimbaji tayari amebainisha uthibitisho wao bora, na muda wowote wa ziada wa kusubiri unachangia tu latency, si usalama.
 
 Time Bending inaumba upya usambazaji kwa kutumia mabadiliko ya mzizi wa mchemraba:
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Kipengele cha ukadiriaji kinahifadhi muda wa block unaotarajiwa (sekunde 120) huku kikipunguza sana tofauti. Tarehe fupi za mwisho zinapanuliwa, kuboresha usambazaji wa block na usalama wa mtandao. Tarehe ndefu za mwisho zinakandamizwa, kuzuia vipengele vya nje kuchelewisha mnyororo.
+Ambapo `scale = block_time / (block_time^(1/3) × Γ(4/3))` na `Γ(4/3) ≈ 0.893`. Usawazishaji wa Gamma unahakikisha kuwa muda wa block unaotarajiwa (sekunde 120) unahifadhiwa huku tofauti ikipunguzwa sana. Tarehe fupi za mwisho zinapanuliwa, kuboresha usambazaji wa block na usalama wa mtandao. Tarehe ndefu za mwisho zinakandamizwa, kuzuia vipengele vya nje kuchelewisha mnyororo.
 
-![Usambazaji wa Muda wa Block](blocktime_distributions.svg)
+![Usambazaji wa Muda wa Block](../../blocktime_distributions.svg)
 
 Time Bending inahifadhi maudhui ya taarifa ya uthibitisho wa msingi. Haibadilishi ushindani kati ya wachimbaji; inagawanya upya tu muda wa kusubiri kuzalisha muda wa block laini, unaotabirika zaidi. Utekelezaji unatumia aritmetiki ya nukta-imara (muundo wa Q42) na nambari kamili za biti 256 kuhakikisha matokeo ya kubainisha kwenye majukwaa yote.
 
 ### 4.5 Urekebishaji wa Ugumu
 
-PoCX inadhibiti uzalishaji wa block kwa kutumia lengo la msingi, kipimo cha ugumu cha kinyume. Muda wa block unaotarajiwa unalingana na uwiano `quality / base_target`, kwa hivyo kuongeza lengo la msingi kunaharakisha uundaji wa block wakati kupunguza kunasimamisha mnyororo.
+PoCX inadhibiti uzalishaji wa block kwa kutumia lengo la msingi, kipimo cha ugumu cha kinyume. Muda wa block unaotarajiwa unalingana na uwiano `quality / base_target`, kwa hivyo kuongeza lengo la msingi kunaharakisha uundaji wa block wakati kulipunguza kunapunguza kasi ya mnyororo.
 
-Ugumu unarekebisha kila block kwa kutumia muda uliohesabiwa kati ya block za karibuni ikilinganishwa na muda wa lengo. Urekebishaji huu wa mara kwa mara ni muhimu kwa sababu uwezo wa kuhifadhi unaweza kuongezwa au kuondolewa haraka—tofauti na nguvu ya hash ya Bitcoin, inayobadilika polepole zaidi.
+Ugumu unarekebishwa kila block kwa kutumia dirisha la kusogea la block 24. Muda halisi unahesabiwa kama marekebisho ya mseto: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, ili kufidia athari ya Time Bending kwenye muda wa block unaoonekana. Urekebishaji huu wa mara kwa mara ni muhimu kwa sababu uwezo wa kuhifadhi unaweza kuongezwa au kuondolewa haraka—tofauti na nguvu ya hash ya Bitcoin, inayobadilika polepole zaidi.
 
 Urekebishaji unafuata vikwazo viwili vya kuongoza: **Taratibu**—muda uliopimwa unawekewa mipaka kati ya nusu na mara mbili ya lengo lake, na mabadiliko kwa kila block yamepunguzwa (±20% upeo) ili kuepuka oscillation au udanganyifu; **Uimarishaji**—lengo la msingi haliwezi kuzidi thamani yake ya genesis, kuzuia mtandao kupunguza kamwe ugumu chini ya mawazo ya awali ya usalama.
 
@@ -259,7 +259,7 @@ Kwa usahihi, block halali inahitaji: tarehe ya mwisho imepita tangu block ya mza
 
 ### 5.1 Motisha
 
-Ugawaji wa uundaji unaruhusu wamiliki wa plot kuwakalisha mamlaka ya kuunda block bila kuachia kamwe umiliki wa plot zao. Utaratibu huu unawezesha uchimbaji wa pool na usanidi wa kuhifadhi baridi huku ukihifadhi dhamana za usalama za PoCX.
+Ugawaji wa uundaji unaruhusu wamiliki wa plot kukasimu mamlaka ya kuunda block bila kuachia kamwe umiliki wa plot zao. Utaratibu huu unawezesha uchimbaji wa pool na usanidi wa kuhifadhi baridi huku ukihifadhi dhamana za usalama za PoCX.
 
 Katika uchimbaji wa pool, wamiliki wa plot wanaweza kuidhinisha pool kuunda block kwa niaba yao. Pool inapanga block na kusambaza zawadi, lakini kamwe haipati uhifadhi wa plot zenyewe. Uwakilishaji unaweza kubatilishwa mara tu ugawaji unapokuwa hai, na wamiliki wa plot wanabaki huru kuondoka kwenye pool au kubadilisha usanidi bila kuunda upya plot.
 
@@ -346,7 +346,7 @@ Sehemu zinazofuata zinachunguza kila darasa kuu la shambulio kwa undani na zinae
 
 Kama PoW, mshambuliaji mwenye uwezo wa wingi anaweza kuandika upya historia (shambulio la 51%). Kufanikisha hili kunahitaji kupata alama ya kimwili ya kuhifadhi kubwa kuliko mtandao mwaminifu—jambo la gharama kubwa na linalouhitaji mpangilio mkubwa. Mara tu vifaa vinapopatikana, gharama za uendeshaji ni ndogo, lakini uwekezaji wa awali unaunda motisha kali ya kiuchumi ya kuishi kwa uaminifu: kudhoofisha mnyororo kungeharibu thamani ya msingi wa mali wa mshambuliaji mwenyewe.
 
-PoC pia inaepuka suala la nothing-at-stake linalohusishwa na PoS. Ingawa wachimbaji wanaweza kuchunguza plot dhidi ya fork nyingi zinazoshindana, kila uchunguzi unatumia muda halisi—kawaida sekunde za kumi kwa kila mnyororo. Na muda wa block wa sekunde 120, hii kwa asili inapunguza uchimbaji wa fork nyingi, na kujaribu kuchimba fork nyingi kwa wakati mmoja kunadhoofisha utendaji kwa zote. Kuchimba fork kwa hivyo si bila gharama; kunakuwa na mipaka ya I/O.
+PoC pia inaepuka suala la nothing-at-stake linalohusishwa na PoS. Ingawa wachimbaji wanaweza kuchunguza plot dhidi ya fork nyingi zinazoshindana, kila uchunguzi unatumia muda halisi—kawaida makumi ya sekunde kwa kila mnyororo. Na muda wa block wa sekunde 120, hii kwa asili inapunguza uchimbaji wa fork nyingi, na kujaribu kuchimba fork nyingi kwa wakati mmoja kunadhoofisha utendaji kwa zote. Kuchimba fork kwa hivyo si bila gharama; kunakuwa na mipaka ya I/O.
 
 Hata kama vifaa vya baadaye vinaruhusu uchunguzi wa plot karibu papo hapo (k.m., SSD za kasi kubwa), mshambuliaji bado angekabiliwa na mahitaji makubwa ya rasilimali za kimwili kudhibiti wingi wa uwezo wa mtandao, na kufanya shambulio la mtindo wa 51% kuwa la gharama kubwa na changamoto kwa mpangilio.
 
@@ -366,7 +366,7 @@ Jaribio la kudanganya ugumu kupitia timestamp linakuwa na mipaka kwa kofia ya ur
 
 Ubadilishaji wa wakati-kumbukumbu unajaribu kupunguza mahitaji ya kuhifadhi kwa kuhesabu upya sehemu za plot wakati wa hitaji. Mifumo ya awali ya Proof of Capacity ilikuwa na udhaifu kwa mashambulizi kama hayo, hasa kasoro ya usawa wa scoop wa POC1 na shambulio la ukandamizaji wa XOR-transpose wa POC2 (Sehemu ya 2.4). Yote mawili yalitumia usawa usio sawa katika jinsi ilivyokuwa ghali kuzalisha upya sehemu fulani za data ya plot, kuruhusu adui kupunguza kuhifadhi huku wakilipa adhabu ndogo ya hesabu. Pia, muundo mbadala wa plot kwa PoC2 una udhaifu sawa wa TMTO; mfano unaojulikana ni Chia, ambayo muundo wake wa plot unaweza kupunguzwa kwa hiari kwa kipengele zaidi ya 4.
 
-PoCX inaondoa uso huu wa shambulio kabisa kupitia ujenzi wake wa nonce na muundo wa warp. Ndani ya kila nonce, hatua ya mwisho ya usambazaji inahesabu hash ya bafa iliyohesabiwa kikamilifu na ku-XOR matokeo kwa baiti zote, kuhakikisha kuwa kila sehemu ya bafa inategemea kila sehemu nyingine na haiwezi kufupishwa. Baadaye, kushusha kwa PoC2 kunabadilisha nusu za chini na juu za kila scoop, kusawazisha gharama ya hesabu ya kurejesha scoop yoyote.
+PoCX inaondoa uso huu wa shambulio kabisa kupitia ujenzi wake wa nonce na muundo wa warp. Ndani ya kila nonce, hatua ya mwisho ya usambazaji inahesabu hash ya bafa iliyohesabiwa kikamilifu na ku-XOR matokeo kwa baiti zote, kuhakikisha kuwa kila sehemu ya bafa inategemea kila sehemu nyingine na haiwezi kufupishwa. Baadaye, uchanganyaji (shuffle) wa PoC2 unabadilishana nusu za chini na juu za kila scoop, kusawazisha gharama ya hesabu ya kurejesha scoop yoyote.
 
 PoCX zaidi inaondoa shambulio la ukandamizaji wa XOR–transpose wa POC2 kwa kupata muundo wake ulioimarishwa wa X1, ambapo kila scoop ni XOR ya nafasi ya moja kwa moja na nafasi ya transposed kwa warp zilizounganishwa; hii inaunganisha kila scoop na safu nzima na safu wima nzima ya data ya msingi ya X0, kufanya ujenzi upya uhitaji nonce elfu kadhaa kamili na hivyo kuondoa kabisa ubadilishaji usio sawa wa wakati-kumbukumbu.
 
@@ -386,7 +386,7 @@ Saini za block katika PoCX zinatumika kama kiungo muhimu kati ya uthibitisho na 
 
 Ili kuzuia mashambulizi ya kubadilika, saini haziingizwi katika hesabu ya hash ya block. Hii inaondoa hatari za saini zinazoweza kubadilika ambazo zingeweza kudhoofisha uthibitishaji au kuruhusu mashambulizi ya kubadilisha block.
 
-Ili kupunguza njia za kukataa huduma, ukubwa wa saini na funguo ya umma umewekwa—baiti 65 kwa saini zilizoshupazwa na baiti 33 kwa funguo za umma zilizokandamizwa—kuzuia washambuliaji kupunguza block kusababisha uchovu wa rasilimali au kupunguza usambazaji wa mtandao.
+Ili kupunguza njia za kukataa huduma, ukubwa wa saini na funguo ya umma umewekwa—baiti 65 kwa saini zilizoshupazwa na baiti 33 kwa funguo za umma zilizokandamizwa—kuzuia washambuliaji kuvimbisha block ili kusababisha uchovu wa rasilimali au kupunguza usambazaji wa mtandao.
 
 ---
 
@@ -464,7 +464,7 @@ Kwa miaka mingi, miradi kadhaa ya blockchain na makubaliano imechunguza mifumo y
 
 Bitcoin-PoCX inaonyesha kuwa makubaliano ya ufanisi wa nishati yanaweza kujumuishwa katika Bitcoin Core huku yakihifadhi sifa za usalama na mfano wa kiuchumi. Michango muhimu inajumuisha usimbaji wa XOR-transpose (unaolazimisha washambuliaji kuhesabu nonce 4096 kwa kila utafutaji, kuondoa shambulio la ukandamizaji), algoriti ya Time Bending (mabadiliko ya usambazaji yanapunguza tofauti ya muda wa block), mfumo wa ugawaji wa uundaji (uwakilishaji unaotegemea OP_RETURN unawezesha uchimbaji wa pool bila uhifadhi wa fedha), ukadiriaji unaobadilika (ulioratibiwa na nusu kudumisha margin za usalama), na ujumuishaji mdogo (msimbo uliowekwa alama za vipengele umetenga katika saraka maalum).
 
-Mfumo umekuwa ukifanya kazi kwenye mainnet tangu 3 Mei 2026. Nguvu ya uchimbaji inatokana na uwezo wa kuhifadhi badala ya kiwango cha hash, kupunguza matumizi ya nishati kwa maelfu huku ukihifadhi mfano wa kiuchumi uliothibitishwa wa Bitcoin.
+Mfumo umekuwa ukifanya kazi kwenye mainnet tangu 3 Mei 2026. Nguvu ya uchimbaji inatokana na uwezo wa kuhifadhi badala ya kiwango cha hash, kupunguza matumizi ya nishati kwa viwango kadhaa vya ukubwa huku ukihifadhi mfano wa kiuchumi uliothibitishwa wa Bitcoin.
 
 ---
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Historia ya Mabadiliko
+
+### Toleo 2.1 (Desemba 2026)
+
+**Sharti lililolegezwa: mahali coinbase inapolipwa.** Toleo 2.0 lilieleza kuwa block halali lazima ilipe coinbase yake kwa anwani ya msainiaji anayefanya kazi. Sharti hili limelegezwa na si sheria ya makubaliano tena. Msainiaji anayefanya kazi bado lazima asaini block, lakini anaweza kuamua zawadi iende wapi: kwa chaguo-msingi node inayounda inalipa tokeo moja kwa msainiaji anayefanya kazi, na pool inaweza kubainisha mgawanyo wa malipo ambao salio lake linakwenda kwa msainiaji anayefanya kazi. Hii inaruhusu pool kuwalipa washiriki wake moja kwa moja katika coinbase. Sehemu za 4.6 na 5.3 zimebadilishwa ipasavyo.
+
+**Masahihisho.** Kauli zifuatazo zimefanywa kuwa sahihi zaidi ili zilingane na utekelezaji; itifaki yenyewe haijabadilika:
+
+- Sehemu za 4.2 na 4.3: saini ya uzalishaji inatokana na saini ya uzalishaji na akaunti ya plot ya block iliyotangulia, bila kutegemea ugawaji wowote wa uundaji.
+- Sehemu ya 4.5: muda uliopimwa unaotumika kwa urekebishaji wa ugumu unawekewa mipaka kati ya nusu na mara mbili ya lengo lake.
+- Sehemu za 4.6 na 6: kiwango cha ukadiriaji kinachokubalika ni kiwango cha chini cha mtandao au kiwango kimoja juu yake.
+- Sehemu ya 5.1: ubatilishaji unakomesha mamlaka ya funguo ya uundaji mara ucheleweshaji wa ubatilishaji unapopita, si mara moja; ugawaji unaweza kubatilishwa mara tu unapokuwa hai.
+- Sehemu ya 7.1: `get_mining_info` inaripoti ubora lengwa na hash ya ncha ya sasa ya mnyororo; `submit_nonce` inarudisha ubora uliohesabiwa na tarehe ya mwisho iliyopindwa kwa Time Bending.
+- Sehemu ya 7.2: kipanga ratiba kinahifadhi suluhisho bora kwa ncha ya sasa ya mnyororo.
+- Sehemu ya 8.3: onyo la saa linalinganisha saa ya ndani na wastani wa kati (median) wa saa za wenzao na ni la ushauri tu.
+
+### Toleo 2.0 (Desemba 2025)
+
+Uchapishaji wa awali, kama rasimu. Hali ya mainnet iliongezwa baada ya uzinduzi wa 3 Mei 2026.
 
 ---
 

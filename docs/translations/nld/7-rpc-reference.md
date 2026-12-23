@@ -1,4 +1,4 @@
-[Vorige: Netwerkparameters](6-network-parameters.md) | [Inhoudsopgave](index.md) | [Volgende: Wallet-handleiding](8-wallet-guide.md)
+[← Vorige: Netwerkparameters](6-network-parameters.md) | [📘 Inhoudsopgave](index.md) | [Volgende: Wallet-handleiding →](8-wallet-guide.md)
 
 ---
 
@@ -21,28 +21,9 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
 
 ## Configuratie
 
-### Miningservermodus
+### Mining-RPC's
 
-**Vlag**: ``
-
-**Doel**: Schakelt RPC-toegang in voor externe miners om miningspecifieke RPC's aan te roepen
-
-**Vereisten**:
-- Vereist voor werking van `submit_nonce`
-- Vereist voor zichtbaarheid van forging-toewijzingsdialoog in Qt-wallet
-
-**Gebruik**:
-```bash
-# Opdrachtregel
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Beveiligingsoverwegingen**:
-- Geen extra authenticatie naast standaard RPC-referenties
-- Mining-RPC's zijn beperkt door wachtrijcapaciteit
-- Standaard RPC-authenticatie nog steeds vereist
+`get_mining_info` is altijd beschikbaar wanneer gecompileerd met `ENABLE_POCX=ON`; `submit_nonce` vereist daarnaast een build met wallet-ondersteuning (`ENABLE_WALLET`). Standaard RPC-authenticatie is vereist. Mining-RPC's zijn beperkt door de wachtrijcapaciteit.
 
 **Implementatie**: `src/pocx/rpc/mining.cpp`
 
@@ -53,6 +34,7 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
 ### get_mining_info
 
 **Categorie**: mining
+
 **Vereist wallet**: Nee
 
 **Doel**: Retourneert huidige miningparameters die nodig zijn voor externe miners om plotbestanden te scannen en deadlines te berekenen.
@@ -105,21 +87,21 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Categorie**: mining
-**Vereist wallet**: Ja (voor privesleutels)
+**Vereist wallet**: Ja (voor privésleutels)
 
-**Doel**: Dien een PoCX-miningoplossing in. Valideert bewijs, plaatst in wachtrij voor time-bended forging, en creert automatisch blok op geplande tijd.
+**Doel**: Dien een PoCX-miningoplossing in. Valideert bewijs, plaatst in wachtrij voor time-bended forging, en creëert automatisch blok op geplande tijd.
 
 **Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (exact 40 hex-tekens = 20 bytes; een adres wordt niet geaccepteerd)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, optioneel) - Uitbetalingsverdeling voor pools `[{"address": "...", "amount_sat": n}, ...]`; het restant (niet-toegewezen beloning plus alle transactiekosten) gaat naar de effectieve ondertekenaar. Weggelaten = een enkele uitvoer naar de effectieve ondertekenaar
+1. `block_hash` (string hex, vereist) - Vorige blokhash
+2. `height` (numeriek, vereist) - Blokhoogte
+3. `generation_signature` (string hex, vereist) - Generatiehandtekening (64 tekens)
+4. `base_target` (numeriek, vereist) - Base target voor dit blok
+5. `account_id` (string hex, vereist) - Account-ID (exact 40 hex-tekens = 20 bytes; een adres wordt niet geaccepteerd)
+6. `seed` (string hex, vereist) - Plotseed (64 hex-tekens = 32 bytes)
+7. `nonce` (numeriek, vereist) - Mining-nonce
+8. `compression` (numeriek, vereist) - Gebruikt compressieniveau (1-6)
+9. `raw_quality` (numeriek, vereist) - Ruwe kwaliteit uit bewijsvalidatie
+10. `coinbase_outputs` (array, optioneel) - Uitbetalingsverdeling voor pools `[{"address": "...", "amount_sat": n}, ...]`; het restant (niet-toegewezen beloning plus alle transactiekosten) gaat naar de effectieve ondertekenaar. Weggelaten = één uitvoer naar de effectieve ondertekenaar
 
 **Retourwaarden** (succes):
 ```json
@@ -136,28 +118,28 @@ Er is geen `accepted`-veld. Bij afwijzing retourneert de RPC **geen** JSON-objec
    - Account-ID: exact 40 hex-tekens
    - Seed: exact 64 hex-tekens
 2. **Contextvalidatie**:
-   - Block hash must match current tip
+   - Blokhash moet overeenkomen met huidige tip
    - Hoogte moet overeenkomen met huidige tip + 1
    - Generatiehandtekening moet overeenkomen met huidige
-   - Base target must match current
+   - Base target moet overeenkomen met huidige
 3. **Walletverificatie**:
    - Bepaal effectieve ondertekenaar (controleer op actieve toewijzingen)
-   - Verifieer dat wallet privesleutel heeft voor effectieve ondertekenaar
+   - Verifieer dat wallet privésleutel heeft voor effectieve ondertekenaar
 4. **Bewijsvalidatie** (duur):
    - Valideer PoCX-bewijs met compressiegrenzen
    - Bereken ruwe kwaliteit
 5. **Scheduler-indiening**:
    - Plaats nonce in wachtrij voor time-bended forging
-   - Blok wordt automatisch gecreeerd op forge_time
+   - Blok wordt automatisch gecreëerd op forge_time
 
 **Foutcodes** (gegooid als `JSONRPCError`):
 - `RPC_INVALID_PARAMETER`: Ongeldig formaat (account_id, seed), hoogte komt niet overeen (`"Invalid height: expected X, got Y"`), compressieniveau buiten [minimum, doel] of onjuist gevormd `coinbase_outputs`-item
 - `RPC_VERIFY_REJECTED`: Blokhash komt niet overeen, generatiehandtekening komt niet overeen, base target komt niet overeen of bewijsvalidatie gefaald
-- `RPC_INVALID_ADDRESS_OR_KEY`: Geen privesleutel voor effectieve ondertekenaar, of ongeldig adres in `coinbase_outputs`
+- `RPC_INVALID_ADDRESS_OR_KEY`: Geen privésleutel voor effectieve ondertekenaar, of ongeldig adres in `coinbase_outputs`
 - `RPC_TYPE_ERROR`: `amount_sat` buiten bereik in `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: De wallet met de sleutel van de effectieve ondertekenaar is vergrendeld (ontgrendel met `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Indieningswachtrij vol
-- `RPC_INTERNAL_ERROR`: PoCX-scheduler kon niet worden geinitialiseerd
+- `RPC_INTERNAL_ERROR`: PoCX-scheduler kon niet worden geïnitialiseerd
 
 **Bewijsvalidatiefoutcodes**:
 - `0`: VALIDATION_SUCCESS
@@ -198,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Categorie**: mining
+
 **Vereist wallet**: Nee
 
 **Doel**: Vraag forging-toewijzingsstatus op voor een plotadres. Alleen-lezen, geen wallet vereist.
@@ -291,14 +274,15 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Categorie**: wallet
+
 **Vereist wallet**: Ja (moet geladen en ontgrendeld zijn)
 
-**Doel**: Creeer forging-toewijzingstransactie om forgingrechten te delegeren aan een ander adres (bijv. miningpool).
+**Doel**: Creëer forging-toewijzingstransactie om forgingrechten te delegeren aan een ander adres (bijv. miningpool).
 
 **Parameters**:
-1. `plot_address` (string, vereist) - Ploteigenaaradres (moet privesleutel bezitten, P2WPKH bech32)
+1. `plot_address` (string, vereist) - Ploteigenaaradres (moet privésleutel bezitten, P2WPKH bech32)
 2. `forging_address` (string, vereist) - Adres om forgingrechten aan toe te wijzen (P2WPKH bech32)
-3. `fee_rate` (numeriek, optioneel) - Kostenpercentage in BTCX/kvB (standaard: `0` → standaard minimumkostenschatting van de wallet; de standaard van 10× minRelayFee geldt alleen voor het Qt GUI-dialoogvenster, niet voor deze RPC)
+3. `fee_rate` (numeriek, optioneel) - Kostentarief in BTCX/kvB (standaard: `0` → standaard minimumkostenschatting van de wallet; de standaard van 10× minRelayFee geldt alleen voor het Qt GUI-dialoogvenster, niet voor deze RPC)
 
 **Retourwaarden**:
 ```json
@@ -312,7 +296,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Vereisten**:
 - Wallet geladen en ontgrendeld
-- Privesleutel voor plot_address in wallet
+- Privésleutel voor plot_address in wallet
 - Beide adressen moeten P2WPKH zijn (bech32-formaat: pocx1q... mainnet, tpocx1q... testnet)
 - Plotadres moet bevestigde UTXO's hebben (bewijst eigenaarschap)
 - Plot mag geen actieve toewijzing hebben (gebruik eerst intrekking)
@@ -324,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Activering**:
 - Toewijzing wordt ASSIGNING bij bevestiging
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Wordt ASSIGNED na `nForgingAssignmentDelay` blokken
 - Vertraging voorkomt snelle hertoewijzing tijdens ketenvorken
 
 **Foutcodes**:
@@ -348,13 +332,14 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Categorie**: wallet
+
 **Vereist wallet**: Ja (moet geladen en ontgrendeld zijn)
 
 **Doel**: Trek bestaande forging-toewijzing in, waardoor forgingrechten terugkeren naar ploteigenaar.
 
 **Parameters**:
-1. `plot_address` (string, vereist) - Plotadres (moet privesleutel bezitten, P2WPKH bech32)
-2. `fee_rate` (numeriek, optioneel) - Kostenpercentage in BTCX/kvB (standaard: `0` → standaard minimumkostenschatting van de wallet; de standaard van 10× minRelayFee geldt alleen voor het Qt GUI-dialoogvenster, niet voor deze RPC)
+1. `plot_address` (string, vereist) - Plotadres (moet privésleutel bezitten, P2WPKH bech32)
+2. `fee_rate` (numeriek, optioneel) - Kostentarief in BTCX/kvB (standaard: `0` → standaard minimumkostenschatting van de wallet; de standaard van 10× minRelayFee geldt alleen voor het Qt GUI-dialoogvenster, niet voor deze RPC)
 
 **Retourwaarden**:
 ```json
@@ -367,7 +352,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **Vereisten**:
 - Wallet geladen en ontgrendeld
-- Privesleutel voor plot_address in wallet
+- Privésleutel voor plot_address in wallet
 - Plotadres moet P2WPKH zijn (bech32-formaat)
 - Plotadres moet bevestigde UTXO's hebben
 
@@ -410,7 +395,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ### getdifficulty
 
 **PoCX-wijzigingen**:
-- **Berekening**: `referentie_base_target / huidige_base_target`
+- **Berekening**: `reference_base_target / current_base_target`
 - **Referentie**: 1 TiB netwerkcapaciteit (base_target = 36650387592)
 - **Interpretatie**: Geschatte netwerkopslagcapaciteit in TiB
   - Voorbeeld: `1.0` = ~1 TiB
@@ -435,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numeriek) - PoCX-moeilijkheid base target
 - `generation_signature` (string hex) - Generatiehandtekening
 - `pocx_proof` (object):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (string) - Plotaccount als bech32-adres
   - `seed` (string hex) - Plotseed (32 bytes)
   - `nonce` (numeriek) - Mining-nonce
   - `compression` (numeriek) - Gebruikt schaalniveau
@@ -520,13 +505,13 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numeriek) - Voor pool-mining
 
 **PoCX verwijderde velden**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Verwijderd (vervangen door `base_target`)
 - `noncerange` - Verwijderd (PoW-specifiek)
 - `bits` - Verwijderd (PoW-specifiek)
 
 **Opmerkingen**:
 - Bevat nog steeds volledige transactiegegevens voor blokconstructie
-- Gebruikt door poolservers voor gecoordineerd minen
+- Gebruikt door poolservers voor gecoördineerd minen
 
 **Voorbeeld**:
 ```bash
@@ -551,10 +536,10 @@ De volgende PoW-specifieke RPC's zijn **uitgeschakeld** in PoCX-modus:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Beschikbaar als verborgen opdrachten (`generatetoaddress`, `generatetodescriptor`, `generateblock` functioneel in regtest voor testen; `generate` is een stub die altijd `RPC_METHOD_NOT_FOUND` retourneert, zoals in Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Opmerking**: In regtest PoCX-modus scannen deze opdrachten on-the-fly naar geldige PoCX-bewijzen
+- **Productie**: Gebruik externe plotter + miner + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementatie**: `src/rpc/mining.cpp`
 
 ---
 
@@ -587,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Scan plotbestanden (externe implementatie)
@@ -606,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Oplossing geaccepteerd! Kwaliteit: {result['raw_quality']}, "
-              f"Forgetijd: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Afgewezen: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Wacht op volgend blok
     time.sleep(10)  # Pollinterval
@@ -620,7 +605,7 @@ while True:
 ### Pool-integratiepatroon
 
 **Pool-serverworkflow**:
-1. Miners creeren forging-toewijzingen naar pooladres
+1. Miners creëren forging-toewijzingen naar pooladres
 2. Pool draait wallet met forgingadressleutels
 3. Pool roept `get_mining_info` aan en distribueert naar miners
 4. Miners dienen oplossingen in via pool (niet direct naar keten)
@@ -629,7 +614,7 @@ while True:
 
 **Toewijzingsbeheer**:
 ```bash
-# Miner creert toewijzing (vanuit miner's wallet)
+# Miner creëert toewijzing (vanuit de wallet van de miner)
 bitcoin-cli create_assignment "pocx1qminer_plot..." "pocx1qpool..."
 
 # Wacht op activering (30 blokken mainnet)
@@ -638,7 +623,7 @@ bitcoin-cli create_assignment "pocx1qminer_plot..." "pocx1qpool..."
 bitcoin-cli get_assignment "pocx1qminer_plot..."
 
 # Pool kan nu nonces indienen voor dit plot
-# (pool-wallet moet pocx1qpool... privesleutel hebben)
+# (pool-wallet moet pocx1qpool... privésleutel hebben)
 ```
 
 ---
@@ -698,11 +683,11 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```
 **Oplossing**: Haal mining-info opnieuw op, nieuw blok is gearriveerd
 
-**Geen privesleutel**:
+**Geen privésleutel**:
 ```json
 {
   "code": -5,
-  "message": "Geen privesleutel beschikbaar voor effectieve ondertekenaar"
+  "message": "No private key available for effective signer"
 }
 ```
 **Oplossing**: Importeer sleutel voor plot- of forgingadres
@@ -740,4 +725,4 @@ Gerelateerde hoofdstukken:
 
 ---
 
-[Vorige: Netwerkparameters](6-network-parameters.md) | [Inhoudsopgave](index.md) | [Volgende: Wallet-handleiding](8-wallet-guide.md)
+[← Vorige: Netwerkparameters](6-network-parameters.md) | [📘 Inhoudsopgave](index.md) | [Volgende: Wallet-handleiding →](8-wallet-guide.md)

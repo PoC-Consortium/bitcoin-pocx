@@ -1,4 +1,4 @@
-[Sebelumnya: Format Plot](2-plot-format.md) | [Daftar Isi](index.md) | [Berikutnya: Penugasan Forging](4-forging-assignments.md)
+[← Sebelumnya: Format Plot](2-plot-format.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Penugasan Forging →](4-forging-assignments.md)
 
 ---
 
@@ -26,15 +26,15 @@ Bitcoin-PoCX mengimplementasikan mekanisme konsensus Proof of Capacity murni seb
 
 **Properti Utama:**
 - **Hemat Energi:** Penambangan menggunakan file plot yang sudah dihasilkan sebelumnya daripada hashing komputasi
-- **Deadline Time Bended:** Transformasi distribusi (eksponensial ke Weibull, bentuk k=3) mengurangi blok panjang, meningkatkan rata-rata waktu blok
+- **Deadline Time Bended:** Transformasi distribusi (eksponensial→Weibull, bentuk k=3) mengurangi blok panjang, meningkatkan rata-rata waktu blok
 - **Dukungan Penugasan:** Pemilik plot dapat mendelegasikan hak forging ke alamat lain
 - **Integrasi C++ Native:** Algoritma kriptografis diimplementasikan dalam C++ untuk validasi konsensus
 
 **Alur Penambangan:**
 ```
-Miner Eksternal -> get_mining_info -> Hitung Nonce -> submit_nonce ->
-Antrian Forger -> Tunggu Deadline -> Forging Blok -> Propagasi Jaringan ->
-Validasi Blok -> Ekstensi Rantai
+Miner Eksternal → get_mining_info → Hitung Nonce → submit_nonce ->
+Antrian Forger → Tunggu Deadline → Forging Blok → Propagasi Jaringan ->
+Validasi Blok → Ekstensi Rantai
 ```
 
 ---
@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Tingkat penskalaan minimum meningkat 1
 - Tingkat penskalaan target meningkat 1
 - Mempertahankan margin keamanan antara pembuatan plot dan biaya pencarian
-- Tingkat penskalaan maksimum: 255
+- Tingkat penskalaan maksimum: 7 (target = min + 1, dengan min dibatasi pada 6)
 
 **Implementasi:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Mengembalikan: height, generation_signature, base_target, block_hash
 ```
 
-**Penguncian:** `cs_main` ditangani secara internal, tidak ada kunci yang ditahan di thread RPC
+**Penguncian:** `cs_main` diambil sebentar selama akuisisi konteks dan verifikasi dompet
 
 #### Langkah 3: Validasi Konteks
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Pemeriksaan tanda tangan generasi
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Pemeriksaan base target
+if (base_target != context.base_target) reject;
 ```
 
 #### Langkah 4: Verifikasi Dompet
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Dukungan Penugasan:** Pemilik plot dapat menugaskan hak forging ke alamat lain. Dompet harus memiliki kunci untuk penanda tangan efektif, tidak harus pemilik plot. Satu dompet dengan kunci yang tersedia sudah cukup; dompet yang terkunci dilaporkan secara terpisah agar operator dapat membukanya.
 
-#### Step 5: Compression Validation
+#### Langkah 5: Validasi Kompresi
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### Langkah 6: Validasi Bukti
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 byte
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 byte
     compression,
-    &result             // Output: quality
+    &result             // Output: kualitas
 );
 ```
 
 **Algoritma:**
 1. Dekode tanda tangan generasi dari hex
-2. Calculate quality at specified compression level
+2. Hitung kualitas pada tingkat kompresi yang ditentukan
 3. Hitung deadline mentah = quality / base_target (tanpa pemeriksaan ambang batas)
 4. Kembalikan nilai kualitas mentah
 
 **Implementasi:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Langkah 6: Kalkulasi Time Bending
+#### Langkah 7: Kalkulasi Time Bending
 ```cpp
 // Deadline yang disesuaikan kesulitan mentah (detik)
 uint64_t deadline_seconds = quality / base_target;
@@ -283,14 +286,14 @@ Y = scale * (X^(1/3))
 di mana:
   X = quality / base_target
   scale = block_time / (cbrt(block_time) * Gamma(4/3))
-  Gamma(4/3) ~ 0.892979511
+  Gamma(4/3) ≈ 0.892979511
 ```
 
-**Tujuan:** Mengubah distribusi eksponensial ke Weibull (bentuk k=3). Solusi yang sangat baik di-forge lebih lambat (jaringan punya waktu untuk memindai disk), solusi buruk ditingkatkan. Mengurangi blok panjang, mempertahankan rata-rata 120 detik.
+**Tujuan:** Mengubah distribusi eksponensial ke Weibull (bentuk k=3). Solusi yang sangat baik di-forge lebih lambat (jaringan punya waktu untuk memindai disk), solusi buruk ditingkatkan. Mengurangi blok panjang, mempertahankan rata-rata 120s.
 
 **Implementasi:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: Pengiriman Forger
+#### Langkah 8: Pengiriman ke Forger
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // satu-satunya indikator keusangan
     coinbase_outputs  // pembagian pembayaran pool opsional (kosong = satu output)
 );
 ```
@@ -350,15 +353,13 @@ while (!shutdown) {
 1. Dapatkan konteks segar: GetNewBlockContext(*chainman)
 
 2. Pemeriksaan keusangan (buang diam-diam):
-   - Ketidakcocokan tinggi -> buang
-   - Ketidakcocokan tanda tangan generasi -> buang
-   - Hash blok tip berubah (reorg) -> reset status forging
+   - block_hash tidak cocok → buang (mencakup tinggi, gen_sig, dan reorg)
 
 3. Hitung deadline Time Bended:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
 
 4. Perbandingan kualitas (lebih rendah = lebih baik):
-   - Jika quality >= current_best untuk tip yang sama -> buang
+   - Jika quality >= current_best untuk tip yang sama → buang
 
 5. Perbarui status forging:
    - Batalkan forging yang ada (jika lebih baik ditemukan)
@@ -401,7 +402,7 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Tunggu lagi
    }
 
-4. Semua valid -> ForgeBlock()
+4. Semua valid → ForgeBlock()
 ```
 
 **Proses ForgeBlock:**
@@ -490,14 +491,6 @@ bool CheckBlockHeader(
 ```
 
 **Validasi PoCX (ketika ENABLE_POCX didefinisikan, fCheckPOW diatur, dan tinggi > 0):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Validasi tanda tangan dasar (belum ada dukungan penugasan)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
 
 1. **Validasi Tanda Tangan**: Verifikasi tanda tangan blok via `VerifyPoCXBlockCompactSignature()` (kesalahan: `"bad-pocx-sig"`)
 2. **Pemeriksaan Rentang Kompresi**: Verifikasi `compression` berada dalam batas dari `GetPoCXCompressionBounds()` (kesalahan: `"bad-pocx-compression"`)
@@ -506,15 +499,7 @@ if (block.nHeight > 0 && fCheckPOW) {
 
 Langkah 3 dan 4 dilewati ketika `skip_pocx_proof` diatur, yaitu ketika bukti header sudah divalidasi (validasi batch selama sinkronisasi header, `src/pocx/consensus/batch_validation.cpp`). Di regtest, bukti sintetis deterministik diterima sebagai gantinya (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
-**Validasi Tanda Tangan Dasar:**
-1. Periksa keberadaan field pubkey dan tanda tangan
-2. Validasi ukuran pubkey (33 byte terkompresi)
-3. Validasi ukuran tanda tangan (65 byte kompak)
-4. Pulihkan pubkey dari tanda tangan: `pubkey.RecoverCompact(hash, signature)`
-5. Verifikasi pubkey yang dipulihkan cocok dengan pubkey yang disimpan
-
-**Implementasi:** `src/validation.cpp:CheckBlockHeader()`
-**Logika Tanda Tangan:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+**Implementasi:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Tahap 2: Validasi Blok (CheckBlock)
 
@@ -525,7 +510,7 @@ Langkah 3 dan 4 dilewati ketika `skip_pocx_proof` diatur, yaitu ketika bukti hea
 - Batas ukuran blok
 - Aturan konsensus Bitcoin standar
 
-**Implementasi:** `src/consensus/validation.cpp:CheckBlock()`
+**Implementasi:** `src/validation.cpp:CheckBlock()`
 
 ### Tahap 3: Validasi Header Kontekstual (ContextualCheckBlockHeader)
 
@@ -533,18 +518,18 @@ Langkah 3 dan 4 dilewati ketika `skip_pocx_proof` diatur, yaitu ketika bukti hea
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Langkah 1: Validasi tinggi blok
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Langkah 2: Validasi tanda tangan generasi
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Langkah 3: Validasi base target
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
@@ -573,10 +558,10 @@ Langkah 3 dan 4 dilewati ketika `skip_pocx_proof` diatur, yaitu ketika bukti hea
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Langkah Validasi:**
+1. **Tinggi:** Harus sama dengan tinggi sebelumnya + 1
+2. **Tanda Tangan Generasi:** Harus cocok dengan nilai yang dihitung dari blok sebelumnya
+3. **Base Target:** Harus cocok dengan nilai yang telah dihitung sebelumnya dari blok sebelumnya
 4. **Batas Masa Depan:** Stempel waktu paling banyak 15 detik di depan jam lokal
 5. **Waktu Monoton:** Stempel waktu tidak lebih awal dari stempel waktu blok sebelumnya
 6. **Waktu Deadline:** Deadline time-bended harus ≤ waktu yang berlalu
@@ -637,8 +622,8 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
                     bool min_pow_checked,
                     bool* new_block)
 {
-    1. AcceptBlock -> Validasi dan simpan ke disk
-    2. ActivateBestChain -> Perbarui chain tip jika ini rantai terbaik
+    1. AcceptBlock → Validasi dan simpan ke disk
+    2. ActivateBestChain → Perbarui chain tip jika ini rantai terbaik
     3. Beritahu jaringan tentang blok baru
 }
 ```
@@ -650,17 +635,17 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 **Jalur Validasi Lengkap:**
 ```
 Terima Blok
-    |
-CheckBlockHeader (signature, compression, PoC proof, quality match)
-    |
+    ↓
+CheckBlockHeader (tanda tangan, kompresi, bukti PoC, kecocokan kualitas)
+    ↓
 CheckBlock (transaksi, merkle)
-    |
-ContextualCheckBlockHeader (gen sig, base target, bukti PoC, deadline)
-    |
+    ↓
+ContextualCheckBlockHeader (tinggi, gen sig, base target, deadline)
+    ↓
 ConnectBlock (tanda tangan diperluas dengan penugasan, transisi status)
-    |
+    ↓
 ActivateBestChain (penanganan reorg, ekstensi rantai)
-    |
+    ↓
 Propagasi Jaringan
 ```
 
@@ -740,8 +725,9 @@ Transaction {
 3. Paling banyak satu pencabutan per plot dalam satu blok, dan tidak dalam blok yang sama dengan penugasan untuk plot tersebut
 
 **Efek:**
-- Transisi status segera ke REVOKED
-- Pemilik plot dapat segera melakukan forge
+- Status bertransisi ke REVOKING
+- Setelah `nForgingRevocationDelay` blok (720 mainnet, 8 regtest), bertransisi ke REVOKED
+- Pemilik plot dapat melakukan forge lagi setelah pencabutan berlaku efektif
 - Dapat membuat penugasan baru setelahnya
 
 ### Validasi Penugasan Selama Penambangan
@@ -806,7 +792,7 @@ if (pubkey_account != effective_signer) reject;
 if (current_tip_hash != stored_tip_hash) {
     // Reorganisasi rantai terdeteksi
     reset_forging_state();
-    log("Chain tip berubah, mereset forging");
+    log("Chain tip changed, resetting forging");
 }
 ```
 
@@ -823,8 +809,8 @@ if (current_tip_hash != stored_tip_hash) {
 
 **Pola Deadlock ABBA (Dicegah):**
 ```
-Thread A: cs_main -> cs_wallet
-Thread B: cs_wallet -> cs_main
+Thread A: cs_main → cs_wallet
+Thread B: cs_wallet → cs_main
 ```
 
 **Solusi:**
@@ -834,7 +820,7 @@ Thread B: cs_wallet -> cs_main
    - Semua validasi sebelum pengiriman forger
 
 2. **Forger:** Arsitektur berbasis antrian
-   - Thread pekerja tunggal (tidak ada thread join)
+   - Thread pekerja tunggal (di-join saat shutdown)
    - Konteks segar pada setiap akses
    - `cs_main` hanya diambil untuk pencarian tip yang singkat, tidak pernah saat menahan `cs_wallet`
 
@@ -875,9 +861,9 @@ Thread B: cs_wallet -> cs_main
 - Robust terhadap kasus tepi
 
 **Kasus Tepi yang Ditangani:**
-- Perubahan hash tip (blok baru, tinggi baru, tanda tangan generasi baru) -> buang
-- Perubahan base target -> hitung ulang deadline
-- Reorg -> reset status forging
+- Perubahan hash tip (blok baru, tinggi baru, tanda tangan generasi baru) → buang
+- Perubahan base target → hitung ulang deadline
+- Reorg → reset status forging
 
 ### Detail Kriptografis
 
@@ -888,7 +874,7 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **Hash Tanda Tangan Blok:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Menggunakan HashWriter (double-SHA256) dengan serialisasi Bitcoin (string berawalan panjang)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -923,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Implementasi Inti:**
 - Antarmuka RPC: `src/pocx/rpc/mining.cpp`
 - Antrian Forger: `src/pocx/mining/scheduler.cpp`
-- Validasi Konsensus: `src/pocx/consensus/proof.cpp`
-- Validasi Bukti: `src/pocx/consensus/signature.cpp`
+- Validasi Bukti: `src/pocx/consensus/proof.cpp`
+- Validasi Tanda Tangan: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Validasi Blok: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Logika Penugasan: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -949,7 +935,7 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 
 di mana:
   scale = block_time / (cbrt(block_time) * Gamma(4/3))
-  Gamma(4/3) ~ 0.892979511
+  Gamma(4/3) ≈ 0.892979511
 ```
 
 **Implementasi:**
@@ -969,7 +955,7 @@ di mana:
 **Penskalaan:**
 - Level X0: Baseline POC2 (teoritis)
 - Level X1: Baseline XOR-transpose
-- Level Xn: 2^(n-1) x pekerjaan X1 tertanam
+- Level Xn: 2^(n-1) × pekerjaan X1 tertanam
 - Penskalaan lebih tinggi = lebih banyak pekerjaan pembuatan plot
 
 ### Penyesuaian Base Target
@@ -983,6 +969,9 @@ di mana:
 **Formula:**
 ```
 avg_base_target = moving_average(base target terbaru)
+
+// Koreksi hibrida: waktu jam dinding disesuaikan dengan deadline bended
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -1000,4 +989,4 @@ Blok setelah genesis menggunakan base target genesis tanpa perubahan.
 
 ---
 
-[Sebelumnya: Format Plot](2-plot-format.md) | [Daftar Isi](index.md) | [Berikutnya: Penugasan Forging](4-forging-assignments.md)
+[← Sebelumnya: Format Plot](2-plot-format.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Penugasan Forging →](4-forging-assignments.md)

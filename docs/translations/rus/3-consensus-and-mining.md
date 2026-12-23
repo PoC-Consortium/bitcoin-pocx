@@ -1,4 +1,4 @@
-[<- Назад: Формат графиков](2-plot-format.md) | [Содержание](index.md) | [Далее: Делегирование форджинга ->](4-forging-assignments.md)
+[← Назад: Формат графиков](2-plot-format.md) | [📘 Содержание](index.md) | [Далее: Делегирование форджинга →](4-forging-assignments.md)
 
 ---
 
@@ -26,15 +26,15 @@ Bitcoin-PoCX реализует чистый механизм консенсус
 
 **Ключевые свойства:**
 - **Энергоэффективность:** Майнинг использует предварительно сгенерированные файлы графиков вместо вычислительного хеширования
-- **Искривлённые дедлайны:** Преобразование распределения (экспоненциальное->Вейбулл, параметр формы k=3) уменьшает длинные блоки, улучшает среднее время блоков
+- **Искривлённые дедлайны:** Преобразование распределения (экспоненциальное→Вейбулл, параметр формы k=3) уменьшает длинные блоки, улучшает среднее время блоков
 - **Поддержка делегирования:** Владельцы графиков могут делегировать права форджинга другим адресам
 - **Нативная интеграция C++:** Криптографические алгоритмы реализованы на C++ для валидации консенсуса
 
 **Поток майнинга:**
 ```
-Внешний майнер -> get_mining_info -> Вычисление нонса -> submit_nonce ->
-Очередь форджера -> Ожидание дедлайна -> Форджинг блока -> Распространение по сети ->
-Валидация блока -> Расширение цепочки
+Внешний майнер → get_mining_info → Вычисление нонса → submit_nonce →
+Очередь форджера → Ожидание дедлайна → Форджинг блока → Распространение по сети →
+Валидация блока → Расширение цепочки
 ```
 
 ---
@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Минимальный уровень масштабирования увеличивается на 1
 - Целевой уровень масштабирования увеличивается на 1
 - Поддерживает запас безопасности между стоимостью создания и поиска в графиках
-- Максимальный уровень масштабирования: 7 (target = min + 1, with min capping at 6)
+- Максимальный уровень масштабирования: 7 (target = min + 1, причём min ограничен значением 6)
 
 **Реализация:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Возвращает: height, generation_signature, base_target, block_hash
 ```
 
-**Блокировка:** `cs_main` обрабатывается внутренне, блокировки не удерживаются в потоке RPC
+**Блокировка:** `cs_main` захватывается ненадолго при получении контекста и при проверке кошелька
 
 #### Шаг 3: Валидация контекста
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Проверка сигнатуры генерации
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Проверка базовой цели
+if (base_target != context.base_target) reject;
 ```
 
 #### Шаг 4: Проверка кошелька
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Поддержка делегирования:** Владелец графика может делегировать права форджинга другому адресу. Кошелёк должен иметь ключ для эффективного подписанта, не обязательно владельца графика. Достаточно одного кошелька с доступным ключом; о заблокированном кошельке сообщается отдельно, чтобы оператор мог его разблокировать.
 
-#### Step 5: Compression Validation
+#### Шаг 5: Валидация сжатия
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### Шаг 6: Валидация доказательства
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 байт
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 байта
     compression,
-    &result             // Output: quality
+    &result             // Выход: качество
 );
 ```
 
 **Алгоритм:**
 1. Декодирование сигнатуры генерации из hex
-2. Вычисление лучшего качества в диапазоне сжатия с использованием SIMD-оптимизированных алгоритмов
+2. Вычисление качества на указанном уровне сжатия
 3. Вычисление сырого дедлайна = quality / base_target (без проверки порога)
 4. Возврат сырого значения качества
 
 **Реализация:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Шаг 6: Вычисление искривления времени
+#### Шаг 7: Вычисление искривления времени
 ```cpp
 // Сырой дедлайн с корректировкой сложности (секунды)
 uint64_t deadline_seconds = quality / base_target;
@@ -283,14 +286,14 @@ Y = scale * (X^(1/3))
 где:
   X = quality / base_target
   scale = block_time / (cbrt(block_time) * Gamma(4/3))
-  Gamma(4/3) приблизительно 0.892979511
+  Gamma(4/3) ≈ 0.892979511
 ```
 
 **Цель:** Преобразует экспоненциальное распределение в распределение Вейбулла (параметр формы k=3). Очень хорошие решения форджатся позже (сеть успевает просканировать диски), плохие решения улучшаются. Уменьшает длинные блоки, поддерживает среднее 120с.
 
 **Реализация:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: Отправка в форджер
+#### Шаг 8: Отправка в форджер
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -349,16 +352,14 @@ while (!shutdown) {
 ```cpp
 1. Получить свежий контекст: GetNewBlockContext(*chainman)
 
-2. Проверки устаревания (тихое отбрасывание):
-   - Несовпадение высоты -> отбросить
-   - Несовпадение сигнатуры генерации -> отбросить
-   - Изменился хеш блока вершины (реорг) -> сбросить состояние форджинга
+2. Проверка устаревания (тихое отбрасывание):
+   - Несовпадение block_hash → отбросить (охватывает высоту, gen_sig и реорги)
 
 3. Вычислить искривлённый дедлайн:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
 
 4. Сравнение качества (меньше = лучше):
-   - Если quality >= current_best для той же вершины -> отбросить
+   - Если quality >= current_best для той же вершины → отбросить
 
 5. Обновить состояние форджинга:
    - Отменить существующий форджинг (если найден лучший)
@@ -401,7 +402,7 @@ condition_variable.wait_until(forge_time, [&] {
        return; // Ждать снова
    }
 
-4. Всё валидно -> ForgeBlock()
+4. Всё валидно → ForgeBlock()
 ```
 
 **Процесс ForgeBlock:**
@@ -498,15 +499,7 @@ bool CheckBlockHeader(
 
 Шаги 3 и 4 пропускаются, когда установлен `skip_pocx_proof`, то есть доказательство заголовка уже было проверено (пакетная валидация при синхронизации заголовков, `src/pocx/consensus/batch_validation.cpp`). В regtest вместо них принимается детерминированное синтетическое доказательство (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
-**Базовая валидация подписи:**
-1. Проверка наличия полей pubkey и signature
-2. Валидация размера pubkey (33 байта сжатый)
-3. Валидация размера подписи (65 байт компактная)
-4. Восстановление pubkey из подписи: `pubkey.RecoverCompact(hash, signature)`
-5. Проверка совпадения восстановленного pubkey с сохранённым
-
-**Реализация:** `src/validation.cpp:CheckBlockHeader()`
-**Логика подписи:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+**Реализация:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Этап 2: Валидация блока (CheckBlock)
 
@@ -517,7 +510,7 @@ bool CheckBlockHeader(
 - Ограничения размера блока
 - Стандартные правила консенсуса Bitcoin
 
-**Реализация:** `src/consensus/validation.cpp:CheckBlock()`
+**Реализация:** `src/validation.cpp:CheckBlock()`
 
 ### Этап 3: Контекстная валидация заголовка (ContextualCheckBlockHeader)
 
@@ -525,50 +518,50 @@ bool CheckBlockHeader(
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Шаг 1: Валидация высоты блока
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Шаг 2: Валидация сигнатуры генерации
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Шаг 3: Валидация базовой цели
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // Шаг 4: Временная метка не слишком далеко в будущем (MAX_FUTURE_BLOCK_TIME = 15 секунд)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // Шаг 5: Временная метка не идёт назад
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // Шаг 6: Проверка тайминга дедлайна (искривлённый дедлайн <= прошедшее время)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // Шаг 7: Защитный форджинг (не правило валидности, пир не наказывается)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Шаги валидации:**
+1. **Высота:** Должна быть равна предыдущей высоте + 1
+2. **Сигнатура генерации:** Должна совпадать со значением, вычисленным из предыдущего блока
+3. **Базовая цель:** Должна совпадать с заранее вычисленным значением из предыдущего блока
 4. **Предел будущего:** Временная метка не более чем на 15 секунд опережает локальные часы
 5. **Монотонность времени:** Временная метка не раньше, чем у предыдущего блока
 6. **Тайминг дедлайна:** Искривлённый дедлайн должен быть ≤ прошедшего времени
@@ -629,8 +622,8 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
                     bool min_pow_checked,
                     bool* new_block)
 {
-    1. AcceptBlock -> Валидация и сохранение на диск
-    2. ActivateBestChain -> Обновление вершины цепочки если это лучшая цепочка
+    1. AcceptBlock → Валидация и сохранение на диск
+    2. ActivateBestChain → Обновление вершины цепочки если это лучшая цепочка
     3. Уведомление сети о новом блоке
 }
 ```
@@ -642,17 +635,17 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 **Полный путь валидации:**
 ```
 Получение блока
-    |
-CheckBlockHeader (signature, compression, PoC proof, quality match)
-    |
+    ↓
+CheckBlockHeader (подпись, сжатие, доказательство PoC, совпадение качества)
+    ↓
 CheckBlock (транзакции, merkle)
-    |
-ContextualCheckBlockHeader (gen sig, base target, доказательство PoC, дедлайн)
-    |
+    ↓
+ContextualCheckBlockHeader (высота, gen sig, базовая цель, дедлайн)
+    ↓
 ConnectBlock (расширенная подпись с делегированием, переходы состояния)
-    |
+    ↓
 ActivateBestChain (обработка реоргов, расширение цепочки)
-    |
+    ↓
 Распространение по сети
 ```
 
@@ -703,7 +696,7 @@ Transaction {
 **Правила валидации:**
 1. Вход должен быть подписан владельцем графика (подтверждает владение): вход P2WPKH с адреса графика, подписанный простым SIGHASH_ALL
 2. OP_RETURN содержит валидные данные делегирования
-3. Графику должен быть в состоянии UNASSIGNED или REVOKED
+3. График должен быть в состоянии UNASSIGNED или REVOKED
 4. Нет дублирующих ожидающих делегирований в мемпуле и не более одного делегирования на график в блоке
 5. Минимальная комиссия за транзакцию оплачена
 
@@ -732,9 +725,10 @@ Transaction {
 3. Не более одного отзыва на график в блоке, и не в одном блоке с делегированием для этого графика
 
 **Эффект:**
-- Немедленный переход состояния в REVOKED
-- Владелец графика может форджить немедленно
-- Можно создать новое делегирование после
+- Состояние переходит в REVOKING
+- Через `nForgingRevocationDelay` блоков (720 в mainnet, 8 в regtest) переходит в REVOKED
+- Владелец графика снова может форджить после вступления отзыва в силу
+- После этого можно создать новое делегирование
 
 ### Валидация делегирования при майнинге
 
@@ -798,7 +792,7 @@ if (pubkey_account != effective_signer) reject;
 if (current_tip_hash != stored_tip_hash) {
     // Обнаружена реорганизация цепочки
     reset_forging_state();
-    log("Вершина цепочки изменилась, сброс форджинга");
+    log("Chain tip changed, resetting forging");
 }
 ```
 
@@ -815,8 +809,8 @@ if (current_tip_hash != stored_tip_hash) {
 
 **Паттерн ABBA дедлока (предотвращён):**
 ```
-Поток A: cs_main -> cs_wallet
-Поток B: cs_wallet -> cs_main
+Поток A: cs_main → cs_wallet
+Поток B: cs_wallet → cs_main
 ```
 
 **Решение:**
@@ -826,7 +820,7 @@ if (current_tip_hash != stored_tip_hash) {
    - Вся валидация до отправки в форджер
 
 2. **Форджер:** Архитектура на основе очереди
-   - Единственный рабочий поток (без присоединений потоков)
+   - Единственный рабочий поток (присоединяется при завершении работы)
    - Свежий контекст при каждом доступе
    - `cs_main` захватывается только для коротких запросов вершины и никогда — при удержании `cs_wallet`
 
@@ -867,9 +861,9 @@ if (current_tip_hash != stored_tip_hash) {
 - Устойчивость к краевым случаям
 
 **Обрабатываемые краевые случаи:**
-- Изменения хеша вершины (новый блок, новая высота, новая сигнатура генерации) -> отбросить
-- Изменения базовой цели -> пересчитать дедлайн
-- Реорги -> сбросить состояние форджинга
+- Изменения хеша вершины (новый блок, новая высота, новая сигнатура генерации) → отбросить
+- Изменения базовой цели → пересчитать дедлайн
+- Реорги → сбросить состояние форджинга
 
 ### Криптографические детали
 
@@ -880,10 +874,10 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **Хеш подписи блока:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Использует HashWriter (двойной SHA256) с сериализацией Bitcoin (строки с префиксом длины)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
-hash = hasher.GetHash();  // double-SHA256
+hash = hasher.GetHash();  // двойной SHA256
 ```
 
 **Формат компактной подписи:**
@@ -915,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Основные реализации:**
 - RPC-интерфейс: `src/pocx/rpc/mining.cpp`
 - Очередь форджера: `src/pocx/mining/scheduler.cpp`
-- Валидация консенсуса: `src/pocx/consensus/proof.cpp`
-- Валидация доказательства: `src/pocx/consensus/signature.cpp`
+- Валидация доказательства: `src/pocx/consensus/proof.cpp`
+- Валидация подписи: `src/pocx/consensus/signature.cpp`
 - Искривление времени: `src/pocx/algorithms/time_bending.cpp`
 - Валидация блока: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Логика делегирования: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -941,7 +935,7 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 
 где:
   scale = block_time / (cbrt(block_time) * Gamma(4/3))
-  Gamma(4/3) приблизительно 0.892979511
+  Gamma(4/3) ≈ 0.892979511
 ```
 
 **Реализация:**
@@ -995,4 +989,4 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-[<- Назад: Формат графиков](2-plot-format.md) | [Содержание](index.md) | [Далее: Делегирование форджинга ->](4-forging-assignments.md)
+[← Назад: Формат графиков](2-plot-format.md) | [📘 Содержание](index.md) | [Далее: Делегирование форджинга →](4-forging-assignments.md)

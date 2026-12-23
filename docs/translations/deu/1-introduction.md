@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Upstream-Kompatibilität**: Regelmäßige Synchronisation mit Bitcoin Core Updates wird durch isolierte Integrationspunkte aufrechterhalten.
 
-**Native C++-Implementierung**: Skalare kryptografische Algorithmen (Shabal256, Scoop-Berechnung, Kompression) direkt in Bitcoin Core für Konsensvalidierung integriert.
+**Native C++-Implementierung**: SIMD-optimierte kryptografische Algorithmen (Shabal256 mit AVX2/SSE2, Scoop-Berechnung, Kompression) direkt in Bitcoin Core für Konsensvalidierung integriert.
 
 ---
 
@@ -64,9 +64,9 @@ bitcoin-pocx/
 ### 1. Vollständiger Konsensersatz
 
 - **Blockstruktur**: PoCX-spezifische Felder ersetzen PoW-Nonce und Schwierigkeitsbits
-  - Generierungssignatur (deterministisch Mining-Entropie)
+  - Generierungssignatur (deterministische Mining-Entropie)
   - Basisziel (Kehrwert der Schwierigkeit)
-  - PoCX-Beweis (Konto-ID, Seed, Nonce)
+  - PoCX-Beweis (Konto-ID, Seed, Nonce, Kompression, Qualität)
   - Blocksignatur (beweist Plot-Eigentum)
 
 - **Validierung**: 5-stufige Validierungspipeline von Header-Prüfung bis Block-Verbindung
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problem**: Traditionelle PoC-Blockzeiten folgen einer Exponentialverteilung, was zu langen Blöcken führt, wenn kein Miner eine gute Lösung findet.
 
-**Lösung**: Verteilungstransformation von exponentiell zu Weibull (shape k=3) mittels Kubikwurzel: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**Lösung**: Verteilungstransformation von exponentiell zu Weibull (shape k=3) mittels Kubikwurzel: `Y = scale × (X^(1/3))`, wobei `X = raw_quality / base_target`.
 
-**Effekt**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Effekt**: Extrem schnelle Blöcke werden verzögert und extrem langsame Blöcke verkürzt, was die Varianz reduziert und die durchschnittliche Blockzeit von 120 Sekunden bewahrt.
 
 **Details**: [Kapitel 3: Konsens und Mining](3-consensus-and-mining.md)
 
@@ -92,7 +92,7 @@ bitcoin-pocx/
 - Cold Storage (Mining-Schlüssel getrennt vom Plot-Eigentum)
 - Multi-Party-Mining (gemeinsame Infrastruktur)
 
-**Architektur**: OP_RETURN-basiertes Design – keine speziellen UTXOs, Zuweisungen werden separat in der Chainstate-Datenbank verfolgt.
+**Architektur**: Reines OP_RETURN-Design – keine speziellen UTXOs, Zuweisungen werden separat in der Chainstate-Datenbank verfolgt.
 
 **Details**: [Kapitel 4: Forging-Zuweisungen](4-forging-assignments.md)
 
@@ -155,8 +155,8 @@ bitcoin-pocx/
 | **Energieverbrauch** | Hoch (kontinuierliches Hashen) | Niedrig (nur Festplatten-I/O) |
 | **Mining-Prozess** | Finde Nonce mit Hash < Ziel | Finde Nonce mit Deadline < verstrichene Zeit |
 | **Schwierigkeit** | `bits`-Feld, alle 2016 Blöcke angepasst | `base_target`-Feld, bei jedem Block angepasst |
-| **Blockzeit** | ~10 Minuten (Exponentialverteilung) | 120 Sekunden (time-gebended, reduzierte Varianz) |
-| **Subvention** | 50 BTC → 25 → 12,5 → ... | 10 BTC → 5 → 2,5 → ... |
+| **Blockzeit** | ~10 Minuten (Exponentialverteilung) | 120 Sekunden (Time-Bended, reduzierte Varianz) |
+| **Subvention** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Hardware** | ASICs (spezialisiert) | HDDs (Standardhardware) |
 | **Mining-Identität** | Anonym | Plot-Besitzer oder Delegierter |
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Details**: Siehe `bitcoin/doc/build-*.md` für plattformspezifische Build-Anleitungen
 
 ### 2. Node ausführen
 
@@ -285,7 +285,7 @@ Basiert auf POC2-Format (Burstcoin) mit Erweiterungen:
 
 ### Zuweisungssicherheit
 
-- OP_RETURN-basiertes Design (keine UTXO-Manipulation)
+- Reines OP_RETURN-Design (keine UTXO-Manipulation)
 - Transaktionssignatur beweist Plot-Eigentum
 - Aktivierungsverzögerungen verhindern schnelle Zustandsmanipulation
 - Reorg-sichere Undo-Daten für alle Zustandsänderungen

@@ -3,7 +3,7 @@
 **Верзија**: 1.0
 **Основа Bitcoin Core**: v31.3
 **Статус**: Главна мрежа активна (од 3. маја 2026)
-**Последње ажурирање**: 2025-12-25
+**Последње ажурирање**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@
 → Прочитајте сва поглавља редом
 → Упоредите са имплементационим датотекама које се помињу
 → Прегледајте структуру директоријума `src/pocx/`
-→ Направите издања са [GUIX](../bitcoin/contrib/guix/README.md)
+→ Направите издања са [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -114,7 +114,7 @@
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Конфигуришите
 cmake -B build
 
 # Компајлирајте
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Издања
 
-За репродуцибилне бинарне датотеке издања, користите GUIX систем за компајлирање: Погледајте [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+За репродуцибилне бинарне датотеке издања, користите GUIX систем за компајлирање: Погледајте [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

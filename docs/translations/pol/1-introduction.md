@@ -1,4 +1,4 @@
-[Spis treści](index.md) | [Dalej: Format plot →](2-plot-format.md)
+[📘 Spis treści](index.md) | [Dalej: Format plot →](2-plot-format.md)
 
 ---
 
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Kompatybilność z upstream**: Regularna synchronizacja z aktualizacjami Bitcoin Core utrzymywana poprzez izolowane punkty integracji.
 
-**Natywna implementacja C++**: Skalarne algorytmy kryptograficzne (Shabal256, obliczanie scoop, kompresja) zintegrowane bezpośrednio w Bitcoin Core do walidacji konsensusu.
+**Natywna implementacja C++**: Algorytmy kryptograficzne zoptymalizowane pod SIMD (Shabal256 z AVX2/SSE2, obliczanie scoop, kompresja) zintegrowane bezpośrednio w Bitcoin Core do walidacji konsensusu.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Struktura bloku**: Pola specyficzne dla PoCX zastępują nonce PoW i bity trudności
   - Sygnatura generacji (deterministyczna entropia wydobycia)
   - Base target (odwrotność trudności)
-  - Dowód PoCX (ID konta, seed, nonce)
+  - Dowód PoCX (ID konta, seed, nonce, kompresja, jakość)
   - Sygnatura bloku (dowód własności plotu)
 
 - **Walidacja**: 5-etapowy potok walidacji od sprawdzenia nagłówka po połączenie bloku
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problem**: Tradycyjne czasy bloków PoC podlegają rozkładowi wykładniczemu, co prowadzi do długich bloków, gdy żaden górnik nie znajduje dobrego rozwiązania.
 
-**Rozwiązanie**: Transformacja rozkładu z wykładniczego do Weibulla (parametr kształtu k=3) przy użyciu pierwiastka sześciennego: `Y = skala × (X^(1/3))`.
+**Rozwiązanie**: Transformacja rozkładu z wykładniczego do Weibulla (parametr kształtu k=3) przy użyciu pierwiastka sześciennego: `Y = scale × (X^(1/3))`, gdzie `X = raw_quality / base_target`.
 
-**Efekt**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Efekt**: Skrajnie szybkie bloki są opóźniane, a skrajnie wolne skracane, co zmniejsza wariancję przy zachowaniu średniego czasu bloku na poziomie 120 sekund.
 
 **Szczegóły**: [Rozdział 3: Konsensus i wydobycie](3-consensus-and-mining.md)
 
@@ -193,12 +193,12 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build (-DBUILD_GUI=ON is needed for bitcoin-qt)
+# Kompilacja (-DBUILD_GUI=ON jest potrzebne dla bitcoin-qt)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Szczegóły**: Zobacz `bitcoin/doc/build-*.md`, aby poznać instrukcje kompilacji dla poszczególnych platform
 
 ### 2. Uruchom węzeł
 
@@ -323,4 +323,4 @@ Oparty na formacie POC2 (Burstcoin) z ulepszeniami:
 
 ---
 
-[Spis treści](index.md) | [Dalej: Format plot →](2-plot-format.md)
+[📘 Spis treści](index.md) | [Dalej: Format plot →](2-plot-format.md)

@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **अपस्ट्रीम संगतता**: पृथक एकीकरण बिंदुओं के माध्यम से Bitcoin Core अपडेट के साथ नियमित सिंक बनाए रखा गया।
 
-**नेटिव C++ कार्यान्वयन**: सहमति सत्यापन के लिए स्केलर क्रिप्टोग्राफिक एल्गोरिथम (Shabal256, scoop गणना, compression) सीधे Bitcoin Core में एकीकृत।
+**नेटिव C++ कार्यान्वयन**: सहमति सत्यापन के लिए SIMD-अनुकूलित क्रिप्टोग्राफिक एल्गोरिथम (AVX2/SSE2 के साथ Shabal256, scoop गणना, compression) सीधे Bitcoin Core में एकीकृत।
 
 ---
 
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **समस्या**: पारंपरिक PoC ब्लॉक समय घातांकीय वितरण का पालन करते हैं, जब कोई माइनर अच्छा समाधान नहीं पाता तो लंबे ब्लॉक होते हैं।
 
-**समाधान**: घन मूल का उपयोग करते हुए घातांकीय से Weibull (आकार k=3) में वितरण परिवर्तन: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`।
+**समाधान**: घन मूल का उपयोग करते हुए घातांकीय से Weibull (आकार k=3) में वितरण परिवर्तन: `Y = scale × (X^(1/3))` जहां `X = raw_quality / base_target`।
 
-**प्रभाव**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**प्रभाव**: अत्यधिक तेज़ ब्लॉक विलंबित होते हैं और अत्यधिक धीमे ब्लॉक छोटे किए जाते हैं, जिससे औसत ब्लॉक समय 120 सेकंड पर बनाए रखते हुए variance कम होता है।
 
 **विवरण**: [अध्याय 3: सहमति और माइनिंग](3-consensus-and-mining.md)
 
@@ -193,12 +193,12 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build (bitcoin-qt के लिए -DBUILD_GUI=ON आवश्यक है)
+# बिल्ड करें (bitcoin-qt के लिए -DBUILD_GUI=ON आवश्यक है)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**विवरण**: प्लेटफ़ॉर्म-विशिष्ट बिल्ड निर्देशों के लिए `bitcoin/doc/build-*.md` देखें
 
 ### 2. नोड चलाएं
 

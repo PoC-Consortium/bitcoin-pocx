@@ -21,15 +21,20 @@ Teljes referencia a Bitcoin-PoCX RPC parancsokhoz, beleértve a bányászati RPC
 
 ## Konfiguráció
 
-### Mining RPCs
+### Bányászati RPC-k
 
 A `get_mining_info` mindig elérhető, ha a fordítás `ENABLE_POCX=ON` beállítással történt; a `submit_nonce` ezen felül tárca-támogatással fordított buildet igényel (`ENABLE_WALLET`). Szabványos RPC hitelesítés szükséges. A bányászati RPC-ket a sor kapacitása korlátozza.
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**Implementáció**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## PoCX Bányászati RPC-k
 
 ### get_mining_info
 
 **Kategória**: bányászat
+
 **Tárca Szükséges**: Nem
 
 **Cél**: Visszaadja az aktuális bányászati paramétereket, amelyekre a külső bányászoknak szükségük van a plotfájlok átnézéséhez és a határidők számításához.
@@ -86,16 +91,16 @@ bitcoin-cli get_mining_info
 
 **Cél**: PoCX bányászati megoldás beküldése. Validálja a bizonyítékot, sorba állítja time-bended kovácsoláshoz, és automatikusan létrehozza a blokkot az ütemezett időben.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (pontosan 40 hex karakter = 20 bájt; cím nem fogadható el)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Paraméterek**:
+1. `block_hash` (string hex, kötelező) - Előző blokk hash
+2. `height` (numerikus, kötelező) - Blokk magasság
+3. `generation_signature` (string hex, kötelező) - Generációs aláírás (64 karakter)
+4. `base_target` (numerikus, kötelező) - Alap célérték ehhez a blokkhoz
+5. `account_id` (string hex, kötelező) - Account ID (pontosan 40 hex karakter = 20 bájt; cím nem fogadható el)
+6. `seed` (string hex, kötelező) - Plot seed (64 hex karakter = 32 bájt)
+7. `nonce` (numerikus, kötelező) - Bányászati nonce
+8. `compression` (numerikus, kötelező) - Használt tömörítési szint (1-6)
+9. `raw_quality` (numerikus, kötelező) - Nyers minőség a bizonyíték validációból
 10. `coinbase_outputs` (tömb, opcionális) - Pool kifizetési felosztás `[{"address": "...", "amount_sat": n}, ...]`; a maradék (a ki nem osztott jutalom plusz az összes díj) az effektív aláírónak megy. Elhagyva = egyetlen kimenet az effektív aláírónak
 
 **Visszatérési Értékek** (sikeres):
@@ -113,8 +118,10 @@ Nincs `accepted` mező. Elutasításkor az RPC **nem** ad vissza JSON objektumot
    - Account ID: pontosan 40 hex karakter
    - Seed: pontosan 64 hex karakter
 2. **Kontextus Validáció**:
+   - Blokk hash-nek egyeznie kell az aktuális csúccsal
    - Magasságnak egyeznie kell az aktuális csúcs + 1-gyel
    - Generációs aláírásnak egyeznie kell az aktuálissal
+   - Alap célértéknek egyeznie kell az aktuálissal
 3. **Tárca Ellenőrzés**:
    - Effektív aláíró meghatározása (aktív megbízások ellenőrzése)
    - Ellenőrzés, hogy a tárca rendelkezik-e privát kulccsal az effektív aláíróhoz
@@ -123,7 +130,7 @@ Nincs `accepted` mező. Elutasításkor az RPC **nem** ad vissza JSON objektumot
    - Nyers minőség számítása
 5. **Ütemező Beküldés**:
    - Nonce sorba állítása time-bended kovácsoláshoz
-   - Blokk automatikusan létrehozva a kovácsolási időben
+   - Blokk automatikusan létrehozva a forge_time időpontban
 
 **Hibakódok** (`JSONRPCError`-ként dobva):
 - `RPC_INVALID_PARAMETER`: Érvénytelen formátum (account_id, seed), magasság eltérés (`"Invalid height: expected X, got Y"`), a [minimum, cél] tartományon kívüli tömörítési szint vagy hibás formátumú `coinbase_outputs` bejegyzés
@@ -173,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategória**: bányászat
+
 **Tárca Szükséges**: Nem
 
 **Cél**: Kovácsolási megbízás állapot lekérdezése plot címhez. Csak olvasható, nincs szükség tárcára.
@@ -266,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategória**: tárca
+
 **Tárca Szükséges**: Igen (betöltve és feloldva kell legyen)
 
 **Cél**: Kovácsolási megbízás tranzakció létrehozása kovácsolási jogok delegálásához másik címre (pl. bányász pool).
@@ -299,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktiválás**:
 - Megbízás ASSIGNING-gá válik megerősítéskor
-- ACTIVE lesz `nForgingAssignmentDelay` blokk után
+- ASSIGNED lesz `nForgingAssignmentDelay` blokk után
 - Késleltetés megakadályozza a gyors újrahozzárendelést lánc elágazások során
 
 **Hibakódok**:
@@ -323,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategória**: tárca
+
 **Tárca Szükséges**: Igen (betöltve és feloldva kell legyen)
 
 **Cél**: Meglévő kovácsolási megbízás visszavonása, kovácsolási jogok visszaadása a plot tulajdonosnak.
@@ -385,8 +395,8 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ### getdifficulty
 
 **PoCX Módosítások**:
-- **Számítás**: `referencia_alap_célérték / aktuális_alap_célérték`
-- **Referencia**: 1 TiB hálózati kapacitás (alap_célérték = 36650387592)
+- **Számítás**: `reference_base_target / current_base_target`
+- **Referencia**: 1 TiB hálózati kapacitás (base_target = 36650387592)
 - **Értelmezés**: Becsült hálózati tárolókapacitás TiB-ben
   - Példa: `1.0` = ~1 TiB
   - Példa: `1024.0` = ~1 PiB
@@ -410,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numerikus) - PoCX nehézség alap célérték
 - `generation_signature` (string hex) - Generációs aláírás
 - `pocx_proof` (objektum):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (string) - Plot account bech32 címként
   - `seed` (string hex) - Plot seed (32 bájt)
   - `nonce` (numerikus) - Bányászati nonce
   - `compression` (numerikus) - Használt skálázási szint
@@ -424,7 +434,7 @@ bitcoin-cli getdifficulty
 
 **Példa**:
 ```bash
-bitcoin-cli getblockheader <blokkhash>
+bitcoin-cli getblockheader <blockhash>
 ```
 
 **Implementáció**: `src/rpc/blockchain.cpp`
@@ -437,8 +447,8 @@ bitcoin-cli getblockheader <blokkhash>
 
 **Példa**:
 ```bash
-bitcoin-cli getblock <blokkhash>
-bitcoin-cli getblock <blokkhash> 2  # bőbeszédű tx részletekkel
+bitcoin-cli getblock <blockhash>
+bitcoin-cli getblock <blockhash> 2  # bőbeszédű tx részletekkel
 ```
 
 **Implementáció**: `src/rpc/blockchain.cpp`
@@ -495,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numerikus) - Pool bányászathoz
 
 **PoCX Eltávolított Mezők**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Eltávolítva (helyette `base_target`)
 - `noncerange` - Eltávolítva (PoW-specifikus)
 - `bits` - Eltávolítva (PoW-specifikus)
 
@@ -526,10 +536,10 @@ A következő PoW-specifikus RPC-k **letiltottak** PoCX módban:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Állapot**: Rejtett parancsként elérhető (a `generatetoaddress`, `generatetodescriptor`, `generateblock` regteszten tesztelési célra működik; a `generate` csonk, amely mindig `RPC_METHOD_NOT_FOUND`-ot ad vissza, mint a Bitcoin Core-ban)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Megjegyzés**: Regtest PoCX módban ezek a parancsok menet közben keresnek érvényes PoCX bizonyítékokat
+- **Éles üzem**: Használjon külső plottert + bányászt + `submit_nonce`-t
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementáció**: `src/rpc/mining.cpp`
 
 ---
 
@@ -542,7 +552,7 @@ A következő PoW-specifikus RPC-k **letiltottak** PoCX módban:
 import requests
 import time
 
-RPC_URL = "http://felhasználó:jelszó@localhost:8332"
+RPC_URL = "http://user:pass@localhost:8332"
 
 def rpc_call(method, params=[]):
     payload = {
@@ -562,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Plotfájlok átnézése (külső implementáció)
@@ -581,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Megoldás elfogadva! Minőség: {result['raw_quality']}, "
-              f"Kovácsolási idő: {result['poc_time']}mp")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Elutasítva: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Várakozás a következő blokkra
     time.sleep(10)  # Lekérdezési intervallum
@@ -605,12 +615,12 @@ while True:
 **Megbízás Kezelés**:
 ```bash
 # Bányász létrehozza a megbízást (bányász tárcájából)
-bitcoin-cli create_assignment "pocx1qbányász_plot..." "pocx1qpool..."
+bitcoin-cli create_assignment "pocx1qminer_plot..." "pocx1qpool..."
 
 # Várakozás aktiválásra (30 blokk mainnet)
 
 # Pool ellenőrzi a megbízás állapotot
-bitcoin-cli get_assignment "pocx1qbányász_plot..."
+bitcoin-cli get_assignment "pocx1qminer_plot..."
 
 # Pool most már küldhet be nonce-okat ehhez a plothoz
 # (pool tárcának rendelkeznie kell pocx1qpool... privát kulccsal)
@@ -677,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Nincs elérhető privát kulcs az effektív aláíróhoz"
+  "message": "No private key available for effective signer"
 }
 ```
 **Megoldás**: Importálja a kulcsot a plot vagy kovácsolási címhez

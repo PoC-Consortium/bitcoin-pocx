@@ -64,7 +64,7 @@ if (poc_time > elapsed_time) {
 
 | Offset ceas | Poate sincroniza? | Poate mina? | Stare validare | Efect competitiv |
 |-------------|-------------------|-------------|----------------|------------------|
-| -30s întârziere | ❌ NU - Verificare viitor eșuează | N/A | **NOD MORT** | Nu poate participa |
+| -30s întârziere | ❌ NU - Verificare viitor eșuează | N/A | **NOD MORT** 💀 | Nu poate participa |
 | -14s întârziere | ✅ Da | ✅ Da | Forjare întârziată, trece validarea | Pierde cursele |
 | 0s perfect | ✅ Da | ✅ Da | Optim | Optim |
 | +14s rapiditate | ✅ Da | ✅ Da | Forjare devreme, trece validarea | Câștigă cursele ⚠️ |
@@ -74,7 +74,7 @@ if (poc_time > elapsed_time) {
 
 ### Integrarea Time Bending
 
-Algoritmul Time Bending (detaliat în [Capitolul 3](3-consensus-and-mining.md#calculul-time-bending)) transformă deadline-urile brute folosind rădăcina cubică:
+Algoritmul Time Bending (detaliat în [Capitolul 3](3-consensus-and-mining.md#pasul-7-calculul-time-bending)) transformă deadline-urile brute folosind rădăcina cubică:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -215,7 +215,7 @@ Timp 152s: Celelalte noduri validează ambele blocuri
 - Validarea se completează în milisecunde
 
 **Utilizare resurse:** Minimă
-- ~20 linii de logică de bază
+- Implementare compactă în `scheduler.cpp` și `defensive_forge.cpp`
 - Reutilizează infrastructura existentă de validare
 - Două achiziții scurte de mutex
 
@@ -381,7 +381,7 @@ Un nod **>15s în urmă** este catastrofal:
 - Forjare defensivă: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentație conexă**:
-- Algoritmul Time Bending: [Capitolul 3: Consens și minerit](3-consensus-and-mining.md#calculul-time-bending)
+- Algoritmul Time Bending: [Capitolul 3: Consens și minerit](3-consensus-and-mining.md#pasul-7-calculul-time-bending)
 - Validarea blocurilor: [Capitolul 3: Validarea blocurilor](3-consensus-and-mining.md#validarea-blocurilor)
 
 ---

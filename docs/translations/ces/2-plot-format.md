@@ -1,4 +1,4 @@
-[← Předchozí: Úvod](1-introduction.md) | [Obsah](index.md) | [Další: Konsenzus a těžba →](3-consensus-and-mining.md)
+[← Předchozí: Úvod](1-introduction.md) | [📘 Obsah](index.md) | [Další: Konsenzus a těžba →](3-consensus-and-mining.md)
 
 ---
 
@@ -80,24 +80,24 @@ Všechna metadata plotu jsou zakódována v názvu souboru pomocí tohoto přesn
    - Příklad: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 hex znaků)
-   - 32bajtová hodnota seed jako malá hex písmena
+   - 32bajtová hodnota seed jako velká hex písmena
    - **Novinka v PoCX**: Náhodný 32bajtový seed v názvu souboru nahrazuje po sobě jdoucí číslování nonce — zabraňuje překrývání plotů
    - Příklad: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
-3. **WARPS** (desetinné číslo)
+3. **WARPS** (dekadické číslo)
    - **NOVÁ jednotka velikosti v PoCX**: Nahrazuje velikost založenou na nonces z POC1/POC2
    - **Design odolný vůči XOR-transpose**: Každý warp = přesně 4096 nonces (velikost oddílu vyžadovaná pro transformaci odolnou vůči XOR-transpose)
    - **Velikost**: 1 warp = 1073741824 bajtů = 1 GiB (pohodlná jednotka)
    - Příklad: `1024` (1 TiB plot = 1024 warpů)
 
-4. **SCALING** (desetinné číslo s předponou X)
+4. **SCALING** (dekadické číslo s předponou X)
    - Úroveň škálování jako `X{úroveň}`
    - Vyšší hodnoty = více požadovaného proof-of-work
    - Příklad: `X4` (2^4 = 16× obtížnost POC2)
 
 ### Příklady názvů souborů
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -202,9 +202,9 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 | SIMD       | Šířka vektoru* | Nonces | Cykly zpracování na cache line |
 |------------|----------------|--------|---------------------------------|
-| SSE2/AVX   | 128bitů        | 4      | 4 cykly                         |
-| AVX2       | 256bitů        | 8      | 2 cykly                         |
-| AVX512     | 512bitů        | 16     | 1 cyklus                        |
+| SSE2/AVX   | 128 bitů       | 4      | 4 cykly                         |
+| AVX2       | 256 bitů       | 8      | 2 cykly                         |
+| AVX512     | 512 bitů       | 16     | 1 cyklus                        |
 
 \* Pro celočíselné operace
 
@@ -255,4 +255,4 @@ Formát PoCX reprezentuje současný stav techniky ve formátech plotů Proof of
 
 ---
 
-[← Předchozí: Úvod](1-introduction.md) | [Obsah](index.md) | [Další: Konsenzus a těžba →](3-consensus-and-mining.md)
+[← Předchozí: Úvod](1-introduction.md) | [📘 Obsah](index.md) | [Další: Konsenzus a těžba →](3-consensus-and-mining.md)

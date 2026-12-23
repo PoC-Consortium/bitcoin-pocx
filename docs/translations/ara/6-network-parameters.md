@@ -39,7 +39,7 @@
 
 ### رسالة التكوين
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+لكل شبكة رسالة تكوين خاصة بها. راجع `src/kernel/chainparams.cpp` للتفاصيل.
 
 ---
 
@@ -164,7 +164,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - المبررات: توقيت PoC يتطلب تحققاً شبه فوري
 - الكتل أكثر من 15 ثانية في المستقبل تُرفض
 
-**عتبة تحذير إزاحة الوقت**: `10` ثوانٍ
+**تحذير إزاحة الوقت**: `10` ثوانٍ
 - يُحذّر المشغّلين عندما تنحرف ساعة العقدة >10 ثوانٍ عن وقت الشبكة
 - لا إنفاذ، معلوماتي فقط
 
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # اختيار الشبكة
 #testnet=1
 #regtest=1
-
-# خادم تعدين PoCX (مطلوب للمُعدّنين الخارجيين)
 
 # إعدادات RPC
 server=1

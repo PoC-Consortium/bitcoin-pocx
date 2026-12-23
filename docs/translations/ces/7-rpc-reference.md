@@ -1,4 +1,4 @@
-[← Předchozí: Síťové parametry](6-network-parameters.md) | [Obsah](index.md) | [Další: Průvodce peněženkou →](8-wallet-guide.md)
+[← Předchozí: Síťové parametry](6-network-parameters.md) | [📘 Obsah](index.md) | [Další: Průvodce peněženkou →](8-wallet-guide.md)
 
 ---
 
@@ -34,6 +34,7 @@ Kompletní reference RPC příkazů Bitcoin-PoCX včetně těžebních RPC, spr�
 ### get_mining_info
 
 **Kategorie**: mining
+
 **Vyžaduje peněženku**: Ne
 
 **Účel**: Vrací aktuální těžební parametry potřebné pro externí těžaře ke skenování plot souborů a výpočtu deadlinů.
@@ -86,21 +87,20 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategorie**: mining
-**Vyžaduje těžební server**: Ano
 **Vyžaduje peněženku**: Ano (pro privátní klíče)
 
 **Účel**: Odeslat těžební řešení PoCX. Validuje důkaz, zařadí do fronty pro time-bended forging a automaticky vytvoří blok v naplánovaném čase.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (přesně 40 hex znaků = 20 bajtů; adresa není přijímána)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parametry**:
+1. `block_hash` (string hex, povinný) - Hash předchozího bloku
+2. `height` (číselný, povinný) - Výška bloku
+3. `generation_signature` (string hex, povinný) - Generační podpis (64 znaků)
+4. `base_target` (číselný, povinný) - Base target pro tento blok
+5. `account_id` (string hex, povinný) - Account ID (přesně 40 hex znaků = 20 bajtů; adresa není přijímána)
+6. `seed` (string hex, povinný) - Seed plotu (64 hex znaků = 32 bajtů)
+7. `nonce` (číselný, povinný) - Těžební nonce
+8. `compression` (číselný, povinný) - Použitá úroveň komprese (1-6)
+9. `raw_quality` (číselný, povinný) - Surová kvalita z validace důkazu
 10. `coinbase_outputs` (pole, volitelný) - Rozdělení výplaty poolu `[{"address": "...", "amount_sat": n}, ...]`; zbytek (nepřidělená odměna plus všechny poplatky) jde efektivnímu podpisujícímu. Vynecháno = jediný výstup efektivnímu podpisujícímu
 
 **Návratové hodnoty** (úspěch):
@@ -118,8 +118,10 @@ Pole `accepted` neexistuje. Při odmítnutí RPC **nevrací** JSON objekt — vy
    - Account ID: přesně 40 hex znaků
    - Seed: přesně 64 hex znaků
 2. **Validace kontextu**:
+   - Hash bloku musí odpovídat aktuálnímu tipu
    - Výška musí odpovídat aktuálnímu tipu + 1
    - Generační podpis musí odpovídat aktuálnímu
+   - Base target musí odpovídat aktuálnímu
 3. **Ověření peněženky**:
    - Určit efektivního podpisujícího (zkontrolovat aktivní přiřazení)
    - Ověřit, že peněženka má privátní klíč pro efektivního podpisujícího
@@ -178,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategorie**: mining
+
 **Vyžaduje peněženku**: Ne
 
 **Účel**: Dotaz na stav forging přiřazení pro adresu plotu. Pouze pro čtení, nevyžaduje peněženku.
@@ -271,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategorie**: wallet
+
 **Vyžaduje peněženku**: Ano (musí být načtena a odemčena)
 
 **Účel**: Vytvořit transakci forging přiřazení pro delegování práv na forging na jinou adresu (např. těžební pool).
@@ -304,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktivace**:
 - Přiřazení se stává ASSIGNING při potvrzení
-- Stává se ACTIVE po `nForgingAssignmentDelay` blocích
+- Stává se ASSIGNED po `nForgingAssignmentDelay` blocích
 - Zpoždění zabraňuje rychlému přeřazení během forků řetězce
 
 **Chybové kódy**:
@@ -328,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategorie**: wallet
+
 **Vyžaduje peněženku**: Ano (musí být načtena a odemčena)
 
 **Účel**: Revokovat existující forging přiřazení, vrátit práva na forging vlastníkovi plotu.
@@ -412,10 +417,10 @@ bitcoin-cli getdifficulty
 **Přidaná pole PoCX**:
 - `time_since_last_block` (číselný) - Sekundy od předchozího bloku (přidáno vedle mediantime)
 - `poc_time` (číselný) - Čas forgu s time-bending v sekundách
-- `base_target` (číselný) - PoCX difficulty base target
+- `base_target` (číselný) - Base target obtížnosti PoCX
 - `generation_signature` (string hex) - Generační podpis
 - `pocx_proof` (objekt):
-  - `account_id` (string hex) - ID účtu plotu (20 bajtů)
+  - `account_id` (string) - Účet plotu jako bech32 adresa
   - `seed` (string hex) - Seed plotu (32 bajtů)
   - `nonce` (číselný) - Těžební nonce
   - `compression` (číselný) - Použitá úroveň škálování
@@ -474,7 +479,7 @@ bitcoin-cli getblockchaininfo
 ### getchainstates
 
 **Přidaná pole PoCX** (pro každý chainstate):
-- `base_target` (číselný) - PoCX difficulty base target
+- `base_target` (číselný) - Base target obtížnosti PoCX
 - `generation_signature` (string hex) - Generační podpis PoCX
 
 **Odebraná pole PoCX**:
@@ -500,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (číselný) - Pro poolovou těžbu
 
 **Odebraná pole PoCX**:
-- `target` - Odebráno (specifické pro PoW)
+- `target` - Odebráno (nahrazeno `base_target`)
 - `noncerange` - Odebráno (specifické pro PoW)
 - `bits` - Odebráno (specifické pro PoW)
 
@@ -531,10 +536,10 @@ Následující PoW-specifická RPC jsou **zakázána** v režimu PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Stav**: Dostupné jako skryté příkazy (`generatetoaddress`, `generatetodescriptor`, `generateblock` funkční v regtestu pro testování; `generate` je stub, který vždy vrací `RPC_METHOD_NOT_FOUND`, stejně jako v Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Poznámka**: V režimu PoCX na regtestu tyto příkazy hledají platné PoCX důkazy za běhu
+- **Produkce**: Použijte externí plotter + miner + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementace**: `src/rpc/mining.cpp`
 
 ---
 
@@ -567,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Skenovat plot soubory (externí implementace)
@@ -586,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Řešení přijato! Kvalita: {result['raw_quality']}, "
-              f"Čas forgu: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Odmítnuto: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Čekat na další blok
     time.sleep(10)  # Interval dotazování
@@ -682,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Žádný privátní klíč dostupný pro efektivního podpisujícího"
+  "message": "No private key available for effective signer"
 }
 ```
 **Řešení**: Importovat klíč pro plot nebo forging adresu
@@ -720,4 +725,4 @@ Související kapitoly:
 
 ---
 
-[← Předchozí: Síťové parametry](6-network-parameters.md) | [Obsah](index.md) | [Další: Průvodce peněženkou →](8-wallet-guide.md)
+[← Předchozí: Síťové parametry](6-network-parameters.md) | [📘 Obsah](index.md) | [Další: Průvodce peněženkou →](8-wallet-guide.md)

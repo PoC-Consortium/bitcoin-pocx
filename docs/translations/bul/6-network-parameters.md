@@ -39,7 +39,7 @@
 
 ### Съобщение на генезис
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Всяка мрежа има собствено съобщение на генезис. Вижте `src/kernel/chainparams.cpp` за подробности.
 
 ---
 
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # Избор на мрежа
 #testnet=1
 #regtest=1
-
-# PoCX mining сървър (необходим за външни миньори)
 
 # RPC настройки
 server=1

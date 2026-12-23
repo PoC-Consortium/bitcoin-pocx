@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Tatizo**: Muda wa bloku wa PoC wa jadi unafuata usambazaji wa exponential, na kusababisha bloku ndefu wakati hakuna mchimbaji anayepata suluhisho zuri.
 
-**Suluhisho**: Ubadilishaji wa usambazaji kutoka exponential hadi Weibull (kipimo cha umbo k=3) kwa kutumia mzizi wa tatu: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**Suluhisho**: Ubadilishaji wa usambazaji kutoka exponential hadi Weibull (kipimo cha umbo k=3) kwa kutumia mzizi wa tatu: `Y = scale × (X^(1/3))` ambapo `X = raw_quality / base_target`.
 
-**Athari**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Athari**: Bloku za haraka mno zinacheleweshwa na bloku za polepole mno zinafupishwa, hivyo tofauti inapungua huku wastani wa muda wa bloku ukibaki sekunde 120.
 
 **Maelezo**: [Sura ya 3: Makubaliano na Uchimbaji](3-consensus-and-mining.md)
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Maelezo**: Tazama `bitcoin/doc/build-*.md` kwa maelekezo ya ujenzi mahususi kwa kila jukwaa
 
 ### 2. Endesha Nodi
 

@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Đồng thuận Tiết kiệm Năng lượng cho Bitcoin Core
 
-**Phiên bản**: 2.0 Bản nháp
-**Ngày**: Tháng 12 năm 2025
+**Phiên bản**: 2.1
+**Ngày**: Tháng 12 năm 2026
 **Tổ chức**: Proof of Capacity Consortium
 
 ---
@@ -97,7 +97,7 @@ Không giống PoW, gần như tất cả tính toán xảy ra trong quá trình
 Định dạng POC1 Burstcoin gốc thể hiện thiên lệch cấu trúc: các scoop chỉ số thấp rẻ hơn đáng kể để tính toán lại ngay lập tức so với các scoop chỉ số cao. Điều này giới thiệu đánh đổi thời gian-bộ nhớ không đồng đều, cho phép kẻ tấn công giảm yêu cầu lưu trữ cho các scoop đó và phá vỡ giả định rằng tất cả dữ liệu tính toán trước đều tốn kém như nhau.
 
 **Tấn công Nén XOR (POC2):**
-Trong POC2, kẻ tấn công có thể lấy bất kỳ tập 8192 nonce nào và phân vùng chúng thành hai khối 4096 nonce (A và B). Thay vì lưu cả hai khối, kẻ tấn công chỉ lưu cấu trúc được suy ra: `A XOR transpose(B)`, trong đó transpose hoán đổi chỉ số scoop và nonce - scoop S của nonce N trong khối B trở thành scoop N của nonce S.
+Trong POC2, kẻ tấn công có thể lấy bất kỳ tập 8192 nonce nào và phân vùng chúng thành hai khối 4096 nonce (A và B). Thay vì lưu cả hai khối, kẻ tấn công chỉ lưu cấu trúc được suy ra: `A ⊕ transpose(B)`, trong đó transpose hoán đổi chỉ số scoop và nonce - scoop S của nonce N trong khối B trở thành scoop N của nonce S.
 
 Trong quá trình đào, khi scoop S của nonce N được cần, kẻ tấn công tái tạo nó bằng cách:
 1. Đọc giá trị XOR đã lưu tại vị trí (S, N)
@@ -129,7 +129,7 @@ Nonce cuối cùng bao gồm 4096 scoop mỗi scoop 64 byte và tạo thành đ�
 
 ### 3.2 Bố cục Plot Căn chỉnh SIMD
 
-Để tối đa hóa throughput trên phần cứng hiện đại, PoCX tổ chức dữ liệu nonce trên đĩa để tạo điều kiện xử lý vector hóa. Thay vì lưu mỗi nonce tuần tự, PoCX căn chỉnh các word 4-byte tương ứng qua nhiều nonce liên tiếp. Điều này cho phép một lần lấy bộ nhớ đơn cung cấp dữ liệu cho tất cả các lane SIMD, giảm thiểu cache miss và loại bỏ overhead scatter-gather.
+Để tối đa hóa throughput trên phần cứng hiện đại, PoCX tổ chức dữ liệu nonce trên đĩa để tạo điều kiện xử lý vector hóa. Thay vì lưu mỗi nonce tuần tự, PoCX căn chỉnh các word 4-byte tương ứng qua nhiều nonce liên tiếp sao cho chúng nằm liền kề nhau. Điều này cho phép một lần lấy bộ nhớ đơn cung cấp dữ liệu cho tất cả các lane SIMD, giảm thiểu cache miss và loại bỏ overhead scatter-gather.
 
 ```
 Bố cục truyền thống:
@@ -233,9 +233,9 @@ Time Bending định hình lại phân phối bằng cách áp dụng biến đ�
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Where `scale = block_time / (block_time^(1/3) × Γ(4/3))` and `Γ(4/3) ≈ 0.893`. The Gamma normalization ensures the expected block time (120 seconds) is preserved while dramatically reducing variance.
+Trong đó `scale = block_time / (block_time^(1/3) × Γ(4/3))` và `Γ(4/3) ≈ 0.893`. Chuẩn hóa Gamma đảm bảo thời gian khối kỳ vọng (120 giây) được bảo toàn trong khi giảm mạnh variance. Các deadline ngắn được kéo dài, cải thiện lan truyền khối và an toàn mạng. Các deadline dài được nén lại, ngăn các giá trị ngoại lai làm chậm chuỗi.
 
-![Phân phối Thời gian Khối](blocktime_distributions.svg)
+![Phân phối Thời gian Khối](../../blocktime_distributions.svg)
 
 Time Bending duy trì nội dung thông tin của bằng chứng cơ sở. Nó không sửa đổi tính cạnh tranh giữa các thợ đào; nó chỉ tái phân bổ thời gian chờ để tạo ra khoảng khối mượt mà, dễ dự đoán hơn. Triển khai sử dụng số học dấu phẩy cố định (định dạng Q42) và số nguyên 256-bit để đảm bảo kết quả xác định trên tất cả nền tảng.
 
@@ -243,7 +243,7 @@ Time Bending duy trì nội dung thông tin của bằng chứng cơ sở. Nó k
 
 PoCX điều tiết sản xuất khối sử dụng base target, thước đo độ khó nghịch đảo. Thời gian khối kỳ vọng tỷ lệ với tỷ lệ `quality / base_target`, vì vậy tăng base target tăng tốc tạo khối trong khi giảm nó làm chậm chuỗi.
 
-Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
+Độ khó được điều chỉnh mỗi khối sử dụng cửa sổ cuộn 24 khối. Timespan thực tế được tính như một hiệu chỉnh lai: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, bù trừ cho ảnh hưởng của Time Bending lên thời gian khối quan sát được. Việc điều chỉnh thường xuyên này là cần thiết vì dung lượng lưu trữ có thể được thêm vào hoặc gỡ bỏ nhanh chóng - không giống hashpower của Bitcoin, vốn thay đổi chậm hơn.
 
 Việc điều chỉnh tuân theo hai ràng buộc hướng dẫn: **Dần dần** - timespan đo được bị giới hạn trong khoảng từ một nửa đến gấp đôi mục tiêu của nó, và thay đổi mỗi khối bị giới hạn (tối đa ±20%) để tránh dao động hoặc thao túng; **Gia cố** - base target không thể vượt quá giá trị genesis, ngăn mạng giảm độ khó dưới các giả định bảo mật ban đầu.
 
@@ -306,7 +306,7 @@ Lịch trình phù hợp với các động cơ kinh tế của mạng, đặc b
 | Epoch 4 | 60-124 | 15-30 | X5 | 32× POC2 |
 | Epoch 5 | 124+ | 31+ | X6 | 64× POC2 |
 
-Cột hệ số được biểu thị so với định dạng cơ sở **POC2** chưa được làm cứng. Vì định dạng X1 đã được làm cứng nhúng 2× công việc của POC2, cấp độ Xn bằng 2ⁿ × POC2 — tương đương 2^(n-1) × X1, khớp với định nghĩa theo từng cấp trong Mục 3.5.
+Cột hệ số được biểu thị so với định dạng cơ sở **POC2** chưa được gia cố. Vì định dạng X1 đã được gia cố nhúng 2× công việc của POC2, cấp độ Xn bằng 2ⁿ × POC2 — tương đương 2^(n-1) × X1, khớp với định nghĩa theo từng cấp trong Phần 3.5.
 
 Thợ đào có thể tùy chọn chuẩn bị plot vượt quá mức tối thiểu hiện tại một cấp độ, cho phép họ lên kế hoạch trước và tránh nâng cấp ngay lập tức khi mạng chuyển sang epoch tiếp theo. Bước tùy chọn này không mang lại lợi thế bổ sung về xác suất khối - nó chỉ cho phép chuyển đổi hoạt động mượt mà hơn.
 
@@ -322,7 +322,7 @@ PoCX tách các hoạt động quan trọng đồng thuận khỏi các tác v�
 
 Thợ đào tương tác với node thông qua tập hợp tối thiểu các lệnh RPC. RPC get_mining_info cung cấp chiều cao khối hiện tại, chữ ký sinh, base target, chất lượng mục tiêu, hash của đỉnh chuỗi hiện tại và phạm vi cấp độ mở rộng plot được chấp nhận. Sử dụng thông tin này, thợ đào tính các nonce ứng viên. RPC submit_nonce cho phép thợ đào gửi lời giải đề xuất, bao gồm định danh plot, chỉ số nonce, cấp độ mở rộng và tài khoản thợ đào. Node đánh giá submission và phản hồi với chất lượng tính toán và deadline time-bended nếu bằng chứng hợp lệ.
 
-### 7.2 Forging Scheduler
+### 7.2 Bộ lập lịch Forging (Forging Scheduler)
 
 Node duy trì forging scheduler, theo dõi các submission đến và chỉ giữ lời giải tốt nhất cho đỉnh chuỗi hiện tại. Các nonce đã gửi được xếp hàng với các bảo vệ tích hợp chống tràn submission hoặc tấn công từ chối dịch vụ. Scheduler chờ cho đến khi deadline tính toán hết hạn hoặc lời giải tốt hơn đến, tại thời điểm đó nó lắp ráp khối, ký sử dụng khóa forging hiệu quả và publish đến mạng.
 
@@ -456,7 +456,7 @@ Qua nhiều năm, một số dự án blockchain và đồng thuận đã khám 
 
 **Chia.** Chia triển khai Proof of Space and Time, kết hợp bằng chứng lưu trữ dựa trên đĩa với thành phần thời gian được thực thi qua Verifiable Delay Function (VDF). Thiết kế của nó giải quyết một số lo ngại về tái sử dụng bằng chứng và tạo thách thức mới, khác biệt với PoC cổ điển. PoCX không áp dụng mô hình bằng chứng neo thời gian đó; thay vào đó, nó duy trì đồng thuận dựa trên lưu trữ với khoảng dự đoán được, tối ưu hóa cho tương thích dài hạn với kinh tế UTXO và công cụ có nguồn gốc Bitcoin.
 
-**Spacemesh.** Spacemesh đề xuất lược đồ Proof-of-Space-Time (PoST) sử dụng topo mạng dựa trên DAG (mesh). Trong mô hình này, người tham gia phải định kỳ chứng minh lưu trữ được phân bổ vẫn nguyên vẹn theo thời gian, thay vì dựa vào một tập dữ liệu được tính toán trước đơn lẻ. PoCX, ngược lại, xác minh cam kết lưu trữ tại thời gian khối chỉ - với định dạng plot được gia cố và xác thực bằng chứng nghiêm ngặt - tránh overhead của bằng chứng lưu trữ liên tục đồng thời bảo toàn hiệu quả và phi tập trung hóa.
+**Spacemesh.** Spacemesh đề xuất lược đồ Proof-of-Space-Time (PoST) sử dụng topo mạng dựa trên DAG (mesh). Trong mô hình này, người tham gia phải định kỳ chứng minh lưu trữ được phân bổ vẫn nguyên vẹn theo thời gian, thay vì dựa vào một tập dữ liệu được tính toán trước đơn lẻ. PoCX, ngược lại, chỉ xác minh cam kết lưu trữ tại thời điểm khối - với định dạng plot được gia cố và xác thực bằng chứng nghiêm ngặt - tránh overhead của bằng chứng lưu trữ liên tục đồng thời bảo toàn hiệu quả và phi tập trung hóa.
 
 ---
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Lịch sử Thay đổi
+
+### Phiên bản 2.1 (Tháng 12 năm 2026)
+
+**Ràng buộc được nới lỏng: đích đến của coinbase.** Phiên bản 2.0 nêu rằng một khối hợp lệ phải trả coinbase của nó cho địa chỉ của người ký hiệu quả. Ràng buộc này đã được nới lỏng và không còn là quy tắc đồng thuận. Người ký hiệu quả vẫn phải ký khối, nhưng có thể quyết định phần thưởng đi đâu: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu quả, và một pool có thể chỉ định một phần chia thanh toán mà phần còn lại thuộc về người ký hiệu quả. Điều này cho phép pool trả trực tiếp cho các thành viên của mình ngay trong coinbase. Các Phần 4.6 và 5.3 được thay đổi tương ứng.
+
+**Các chỉnh sửa.** Các phát biểu sau đây đã được diễn đạt chính xác hơn để khớp với triển khai; bản thân giao thức không thay đổi:
+
+- Phần 4.2 và 4.3: chữ ký sinh được suy ra từ chữ ký sinh và tài khoản plot của khối trước, độc lập với mọi ủy quyền forging.
+- Phần 4.5: timespan đo được dùng cho điều chỉnh độ khó bị giới hạn trong khoảng từ một nửa đến gấp đôi mục tiêu của nó.
+- Phần 4.6 và 6: cấp độ mở rộng được chấp nhận là mức tối thiểu của mạng hoặc cao hơn mức đó một cấp.
+- Phần 5.1: một thu hồi chấm dứt quyền của khóa forging một khi độ trễ thu hồi đã trôi qua, không phải ngay lập tức; một ủy quyền có thể bị thu hồi một khi nó đã hoạt động.
+- Phần 7.1: `get_mining_info` báo cáo chất lượng mục tiêu và hash của đỉnh chuỗi hiện tại; `submit_nonce` trả về chất lượng đã tính và deadline time-bended.
+- Phần 7.2: scheduler giữ lời giải tốt nhất cho đỉnh chuỗi hiện tại.
+- Phần 8.3: cảnh báo đồng hồ so sánh đồng hồ cục bộ với trung vị đồng hồ của các peer và chỉ mang tính tham khảo.
+
+### Phiên bản 2.0 (Tháng 12 năm 2025)
+
+Công bố lần đầu, dưới dạng bản nháp. Trạng thái mainnet được bổ sung sau khi ra mắt vào ngày 3 tháng 5 năm 2026.
 
 ---
 

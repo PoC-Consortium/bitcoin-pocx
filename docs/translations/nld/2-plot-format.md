@@ -1,4 +1,4 @@
-[Vorige: Inleiding](1-introduction.md) | [Inhoudsopgave](index.md) | [Volgende: Consensus en mining](3-consensus-and-mining.md)
+[← Vorige: Inleiding](1-introduction.md) | [📘 Inhoudsopgave](index.md) | [Volgende: Consensus en mining →](3-consensus-and-mining.md)
 
 ---
 
@@ -8,7 +8,7 @@ Dit document beschrijft het PoCX-plotformaat, een verbeterde versie van het POC2
 
 ## Formaatoverzicht
 
-PoCX-plotbestanden bevatten vooraf berekende Shabal256-hashwaarden die zijn georganiseerd voor efficiente miningoperaties. In navolging van de PoC-traditie sinds POC1 zijn **alle metadata ingebed in de bestandsnaam** - er is geen bestandsheader.
+PoCX-plotbestanden bevatten vooraf berekende Shabal256-hashwaarden die zijn georganiseerd voor efficiënte miningoperaties. In navolging van de PoC-traditie sinds POC1 zijn **alle metadata ingebed in de bestandsnaam** - er is geen bestandsheader.
 
 ### Bestandsextensie
 - **Standaard**: `.pocx` (voltooide plots)
@@ -28,18 +28,18 @@ PoCX-plotbestanden bevatten vooraf berekende Shabal256-hashwaarden die zijn geor
    - Maakte misbruik van wiskundige eigenschappen om 50% opslagreductie te bereiken
    - **Impact**: Aanvallers konden minen met de helft van de vereiste opslag
 
-**Layout-optimalisatie**: Basis sequentiele scoop-layout voor HDD-efficientie
+**Layout-optimalisatie**: Basis sequentiële scoop-layout voor HDD-efficiëntie
 
 ### POC2-formaat (Burstcoin)
-- Gerepareerde PoW-distributiefout
-- XOR-transpose-kwetsbaarheid bleef ongepatcht
-- **Layout**: Behield sequentiele scoop-optimalisatie
+- ✅ **Gerepareerde PoW-distributiefout**
+- ❌ **XOR-transpose-kwetsbaarheid bleef ongepatcht**
+- **Layout**: Behield sequentiële scoop-optimalisatie
 
 ### PoCX-formaat (huidig)
-- Gerepareerde PoW-distributie (geerfd van POC2)
-- Gepatchte XOR-transpose-kwetsbaarheid (uniek voor PoCX)
-- Verbeterde SIMD/GPU-layout geoptimaliseerd voor parallelle verwerking en geheugencoalescentie
-- Schaalbare proof-of-work voorkomt tijd-geheugen-afwegingen naarmate rekenkracht groeit (PoW wordt alleen uitgevoerd bij het maken of upgraden van plotbestanden)
+- ✅ **Gerepareerde PoW-distributie** (geërfd van POC2)
+- ✅ **Gepatchte XOR-transpose-kwetsbaarheid** (uniek voor PoCX)
+- ✅ **Verbeterde SIMD/GPU-layout** geoptimaliseerd voor parallelle verwerking en geheugencoalescentie
+- ✅ **Schaalbare proof-of-work** voorkomt tijd-geheugen-afwegingen naarmate rekenkracht groeit (PoW wordt alleen uitgevoerd bij het maken of upgraden van plotbestanden)
 
 ## XOR-transpose-codering
 
@@ -80,7 +80,7 @@ Alle plotmetadata is gecodeerd in de bestandsnaam met dit exacte formaat:
    - Voorbeeld: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 hex-tekens)
-   - 32-byte seed-waarde als kleine letter-hex
+   - 32-byte seed-waarde als hoofdletter-hex
    - **Nieuw in PoCX**: Willekeurige 32-byte seed in bestandsnaam vervangt opeenvolgende nonce-nummering - voorkomt plotoverlapping
    - Voorbeeld: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -91,20 +91,20 @@ Alle plotmetadata is gecodeerd in de bestandsnaam met dit exacte formaat:
    - Voorbeeld: `1024` (1 TiB plot = 1024 warps)
 
 4. **SCALING** (X-voorvoegsel decimaal)
-   - Schaalniveau als `X{niveau}`
+   - Schaalniveau als `X{level}`
    - Hogere waarden = meer proof-of-work vereist
-   - Voorbeeld: `X4` (2^4 = 16x POC2-moeilijkheid)
+   - Voorbeeld: `X4` (2^4 = 16× POC2-moeilijkheid)
 
 ### Voorbeeldbestandsnamen
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
 
 ## Bestandslayout en gegevensstructuur
 
-### Hierarchische organisatie
+### Hiërarchische organisatie
 ```
 Plotbestand (GEEN HEADER)
 ├── Scoop 0
@@ -125,26 +125,26 @@ Plotbestand (GEEN HEADER)
 | Constante       | Grootte                 | Beschrijving                                    |
 | --------------- | ----------------------- | ----------------------------------------------- |
 | **HASH\_SIZE**  | 32 B                   | Enkele Shabal256-hash-uitvoer                   |
-| **SCOOP\_SIZE** | 64 B (2 x HASH\_SIZE)  | Hashpaar gelezen in een miningronde             |
-| **NUM\_SCOOPS** | 4096 (2^12)            | Scoops per nonce; een geselecteerd per ronde    |
+| **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Hashpaar gelezen in een miningronde             |
+| **NUM\_SCOOPS** | 4096 (2¹²)             | Scoops per nonce; een geselecteerd per ronde    |
 | **NONCE\_SIZE** | 262144 B (256 KiB)     | Alle scoops van een nonce (kleinste eenheid PoC1/PoC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Kleinste eenheid in PoCX                        |
 
 ### SIMD-geoptimaliseerde plotbestandslayout
 
-PoCX implementeert een SIMD-bewust nonce-toegangspatroon dat gevectoriseerde verwerking van meerdere nonces tegelijk mogelijk maakt. Het bouwt voort op concepten uit [POC2x16-optimalisatieonderzoek](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) om geheugendoorvoer en SIMD-efficientie te maximaliseren.
+PoCX implementeert een SIMD-bewust nonce-toegangspatroon dat gevectoriseerde verwerking van meerdere nonces tegelijk mogelijk maakt. Het bouwt voort op concepten uit [POC2×16-optimalisatieonderzoek](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) om geheugendoorvoer en SIMD-efficiëntie te maximaliseren.
 
 ---
 
-#### Traditionele sequentiele layout
+#### Traditionele sequentiële layout
 
-Sequentiele opslag van nonces:
+Sequentiële opslag van nonces:
 
 ```
 [Nonce 0: Scoop-gegevens] [Nonce 1: Scoop-gegevens] [Nonce 2: Scoop-gegevens] ...
 ```
 
-SIMD-inefficientie: Elke SIMD-lane heeft hetzelfde woord nodig over nonces:
+SIMD-inefficiëntie: Elke SIMD-lane heeft hetzelfde woord nodig over nonces:
 
 ```
 Woord 0 van Nonce 0 -> offset 0
@@ -189,11 +189,11 @@ Woord2: [N0][N1][N2][N3]...[N15]
 
 #### Voordelen van geheugentoegang
 
-- Een cacheregel levert alle SIMD-lanes.
+- Eén cacheregel levert alle SIMD-lanes.
 - Elimineert scatter-gather-operaties.
 - Vermindert cache-misses.
-- Volledig sequentiele geheugentoegang voor gevectoriseerde berekening.
-- GPU's profiteren ook van 16-nonce-uitlijning, wat cache-efficientie maximaliseert.
+- Volledig sequentiële geheugentoegang voor gevectoriseerde berekening.
+- GPU's profiteren ook van 16-nonce-uitlijning, wat cache-efficiëntie maximaliseert.
 
 ---
 
@@ -215,11 +215,11 @@ Woord2: [N0][N1][N2][N3]...[N15]
 
 ### Schaalniveaus
 - **X0**: Basisnonces zonder XOR-transpose-codering (theoretisch, niet gebruikt voor mining)
-- **X1**: XOR-transpose-basislijn - eerste verharde formaat (1x werk)
-- **X2**: 2x X1-werk (XOR over 2 warps)
-- **X3**: 4x X1-werk (XOR over 4 warps)
-- **...**
-- **Xn**: 2^(n-1) x X1-werk ingebed
+- **X1**: XOR-transpose-basislijn - eerste verharde formaat (1× werk)
+- **X2**: 2× X1-werk (XOR over 2 warps)
+- **X3**: 4× X1-werk (XOR over 4 warps)
+- **…**
+- **Xn**: 2^(n-1) × X1-werk ingebed
 
 ### Voordelen
 - **Aanpasbare PoW-moeilijkheid**: Verhoogt rekenvereisten om gelijke tred te houden met snellere hardware
@@ -237,21 +237,21 @@ Als alternatief kunt u uw huidige plots blijven gebruiken zonder te upgraden, ma
 
 | Functie | POC1 | POC2 | PoCX |
 |---------|------|------|------|
-| PoW-distributie | Gebrekkig | Gerepareerd | Gerepareerd |
-| XOR-transpose-weerstand | Kwetsbaar | Kwetsbaar | Gerepareerd |
-| SIMD-optimalisatie | Geen | Geen | Geavanceerd |
-| GPU-optimalisatie | Geen | Geen | Geoptimaliseerd |
-| Schaalbare Proof-of-Work | Geen | Geen | Ja |
-| Seed-ondersteuning | Geen | Geen | Ja |
+| PoW-distributie | ❌ Gebrekkig | ✅ Gerepareerd | ✅ Gerepareerd |
+| XOR-transpose-weerstand | ❌ Kwetsbaar | ❌ Kwetsbaar | ✅ Gerepareerd |
+| SIMD-optimalisatie | ❌ Geen | ❌ Geen | ✅ Geavanceerd |
+| GPU-optimalisatie | ❌ Geen | ❌ Geen | ✅ Geoptimaliseerd |
+| Schaalbare Proof-of-Work | ❌ Geen | ❌ Geen | ✅ Ja |
+| Seed-ondersteuning | ❌ Geen | ❌ Geen | ✅ Ja |
 
 Het PoCX-formaat vertegenwoordigt de huidige state-of-the-art in Proof of Capacity-plotformaten, waarbij alle bekende kwetsbaarheden worden aangepakt terwijl significante prestatieverbeteringen voor moderne hardware worden geboden.
 
 ## Referenties en verdere lectuur
 
 - **POC1/POC2-achtergrond**: [Burstcoin Mining Overview](https://www.burstcoin.community/burstcoin-mining/) - Uitgebreide handleiding voor traditionele Proof of Capacity-miningformaten
-- **POC2x16-onderzoek**: [CIP Announcement: POC2x16 - A new optimized plot format](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Origineel SIMD-optimalisatieonderzoek dat PoCX inspireerde
+- **POC2×16-onderzoek**: [CIP Announcement: POC2×16 - A new optimized plot format](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Origineel SIMD-optimalisatieonderzoek dat PoCX inspireerde
 - **Shabal-hashalgoritme**: [The Saphir Project: Shabal, a Submission to NIST's Cryptographic Hash Algorithm Competition](https://www.cs.rit.edu/~ark/20090927/Round2Candidates/Shabal.pdf) - Technische specificatie van het Shabal256-algoritme dat wordt gebruikt in PoC-mining
 
 ---
 
-[Vorige: Inleiding](1-introduction.md) | [Inhoudsopgave](index.md) | [Volgende: Consensus en mining](3-consensus-and-mining.md)
+[← Vorige: Inleiding](1-introduction.md) | [📘 Inhoudsopgave](index.md) | [Volgende: Consensus en mining →](3-consensus-and-mining.md)

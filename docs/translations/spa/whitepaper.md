@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Consenso energéticamente eficiente para Bitcoin Core
 
-**Versión**: 2.0 Borrador
-**Fecha**: Diciembre 2025
+**Versión**: 2.1
+**Fecha**: Diciembre 2026
 **Organización**: Proof of Capacity Consortium
 
 ---
@@ -83,7 +83,7 @@ La minería PoC consiste en un paso de graficado único y una rutina ligera por 
 
 **Pipeline de calidad:**
 - Calidad cruda: Hashear cada scoop con la firma de generación usando Shabal256Lite para obtener un valor de calidad de 64 bits (menor es mejor).
-- Plazo: Convertir la calidad en un plazo usando el objetivo base (un parámetro ajustado por dificultad que asegura que la red alcance su intervalo de bloque objetivo): `plazo = calidad / objetivo_base`
+- Plazo: Convertir la calidad en un plazo usando el objetivo base (un parámetro ajustado por dificultad que asegura que la red alcance su intervalo de bloque objetivo): `deadline = quality / base_target`
 - Plazo flexionado: Aplicar la transformación de flexión temporal para reducir la varianza mientras se preserva el tiempo de bloque esperado.
 
 **Forjado de bloque:**
@@ -97,7 +97,7 @@ A diferencia de PoW, casi toda la computación ocurre durante el graficado; la m
 El formato POC1 original de Burstcoin exhibía un sesgo estructural: los scoops de bajo índice eran significativamente más baratos de recomputar al vuelo que los de alto índice. Esto introdujo una compensación tiempo-memoria no uniforme, permitiendo a los atacantes reducir el almacenamiento requerido para esos scoops y rompiendo la suposición de que todos los datos precomputados eran igualmente costosos.
 
 **Ataque de compresión XOR (POC2):**
-En POC2, un atacante puede tomar cualquier conjunto de 8192 nonces y particionarlos en dos bloques de 4096 nonces (A y B). En lugar de almacenar ambos bloques, el atacante almacena solo una estructura derivada: `A ⊕ transponer(B)`, donde la transposición intercambia los índices de scoop y nonce; el scoop S del nonce N en el bloque B se convierte en el scoop N del nonce S.
+En POC2, un atacante puede tomar cualquier conjunto de 8192 nonces y particionarlos en dos bloques de 4096 nonces (A y B). En lugar de almacenar ambos bloques, el atacante almacena solo una estructura derivada: `A ⊕ transpose(B)`, donde la transposición intercambia los índices de scoop y nonce; el scoop S del nonce N en el bloque B se convierte en el scoop N del nonce S.
 
 Durante la minería, cuando se necesita el scoop S del nonce N, el atacante lo reconstruye:
 1. Leyendo el valor XOR almacenado en la posición (S, N)
@@ -123,7 +123,7 @@ Un nonce es una estructura de datos de 256 KiB derivada determinísticamente de 
 
 La construcción comienza combinando estas entradas y hasheándolas con Shabal256 para producir un hash inicial. Este hash sirve como punto de partida para un proceso de expansión iterativo: Shabal256 se aplica repetidamente, con cada paso dependiendo de los datos previamente generados, hasta que se llena el buffer completo de 256 KiB. Este proceso encadenado representa el trabajo computacional realizado durante el graficado.
 
-Un paso final de difusión hashea el buffer completado y aplica XOR del resultado a través de todos los bytes. Esto asegura que el buffer completo haya sido computado y que los mineros no puedan acortar el cálculo. Luego se aplica la reorganización POC2, intercambiando las mitades inferior y superior de cada scoop para garantizar que todos los scoops requieran esfuerzo computacional equivalente.
+Un paso final de difusión hashea el buffer completado y aplica XOR del resultado a través de todos los bytes. Esto asegura que el buffer completo haya sido computado y que los mineros no puedan acortar el cálculo. Luego se aplica la reorganización PoC2, intercambiando las mitades inferior y superior de cada scoop para garantizar que todos los scoops requieran esfuerzo computacional equivalente.
 
 El nonce final consiste en 4096 scoops de 64 bytes cada uno y forma la unidad fundamental usada en la minería.
 
@@ -189,7 +189,7 @@ El parámetro de semilla permite múltiples parcelas no superpuestas por direcci
 
 **Problema (POC2)**: Los mineros tenían que rastrear manualmente los rangos de nonce a través de los archivos de parcela para evitar superposición. Los nonces superpuestos desperdician almacenamiento sin aumentar el poder de minería.
 
-**Solución**: Cada par `(dirección, semilla)` define un espacio de claves independiente. Las parcelas con diferentes semillas nunca se superponen, independientemente de los rangos de nonce. Los mineros pueden crear parcelas libremente sin coordinación.
+**Solución**: Cada par `(address, seed)` (dirección, semilla) define un espacio de claves independiente. Las parcelas con diferentes semillas nunca se superponen, independientemente de los rangos de nonce. Los mineros pueden crear parcelas libremente sin coordinación.
 
 ---
 
@@ -231,19 +231,19 @@ La Prueba de Capacidad produce plazos distribuidos exponencialmente. Después de
 
 La flexión temporal reformula la distribución aplicando una transformación de raíz cúbica:
 
-`plazo_flexionado = escala × (calidad / objetivo_base)^(1/3)`
+`deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-El factor de escala preserva el tiempo de bloque esperado (120 segundos) mientras reduce dramáticamente la varianza. Los plazos cortos se expanden, mejorando la propagación de bloques y la seguridad de la red. Los plazos largos se comprimen, previniendo que los valores atípicos retrasen la cadena.
+Donde `scale = block_time / (block_time^(1/3) × Γ(4/3))` y `Γ(4/3) ≈ 0.893`. La normalización Gamma asegura que el tiempo de bloque esperado (120 segundos) se preserve mientras reduce dramáticamente la varianza. Los plazos cortos se expanden, mejorando la propagación de bloques y la seguridad de la red. Los plazos largos se comprimen, previniendo que los valores atípicos retrasen la cadena.
 
-![Distribuciones de tiempo de bloque](blocktime_distributions.svg)
+![Distribuciones de tiempo de bloque](../../blocktime_distributions.svg)
 
 La flexión temporal mantiene el contenido informacional de la prueba subyacente. No modifica la competitividad entre mineros; solo reasigna el tiempo de espera para producir intervalos de bloque más suaves y predecibles. La implementación usa aritmética de punto fijo (formato Q42) y enteros de 256 bits para asegurar resultados deterministas en todas las plataformas.
 
 ### 4.5 Ajuste de dificultad
 
-PoCX regula la producción de bloques usando el objetivo base, una medida de dificultad inversa. El tiempo de bloque esperado es proporcional a la relación `calidad / objetivo_base`, por lo que aumentar el objetivo base acelera la creación de bloques mientras que disminuirlo desacelera la cadena.
+PoCX regula la producción de bloques usando el objetivo base, una medida de dificultad inversa. El tiempo de bloque esperado es proporcional a la relación `quality / base_target`, por lo que aumentar el objetivo base acelera la creación de bloques mientras que disminuirlo desacelera la cadena.
 
-Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
+La dificultad se ajusta en cada bloque usando una ventana móvil de 24 bloques. El intervalo de tiempo real se calcula como una corrección híbrida: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, que compensa el efecto de la flexión temporal sobre los tiempos de bloque observados. Este ajuste frecuente es necesario porque la capacidad de almacenamiento puede añadirse o retirarse rápidamente, a diferencia del poder de hash de Bitcoin, que cambia más lentamente.
 
 El ajuste sigue dos restricciones guía: **Gradualidad**, el intervalo de tiempo medido se limita a entre la mitad y el doble de su objetivo, y los cambios por bloque están acotados (±20% máximo) para evitar oscilaciones o manipulación; **Endurecimiento**, el objetivo base no puede exceder su valor del génesis, previniendo que la red alguna vez baje la dificultad por debajo de las suposiciones de seguridad originales.
 
@@ -366,7 +366,7 @@ Los intentos de manipular la dificultad vía marcas de tiempo están acotados po
 
 Las compensaciones tiempo-memoria intentan reducir los requisitos de almacenamiento recomputando partes de la parcela bajo demanda. Los sistemas de Prueba de Capacidad anteriores eran vulnerables a tales ataques, más notablemente el fallo de desequilibrio de scoop de POC1 y el ataque de compresión XOR-transposición de POC2 (Sección 2.4). Ambos explotaban asimetrías en cuán costoso era regenerar ciertas porciones de datos de parcela, permitiendo a los adversarios recortar almacenamiento mientras pagaban solo una pequeña penalidad computacional. Además, los formatos de parcela alternativos a PoC2 sufren debilidades TMTO similares; un ejemplo prominente es Chia, cuyo formato de parcela puede reducirse arbitrariamente por un factor mayor que 4.
 
-PoCX elimina estas superficies de ataque completamente a través de su construcción de nonce y formato de warp. Dentro de cada nonce, el paso final de difusión hashea el buffer completamente computado y aplica XOR del resultado a través de todos los bytes, asegurando que cada parte del buffer dependa de cada otra parte y no pueda acortarse. Después, la reorganización POC2 intercambia las mitades inferior y superior de cada scoop, igualando el costo computacional de recuperar cualquier scoop.
+PoCX elimina estas superficies de ataque completamente a través de su construcción de nonce y formato de warp. Dentro de cada nonce, el paso final de difusión hashea el buffer completamente computado y aplica XOR del resultado a través de todos los bytes, asegurando que cada parte del buffer dependa de cada otra parte y no pueda acortarse. Después, la reorganización PoC2 intercambia las mitades inferior y superior de cada scoop, igualando el costo computacional de recuperar cualquier scoop.
 
 PoCX además elimina el ataque de compresión XOR-transposición de POC2 derivando su formato X1 endurecido, donde cada scoop es el XOR de una posición directa y una transpuesta a través de warps emparejados; esto entrelaza cada scoop con una fila completa y una columna completa de datos X0 subyacentes, haciendo que la reconstrucción requiera miles de nonces completos y por tanto eliminando la compensación tiempo-memoria asimétrica completamente.
 
@@ -483,6 +483,28 @@ Spacemesh. *Documentación del protocolo Spacemesh.* 2021.
 PoC Consortium. *Framework PoCX.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Integración Bitcoin-PoCX.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Historial de cambios
+
+### Versión 2.1 (diciembre de 2026)
+
+**Restricción relajada: destino del coinbase.** La versión 2.0 establecía que un bloque válido debía pagar su coinbase a la dirección del firmante efectivo. Esta restricción se ha relajado y ya no es una regla de consenso. El firmante efectivo sigue teniendo que firmar el bloque, pero puede decidir adónde va la recompensa: por defecto, el nodo forjador paga una única salida al firmante efectivo, y un pool puede especificar un reparto de pagos cuyo resto va al firmante efectivo. Esto permite que un pool pague a sus participantes directamente en el coinbase. Las Secciones 4.6 y 5.3 se han modificado en consecuencia.
+
+**Correcciones.** Las siguientes afirmaciones se han precisado para que coincidan con la implementación; el protocolo en sí no ha cambiado:
+
+- Secciones 4.2 y 4.3: la firma de generación se deriva de la firma de generación y la cuenta de parcela del bloque anterior, independientemente de cualquier asignación de forjado.
+- Sección 4.5: el intervalo de tiempo medido que se usa para el ajuste de dificultad se limita a entre la mitad y el doble de su objetivo.
+- Secciones 4.6 y 6: el nivel de escalado aceptado es el mínimo de la red o un nivel por encima de él.
+- Sección 5.1: una revocación pone fin a la autoridad de la clave de forjado una vez transcurrido el retardo de revocación, no de inmediato; una asignación puede revocarse una vez que está activa.
+- Sección 7.1: `get_mining_info` informa la calidad objetivo y el hash de la punta actual de la cadena; `submit_nonce` devuelve la calidad computada y el plazo con flexión temporal.
+- Sección 7.2: el programador conserva la mejor solución para la punta actual de la cadena.
+- Sección 8.3: la advertencia del reloj compara el reloj local con la mediana de los relojes de los pares y es meramente orientativa.
+
+### Versión 2.0 (diciembre de 2025)
+
+Publicación inicial, como borrador. El estado de mainnet se añadió tras el lanzamiento del 3 de mayo de 2026.
 
 ---
 

@@ -1,4 +1,4 @@
-[Sebelumnya: Referensi RPC](7-rpc-reference.md) | [Daftar Isi](index.md)
+[← Sebelumnya: Referensi RPC](7-rpc-reference.md) | [📘 Daftar Isi](index.md)
 
 ---
 
@@ -28,7 +28,7 @@ Panduan lengkap untuk dompet Qt Bitcoin-PoCX dan manajemen penugasan forging.
 Dompet Qt Bitcoin-PoCX (`bitcoin-qt`) menyediakan:
 - Fungsionalitas dompet Bitcoin Core standar (kirim, terima, manajemen transaksi)
 - **Manajer Penugasan Forging**: GUI untuk membuat/mencabut penugasan plot
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **Fitur Penambangan**: RPC penambangan dan penugasan forging selalu tersedia ketika dikompilasi dengan `ENABLE_POCX=ON`
 - **Riwayat Transaksi**: Tampilan transaksi penugasan dan pencabutan
 
 ### Memulai Dompet
@@ -38,7 +38,7 @@ Dompet Qt Bitcoin-PoCX (`bitcoin-qt`) menyediakan:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**Dengan RPC** (untuk miner eksternal):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Dompet Qt Bitcoin-PoCX (`bitcoin-qt`) menyediakan:
 ### Persyaratan Penambangan
 
 **Untuk Operasi Penambangan**:
-- Flag `` diperlukan
 - Dompet dengan alamat P2WPKH dan kunci privat
 - Plotter eksternal (`pocx_plotter`) untuk pembuatan plot
 - Miner eksternal (`pocx_miner`) untuk penambangan
@@ -75,7 +74,7 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Pengaturan GUI**: Pengaturan -> Opsi… -> Tampilan -> Unit untuk menampilkan jumlah (macOS: Preferensi)
+**Pengaturan GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,8 +82,8 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 
 ### Mengakses Dialog
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
-**Ukuran Jendela**: 600x450 piksel
+**Tab Toolbar**: Ikon penambangan di toolbar utama (terlihat ketika dikompilasi dengan `ENABLE_POCX=ON`)
+**Ukuran Jendela**: 600×450 piksel
 
 ### Mode Dialog
 
@@ -104,16 +103,16 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 - Alamat plot memiliki UTXO yang dikonfirmasi
 
 **Langkah-langkah**:
-1. Pilih mode "Buat Penugasan"
+1. Pilih mode "Create Assignment" (Buat Penugasan)
 2. Pilih alamat plot dari dropdown atau masukkan secara manual
 3. Masukkan alamat forging (pool atau delegasi)
-4. Klik "Kirim Penugasan" (tombol aktif ketika input valid)
+4. Klik "Send Assignment" (Kirim Penugasan; tombol aktif ketika input valid)
 5. Transaksi disiarkan segera
 6. Penugasan aktif setelah `nForgingAssignmentDelay` blok:
    - Mainnet/Testnet: 30 blok (~1 jam)
-   - Regtest: 4 blok (~8 menit pada jarak 120 detik)
+   - Regtest: 4 blok (~8 menit pada jarak 120s)
 
-**Biaya Transaksi**: Tetap pada 10x `minRelayFee` di GUI; RPC `create_assignment` / `revoke_assignment` menerima `fee_rate` opsional
+**Biaya Transaksi**: Tetap pada 10× `minRelayFee` di GUI; RPC `create_assignment` / `revoke_assignment` menerima `fee_rate` opsional
 
 **Struktur Transaksi**:
 - Input: UTXO dari alamat plot (membuktikan kepemilikan)
@@ -130,13 +129,13 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 - Alamat plot memiliki UTXO yang dikonfirmasi
 
 **Langkah-langkah**:
-1. Pilih mode "Cabut Penugasan"
+1. Pilih mode "Revoke Assignment" (Cabut Penugasan)
 2. Pilih alamat plot
-3. Klik "Kirim Pencabutan"
+3. Klik "Send Revocation" (Kirim Pencabutan)
 4. Transaksi disiarkan segera
 5. Pencabutan efektif setelah `nForgingRevocationDelay` blok:
    - Mainnet/Testnet: 720 blok (~24 jam)
-   - Regtest: 8 blok (~16 menit pada jarak 120 detik)
+   - Regtest: 8 blok (~16 menit pada jarak 120s)
 
 **Efek**:
 - Alamat forging masih dapat melakukan forge selama periode penundaan
@@ -155,50 +154,50 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 **Persyaratan**: Dompet yang dimuat (hanya-baca, tidak memerlukan kunci privat atau pembukaan kunci). Tanpa dompet gunakan `bitcoin-cli get_assignment`.
 
 **Langkah-langkah**:
-1. Pilih mode "Periksa Status Penugasan"
+1. Pilih mode "Check Assignment Status" (Periksa Status Penugasan)
 2. Masukkan alamat plot
-3. Klik "Periksa Status"
+3. Klik "Check Status" (Periksa Status)
 4. Kotak status menampilkan status saat ini dengan detail
 
 **Indikator Status** (berkode warna):
 
 **Abu-abu - UNASSIGNED**
 ```
-UNASSIGNED - Tidak ada penugasan
+UNASSIGNED - No assignment exists
 ```
 
 **Oranye - ASSIGNING**
 ```
-ASSIGNING - Penugasan menunggu aktivasi
-Alamat Forging: pocx1qforger...
-Dibuat pada tinggi: 12000
-Aktif pada tinggi: 12030 (5 blok tersisa)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Hijau - ASSIGNED**
 ```
-ASSIGNED - Penugasan aktif
-Alamat Forging: pocx1qforger...
-Dibuat pada tinggi: 12000
-Diaktifkan pada tinggi: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Merah-Oranye - REVOKING**
 ```
-REVOKING - Pencabutan menunggu
-Alamat Forging: pocx1qforger... (masih aktif)
-Penugasan dibuat: 12000, diaktifkan: 12030
-Dicabut pada tinggi: 12300
-Pencabutan menjadi efektif pada: 13020 (50 blok tersisa)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Merah - REVOKED**
 ```
-REVOKED - Penugasan dicabut
-Sebelumnya ditugaskan ke: pocx1qforger...
-Penugasan dibuat: 12000, diaktifkan: 12030
-Dicabut pada tinggi: 12300
-Pencabutan efektif: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -207,7 +206,7 @@ Pencabutan efektif: 13020
 
 ### Tampilan Transaksi Penugasan
 
-**Tipe**: "Penugasan"
+**Tipe**: "Assignment" (Penugasan)
 **Ikon**: Ikon penambangan (sama dengan blok yang ditambang)
 
 **Kolom Alamat**: Alamat plot (alamat yang hak forging-nya ditugaskan)
@@ -218,13 +217,13 @@ Pencabutan efektif: 13020
 - ID Transaksi
 - Alamat plot penugasan
 - Alamat forging penugasan (diurai dari OP_RETURN)
-- Tinggi aktivasi penugasan ("Menunggu konfirmasi" sampai terkonfirmasi)
+- Tinggi aktivasi penugasan ("Pending confirmation" sampai terkonfirmasi)
 - Biaya transaksi
 - Timestamp
 
 ### Tampilan Transaksi Pencabutan
 
-**Tipe**: "Pencabutan"
+**Tipe**: "Revocation" (Pencabutan)
 **Ikon**: Ikon penambangan
 
 **Kolom Alamat**: Alamat plot
@@ -241,23 +240,23 @@ Pencabutan efektif: 13020
 ### Penyaringan Transaksi
 
 **Filter yang Tersedia**:
-- "Semua" (default, termasuk penugasan/pencabutan)
+- "All" (Semua; default, termasuk penugasan/pencabutan)
 - Rentang tanggal
 - Jumlah minimum
 - Cari berdasarkan alamat
 - Cari berdasarkan ID transaksi
 - Cari berdasarkan label (jika alamat diberi label)
 
-**Catatan**: Transaksi Penugasan/Pencabutan saat ini muncul di bawah filter "Semua". Filter tipe khusus belum diimplementasikan.
+**Catatan**: Transaksi Penugasan/Pencabutan saat ini muncul di bawah filter "All". Filter tipe khusus belum diimplementasikan.
 
 ### Pengurutan Transaksi
 
-**Urutan Pengurutan** (berdasarkan tipe):
-- Generated (tipe 0)
-- Received (tipe 1-3)
-- Assignment (tipe 4)
-- Revocation (tipe 5)
-- Sent (tipe 6+)
+**Urutan Pengurutan** (berdasarkan kunci pengurutan UI):
+- Terkirim (SendToAddress, SendToOther)
+- Diterima (RecvWithAddress, RecvFromOther)
+- Penugasan (PoCXAssignment)
+- Pencabutan (PoCXRevocation)
+- Lainnya / Dihasilkan
 
 ---
 
@@ -282,8 +281,8 @@ Pencabutan efektif: 13020
 **ComboBox Alamat Plot**:
 - Secara otomatis diisi dengan alamat penerimaan dompet
 - Menyaring alamat non-P2WPKH
-- Menampilkan format: "Label (alamat)" jika diberi label, jika tidak hanya alamat
-- Item pertama: "-- Masukkan alamat kustom --" untuk entri manual
+- Menampilkan format: "Label (address)" jika diberi label, jika tidak hanya alamat
+- Item pertama: "-- Enter custom address --" untuk entri manual
 
 **Entri Manual**:
 - Memvalidasi format ketika dimasukkan
@@ -294,11 +293,11 @@ Pencabutan efektif: 13020
 
 **Kesalahan Dialog**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "Format alamat tidak valid"
-- "Tidak ada koin tersedia di alamat plot. Tidak dapat membuktikan kepemilikan."
-- "Tidak dapat membuat transaksi dengan dompet hanya-pantau"
-- "Dompet tidak tersedia"
+- Alamat forging yang tidak valid menonaktifkan tombol Send secara diam-diam
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (dari RPC)
 
 ---
@@ -328,10 +327,10 @@ server=1
 
 1. **Hasilkan File Plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_byte> --nonces <jumlah>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Mulai Node** dengan server penambangan:
+2. **Mulai Node** dengan RPC diaktifkan:
    ```bash
    bitcoin-qt -server
    ```
@@ -343,7 +342,7 @@ server=1
 
 4. **Mulai Menambang**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/ke/plots
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Pantau**:
@@ -360,8 +359,8 @@ server=1
    - Buka Dialog Penugasan Forging
    - Pilih alamat plot
    - Masukkan alamat forging pool
-   - Klik "Kirim Penugasan"
-   - Tunggu penundaan aktivasi (30 blocks mainnet/testnet))
+   - Klik "Send Assignment"
+   - Tunggu penundaan aktivasi (30 blok mainnet/testnet)
 
 3. **Konfigurasi Miner**:
    - Arahkan ke endpoint **pool** (bukan node lokal)
@@ -387,7 +386,7 @@ server=1
 **Jadwal Hadiah**:
 - Awal: 10 BTCX per blok
 - Halving: Setiap 1050000 blok (~4 tahun)
-- Jadwal: 10 -> 5 -> 2.5 -> 1.25 -> ...
+- Jadwal: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -395,20 +394,20 @@ server=1
 
 ### Masalah Umum
 
-#### "Dompet tidak memiliki kunci privat untuk alamat plot"
+#### "Cannot create transactions with watch-only wallet"
 
-**Penyebab**: Dompet tidak memiliki alamat
+**Penyebab**: Dompet mengimpor alamat tanpa kunci privat
 **Solusi**:
 - Impor kunci privat via RPC `importdescriptors` (misalnya deskriptor `wpkh(<WIF>)`)
 - Atau gunakan alamat plot berbeda yang dimiliki dompet
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Cause**: Plot is not in UNASSIGNED or REVOKED state
-**Solution**:
-1. Revoke existing assignment
-2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
-3. Create new assignment
+**Penyebab**: Plot tidak dalam status UNASSIGNED atau REVOKED
+**Solusi**:
+1. Cabut penugasan yang ada
+2. Tunggu penundaan pencabutan (720 blok mainnet/testnet, 8 blok regtest)
+3. Buat penugasan baru
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
@@ -424,30 +423,20 @@ server=1
 - Tingkatkan parameter tingkat biaya
 - Tunggu mempool bersih
 
-#### "ASSIGNING - Penugasan menunggu aktivasi"
+#### "ASSIGNING - Assignment pending activation"
 
 **Penyebab**: Penundaan aktivasi belum berlalu
 **Solusi**:
 - Periksa status: blok tersisa hingga aktivasi
 - Tunggu periode penundaan selesai
 
-#### "Tidak ada koin tersedia di alamat plot"
+#### "No coins available at the plot address"
 
 **Penyebab**: Alamat plot tidak memiliki UTXO yang dikonfirmasi
 **Solusi**:
 1. Kirim dana ke alamat plot
 2. Tunggu 1 konfirmasi
 3. Coba lagi pembuatan penugasan
-
-#### "Tidak dapat membuat transaksi dengan dompet hanya-pantau"
-
-**Penyebab**: Dompet mengimpor alamat tanpa kunci privat
-**Solusi**: Impor kunci privat lengkap, bukan hanya alamat
-
-#### "Tab Penugasan Forging tidak terlihat"
-
-**Penyebab**: Node dimulai tanpa flag ``
-**Solusi**: Mulai ulang dengan `bitcoin-qt -server`
 
 ### Langkah Debug
 
@@ -510,8 +499,8 @@ server=1
 
 **Pentingnya**:
 - Konsensus PoCX memerlukan waktu yang akurat
-- Penyimpangan jam >10 detik memicu peringatan
-- Penyimpangan jam >15 detik mencegah penambangan
+- Penyimpangan jam >10s memicu peringatan
+- Penyimpangan jam >15s mencegah penambangan
 
 **Solusi**:
 - Jaga jam sistem tersinkronisasi dengan NTP
@@ -520,12 +509,12 @@ server=1
 
 ### Penundaan Penugasan
 
-**Penundaan Aktivasi** (30 blocks mainnet/testnet)):
+**Penundaan Aktivasi** (30 blok mainnet/testnet):
 - Mencegah penugasan ulang cepat selama fork rantai
 - Memungkinkan jaringan mencapai konsensus
 - Tidak dapat dilewati
 
-**Penundaan Pencabutan** (720 blocks mainnet/testnet)):
+**Penundaan Pencabutan** (720 blok mainnet/testnet):
 - Memberikan stabilitas untuk pool penambangan
 - Mencegah serangan "griefing" penugasan
 - Alamat forging tetap aktif selama penundaan
@@ -534,12 +523,12 @@ server=1
 
 **Aktifkan Enkripsi**:
 ```bash
-bitcoin-cli encryptwallet "frasa_sandi_anda"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Buka Kunci untuk Transaksi**:
 ```bash
-bitcoin-cli walletpassphrase "frasa_sandi_anda" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Praktik Terbaik**:
@@ -570,4 +559,4 @@ Bab terkait:
 
 ---
 
-[Sebelumnya: Referensi RPC](7-rpc-reference.md) | [Daftar Isi](index.md)
+[← Sebelumnya: Referensi RPC](7-rpc-reference.md) | [📘 Daftar Isi](index.md)

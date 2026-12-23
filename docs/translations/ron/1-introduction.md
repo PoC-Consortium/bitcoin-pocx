@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Compatibilitate cu upstream**: Sincronizarea regulată cu actualizările Bitcoin Core este menținută prin puncte de integrare izolate.
 
-**Implementare nativă C++**: Algoritmi criptografici scalari (Shabal256, calcul scoop, compresie) integrați direct în Bitcoin Core pentru validarea consensului.
+**Implementare nativă C++**: Algoritmi criptografici optimizați SIMD (Shabal256 cu AVX2/SSE2, calcul scoop, compresie) integrați direct în Bitcoin Core pentru validarea consensului.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Structura blocului**: Câmpuri specifice PoCX înlocuiesc nonce-ul PoW și biții de dificultate
   - Semnătura de generare (entropie deterministă pentru minerit)
   - Ținta de bază (inversul dificultății)
-  - Dovada PoCX (ID cont, seed, nonce)
+  - Dovada PoCX (ID cont, seed, nonce, compresie, calitate)
   - Semnătura blocului (demonstrează proprietatea plot-ului)
 
 - **Validare**: Pipeline de validare în 5 etape de la verificarea header-ului până la conectarea blocului
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problema**: Timpii blocurilor PoC tradiționale urmează o distribuție exponențială, ducând la blocuri lungi când niciun miner nu găsește o soluție bună.
 
-**Soluția**: Transformarea distribuției din exponențială în Weibull (parametru de formă k=3) folosind rădăcina cubică: `Y = scala × (X^(1/3))`.
+**Soluția**: Transformarea distribuției din exponențială în Weibull (parametru de formă k=3) folosind rădăcina cubică: `Y = scale × (X^(1/3))`, unde `X = raw_quality / base_target`.
 
-**Efectul**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Efectul**: Blocurile extrem de rapide sunt întârziate, iar cele extrem de lente sunt scurtate, reducând varianța și păstrând în același timp timpul mediu al blocului la 120 de secunde.
 
 **Detalii**: [Capitolul 3: Consens și minerit](3-consensus-and-mining.md)
 
@@ -156,7 +156,7 @@ bitcoin-pocx/
 | **Procesul de minerit** | Găsește nonce cu hash < țintă | Găsește nonce cu deadline < timp scurs |
 | **Dificultate** | Câmpul `bits`, ajustat la fiecare 2016 blocuri | Câmpul `base_target`, ajustat la fiecare bloc |
 | **Timp bloc** | ~10 minute (distribuție exponențială) | 120 secunde (time-bended, varianță redusă) |
-| **Subvenție** | 50 BTC → 25 → 12,5 → ... | 10 BTC → 5 → 2,5 → ... |
+| **Subvenție** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Hardware** | ASIC-uri (specializate) | HDD-uri (hardware de uz general) |
 | **Identitatea minerului** | Anonim | Proprietarul plot-ului sau delegat |
 
@@ -193,12 +193,12 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build (-DBUILD_GUI=ON este necesar pentru bitcoin-qt)
+# Compilare (-DBUILD_GUI=ON este necesar pentru bitcoin-qt)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detalii**: Consultați `bitcoin/doc/build-*.md` pentru instrucțiuni de compilare specifice fiecărei platforme
 
 ### 2. Rularea nodului
 

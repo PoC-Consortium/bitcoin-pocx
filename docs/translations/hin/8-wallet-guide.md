@@ -28,7 +28,7 @@ Bitcoin-PoCX Qt वॉलेट और forging assignment प्रबंधन 
 Bitcoin-PoCX Qt वॉलेट (`bitcoin-qt`) प्रदान करता है:
 - मानक Bitcoin Core वॉलेट कार्यक्षमता (भेजना, प्राप्त करना, लेनदेन प्रबंधन)
 - **Forging Assignment प्रबंधक**: Plot assignments बनाने/रद्द करने के लिए GUI
-- **माइनिंग सर्वर मोड**: `` फ्लैग माइनिंग-संबंधित सुविधाएँ सक्षम करता है
+- **माइनिंग सुविधाएँ**: `ENABLE_POCX=ON` के साथ कंपाइल करने पर माइनिंग RPCs और forging assignments हमेशा उपलब्ध रहते हैं
 - **लेनदेन इतिहास**: Assignment और revocation लेनदेन प्रदर्शन
 
 ### वॉलेट शुरू करना
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qt वॉलेट (`bitcoin-qt`) प्रदान करता �
 ./build/bin/bitcoin-qt
 ```
 
-**माइनिंग के साथ** (assignment संवाद सक्षम करता है):
+**RPC के साथ** (बाहरी miners के लिए):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Bitcoin-PoCX Qt वॉलेट (`bitcoin-qt`) प्रदान करता �
 ### माइनिंग आवश्यकताएँ
 
 **माइनिंग संचालन के लिए**:
-- `` फ्लैग आवश्यक
 - P2WPKH पतों और निजी कुंजियों वाला वॉलेट
 - Plot जनरेशन के लिए बाहरी plotter (`pocx_plotter`)
 - माइनिंग के लिए बाहरी miner (`pocx_miner`)
@@ -83,8 +82,7 @@ Bitcoin-PoCX **BTCX** मुद्रा इकाई का उपयोग क
 
 ### संवाद तक पहुँच
 
-**मेनू**: `Wallet → Forging Assignments`
-**टूलबार**: माइनिंग आइकन (केवल `` फ्लैग के साथ दिखाई देता है)
+**टूलबार टैब**: मुख्य टूलबार में माइनिंग आइकन (`ENABLE_POCX=ON` के साथ कंपाइल करने पर दिखाई देता है)
 **विंडो आकार**: 600×450 पिक्सेल
 
 ### संवाद मोड
@@ -165,20 +163,20 @@ Bitcoin-PoCX **BTCX** मुद्रा इकाई का उपयोग क
 
 **ग्रे - UNASSIGNED**
 ```
-UNASSIGNED - कोई assignment मौजूद नहीं
+UNASSIGNED - No assignment exists
 ```
 
 **नारंगी - ASSIGNING**
 ```
-ASSIGNING - Assignment सक्रियण लंबित
+ASSIGNING - Assignment pending activation
 Forging Address: pocx1qforger...
 Created at height: 12000
-Activates at height: 12030 (5 ब्लॉक शेष)
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **हरा - ASSIGNED**
 ```
-ASSIGNED - सक्रिय assignment
+ASSIGNED - Active assignment
 Forging Address: pocx1qforger...
 Created at height: 12000
 Activated at height: 12030
@@ -186,16 +184,16 @@ Activated at height: 12030
 
 **लाल-नारंगी - REVOKING**
 ```
-REVOKING - Revocation लंबित
-Forging Address: pocx1qforger... (अभी भी सक्रिय)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
 Assignment created: 12000, activated: 12030
 Revoked at height: 12300
-Revocation becomes effective at: 13020 (50 ब्लॉक शेष)
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **लाल - REVOKED**
 ```
-REVOKED - Assignment रद्द
+REVOKED - Assignment revoked
 Previously assigned to: pocx1qforger...
 Assignment created: 12000, activated: 12030
 Revoked at height: 12300
@@ -253,12 +251,12 @@ Revocation effective: 13020
 
 ### लेनदेन क्रमबद्धता
 
-**क्रम क्रम** (प्रकार द्वारा):
-- Generated (प्रकार 0)
-- Received (प्रकार 1-3)
-- Assignment (प्रकार 4)
-- Revocation (प्रकार 5)
-- Sent (प्रकार 6+)
+**क्रमबद्धता क्रम** (UI सॉर्ट कुंजी द्वारा):
+- भेजे गए (SendToAddress, SendToOther)
+- प्राप्त (RecvWithAddress, RecvFromOther)
+- Assignment (PoCXAssignment)
+- Revocation (PoCXRevocation)
+- अन्य / जनरेट किए गए
 
 ---
 
@@ -295,7 +293,7 @@ Revocation effective: 13020
 
 **संवाद त्रुटियाँ**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
+- अमान्य forging पता बिना किसी संदेश के Send बटन को अक्षम कर देता है
 - "Invalid address format"
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
@@ -332,7 +330,7 @@ server=1
    pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **माइनिंग सर्वर के साथ नोड शुरू करें**:
+2. **RPC सक्षम करके नोड शुरू करें**:
    ```bash
    bitcoin-qt -server
    ```
@@ -362,7 +360,7 @@ server=1
    - Plot पता चुनें
    - पूल का forging पता दर्ज करें
    - "Send Assignment" पर क्लिक करें
-   - सक्रियण विलंब की प्रतीक्षा करें (testnet पर 30 ब्लॉक)
+   - सक्रियण विलंब की प्रतीक्षा करें (mainnet/testnet पर 30 ब्लॉक)
 
 3. **Miner कॉन्फ़िगर करें**:
    - **पूल** endpoint पर इंगित करें (स्थानीय नोड नहीं)
@@ -396,20 +394,20 @@ server=1
 
 ### सामान्य समस्याएँ
 
-#### "Wallet does not have private key for plot address"
+#### "Cannot create transactions with watch-only wallet"
 
-**कारण**: वॉलेट पते का स्वामी नहीं है
+**कारण**: वॉलेट ने निजी कुंजी के बिना पता आयात किया
 **समाधान**:
 - `importdescriptors` RPC के माध्यम से निजी कुंजी आयात करें (जैसे `wpkh(<WIF>)` descriptor)
 - या वॉलेट के स्वामित्व वाला अन्य plot पता उपयोग करें
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Cause**: Plot is not in UNASSIGNED or REVOKED state
-**Solution**:
-1. Revoke existing assignment
-2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
-3. Create new assignment
+**कारण**: Plot UNASSIGNED या REVOKED स्थिति में नहीं है
+**समाधान**:
+1. मौजूदा assignment रद्द करें
+2. Revocation विलंब की प्रतीक्षा करें (mainnet/testnet पर 720 ब्लॉक, regtest पर 8 ब्लॉक)
+3. नया assignment बनाएँ
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
@@ -439,11 +437,6 @@ server=1
 1. Plot पते पर धन भेजें
 2. 1 पुष्टि की प्रतीक्षा करें
 3. Assignment निर्माण पुनः प्रयास करें
-
-#### "Cannot create transactions with watch-only wallet"
-
-**कारण**: वॉलेट ने निजी कुंजी के बिना पता आयात किया
-**समाधान**: पूर्ण निजी कुंजी आयात करें, केवल पता नहीं
 
 ### डीबग चरण
 
@@ -516,12 +509,12 @@ server=1
 
 ### Assignment विलंब
 
-**सक्रियण विलंब** (testnet पर 30 ब्लॉक):
+**सक्रियण विलंब** (mainnet/testnet पर 30 ब्लॉक):
 - चेन फोर्क के दौरान तेज़ पुनः-assignment रोकता है
 - नेटवर्क को सहमति तक पहुँचने देता है
 - बायपास नहीं किया जा सकता
 
-**Revocation विलंब** (testnet पर 720 ब्लॉक):
+**Revocation विलंब** (mainnet/testnet पर 720 ब्लॉक):
 - माइनिंग पूलों के लिए स्थिरता प्रदान करता है
 - Assignment "griefing" हमलों को रोकता है
 - विलंब के दौरान Forging पता सक्रिय रहता है

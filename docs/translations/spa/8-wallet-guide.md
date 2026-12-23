@@ -1,4 +1,4 @@
-[← Anterior: Referencia RPC](7-rpc-reference.md) | [Tabla de contenidos](index.md)
+[← Anterior: Referencia RPC](7-rpc-reference.md) | [📘 Tabla de contenidos](index.md)
 
 ---
 
@@ -28,7 +28,7 @@ Guía completa para la cartera Qt de Bitcoin-PoCX y gestión de asignaciones de 
 La cartera Qt de Bitcoin-PoCX (`bitcoin-qt`) proporciona:
 - Funcionalidad estándar de cartera de Bitcoin Core (enviar, recibir, gestión de transacciones)
 - **Gestor de asignaciones de forjado**: GUI para crear/revocar asignaciones de parcelas
-- **Start Node** with RPC enabled: La bandera `` habilita características relacionadas con minería
+- **Características de minería**: Los RPCs de minería y las asignaciones de forjado están siempre disponibles cuando se compila con `ENABLE_POCX=ON`
 - **Historial de transacciones**: Visualización de transacciones de asignación y revocación
 
 ### Iniciar la cartera
@@ -38,7 +38,7 @@ La cartera Qt de Bitcoin-PoCX (`bitcoin-qt`) proporciona:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**Con RPC** (para mineros externos):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ La cartera Qt de Bitcoin-PoCX (`bitcoin-qt`) proporciona:
 ### Requisitos de minería
 
 **Para operaciones de minería**:
-- Bandera `` requerida
 - Cartera con direcciones P2WPKH y claves privadas
 - Graficador externo (`pocx_plotter`) para generación de parcelas
 - Minero externo (`pocx_miner`) para minería
@@ -75,7 +74,7 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Configuración de GUI**: Configuración → Opciones… → Visualización → Unidad en la que mostrar las cantidades (macOS: Preferencias)
+**Configuración de GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,8 +82,7 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 
 ### Acceso al diálogo
 
-**Menú**: `Cartera → Asignaciones de forjado`
-**Barra de herramientas**: Icono de minería (visible solo con bandera ``)
+**Pestaña de la barra de herramientas**: Icono de minería en la barra de herramientas principal (visible cuando se compila con `ENABLE_POCX=ON`)
 **Tamaño de ventana**: 600×450 píxeles
 
 ### Modos del diálogo
@@ -105,10 +103,10 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 - La dirección de parcela tiene UTXOs confirmados
 
 **Pasos**:
-1. Seleccionar modo "Crear asignación"
+1. Seleccionar el modo "Create Assignment" (crear asignación)
 2. Elegir dirección de parcela del desplegable o ingresar manualmente
 3. Ingresar dirección de forjado (pool o delegado)
-4. Hacer clic en "Enviar asignación" (botón habilitado cuando las entradas son válidas)
+4. Hacer clic en "Send Assignment" (enviar asignación; botón habilitado cuando las entradas son válidas)
 5. La transacción se difunde inmediatamente
 6. La asignación se activa después de `nForgingAssignmentDelay` bloques:
    - Mainnet/Testnet: 30 bloques (~1 hora)
@@ -118,7 +116,7 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 
 **Estructura de transacción**:
 - Entrada: UTXO de la dirección de parcela (demuestra propiedad)
-- Salida OP_RETURN: marcador `POCX` + plot_address + forging_address (script de 46 bytes, carga de datos de 44 bytes)
+- Salida OP_RETURN (script de 46 bytes, carga de datos de 44 bytes): marcador `POCX` + plot_address + forging_address
 - Salida de cambio: Devuelto a la cartera
 
 #### Modo 2: Revocar asignación
@@ -131,9 +129,9 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 - La dirección de parcela tiene UTXOs confirmados
 
 **Pasos**:
-1. Seleccionar modo "Revocar asignación"
+1. Seleccionar el modo "Revoke Assignment" (revocar asignación)
 2. Elegir dirección de parcela
-3. Hacer clic en "Enviar revocación"
+3. Hacer clic en "Send Revocation" (enviar revocación)
 4. La transacción se difunde inmediatamente
 5. La revocación es efectiva después de `nForgingRevocationDelay` bloques:
    - Mainnet/Testnet: 720 bloques (~24 horas)
@@ -146,7 +144,7 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 
 **Estructura de transacción**:
 - Entrada: UTXO de la dirección de parcela (demuestra propiedad)
-- Salida OP_RETURN: marcador `XCOP` + plot_address (script de 26 bytes, carga de datos de 24 bytes)
+- Salida OP_RETURN (script de 26 bytes, carga de datos de 24 bytes): marcador `XCOP` + plot_address
 - Salida de cambio: Devuelto a la cartera
 
 #### Modo 3: Verificar estado de asignación
@@ -156,50 +154,50 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 **Requisitos**: Cartera cargada (solo lectura, no se necesitan claves privadas ni desbloqueo). Sin cartera, use `bitcoin-cli get_assignment`.
 
 **Pasos**:
-1. Seleccionar modo "Verificar estado de asignación"
+1. Seleccionar el modo "Check Assignment Status" (verificar estado de asignación)
 2. Ingresar dirección de parcela
-3. Hacer clic en "Verificar estado"
+3. Hacer clic en "Check Status" (verificar estado)
 4. El cuadro de estado muestra el estado actual con detalles
 
 **Indicadores de estado** (codificados por color):
 
 **Gris - UNASSIGNED**
 ```
-UNASSIGNED - No existe asignación
+UNASSIGNED - No assignment exists
 ```
 
 **Naranja - ASSIGNING**
 ```
-ASSIGNING - Asignación pendiente de activación
-Dirección de forjado: pocx1qforger...
-Creada en altura: 12000
-Se activa en altura: 12030 (5 bloques restantes)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Verde - ASSIGNED**
 ```
-ASSIGNED - Asignación activa
-Dirección de forjado: pocx1qforger...
-Creada en altura: 12000
-Activada en altura: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Rojo-naranja - REVOKING**
 ```
-REVOKING - Revocación pendiente
-Dirección de forjado: pocx1qforger... (aún activa)
-Asignación creada: 12000, activada: 12030
-Revocada en altura: 12300
-La revocación será efectiva en: 13020 (50 bloques restantes)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Rojo - REVOKED**
 ```
-REVOKED - Asignación revocada
-Previamente asignada a: pocx1qforger...
-Asignación creada: 12000, activada: 12030
-Revocada en altura: 12300
-Revocación efectiva: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -208,7 +206,7 @@ Revocación efectiva: 13020
 
 ### Visualización de transacción de asignación
 
-**Tipo**: "Asignación"
+**Tipo**: "Assignment"
 **Icono**: Icono de minería (igual que bloques minados)
 
 **Columna de dirección**: Dirección de parcela (dirección cuyos derechos de forjado se están asignando)
@@ -219,13 +217,13 @@ Revocación efectiva: 13020
 - ID de transacción
 - Dirección de parcela de la asignación
 - Dirección de forjado de la asignación (parseada del OP_RETURN)
-- Altura de activación de la asignación ("Pendiente de confirmación" hasta que se confirme)
+- Altura de activación de la asignación ("Pending confirmation" hasta que se confirme)
 - Comisión de transacción
 - Marca de tiempo
 
 ### Visualización de transacción de revocación
 
-**Tipo**: "Revocación"
+**Tipo**: "Revocation"
 **Icono**: Icono de minería
 
 **Columna de dirección**: Dirección de parcela
@@ -242,23 +240,23 @@ Revocación efectiva: 13020
 ### Filtrado de transacciones
 
 **Filtros disponibles**:
-- "Todo" (predeterminado, incluye asignaciones/revocaciones)
+- "All" (predeterminado, incluye asignaciones/revocaciones)
 - Rango de fechas
 - Cantidad mínima
 - Búsqueda por dirección
 - Búsqueda por ID de transacción
 - Búsqueda por etiqueta (si la dirección está etiquetada)
 
-**Nota**: Las transacciones de asignación/revocación actualmente aparecen bajo el filtro "Todo". El filtro de tipo dedicado aún no está implementado.
+**Nota**: Las transacciones de asignación/revocación actualmente aparecen bajo el filtro "All". El filtro de tipo dedicado aún no está implementado.
 
 ### Ordenamiento de transacciones
 
-**Orden de clasificación** (por tipo):
-- Generado (tipo 0)
-- Recibido (tipo 1-3)
-- Asignación (tipo 4)
-- Revocación (tipo 5)
-- Enviado (tipo 6+)
+**Orden de clasificación** (por clave de ordenación de la interfaz):
+- Enviado (SendToAddress, SendToOther)
+- Recibido (RecvWithAddress, RecvFromOther)
+- Asignación (PoCXAssignment)
+- Revocación (PoCXRevocation)
+- Otro / Generado
 
 ---
 
@@ -283,8 +281,8 @@ Revocación efectiva: 13020
 **ComboBox de dirección de parcela**:
 - Se rellena automáticamente con las direcciones de recepción de la cartera
 - Filtra direcciones que no son P2WPKH
-- Muestra formato: "Etiqueta (dirección)" si está etiquetada, sino solo la dirección
-- Primer elemento: "-- Ingresar dirección personalizada --" para entrada manual
+- Muestra formato: "Label (address)" (etiqueta y dirección) si está etiquetada, sino solo la dirección
+- Primer elemento: "-- Enter custom address --" (ingresar dirección personalizada) para entrada manual
 
 **Entrada manual**:
 - Valida formato al ingresar
@@ -295,11 +293,11 @@ Revocación efectiva: 13020
 
 **Errores del diálogo**:
 - "Plot address must be segwit v0 (bech32)"
-- "La dirección de forjado debe ser P2WPKH (bech32)"
-- "Formato de dirección inválido"
-- "No hay monedas disponibles en la dirección de parcela. No se puede demostrar propiedad."
-- "No se pueden crear transacciones con cartera de solo observación"
-- "Cartera no disponible"
+- Una dirección de forjado inválida deshabilita silenciosamente el botón Send
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (desde RPC)
 
 ---
@@ -329,10 +327,10 @@ server=1
 
 1. **Generar archivos de parcela**:
    ```bash
-   pocx_plotter --account <hash160_direccion_parcela> --seed <32_bytes> --nonces <cantidad>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Iniciar nodo** con servidor de minería:
+2. **Iniciar nodo** con RPC habilitado:
    ```bash
    bitcoin-qt -server
    ```
@@ -344,7 +342,7 @@ server=1
 
 4. **Iniciar minería**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /ruta/a/parcelas
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Monitorear**:
@@ -358,11 +356,11 @@ server=1
 1. **Generar archivos de parcela** (igual que minería en solitario)
 
 2. **Crear asignación de forjado**:
-   - Abrir diálogo de asignación de forjado
+   - Abrir el diálogo de asignación de forjado
    - Seleccionar dirección de parcela
    - Ingresar dirección de forjado del pool
-   - Hacer clic en "Enviar asignación"
-   - Esperar retardo de activación (30 bloques en testnet)
+   - Hacer clic en "Send Assignment"
+   - Esperar retardo de activación (30 bloques en mainnet/testnet)
 
 3. **Configurar minero**:
    - Apuntar al endpoint del **pool** (no al nodo local)
@@ -396,19 +394,19 @@ server=1
 
 ### Problemas comunes
 
-#### "La cartera no tiene clave privada para la dirección de parcela"
+#### "Cannot create transactions with watch-only wallet"
 
-**Causa**: La cartera no es propietaria de la dirección
+**Causa**: La cartera importó la dirección sin clave privada
 **Solución**:
 - Importar clave privada vía RPC `importdescriptors` (p. ej. un descriptor `wpkh(<WIF>)`)
 - O usar dirección de parcela diferente propiedad de la cartera
 
-#### "Ya existe asignación para esta parcela"
+#### "Cannot create assignment: plot is in ... state"
 
-**Causa**: La parcela ya está asignada a otra dirección
+**Causa**: La parcela no está en estado UNASSIGNED ni REVOKED
 **Solución**:
 1. Revocar asignación existente
-2. Esperar retardo de revocación (720 bloques en testnet)
+2. Esperar retardo de revocación (720 bloques en mainnet/testnet, 8 bloques en regtest)
 3. Crear nueva asignación
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -432,23 +430,13 @@ server=1
 - Verificar estado: bloques restantes hasta activación
 - Esperar a que se complete el período de retardo
 
-#### "No hay monedas disponibles en la dirección de parcela"
+#### "No coins available at the plot address"
 
 **Causa**: La dirección de parcela no tiene UTXOs confirmados
 **Solución**:
 1. Enviar fondos a la dirección de parcela
 2. Esperar 1 confirmación
 3. Reintentar creación de asignación
-
-#### "No se pueden crear transacciones con cartera de solo observación"
-
-**Causa**: La cartera importó la dirección sin clave privada
-**Solución**: Importar clave privada completa, no solo la dirección
-
-#### "Pestaña de asignación de forjado no visible"
-
-**Causa**: El nodo se inició sin la bandera ``
-**Solución**: Reiniciar con `bitcoin-qt -server`
 
 ### Pasos de depuración
 
@@ -521,26 +509,26 @@ server=1
 
 ### Retardos de asignación
 
-**Retardo de activación** (30 bloques en testnet):
+**Retardo de activación** (30 bloques en mainnet/testnet):
 - Previene reasignación rápida durante bifurcaciones de cadena
 - Permite que la red alcance consenso
 - No puede evitarse
 
-**Retardo de revocación** (720 bloques en testnet):
+**Retardo de revocación** (720 bloques en mainnet/testnet):
 - Proporciona estabilidad para pools de minería
-- Previene ataques de "cambio de asignación"
+- Previene ataques de "griefing" contra las asignaciones
 - La dirección de forjado permanece activa durante el retardo
 
 ### Encriptación de cartera
 
 **Habilitar encriptación**:
 ```bash
-bitcoin-cli encryptwallet "tu_frase_secreta"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Desbloquear para transacciones**:
 ```bash
-bitcoin-cli walletpassphrase "tu_frase_secreta" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Mejores prácticas**:
@@ -571,4 +559,4 @@ Capítulos relacionados:
 
 ---
 
-[← Anterior: Referencia RPC](7-rpc-reference.md) | [Tabla de contenidos](index.md)
+[← Anterior: Referencia RPC](7-rpc-reference.md) | [📘 Tabla de contenidos](index.md)

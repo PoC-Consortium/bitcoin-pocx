@@ -80,7 +80,7 @@ Toate metadatele plot-ului sunt codificate în numele fișierului folosind acest
    - Exemplu: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 caractere hexazecimale)
-   - Valoare seed de 32 de octeți ca hex minuscule
+   - Valoare seed de 32 de octeți ca hex majuscule
    - **Nou în PoCX**: Seed aleatoriu de 32 de octeți în numele fișierului înlocuiește numerotarea consecutivă a nonce-urilor - previne suprapunerile de plot-uri
    - Exemplu: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Toate metadatele plot-ului sunt codificate în numele fișierului folosind acest
 
 ### Exemple de nume de fișiere
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 

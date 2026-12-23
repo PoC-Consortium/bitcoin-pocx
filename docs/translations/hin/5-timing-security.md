@@ -74,7 +74,7 @@ if (poc_time > elapsed_time) {
 
 ### Time Bending एकीकरण
 
-Time Bending एल्गोरिथम ([अध्याय 3](3-consensus-and-mining.md#time-bending-calculation) में विस्तृत) घन मूल का उपयोग करके रॉ deadlines को बदलता है:
+Time Bending एल्गोरिथम ([अध्याय 3](3-consensus-and-mining.md#चरण-7-time-bending-गणना) में विस्तृत) घन मूल का उपयोग करके रॉ deadlines को बदलता है:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -215,7 +215,7 @@ Bitcoin-PoCX आपके नोड और नेटवर्क peers के �
 - सत्यापन मिलीसेकंड में पूरा होता है
 
 **संसाधन उपयोग:** न्यूनतम
-- ~20 पंक्तियां कोर लॉजिक
+- `scheduler.cpp` और `defensive_forge.cpp` में संक्षिप्त कार्यान्वयन
 - मौजूदा सत्यापन इंफ्रास्ट्रक्चर का पुन: उपयोग
 - दो संक्षिप्त mutex अधिग्रहण
 
@@ -381,8 +381,8 @@ Bitcoin-PoCX आपके नोड और नेटवर्क peers के �
 - डिफेंसिव फोर्जिंग: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **संबंधित दस्तावेज़ीकरण**:
-- Time Bending एल्गोरिथम: [अध्याय 3: सहमति और माइनिंग](3-consensus-and-mining.md#time-bending-calculation)
-- ब्लॉक सत्यापन: [अध्याय 3: ब्लॉक सत्यापन](3-consensus-and-mining.md#block-validation)
+- Time Bending एल्गोरिथम: [अध्याय 3: सहमति और माइनिंग](3-consensus-and-mining.md#चरण-7-time-bending-गणना)
+- ब्लॉक सत्यापन: [अध्याय 3: ब्लॉक सत्यापन](3-consensus-and-mining.md#ब्लॉक-सत्यापन)
 
 ---
 

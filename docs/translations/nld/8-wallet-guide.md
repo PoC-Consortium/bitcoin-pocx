@@ -1,4 +1,4 @@
-[Vorige: RPC-referentie](7-rpc-reference.md) | [Inhoudsopgave](index.md)
+[← Vorige: RPC-referentie](7-rpc-reference.md) | [📘 Inhoudsopgave](index.md)
 
 ---
 
@@ -27,8 +27,8 @@ Volledige handleiding voor Bitcoin-PoCX Qt-wallet en forging-toewijzingsbeheer.
 
 De Bitcoin-PoCX Qt-wallet (`bitcoin-qt`) biedt:
 - Standaard Bitcoin Core-walletfunctionaliteit (verzenden, ontvangen, transactiebeheer)
-- **Forging-toewijzingsmanager**: GUI voor creeren/intrekken van plottoewijzingen
-- **Miningservermodus**: ``-vlag schakelt mininggerelateerde functies in
+- **Forging-toewijzingsmanager**: GUI voor creëren/intrekken van plottoewijzingen
+- **Miningfuncties**: Mining-RPC's en forging-toewijzingen zijn altijd beschikbaar wanneer gecompileerd met `ENABLE_POCX=ON`
 - **Transactiegeschiedenis**: Toewijzings- en intrekkingstransactieweergave
 
 ### De wallet starten
@@ -38,7 +38,7 @@ De Bitcoin-PoCX Qt-wallet (`bitcoin-qt`) biedt:
 ./build/bin/bitcoin-qt
 ```
 
-**Met mining** (schakelt toewijzingsdialoog in):
+**Met RPC** (voor externe miners):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,13 +51,12 @@ De Bitcoin-PoCX Qt-wallet (`bitcoin-qt`) biedt:
 ### Miningvereisten
 
 **Voor miningoperaties**:
-- ``-vlag vereist
-- Wallet met P2WPKH-adressen en privesleutels
+- Wallet met P2WPKH-adressen en privésleutels
 - Externe plotter (`pocx_plotter`) voor plotgeneratie
 - Externe miner (`pocx_miner`) voor mining
 
 **Voor pool-mining**:
-- Creeer forging-toewijzing naar pooladres
+- Creëer forging-toewijzing naar pooladres
 - Wallet niet vereist op poolserver (pool beheert sleutels)
 
 ---
@@ -70,12 +69,12 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 
 | Eenheid | Satoshi's | Weergave |
 |---------|-----------|----------|
-| **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1.000,00000 mBTCX |
-| **uBTCX (bits)** | 100 | 1.000.000,00 bits |
+| **BTCX** | 100000000 | 1.00000000 BTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI-instellingen**: Instellingen > Opties… > Weergave > Eenheid waarin bedragen worden getoond (macOS: Voorkeuren)
+**GUI-instellingen**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,12 +82,12 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 
 ### Toegang tot de dialoog
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
-**Venstergrootte**: 600x450 pixels
+**Werkbalktab**: Miningpictogram in de hoofdwerkbalk (zichtbaar wanneer gecompileerd met `ENABLE_POCX=ON`)
+**Venstergrootte**: 600×450 pixels
 
 ### Dialoogmodi
 
-#### Modus 1: Toewijzing creeren
+#### Modus 1: Toewijzing creëren
 
 **Doel**: Delegeer forgingrechten aan pool of ander adres terwijl ploteigenaarschap behouden blijft.
 
@@ -98,22 +97,22 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 - Gedeelde infrastructuur (delegeren aan hot wallet)
 
 **Vereisten**:
-- Plotadres (P2WPKH bech32, moet privesleutel bezitten)
+- Plotadres (P2WPKH bech32, moet privésleutel bezitten)
 - Forgingadres (P2WPKH bech32, anders dan plotadres)
 - Wallet ontgrendeld (indien versleuteld)
 - Plotadres heeft bevestigde UTXO's
 
 **Stappen**:
-1. Selecteer "Toewijzing creeren"-modus
+1. Selecteer de modus "Create Assignment" (toewijzing creëren)
 2. Kies plotadres uit dropdown of voer handmatig in
 3. Voer forgingadres in (pool of gedelegeerde)
-4. Klik "Toewijzing verzenden" (knop ingeschakeld wanneer invoer geldig)
+4. Klik op "Send Assignment" (toewijzing verzenden; knop ingeschakeld wanneer invoer geldig)
 5. Transactie wordt onmiddellijk uitgezonden
 6. Toewijzing actief na `nForgingAssignmentDelay` blokken:
    - Mainnet/Testnet: 30 blokken (~1 uur)
    - Regtest: 4 blokken (~8 minuten bij 120s-interval)
 
-**Transactiekosten**: Vast op 10x `minRelayFee` in de GUI; de RPC's `create_assignment` / `revoke_assignment` accepteren een optionele `fee_rate`
+**Transactiekosten**: Vast op 10× `minRelayFee` in de GUI; de RPC's `create_assignment` / `revoke_assignment` accepteren een optionele `fee_rate`
 
 **Transactiestructuur**:
 - Invoer: UTXO van plotadres (bewijst eigenaarschap)
@@ -125,14 +124,14 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 **Doel**: Annuleer forging-toewijzing en retourneer rechten naar ploteigenaar.
 
 **Vereisten**:
-- Plotadres (moet privesleutel bezitten)
+- Plotadres (moet privésleutel bezitten)
 - Wallet ontgrendeld (indien versleuteld)
 - Plotadres heeft bevestigde UTXO's
 
 **Stappen**:
-1. Selecteer "Toewijzing intrekken"-modus
+1. Selecteer de modus "Revoke Assignment" (toewijzing intrekken)
 2. Kies plotadres
-3. Klik "Intrekking verzenden"
+3. Klik op "Send Revocation" (intrekking verzenden)
 4. Transactie wordt onmiddellijk uitgezonden
 5. Intrekking effectief na `nForgingRevocationDelay` blokken:
    - Mainnet/Testnet: 720 blokken (~24 uur)
@@ -152,53 +151,53 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 
 **Doel**: Vraag huidige toewijzingsstatus op voor elk plotadres.
 
-**Vereisten**: Geladen wallet (alleen-lezen, geen privesleutels of ontgrendeling nodig). Gebruik zonder wallet `bitcoin-cli get_assignment`.
+**Vereisten**: Geladen wallet (alleen-lezen, geen privésleutels of ontgrendeling nodig). Gebruik zonder wallet `bitcoin-cli get_assignment`.
 
 **Stappen**:
-1. Selecteer "Toewijzingsstatus controleren"-modus
+1. Selecteer de modus "Check Assignment Status" (toewijzingsstatus controleren)
 2. Voer plotadres in
-3. Klik "Status controleren"
+3. Klik op "Check Status" (status controleren)
 4. Statusvak toont huidige status met details
 
 **Statusindicatoren** (kleurgecodeerd):
 
 **Grijs - UNASSIGNED**
 ```
-UNASSIGNED - Geen toewijzing bestaat
+UNASSIGNED - No assignment exists
 ```
 
 **Oranje - ASSIGNING**
 ```
-ASSIGNING - Toewijzing wacht op activering
-Forgingadres: pocx1qforger...
-Gecreeerd op hoogte: 12000
-Activeert op hoogte: 12030 (5 blokken resterend)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Groen - ASSIGNED**
 ```
-ASSIGNED - Actieve toewijzing
-Forgingadres: pocx1qforger...
-Gecreeerd op hoogte: 12000
-Geactiveerd op hoogte: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Rood-oranje - REVOKING**
 ```
-REVOKING - Intrekking wachtend
-Forgingadres: pocx1qforger... (nog actief)
-Toewijzing gecreeerd: 12000, geactiveerd: 12030
-Ingetrokken op hoogte: 12300
-Intrekking wordt effectief op: 13020 (50 blokken resterend)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Rood - REVOKED**
 ```
-REVOKED - Toewijzing ingetrokken
-Eerder toegewezen aan: pocx1qforger...
-Toewijzing gecreeerd: 12000, geactiveerd: 12030
-Ingetrokken op hoogte: 12300
-Intrekking effectief: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -207,7 +206,7 @@ Intrekking effectief: 13020
 
 ### Toewijzingstransactieweergave
 
-**Type**: "Toewijzing"
+**Type**: "Assignment" (toewijzing)
 **Pictogram**: Miningpictogram (zelfde als geminde blokken)
 
 **Adreskolom**: Plotadres (adres waarvan forgingrechten worden toegewezen)
@@ -224,7 +223,7 @@ Intrekking effectief: 13020
 
 ### Intrekkingstransactieweergave
 
-**Type**: "Intrekking"
+**Type**: "Revocation" (intrekking)
 **Pictogram**: Miningpictogram
 
 **Adreskolom**: Plotadres
@@ -234,30 +233,30 @@ Intrekking effectief: 13020
 **Details** (wanneer aangeklikt):
 - Transactie-ID
 - Plotadres van intrekking
-- Intrekking effectieve hoogte
+- Effectieve hoogte van intrekking
 - Transactiekosten
 - Tijdstempel
 
 ### Transactiefiltering
 
 **Beschikbare filters**:
-- "Alle" (standaard, omvat toewijzingen/intrekkingen)
+- "All" (alle; standaard, omvat toewijzingen/intrekkingen)
 - Datumbereik
 - Minimumbedrag
 - Zoeken op adres
 - Zoeken op transactie-ID
 - Zoeken op label (indien adres gelabeld)
 
-**Opmerking**: Toewijzings-/intrekkingstransacties verschijnen momenteel onder "Alle"-filter. Toegewijde typefilter nog niet geimplementeerd.
+**Opmerking**: Toewijzings-/intrekkingstransacties verschijnen momenteel onder het filter "All". Een specifiek typefilter is nog niet geïmplementeerd.
 
 ### Transactiesortering
 
-**Sorteervolgorde** (per type):
-- Gegenereerd (type 0)
-- Ontvangen (type 1-3)
-- Toewijzing (type 4)
-- Intrekking (type 5)
-- Verzonden (type 6+)
+**Sorteervolgorde** (op UI-sorteersleutel):
+- Verzonden (SendToAddress, SendToOther)
+- Ontvangen (RecvWithAddress, RecvFromOther)
+- Toewijzing (PoCXAssignment)
+- Intrekking (PoCXRevocation)
+- Overig / Gegenereerd
 
 ---
 
@@ -282,8 +281,8 @@ Intrekking effectief: 13020
 **Plotadres ComboBox**:
 - Automatisch gevuld met ontvangstadressen van wallet
 - Filtert niet-P2WPKH-adressen eruit
-- Toont formaat: "Label (adres)" indien gelabeld, anders alleen adres
-- Eerste item: "-- Voer aangepast adres in --" voor handmatige invoer
+- Toont formaat: "Label (address)" indien gelabeld, anders alleen adres
+- Eerste item: "-- Enter custom address --" (aangepast adres invoeren) voor handmatige invoer
 
 **Handmatige invoer**:
 - Valideert formaat wanneer ingevoerd
@@ -294,11 +293,11 @@ Intrekking effectief: 13020
 
 **Dialoogfouten**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "Ongeldig adresformaat"
-- "Geen munten beschikbaar op het plotadres. Kan eigenaarschap niet bewijzen."
-- "Kan geen transacties creeren met alleen-lezen wallet"
-- "Wallet niet beschikbaar"
+- Een ongeldig forgingadres schakelt de verzendknop stilzwijgend uit
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (van RPC)
 
 ---
@@ -315,7 +314,7 @@ server=1
 
 **Walletvereisten**:
 - P2WPKH-adressen voor ploteigenaarschap
-- Privesleutels voor mining (of forgingadres bij gebruik van toewijzingen)
+- Privésleutels voor mining (of forgingadres bij gebruik van toewijzingen)
 - Bevestigde UTXO's voor transactiecreatie
 
 **Externe tools**:
@@ -328,9 +327,10 @@ server=1
 
 1. **Genereer plotbestanden**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <aantal>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
+2. **Start node** met RPC ingeschakeld:
    ```bash
    bitcoin-qt -server
    ```
@@ -342,7 +342,7 @@ server=1
 
 4. **Start mining**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /pad/naar/plots
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Monitor**:
@@ -355,19 +355,19 @@ server=1
 
 1. **Genereer plotbestanden** (zelfde als solo-mining)
 
-2. **Creeer forging-toewijzing**:
+2. **Creëer forging-toewijzing**:
    - Open forging-toewijzingsdialoog
    - Selecteer plotadres
    - Voer forgingadres van pool in
-   - Klik "Toewijzing verzenden"
-   - Wacht op activeringsvertraging (30 blocks mainnet/testnet))
+   - Klik op "Send Assignment"
+   - Wacht op activeringsvertraging (30 blokken mainnet/testnet)
 
 3. **Configureer miner**:
    - Wijs naar **pool**-eindpunt (niet lokale node)
    - Pool handelt `submit_nonce` naar keten af
 
 4. **Pool-operatie**:
-   - Pool-wallet heeft forgingadres privesleutels
+   - Pool-wallet heeft privésleutels van het forgingadres
    - Pool valideert indieningen van miners
    - Pool roept `submit_nonce` aan naar blockchain
    - Pool distribueert beloningen per poolbeleid
@@ -386,7 +386,7 @@ server=1
 **Beloningsschema**:
 - Initieel: 10 BTCX per blok
 - Halvering: Elke 1050000 blokken (~4 jaar)
-- Schema: 10 -> 5 -> 2,5 -> 1,25 -> ...
+- Schema: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -394,20 +394,20 @@ server=1
 
 ### Veelvoorkomende problemen
 
-#### "Wallet heeft geen privesleutel voor plotadres"
+#### "Cannot create transactions with watch-only wallet"
 
-**Oorzaak**: Wallet bezit het adres niet
+**Oorzaak**: Wallet heeft het adres geïmporteerd zonder privésleutel
 **Oplossing**:
-- Importeer privesleutel via `importdescriptors` RPC (bijv. een `wpkh(<WIF>)`-descriptor)
+- Importeer privésleutel via `importdescriptors` RPC (bijv. een `wpkh(<WIF>)`-descriptor)
 - Of gebruik ander plotadres dat wallet bezit
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Cause**: Plot is not in UNASSIGNED or REVOKED state
-**Solution**:
-1. Revoke existing assignment
-2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
-3. Create new assignment
+**Oorzaak**: Plot is niet in UNASSIGNED- of REVOKED-status
+**Oplossing**:
+1. Trek bestaande toewijzing in
+2. Wacht op intrekkingsvertraging (720 blokken mainnet/testnet, 8 blokken regtest)
+3. Creëer nieuwe toewijzing
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
@@ -420,8 +420,8 @@ server=1
 
 **Oorzaak**: Netwerkmempool-congestie of kosten te laag voor relay
 **Oplossing**:
-- Verhoog fee rate-parameter
-- Wacht op mempool-clearing
+- Verhoog de parameter voor het kostentarief
+- Wacht tot de mempool leger is
 
 #### "ASSIGNING - Assignment pending activation"
 
@@ -430,18 +430,13 @@ server=1
 - Controleer status: blokken resterend tot activering
 - Wacht tot vertragingsperiode voltooid is
 
-#### "Geen munten beschikbaar op het plotadres"
+#### "No coins available at the plot address"
 
 **Oorzaak**: Plotadres heeft geen bevestigde UTXO's
 **Oplossing**:
 1. Stuur fondsen naar plotadres
 2. Wacht op 1 bevestiging
 3. Probeer toewijzingscreatie opnieuw
-
-#### "Forging-toewijzingstab niet zichtbaar"
-
-**Oorzaak**: Node gestart zonder ``-vlag
-**Oplossing**: Herstart met `bitcoin-qt -server`
 
 ### Debug-stappen
 
@@ -479,9 +474,9 @@ server=1
 ### Plotadresbeveiliging
 
 **Sleutelbeheer**:
-- Sla plotadres privesleutels veilig op
+- Sla privésleutels van het plotadres veilig op
 - Toewijzingstransacties bewijzen eigenaarschap via handtekening
-- Alleen ploteigenaar kan toewijzingen creeren/intrekken
+- Alleen ploteigenaar kan toewijzingen creëren/intrekken
 
 **Back-up**:
 - Maak regelmatig back-up van wallet (`backupwallet`)
@@ -498,7 +493,7 @@ server=1
 **Gebruiksscenario's**:
 - **Hot wallet-delegatie**: Plotsleutel in cold storage, forgingsleutel in hot wallet voor mining
 - **Pool-mining**: Delegeer aan pool, behoud ploteigenaarschap
-- **Gedeelde infrastructuur**: Meerdere miners, een forgingadres
+- **Gedeelde infrastructuur**: Meerdere miners, één forgingadres
 
 ### Netwerktijdsynchronisatie
 
@@ -514,12 +509,12 @@ server=1
 
 ### Toewijzingsvertragingen
 
-**Activeringsvertraging** (30 blocks mainnet/testnet)):
+**Activeringsvertraging** (30 blokken mainnet/testnet):
 - Voorkomt snelle hertoewijzing tijdens ketenvorken
 - Staat netwerk toe consensus te bereiken
 - Kan niet worden omzeild
 
-**Intrekkingsvertraging** (720 blocks mainnet/testnet)):
+**Intrekkingsvertraging** (720 blokken mainnet/testnet):
 - Biedt stabiliteit voor miningpools
 - Voorkomt toewijzings-"griefing"-aanvallen
 - Forgingadres blijft actief tijdens vertraging
@@ -528,18 +523,18 @@ server=1
 
 **Versleuteling inschakelen**:
 ```bash
-bitcoin-cli encryptwallet "uw_wachtwoordzin"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Ontgrendelen voor transacties**:
 ```bash
-bitcoin-cli walletpassphrase "uw_wachtwoordzin" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Best practices**:
 - Gebruik sterke wachtwoordzin (20+ tekens)
 - Sla wachtwoordzin niet op in platte tekst
-- Vergrendel wallet na creeren van toewijzingen
+- Vergrendel wallet na creëren van toewijzingen
 
 ---
 
@@ -564,4 +559,4 @@ Gerelateerde hoofdstukken:
 
 ---
 
-[Vorige: RPC-referentie](7-rpc-reference.md) | [Inhoudsopgave](index.md)
+[← Vorige: RPC-referentie](7-rpc-reference.md) | [📘 Inhoudsopgave](index.md)

@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **アップストリーム互換性**: 分離された統合ポイントにより、Bitcoin Coreの更新との定期的な同期を維持。
 
-**ネイティブC++実装**: スカラー暗号アルゴリズム（Shabal256、スクープ計算、圧縮）がコンセンサス検証のためにBitcoin Coreに直接統合。
+**ネイティブC++実装**: SIMD最適化された暗号アルゴリズム（AVX2/SSE2対応のShabal256、スクープ計算、圧縮）がコンセンサス検証のためにBitcoin Coreに直接統合。
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **ブロック構造**: PoCX固有のフィールドがPoWのnonceとdifficulty bitsを置換
   - 生成署名（決定論的マイニングエントロピー）
   - ベースターゲット（難易度の逆数）
-  - PoCX証明（アカウントID、シード、ノンス）
+  - PoCX証明（アカウントID、シード、ノンス、圧縮、品質）
   - ブロック署名（プロット所有権の証明）
 
 - **検証**: ヘッダーチェックからブロック接続まで5段階の検証パイプライン
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **問題**: 従来のPoC ブロック時間は指数分布に従い、良い解を見つけるマイナーがいない場合に長いブロックが発生。
 
-**解決策**: 立方根を使用した指数分布からWeibull分布（形状 k=3）への変換: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`
+**解決策**: 立方根を使用した指数分布からWeibull分布（形状 k=3）への変換: `Y = scale × (X^(1/3))`、ここで `X = raw_quality / base_target`。
 
-**効果**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**効果**: 極端に速いブロックは遅らされ、極端に遅いブロックは短縮されるため、平均ブロック時間を120秒に保ちながら分散が減少します。
 
 **詳細**: [第3章: コンセンサスとマイニング](3-consensus-and-mining.md)
 
@@ -92,7 +92,7 @@ bitcoin-pocx/
 - コールドストレージ（マイニングキーをプロット所有権から分離）
 - マルチパーティマイニング（共有インフラストラクチャ）
 
-**アーキテクチャ**: OP_RETURN専用設計—特別なUTXOなし、割り当てはchainStateデータベースで個別に追跡。
+**アーキテクチャ**: OP_RETURN専用設計—特別なUTXOなし、割り当てはchainstateデータベースで個別に追跡。
 
 **詳細**: [第4章: フォージング割り当て](4-forging-assignments.md)
 
@@ -129,7 +129,7 @@ bitcoin-pocx/
 
 ### モジュラーアーキテクチャ
 
-- Bitcoin Coreインフラストラクチャとポックスコンセンサスのクリーンな分離
+- Bitcoin CoreインフラストラクチャとPoCXコンセンサスのクリーンな分離
 - PoCXコアフレームワークが暗号プリミティブを提供
 - Bitcoin Coreが検証フレームワーク、データベース、ネットワーキングを提供
 
@@ -184,7 +184,7 @@ bitcoin-pocx/
 
 ---
 
-## はじめに
+## 始め方
 
 ### 1. Bitcoin-PoCXのビルド
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**詳細**: プラットフォーム固有のビルド手順については`bitcoin/doc/build-*.md`を参照
 
 ### 2. ノードの実行
 

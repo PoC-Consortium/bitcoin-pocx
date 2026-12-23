@@ -39,7 +39,7 @@
 
 ### Genesis संदेश
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+प्रत्येक नेटवर्क का अपना genesis संदेश है। विवरण के लिए `src/kernel/chainparams.cpp` देखें।
 
 ---
 
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # नेटवर्क चयन
 #testnet=1
 #regtest=1
-
-# PoCX माइनिंग सर्वर (बाहरी माइनर्स के लिए आवश्यक)
 
 # RPC सेटिंग्स
 server=1

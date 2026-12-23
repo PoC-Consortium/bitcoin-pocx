@@ -1,4 +1,4 @@
-[← Edellinen: Johdanto](1-introduction.md) | [Sisällysluettelo](index.md) | [Seuraava: Konsensus ja louhinta →](3-consensus-and-mining.md)
+[← Edellinen: Johdanto](1-introduction.md) | [📘 Sisällysluettelo](index.md) | [Seuraava: Konsensus ja louhinta →](3-consensus-and-mining.md)
 
 ---
 
@@ -24,7 +24,7 @@ PoCX-plottitiedostot sisältävät esigeneroituja Shabal256-tiivistearvoja, jotk
    - Matalan numeron scooppeja voitiin laskea lennossa
    - **Vaikutus**: Pienennetyt tallennusvaatimukset hyökkääjille
 
-2. **XOR-pakkausshyökkäys** (50 % aika–muisti-vaihtokauppa)
+2. **XOR-pakkaushyökkäys** (50 % aika–muisti-vaihtokauppa)
    - Hyödynsi matemaattisia ominaisuuksia 50 % tallennusvähennyksen saavuttamiseksi
    - **Vaikutus**: Hyökkääjät saattoivat louhia puolella vaaditusta tallennustilasta
 
@@ -45,7 +45,7 @@ PoCX-plottitiedostot sisältävät esigeneroituja Shabal256-tiivistearvoja, jotk
 
 ### Ongelma: 50 % aika–muisti-vaihtokauppa
 
-POC1/POC2-muodoissa hyökkääjät saattoivat hyödyntää scoopien matemaattista suhdetta tallentaakseen vain puolet datasta ja laskea loput lennossa louhinnan aikana. Tämä "XOR-pakkausshyökkäys" heikensi tallennustakuuta.
+POC1/POC2-muodoissa hyökkääjät saattoivat hyödyntää scoopien matemaattista suhdetta tallentaakseen vain puolet datasta ja laskea loput lennossa louhinnan aikana. Tämä "XOR-pakkaushyökkäys" heikensi tallennustakuuta.
 
 ### Ratkaisu: XOR-Transpose-kovetus
 
@@ -80,7 +80,7 @@ Kaikki plotin metatiedot on koodattu tiedostonimeen tällä täsmällisellä muo
    - Esimerkki: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 heksamerkkiä)
-   - 32-tavuinen seed-arvo pienikirjaimisena heksana
+   - 32-tavuinen seed-arvo isokirjaimisena heksana
    - **Uutta PoCX:ssä**: Satunnainen 32-tavuinen seed tiedostonimessä korvaa peräkkäisen nonce-numeroinnin – estäen plottien päällekkäisyydet
    - Esimerkki: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Kaikki plotin metatiedot on koodattu tiedostonimeen tällä täsmällisellä muo
 
 ### Esimerkkitiedostonimet
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -254,4 +254,4 @@ PoCX-muoto edustaa Proof of Capacity -plottimuotojen huippua, korjaten kaikki tu
 
 ---
 
-[← Edellinen: Johdanto](1-introduction.md) | [Sisällysluettelo](index.md) | [Seuraava: Konsensus ja louhinta →](3-consensus-and-mining.md)
+[← Edellinen: Johdanto](1-introduction.md) | [📘 Sisällysluettelo](index.md) | [Seuraava: Konsensus ja louhinta →](3-consensus-and-mining.md)

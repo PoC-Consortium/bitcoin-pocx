@@ -1,4 +1,4 @@
-[<- Forrige: Konsensus og mining](3-consensus-and-mining.md) | [Indholdsfortegnelse](index.md) | [Naeste: Tidssynkronisering ->](5-timing-security.md)
+[← Forrige: Konsensus og mining](3-consensus-and-mining.md) | [📘 Indholdsfortegnelse](index.md) | [Næste: Tidssynkronisering →](5-timing-security.md)
 
 ---
 
@@ -6,16 +6,16 @@
 
 ## Resumé
 
-Dette dokument beskriver det **implementerede** PoCX forging assignment-system ved hjaelp af en OP_RETURN-baseret arkitektur. Systemet gør det muligt for plotejere at delegere forging-rettigheder til separate adresser gennem on-chain-transaktioner med fuld reorg-sikkerhed og atomare databaseoperationer.
+Dette dokument beskriver det **implementerede** PoCX forging assignment-system ved hjælp af en ren OP_RETURN-arkitektur. Systemet gør det muligt for plotejere at delegere forging-rettigheder til separate adresser gennem on-chain-transaktioner med fuld reorg-sikkerhed og atomare databaseoperationer.
 
-**Status:** Fuldt implementeret og operationelt
+**Status:** ✅ Fuldt implementeret og operationelt
 
 ## Kernedesignfilosofi
 
-**Nogleprincip:** Assignments er tilladelser, ikke aktiver
+**Nøgleprincip:** Assignments er tilladelser, ikke aktiver
 
 - Ingen specielle UTXO'er at spore eller forbruge
-- Assignment-tilstand gemt separat fra UTXO-saet
+- Assignment-tilstand gemt separat fra UTXO-sæt
 - Ejerskab bevist ved transaktionssignatur, ikke UTXO-forbrug
 - Fuld historiesporing til komplet revisionssti
 - Atomare databaseopdateringer gennem LevelDB-batchskrivninger
@@ -28,13 +28,13 @@ Dette dokument beskriver det **implementerede** PoCX forging assignment-system v
 Inputs:
   Mindst et input skal forbruge et P2WPKH-output fra plotadressen,
   underskrevet med ren SIGHASH_ALL (beviser ejerskab + betaler gebyrer).
-  Walleten placerer dette input forst; yderligere inputs kan daekke gebyrer.
+  Walleten placerer dette input først; yderligere inputs kan dække gebyrer.
 
 Outputs:
   [0]: OP_RETURN (POCX-markør + plotadresse + forgeadresse)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
-       Storrelse: 46 bytes total (1 byte OP_RETURN + 1 byte laengde + 44 bytes data)
-       Vaerdi: 0 BTC (ikke-forbrugelig, tilfojes ikke til UTXO-saet)
+       Størrelse: 46 bytes total (1 byte OP_RETURN + 1 byte længde + 44 bytes data)
+       Værdi: 0 BTC (ikke-forbrugelig, tilføjes ikke til UTXO-sæt)
 
   [1]: Byttepenge tilbage til bruger (valgfrit, standard P2WPKH)
 ```
@@ -47,13 +47,13 @@ Outputs:
 Inputs:
   Mindst et input skal forbruge et P2WPKH-output fra plotadressen,
   underskrevet med ren SIGHASH_ALL (beviser ejerskab + betaler gebyrer).
-  Walleten placerer dette input forst; yderligere inputs kan daekke gebyrer.
+  Walleten placerer dette input først; yderligere inputs kan dække gebyrer.
 
 Outputs:
   [0]: OP_RETURN (XCOP-markør + plotadresse)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
-       Storrelse: 26 bytes total (1 byte OP_RETURN + 1 byte laengde + 24 bytes data)
-       Vaerdi: 0 BTC (ikke-forbrugelig, tilfojes ikke til UTXO-saet)
+       Størrelse: 26 bytes total (1 byte OP_RETURN + 1 byte længde + 24 bytes data)
+       Værdi: 0 BTC (ikke-forbrugelig, tilføjes ikke til UTXO-sæt)
 
   [1]: Byttepenge tilbage til bruger (valgfrit, standard P2WPKH)
 ```
@@ -69,26 +69,26 @@ Outputs:
 
 ### Vigtige transaktionskarakteristika
 
-- Standard Bitcoin-transaktioner (ingen protokolaendringer)
-- OP_RETURN-outputs er bevisligt ikke-forbrugelige (tilfojes aldrig til UTXO-saet)
-- Plotejerskab bevist ved en SIGHASH_ALL-signatur pa et vilkarligt input, der forbruger fra plotadressen
-- Lav omkostning (~200 bytes, typisk <0,0001 BTC gebyr)
-- Wallet vaelger automatisk storste UTXO fra plotadresse for at bevise ejerskab
+- Standard Bitcoin-transaktioner (ingen protokolændringer)
+- OP_RETURN-outputs er bevisligt ikke-forbrugelige (tilføjes aldrig til UTXO-sæt)
+- Plotejerskab bevist ved en SIGHASH_ALL-signatur på et vilkårligt input, der forbruger fra plotadressen
+- Lav omkostning (~200 bytes, typisk <0.0001 BTC gebyr)
+- Wallet vælger automatisk største UTXO fra plotadresse for at bevise ejerskab
 
 ## Databasearkitektur
 
 ### Lagerstruktur
 
-Alle assignment-data gemmes i den samme LevelDB-database som UTXO-saettet (`chainstate/`), men med separate nogleprafixer:
+Alle assignment-data gemmes i den samme LevelDB-database som UTXO-sættet (`chainstate/`), men med separate nøglepræfikser:
 
 ```
 chainstate/ LevelDB:
--- UTXO-saet (Bitcoin Core standard)
-|  -- 'C'-praefiks: COutPoint -> Coin
-|
--- Assignment-tilstand (PoCX-tilojelser)
-   -- 'A'-praefiks: (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
-       -- Fuld historik: alle assignments pr. plot over tid
+├─ UTXO-sæt (Bitcoin Core standard)
+│  └─ 'C'-præfiks: COutPoint → Coin
+│
+└─ Assignment-tilstand (PoCX-tilføjelser)
+   └─ 'A'-præfiks: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
+       └─ Fuld historik: alle assignments pr. plot over tid
 ```
 
 **Implementering:** `src/txdb.cpp`
@@ -103,16 +103,16 @@ struct ForgingAssignment {
 
     // Assignment-livscyklus
     uint256 assignment_txid;                   // Transaktion der oprettede assignment
-    int assignment_height;                     // Blokhojde oprettet
-    int assignment_effective_height;           // Nar den bliver aktiv (hojde + forsinkelse)
+    int assignment_height;                     // Blokhøjde oprettet
+    int assignment_effective_height;           // Hvornår den bliver aktiv (højde + forsinkelse)
 
     // Tilbagekaldelseslivscyklus
     bool revoked;                              // Er denne blevet tilbagekaldt?
     uint256 revocation_txid;                   // Transaktion der tilbagekaldte den
-    int revocation_height;                     // Blokhojde tilbagekaldt
-    int revocation_effective_height;           // Nar tilbagekaldelse traeder i kraft (hojde + forsinkelse)
+    int revocation_height;                     // Blokhøjde tilbagekaldt
+    int revocation_effective_height;           // Hvornår tilbagekaldelsen træder i kraft (højde + forsinkelse)
 
-    // Tilstandsforesporgselsmetoder
+    // Tilstandsforespørgselsmetoder
     ForgingState GetStateAtHeight(int height) const;
     bool IsActiveAtHeight(int height) const;
 };
@@ -125,24 +125,24 @@ struct ForgingAssignment {
 ```cpp
 enum class ForgingState : uint8_t {
     UNASSIGNED = 0,  // Ingen assignment eksisterer
-    ASSIGNING = 1,   // Assignment oprettet, venter pa aktiveringsforsinkelse
+    ASSIGNING = 1,   // Assignment oprettet, venter på aktiveringsforsinkelse
     ASSIGNED = 2,    // Assignment aktiv, forging tilladt
     REVOKING = 3,    // Tilbagekaldt, men stadig aktiv i forsinkelsesperiode
-    REVOKED = 4      // Fuldt tilbagekaldt, ikke laengere aktiv
+    REVOKED = 4      // Fuldt tilbagekaldt, ikke længere aktiv
 };
 ```
 
 **Implementering:** `src/coins.h`
 
-### Databasenogler
+### Databasenøgler
 
 ```cpp
-// Historiknogle: gemmer fuld assignment-post
-// Nogleformat: (praefiks, plotAddress, assignment_height, assignment_txid)
+// Historiknøgle: gemmer fuld assignment-post
+// Nøgleformat: (præfiks, plotAddress, assignment_height, assignment_txid)
 struct AssignmentHistoryKey {
     uint8_t prefix;                       // DB_ASSIGNMENT_HISTORY = 'A'
     std::array<uint8_t, 20> plotAddress;  // Plotadresse (20 bytes)
-    int assignment_height;                // Hojde til sorteringsoptimering
+    int assignment_height;                // Højde til sorteringsoptimering
     uint256 assignment_txid;              // Transaktions-ID
 };
 ```
@@ -153,7 +153,7 @@ struct AssignmentHistoryKey {
 
 - Hver assignment gemmes permanent (slettes aldrig medmindre reorg)
 - Flere assignments pr. plot spores over tid
-- Muliggor fuld revisionssti og historiske tilstandsforesporgsler
+- Muliggør fuld revisionssti og historiske tilstandsforespørgsler
 - Tilbagekaldte assignments forbliver i database med `revoked=true`
 
 ## Blokbehandling
@@ -163,25 +163,25 @@ struct AssignmentHistoryKey {
 Assignment- og tilbagekaldelses-OP_RETURNs behandles under blokforbindelse i `validation.cpp`:
 
 ```cpp
-// Placering: Efter scriptvalidering, for UpdateCoins
+// Placering: Efter scriptvalidering, før UpdateCoins
 #ifdef ENABLE_POCX
 for (const auto& tx : block.vtx) {
     for (const CTxOut& output : tx.vout) {
         if (IsAssignmentOpReturn(output)) {
-            // Parse OP_RETURN-data
+            // Parse OP_RETURN data
             auto [plot_addr, forge_addr] = ParseAssignmentOpReturn(output);
 
-            // Bekraeft ejerskab (tx skal vaere underskrevet af plotejer)
+            // Bekræft ejerskab (tx skal være underskrevet af plotejer)
             if (!VerifyPlotOwnership(tx, plot_addr, view))
                 return state.Invalid("bad-assignment-ownership");
 
-            // Kontroller plottilstand (skal vaere UNASSIGNED eller REVOKED)
+            // Kontroller plottilstand (skal være UNASSIGNED eller REVOKED)
             ForgingState plotState = pocx::assignments::GetAssignmentState(
                 height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
 
-            // Hojst en assignment pr. plot pr. blok
+            // Højst en assignment pr. plot pr. blok
             if (!plots_assigned_in_block.insert(plot_addr).second)
                 return state.Invalid("duplicate-assignment-in-block");
 
@@ -196,19 +196,19 @@ for (const auto& tx : block.vtx) {
             blockundo.vforgingundo.emplace_back(UndoType::ADDED, assignment);
         }
         else if (IsRevocationOpReturn(output)) {
-            // Parse OP_RETURN-data
+            // Parse OP_RETURN data
             auto plot_addr = ParseRevocationOpReturn(output);
 
-            // Bekraeft ejerskab
+            // Bekræft ejerskab
             if (!VerifyPlotOwnership(tx, plot_addr, view))
                 return state.Invalid("bad-revocation-ownership");
 
-            // Hent nuvaerende assignment - skal vaere i tilstanden ASSIGNED for at kunne tilbagekaldes
+            // Hent nuværende assignment - skal være i tilstanden ASSIGNED for at kunne tilbagekaldes
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
 
-            // Hojst en tilbagekaldelse pr. plot pr. blok, og ingen for et
+            // Højst en tilbagekaldelse pr. plot pr. blok, og ingen for et
             // plot, der er tildelt i samme blok
             if (!plots_revoked_in_block.insert(plot_addr).second)
                 return state.Invalid("duplicate-revocation-in-block");
@@ -231,7 +231,7 @@ for (const auto& tx : block.vtx) {
 }
 #endif
 
-// UpdateCoins fortsaetter normalt (springer automatisk OP_RETURN-outputs over)
+// UpdateCoins fortsætter normalt (springer automatisk OP_RETURN-outputs over)
 ```
 
 **Implementering:** `src/validation.cpp:ConnectBlock()`
@@ -276,53 +276,53 @@ Kun ren `SIGHASH_ALL` autoriserer markøren: `NONE` og `SINGLE` forpligter sig i
 Assignments og tilbagekaldelser har konfigurerbare aktiveringsforsinkelser for at forebygge reorg-angreb:
 
 ```cpp
-// Konsensusparametre (konfigurerbare pr. netvaerk)
-// Mainnet/testnet-vaerdier (2-minutters bloktid); regtest bruger 4 og 8
+// Konsensusparametre (konfigurerbare pr. netværk)
+// Mainnet/testnet-værdier (2-minutters bloktid); regtest bruger 4 og 8
 consensus.nForgingAssignmentDelay = 30;    // Assignment-aktiveringsforsinkelse (~1 time)
-consensus.nForgingRevocationDelay = 720;   // Tilbagekaldelseaktiveringsforsinkelse (~1 dag)
+consensus.nForgingRevocationDelay = 720;   // Aktiveringsforsinkelse for tilbagekaldelse (~1 dag)
 ```
 
 **Tilstandsovergange:**
-- Assignment: `UNASSIGNED -> ASSIGNING (forsinkelse) -> ASSIGNED`
-- Tilbagekaldelse: `ASSIGNED -> REVOKING (forsinkelse) -> REVOKED`
+- Assignment: `UNASSIGNED → ASSIGNING (forsinkelse) → ASSIGNED`
+- Tilbagekaldelse: `ASSIGNED → REVOKING (forsinkelse) → REVOKED`
 
 **Implementering:** `src/consensus/params.h`, `src/kernel/chainparams.cpp`
 
 ## Mempool-validering
 
-Assignment- og tilbagekaldelsestransaktioner valideres ved mempool-accept for at afvise ugyldige transaktioner for netvaerkspropagering.
+Assignment- og tilbagekaldelsestransaktioner valideres ved mempool-accept for at afvise ugyldige transaktioner før netværkspropagering.
 
 ### Transaktionsniveau-kontroller (CheckTransaction)
 
-Udfrt i `src/consensus/tx_check.cpp` uden kaede-tilstandsadgang:
+Udført i `src/consensus/tx_check.cpp` uden kæde-tilstandsadgang:
 
-1. **Maksimalt en POCX OP_RETURN:** Transaktion kan ikke indeholde flere POCX/XCOP-markrerer
+1. **Maksimalt én POCX OP_RETURN:** Transaktion kan ikke indeholde flere POCX/XCOP-markører
 
 **Implementering:** `src/consensus/tx_check.cpp`
 
 ### Mempool-acceptkontroller (PreChecks)
 
-Udfrt i `src/validation.cpp` med fuld kaede-tilstand og mempool-adgang:
+Udført i `src/validation.cpp` med fuld kæde-tilstand og mempool-adgang:
 
 #### Assignment-validering
 
-1. **Plotejerskab:** Transaktion skal vaere underskrevet af plotejer (ren SIGHASH_ALL)
-2. **Plottilstand:** Plot skal vaere UNASSIGNED (0) eller REVOKED (4)
+1. **Plotejerskab:** Transaktion skal være underskrevet af plotejer (ren SIGHASH_ALL)
+2. **Plottilstand:** Plot skal være UNASSIGNED (0) eller REVOKED (4)
 3. **Mempool-konflikter:** Ingen anden assignment for dette plot i mempool (`assignment-conflict`), medmindre denne transaktion erstatter den via RBF
 
 #### Tilbagekaldelsesvalidering
 
-1. **Plotejerskab:** Transaktion skal vaere underskrevet af plotejer (ren SIGHASH_ALL)
-2. **Aktiv assignment:** Plot skal vaere i ASSIGNED (2) tilstand kun
+1. **Plotejerskab:** Transaktion skal være underskrevet af plotejer (ren SIGHASH_ALL)
+2. **Aktiv assignment:** Plot må kun være i tilstanden ASSIGNED (2)
 3. **Mempool-konflikter:** Ingen anden tilbagekaldelse for dette plot i mempool (`revocation-conflict`), medmindre denne transaktion erstatter den via RBF
 
-Assignment- og tilbagekaldelsestransaktioner bygget af walleten signalerer RBF, sa en fastlast transaktion kan fa haevet sit gebyr. Pakker kontrolleres pa samme made: to transaktioner i samme pakke ma ikke rette sig mod samme plot (`package-assignment-conflict`).
+Assignment- og tilbagekaldelsestransaktioner bygget af walleten signalerer RBF, så en fastlåst transaktion kan få hævet sit gebyr. Pakker kontrolleres på samme måde: to transaktioner i samme pakke må ikke rette sig mod samme plot (`package-assignment-conflict`).
 
 **Implementering:** `src/validation.cpp:PreChecks()`
 
 ### Fjernelse fra mempool
 
-Efter at en blok er forbundet, eller en reorg er afsluttet, fjerner `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` de assignment- og tilbagekaldelsestransaktioner, som plottilstanden ikke laengere tillader ved naeste hojde (for eksempel en anden assignment for et plot, der netop er blevet tildelt i blokken).
+Efter at en blok er forbundet, eller en reorg er afsluttet, fjerner `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` de assignment- og tilbagekaldelsestransaktioner, som plottilstanden ikke længere tillader ved næste højde (for eksempel en anden assignment for et plot, der netop er blevet tildelt i blokken).
 
 **Implementering:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
@@ -330,32 +330,32 @@ Efter at en blok er forbundet, eller en reorg er afsluttet, fjerner `Chainstate:
 
 ```
 Transaktionsudsendelse
-       |
+       ↓
 CheckTransaction() [tx_check.cpp]
-  Maks en POCX OP_RETURN
-       |
+  ✓ Maks. én POCX OP_RETURN
+       ↓
 MemPoolAccept::PreChecks() [validation.cpp]
-  Bekraeft plotejerskab
-  Kontroller assignment-tilstand
-  Kontroller mempool-konflikter
-       |
-   Gyldig -> Accept til mempool
-   Ugyldig -> Afvis (udsendes ikke)
-       |
+  ✓ Bekræft plotejerskab
+  ✓ Kontroller assignment-tilstand
+  ✓ Kontroller mempool-konflikter
+       ↓
+   Gyldig → Accept til mempool
+   Ugyldig → Afvis (udsendes ikke)
+       ↓
 Blokmining
-       |
+       ↓
 ConnectBlock() [validation.cpp]
-  Gen-valider alle kontroller (forsvar i dybden)
-  Anvend tilstandsaendringer
-  Registrer undo-info
+  ✓ Genvalider alle kontroller (forsvar i dybden)
+  ✓ Anvend tilstandsændringer
+  ✓ Registrer undo-info
 ```
 
 ### Forsvar i dybden
 
 Alle mempool-valideringskontroller genudføres under `ConnectBlock()` for at beskytte mod:
-- Mempool-omgaelsesangreb
+- Mempool-omgåelsesangreb
 - Ugyldige blokke fra ondsindede minere
-- Kanttilfaelde under reorg-scenarier
+- Kanttilfælde under reorg-scenarier
 
 Blokvalidering forbliver autoritativ for konsensus.
 
@@ -364,35 +364,35 @@ Blokvalidering forbliver autoritativ for konsensus.
 ### Tre-lagsarkitektur
 
 ```
---------------------------------------------
-|   CCoinsViewCache (Hukommelsescache)      |  <- Assignment-aendringer sporet i hukommelse
-|   - Coins: cacheCoins                     |
-|   - Assignments: pendingAssignments       |
-|   - Dirty tracking: dirtyPlots            |
-|   - Sletninger: deletedAssignments        |
-|   - Hukommelsessporing: cachedAssignmentsUsage |
---------------------------------------------
-                    | Flush()
---------------------------------------------
-|   CCoinsViewDB (Databaselag)              |  <- Enkelt atomar skrivning
-|   - BatchWrite(): UTXOs + Assignments     |
---------------------------------------------
-                    | WriteBatch()
---------------------------------------------
-|   LevelDB (Disklagring)                   |  <- ACID-garantier
-|   - Atomar transaktion                    |
---------------------------------------------
+┌─────────────────────────────────────────┐
+│   CCoinsViewCache (Hukommelsescache)    │  ← Assignment-ændringer sporet i hukommelse
+│   - Coins: cacheCoins                   │
+│   - Assignments: pendingAssignments     │
+│   - Dirty tracking: dirtyPlots          │
+│   - Sletninger: deletedAssignments      │
+│   - Hukommelsessporing: cachedAssignmentsUsage │
+└─────────────────────────────────────────┘
+                    ↓ Flush()
+┌─────────────────────────────────────────┐
+│   CCoinsViewDB (Databaselag)            │  ← Enkelt atomar skrivning
+│   - BatchWrite(): UTXOs + Assignments   │
+└─────────────────────────────────────────┘
+                    ↓ WriteBatch()
+┌─────────────────────────────────────────┐
+│   LevelDB (Disklagring)                 │  ← ACID-garantier
+│   - Atomar transaktion                  │
+└─────────────────────────────────────────┘
 ```
 
 ### Flush-proces
 
-Nar `view.Flush()` kaldes under blokforbindelse:
+Når `view.Flush()` kaldes under blokforbindelse:
 
 ```cpp
 void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
 
-    // Indsaml assignment-raekkerne for alle dirty plots
+    // Indsaml assignment-rækkerne for alle dirty plots
     ForgingAssignmentsMap assignmentsToWrite;
     if (!dirtyPlots.empty()) {
         GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
@@ -401,7 +401,7 @@ void CCoinsViewCache::Flush(bool reallocate_cache) {
     // Et enkelt kald overdrager coins, assignment-skrivninger og tombstones til base-viewet
     base->BatchWrite(cursor, hashBlock, assignmentsToWrite, deletedAssignments);
 
-    // BatchWrite kaster en exception ved fejl, sa nar vi nar hertil, er skrivningen committet
+    // BatchWrite kaster en exception ved fejl, så når vi når hertil, er skrivningen committet
     cacheCoins.clear();
     pendingAssignments.clear();
     deletedAssignments.clear();
@@ -425,7 +425,7 @@ void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashB
     batch.Erase(DB_BEST_BLOCK);
     batch.Write(DB_HEAD_BLOCKS, Vector(hashBlock, old_tip));
 
-    // 2. Skriv alle coin-aendringer (store flushes opdeles i flere batches)
+    // 2. Skriv alle coin-ændringer (store flushes opdeles i flere batches)
     for (auto it = cursor.Begin(); it != cursor.End(); it = cursor.NextAndMaybeErase(*it)) {
         if (it->second.coin.IsSpent())
             batch.Erase(CoinEntry(&it->first));
@@ -433,7 +433,7 @@ void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashB
             batch.Write(CoinEntry(&it->first), it->second.coin);
     }
 
-    // 3. Tilfoj assignment-aendringer til den sidste batch
+    // 3. Tilføj assignment-ændringer til den sidste batch
     WriteAssignmentsToBatch(batch, assignments, deletedAssignments);
 
     // 4. Marker konsistent tilstand
@@ -447,16 +447,16 @@ void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashB
 void CCoinsViewDB::WriteAssignmentsToBatch(
     CDBBatch& batch,
     const ForgingAssignmentsMap& assignments,
-    const DeletedAssignmentsSet& deletedAssignments)  // saet af raekkenogler (plot, height, txid)
+    const DeletedAssignmentsSet& deletedAssignments)  // sæt af rækkenøgler (plot, height, txid)
 {
-    // Skriv historikraekker; raekker, der er ved at blive slettet, springes over
+    // Skriv historikrækker; rækker, der er ved at blive slettet, springes over
     for (const auto& [key, assignment] : assignments) {
         if (deletedAssignments.contains(AssignmentRowKey(assignment))) continue;
         batch.Write(AssignmentHistoryKey(assignment.plotAddress, assignment.assignment_height,
                                          assignment.assignment_txid), assignment);
     }
 
-    // Slet tombstonede raekker; hver tombstone angiver sin fysiske raekke
+    // Slet tombstonede rækker; hver tombstone angiver sin fysiske række
     for (const auto& row : deletedAssignments) {
         batch.Erase(AssignmentHistoryKey(row.plotAddress, row.assignment_height, row.assignment_txid));
     }
@@ -467,29 +467,29 @@ void CCoinsViewDB::WriteAssignmentsToBatch(
 
 ### Atomaritetsgarantier
 
-- Assignment-skrivninger og -sletninger gar ind i den sidste coins-batch og committes atomart sammen med `DB_BEST_BLOCK`-markøren
+- Assignment-skrivninger og -sletninger går ind i den sidste coins-batch og committes atomart sammen med `DB_BEST_BLOCK`-markøren
 - Coins og assignments skrives aldrig i separate operationer
-- Hvis en flush afbrydes, genafspiller Bitcoin Cores `DB_HEAD_BLOCKS`-nedbrudsgenopretning de berorte blokke og genopbygger bade coins og assignments fra blokdata (`ApplyAssignmentEffectsForReplay` i `src/pocx/assignments/replay.cpp`)
+- Hvis en flush afbrydes, genafspiller Bitcoin Cores `DB_HEAD_BLOCKS`-nedbrudsgenopretning de berørte blokke og genopbygger både coins og assignments fra blokdata (`ApplyAssignmentEffectsForReplay` i `src/pocx/assignments/replay.cpp`)
 
-## Reorg-handtering
+## Reorg-håndtering
 
 ### Undo-datastruktur
 
 ```cpp
 struct ForgingUndo {
     enum class UndoType : uint8_t {
-        ADDED = 0,      // Assignment blev tilfojet (slet ved undo)
+        ADDED = 0,      // Assignment blev tilføjet (slet ved undo)
         MODIFIED = 1,   // Assignment blev modificeret (gendan ved undo)
         REVOKED = 2     // Assignment blev tilbagekaldt (fjern tilbagekaldelse ved undo)
     };
 
     UndoType type;
-    ForgingAssignment assignment;  // Fuld tilstand for aendring
+    ForgingAssignment assignment;  // Fuld tilstand før ændring
 };
 
 struct CBlockUndo {
-    std::vector<CTxUndo> vtxundo;           // UTXO-undo-data
-    std::vector<ForgingUndo> vforgingundo;  // Assignment-undo-data
+    std::vector<CTxUndo> vtxundo;           // UTXO undo data
+    std::vector<ForgingUndo> vforgingundo;  // Assignment undo data
 };
 ```
 
@@ -497,7 +497,7 @@ struct CBlockUndo {
 
 ### DisconnectBlock-proces
 
-Nar en blok afkobles under en reorg:
+Når en blok afkobles under en reorg:
 
 ```cpp
 DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
@@ -506,19 +506,19 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 {
     // ... standard UTXO-afkobling ...
 
-    // Laes undo-data fra disk
+    // Læs undo-data fra disk
     CBlockUndo blockUndo;
     if (!ReadBlockUndo(blockUndo, *pindex))
         return DISCONNECT_FAILED;
 
     #ifdef ENABLE_POCX
-    // Fortryd assignment-aendringer (behandl i omvendt raekkefolge)
+    // Fortryd assignment-ændringer (behandl i omvendt rækkefølge)
     for (auto it = blockUndo.vforgingundo.rbegin();
          it != blockUndo.vforgingundo.rend(); ++it) {
 
         switch (it->type) {
             case UndoType::ADDED:
-                // Assignment blev tilfojet - fjern den
+                // Assignment blev tilføjet - fjern den
                 view.RemoveForgingAssignment(
                     it->assignment.plotAddress,
                     it->assignment.assignment_txid
@@ -549,15 +549,15 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 ```cpp
 class CCoinsViewCache {
 private:
-    // Assignment-caches
-    mutable PendingAssignmentsMap pendingAssignments;      // plot -> afventende assignment-raekker
+    // Assignment caches
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → afventende assignment-rækker
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Spor modificerede plots
-    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstones: raekker (plot, height, txid), der slettes ved flush
+    mutable DeletedAssignmentsSet deletedAssignments;      // Tombstones: rækker (plot, height, txid), der slettes ved flush
     mutable size_t cachedAssignmentsUsage{0};              // Hukommelsessporing
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
-        // Annuller en tombstone for samme fysiske raekke (tx minet igen i samme hojde)
+        // Annuller en tombstone for samme fysiske række (tx minet igen i samme højde)
         deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
@@ -566,8 +566,8 @@ public:
 
     void RemoveForgingAssignment(const std::array<uint8_t, 20>& plotAddress,
                                  const uint256& assignment_txid) {
-        // 1. Fjern raekken fra pendingAssignments, hvis den findes
-        // 2. Saet en tombstone pa hver flushet raekke med denne txid via dens fysiske nogle
+        // 1. Fjern rækken fra pendingAssignments, hvis den findes
+        // 2. Sæt en tombstone på hver flushet række med denne txid via dens fysiske nøgle
         for (const auto& assignment : base->GetForgingAssignmentHistory(plotAddress)) {
             if (assignment.assignment_txid != assignment_txid) continue;
             deletedAssignments.insert(AssignmentRowKey(assignment));
@@ -578,8 +578,8 @@ public:
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
         deletedAssignments.erase(AssignmentRowKey(assignment));
-        // Erstat en eksisterende afventende raekke for denne txid pa stedet (bevarer en
-        // raekke pr. plot og txid); tilfoj kun, hvis der ikke findes nogen
+        // Erstat en eksisterende afventende række for denne txid på stedet (bevarer en
+        // række pr. plot og txid); tilføj kun, hvis der ikke findes nogen
         // ...
         dirtyPlots.insert(assignment.plotAddress);
     }
@@ -588,16 +588,16 @@ public:
 
 **Implementering:** `src/coins.cpp`
 
-## RPC-graenseflade
+## RPC-grænseflade
 
-### Node-kommandoer (ingen wallet kraevet)
+### Node-kommandoer (ingen wallet krævet)
 
 #### get_assignment
 ```bash
 bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Returnerer den bekraeftede assignment-status for en plotadresse, ved det aktuelle tip eller ved den valgfri `height`:
+Returnerer den bekræftede assignment-status for en plotadresse, ved det aktuelle tip eller ved den valgfri `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
@@ -614,11 +614,11 @@ Returnerer den bekraeftede assignment-status for en plotadresse, ved det aktuell
 
 - En tilbagekaldt assignment rapporterer desuden `revocation_txid`, `revocation_height` og `revocation_effective_height`
 - Et plot uden assignment returnerer `has_assignment: false`, `state: "UNASSIGNED"` og en tom `forging_address`
-- Nar `height` udelades, og mempoolen indeholder en ubekraeftet assignment eller tilbagekaldelse for plottet, tilfojes et `pending`-objekt: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` kun for assignments). Alle ovrige felter forbliver den bekraeftede visning.
+- Når `height` udelades, og mempoolen indeholder en ubekræftet assignment eller tilbagekaldelse for plottet, tilføjes et `pending`-objekt: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` kun for assignments). Alle øvrige felter forbliver den bekræftede visning.
 
 **Implementering:** `src/pocx/rpc/assignments.cpp`
 
-### Wallet-kommandoer (wallet kraevet)
+### Wallet-kommandoer (wallet krævet)
 
 #### create_assignment
 ```bash
@@ -626,10 +626,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Opretter en assignment-transaktion:
-- Vaelger automatisk storste UTXO fra plotadresse for at bevise ejerskab
-- Bygger transaktion med OP_RETURN + byttepenge-output (byttepenge udelades, hvis de ville vaere dust)
-- Underskriver med plotejerens nogle
-- Udsender til netvaerk
+- Vælger automatisk største UTXO fra plotadresse for at bevise ejerskab
+- Bygger transaktion med OP_RETURN + byttepenge-output (byttepenge udelades, hvis de ville være dust)
+- Underskriver med plotejerens nøgle
+- Udsender til netværk
 
 Returnerer `txid`, `hex`, `plot_address` og `forging_address`. Den valgfri `fee_rate` angives i BTCX/kvB.
 
@@ -641,10 +641,10 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Opretter en tilbagekaldelsestransaktion:
-- Vaelger automatisk storste UTXO fra plotadresse for at bevise ejerskab
-- Bygger transaktion med OP_RETURN + byttepenge-output (byttepenge udelades, hvis de ville vaere dust)
-- Underskriver med plotejerens nogle
-- Udsender til netvaerk
+- Vælger automatisk største UTXO fra plotadresse for at bevise ejerskab
+- Bygger transaktion med OP_RETURN + byttepenge-output (byttepenge udelades, hvis de ville være dust)
+- Underskriver med plotejerens nøgle
+- Udsender til netværk
 
 Returnerer `txid`, `hex` og `plot_address`.
 
@@ -652,24 +652,24 @@ Returnerer `txid`, `hex` og `plot_address`.
 
 #### Afviste transaktioner
 
-Hvis den lokale mempool ikke accepterer transaktionen (for eksempel `plot-not-available-for-assignment`, `cannot-revoke-inactive` eller en mempool-konflikt), fejler begge kommandoer med `RPC_TRANSACTION_REJECTED`, og walleten opgiver transaktionen, sa dens inputs igen kan forbruges, og den ikke indsendes igen senere. Med `-walletbroadcast=0` registreres transaktionen kun i walleten, og der foretages ingen kontrol.
+Hvis den lokale mempool ikke accepterer transaktionen (for eksempel `plot-not-available-for-assignment`, `cannot-revoke-inactive` eller en mempool-konflikt), fejler begge kommandoer med `RPC_TRANSACTION_REJECTED`, og walleten opgiver transaktionen, så dens inputs igen kan forbruges, og den ikke indsendes igen senere. Med `-walletbroadcast=0` registreres transaktionen kun i walleten, og der foretages ingen kontrol.
 
 ### Wallet-transaktionsoprettelse
 
 Wallet-transaktionsoprettelsesprocessen:
 
 ```cpp
-1. Parse og valider adresser (skal vaere P2WPKH bech32)
+1. Parse og valider adresser (skal være P2WPKH bech32)
 2. Byg OP_RETURN-outputtet
-3. Bestem gebyrsatsen; kun bekraeftede coins bruges
-4. Start med storste UTXO fra plotadressen (beviser ejerskab)
-5. Tilfoj yderligere plot-inputs, derefter andre wallet-inputs, indtil gebyret er daekket
-6. Tilfoj et byttepenge-output, eller undlad det, hvis byttepengene ville vaere dust
-7. Underskriv en gang med SIGHASH_ALL
+3. Bestem gebyrsatsen; kun bekræftede coins bruges
+4. Start med største UTXO fra plotadressen (beviser ejerskab)
+5. Tilføj yderligere plot-inputs, derefter andre wallet-inputs, indtil gebyret er dækket
+6. Tilføj et byttepenge-output, eller undlad det, hvis byttepengene ville være dust
+7. Underskriv én gang med SIGHASH_ALL
 8. RPC'en committer og udsender transaktionen
 ```
 
-**Vigtig indsigt:** Walleten skal forbruge fra plotadressen for at bevise ejerskab, sa den tvinger automatisk coin-valg fra den adresse.
+**Vigtig indsigt:** Walleten skal forbruge fra plotadressen for at bevise ejerskab, så den tvinger automatisk coin-valg fra den adresse.
 
 **Implementering:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
@@ -679,44 +679,44 @@ Wallet-transaktionsoprettelsesprocessen:
 
 ```
 src/
--- coins.h                        # ForgingAssignment-struct, CCoinsViewCache-metoder
--- coins.cpp                      # Cache-styring, batch-skrivninger
-|
--- txdb.h                         # CCoinsViewDB assignment-metoder
--- txdb.cpp                       # Database laes/skriv
-|
--- undo.h                         # ForgingUndo-struktur til reorgs
-|
--- validation.cpp                 # ConnectBlock/DisconnectBlock-integration
-|
--- pocx/
-    -- assignments/
-    |   -- opcodes.h              # OP_RETURN-format, parsing, verifikation
-    |   -- opcodes.cpp            # Markør-definitioner, OP_RETURN-ops, ejerskabskontrol
-    |   -- assignment_state.h     # GetEffectiveSigner, GetAssignmentState-hjelpere
-    |   -- assignment_state.cpp   # Assignment-tilstandsforesporgselfunktioner
-    |   -- replay.h               # Reorg/replay af assignment-effekter
-    |   -- replay.cpp             # ApplyAssignmentEffectsForReplay (reorg-sti)
-    |   -- transactions.h         # Wallet-transaktionsoprettelses-API
-    |   -- transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
-    |
-    -- rpc/
-    |   -- assignments.h          # Node RPC-kommandoer (ingen wallet)
-    |   -- assignments.cpp        # get_assignment RPC
-    |   -- assignments_wallet.h   # Wallet RPC-kommandoer
-    |   -- assignments_wallet.cpp # create_assignment, revoke_assignment RPC'er
-    |
-    -- consensus/
-        -- params.h               # PoCXCompressionBounds, genesis base target, kompressionsplan
+├── coins.h                        # ForgingAssignment-struct, CCoinsViewCache-metoder
+├── coins.cpp                      # Cache-styring, batch-skrivninger
+│
+├── txdb.h                         # CCoinsViewDB assignment-metoder
+├── txdb.cpp                       # Database læs/skriv
+│
+├── undo.h                         # ForgingUndo-struktur til reorgs
+│
+├── validation.cpp                 # ConnectBlock/DisconnectBlock-integration
+│
+└── pocx/
+    ├── assignments/
+    │   ├── opcodes.h              # OP_RETURN-format, parsing, verifikation
+    │   ├── opcodes.cpp            #Markør-definitioner, OP_RETURN-ops, ejerskabskontrol
+    │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState-hjælpere
+    │   ├── assignment_state.cpp   # Assignment-tilstandsforespørgselsfunktioner
+    │   ├── replay.h               # Reorg/replay af assignment-effekter
+    │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg-sti)
+    │   ├── transactions.h         # Wallet-transaktionsoprettelses-API
+    │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
+    │
+    ├── rpc/
+    │   ├── assignments.h          # Node RPC-kommandoer (ingen wallet)
+    │   ├── assignments.cpp        # get_assignment RPC
+    │   ├── assignments_wallet.h   # Wallet RPC-kommandoer
+    │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPC'er
+    │
+    └── consensus/
+        └── params.h               # PoCXCompressionBounds, genesis base target, kompressionsplan
 ```
 
-> **Bemaerk:** Forsinkelseskonstanterne for assignment `nForgingAssignmentDelay` / `nForgingRevocationDelay` ligger i Bitcoin Cores `Consensus::Params` (`src/consensus/params.h`) og saettes per netvaerk i `src/kernel/chainparams.cpp` — ikke i `pocx/consensus/params.h`.
+> **Bemærk:** Forsinkelseskonstanterne for assignment `nForgingAssignmentDelay` / `nForgingRevocationDelay` ligger i Bitcoin Cores `Consensus::Params` (`src/consensus/params.h`) og sættes pr. netværk i `src/kernel/chainparams.cpp` – ikke i `pocx/consensus/params.h`.
 
 ## Ydelseskarakteristika
 
 ### Databaseoperationer
 
-- **Hent nuvaerende assignment:** O(n) - scan alle assignments for plotadresse for at finde nyeste
+- **Hent nuværende assignment:** O(n) - scan alle assignments for plotadresse for at finde nyeste
 - **Hent assignment-historik:** O(n) - iterer alle assignments for plot
 - **Opret assignment:** O(1) - enkelt insert
 - **Tilbagekald assignment:** O(1) - enkelt opdatering
@@ -732,37 +732,37 @@ Hvor n = antal assignments for et plot (typisk lille, < 10)
 
 ### Diskforbrug
 
-- **Pr. assignment:** ~200 bytes pa disk (med LevelDB-overhead)
+- **Pr. assignment:** ~200 bytes på disk (med LevelDB-overhead)
 - **10000 assignments:** ~2 MB diskplads
-- **Ubetydeligt sammenlignet med UTXO-saet:** <0,001% af typisk chainstate
+- **Ubetydeligt sammenlignet med UTXO-sæt:** <0.001% af typisk chainstate
 
-## Nuvaerende begraensninger og fremtidigt arbejde
+## Nuværende begrænsninger og fremtidigt arbejde
 
-### Assignment-historikbeskaring
+### Assignment-historikbeskæring
 
-**Nuvaerende:** Alle assignments gemmes pa ubestemt tid
+**Nuværende:** Alle assignments gemmes på ubestemt tid
 
 **Konsekvens:** ~200 bytes pr. assignment for evigt
 
-**Fremtid:** Valgfri beskaring af fuldt tilbagekaldte assignments aeldre end N blokke
+**Fremtid:** Valgfri beskæring af fuldt tilbagekaldte assignments ældre end N blokke
 
-**Bemaaerkning:** Usandsynligt at vaere nodvendigt - selv 1 million assignments = 200 MB
+**Bemærkning:** Usandsynligt at være nødvendigt - selv 1 million assignments = 200 MB
 
 ## Teststatus
 
 ### Implementerede tests
 
-- OP_RETURN-parsing og validering
-- Ejerskabsverifikation
-- ConnectBlock assignment-oprettelse
-- ConnectBlock tilbagekaldelse
-- DisconnectBlock reorg-handtering
-- Database laes/skriv-operationer
-- Tilstandsovergange (UNASSIGNED -> ASSIGNING -> ASSIGNED -> REVOKING -> REVOKED)
-- RPC-kommandoer (get_assignment, create_assignment, revoke_assignment)
-- Wallet-transaktionsoprettelse
+✅ OP_RETURN-parsing og validering
+✅ Ejerskabsverifikation
+✅ ConnectBlock assignment-oprettelse
+✅ ConnectBlock tilbagekaldelse
+✅ DisconnectBlock reorg-håndtering
+✅ Database læs/skriv-operationer
+✅ Tilstandsovergange (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ RPC-kommandoer (get_assignment, create_assignment, revoke_assignment)
+✅ Wallet-transaktionsoprettelse
 
-### Testdaekningsomrader
+### Testdækningsområder
 
 - Unit tests: `src/pocx/test/pocx_*_tests.cpp`
 - Integrationstests: `test/pocx/functional/feature_pocx_*.py`
@@ -771,59 +771,59 @@ Hvor n = antal assignments for et plot (typisk lille, < 10)
 
 ### Assignment-oprettelsesregler
 
-1. **Ejerskab:** Transaktion skal vaere underskrevet af plotejer (P2WPKH-input fra plotadressen, ren SIGHASH_ALL)
-2. **Tilstand:** Plot skal vaere i UNASSIGNED eller REVOKED tilstand
+1. **Ejerskab:** Transaktion skal være underskrevet af plotejer (P2WPKH-input fra plotadressen, ren SIGHASH_ALL)
+2. **Tilstand:** Plot skal være i tilstanden UNASSIGNED eller REVOKED
 3. **Format:** Gyldig OP_RETURN med POCX-markør + 2x 20-byte adresser
-4. **Unikhed:** En aktiv assignment pr. plot ad gangen og hojst en assignment pr. plot pr. blok
+4. **Unikhed:** Én aktiv assignment pr. plot ad gangen og højst én assignment pr. plot pr. blok
 
 ### Tilbagekaldelsesregler
 
-1. **Ejerskab:** Transaktion skal vaere underskrevet af plotejer (P2WPKH-input fra plotadressen, ren SIGHASH_ALL)
-2. **Tilstand:** Plot skal vaere i ASSIGNED tilstand (ikke ASSIGNING, REVOKING eller REVOKED)
+1. **Ejerskab:** Transaktion skal være underskrevet af plotejer (P2WPKH-input fra plotadressen, ren SIGHASH_ALL)
+2. **Tilstand:** Plot skal være i tilstanden ASSIGNED (ikke ASSIGNING, REVOKING eller REVOKED)
 3. **Format:** Gyldig OP_RETURN med XCOP-markør + 20-byte adresse
-4. **Unikhed:** Hojst en tilbagekaldelse pr. plot pr. blok, og ingen for et plot, der er tildelt i samme blok
+4. **Unikhed:** Højst én tilbagekaldelse pr. plot pr. blok, og ingen for et plot, der er tildelt i samme blok
 
 ### Aktiveringsregler
 
 - **Assignment-aktivering:** `assignment_height + nForgingAssignmentDelay`
 - **Tilbagekaldelsesaktivering:** `revocation_height + nForgingRevocationDelay`
-- **Forsinkelser:** Konfigurerbare pr. netvaerk (mainnet/testnet: 30 blokke ≈ 1 time for assignments, 720 blokke ≈ 1 dag for tilbagekaldelser; regtest: 4 og 8)
+- **Forsinkelser:** Konfigurerbare pr. netværk (mainnet/testnet: 30 blokke ≈ 1 time for assignments, 720 blokke ≈ 1 dag for tilbagekaldelser; regtest: 4 og 8)
 
 ### Blokvalidering
 
-- Ugyldig assignment/tilbagekaldelse -> blok afvist (konsensusfejl)
-- OP_RETURN-outputs ekskluderes automatisk fra UTXO-saet (standard Bitcoin-adfaerd)
-- Assignment-behandling sker for UTXO-opdateringer i ConnectBlock
+- Ugyldig assignment/tilbagekaldelse → blok afvist (konsensusfejl)
+- OP_RETURN-outputs ekskluderes automatisk fra UTXO-sæt (standard Bitcoin-adfærd)
+- Assignment-behandling sker før UTXO-opdateringer i ConnectBlock
 
 ## Konklusion
 
 PoCX forging assignment-systemet som implementeret giver:
 
-- **Enkelhed:** Standard Bitcoin-transaktioner, ingen specielle UTXO'er
-- **Omkostningseffektivitet:** Intet dust-krav, kun transaktionsgebyrer
-- **Reorg-sikkerhed:** Omfattende undo-data gendanner korrekt tilstand
-- **Atomare opdateringer:** Databasekonsistens gennem LevelDB-batches
-- **Fuld historik:** Komplet revisionssti af alle assignments over tid
-- **Ren arkitektur:** Minimale Bitcoin Core-modifikationer, isoleret PoCX-kode
-- **Produktionsklar:** Fuldt implementeret, testet og operationel
+✅ **Enkelhed:** Standard Bitcoin-transaktioner, ingen specielle UTXO'er
+✅ **Omkostningseffektivitet:** Intet dust-krav, kun transaktionsgebyrer
+✅ **Reorg-sikkerhed:** Omfattende undo-data gendanner korrekt tilstand
+✅ **Atomare opdateringer:** Databasekonsistens gennem LevelDB-batches
+✅ **Fuld historik:** Komplet revisionssti af alle assignments over tid
+✅ **Ren arkitektur:** Minimale Bitcoin Core-modifikationer, isoleret PoCX-kode
+✅ **Produktionsklar:** Fuldt implementeret, testet og operationel
 
 ### Implementeringskvalitet
 
 - **Kodeorganisering:** Fremragende - klar adskillelse mellem Bitcoin Core og PoCX
-- **Fejlhandtering:** Omfattende konsensusvalidering
+- **Fejlhåndtering:** Omfattende konsensusvalidering
 - **Dokumentation:** Kodekommentarer og struktur veldokumenteret
 - **Test:** Kernefunktionalitet testet, integration verificeret
 
 ### Vigtige designbeslutninger valideret
 
-1. OP_RETURN-baseret tilgang (vs UTXO-baseret)
-2. Separat databaselagring (vs Coin extraData)
-3. Fuld historiesporing (vs kun nuvaerende)
-4. Ejerskab ved signatur (vs UTXO-forbrug)
-5. Aktiveringsforsinkelser (forebygger reorg-angreb)
+1. ✅ Ren OP_RETURN-tilgang (vs UTXO-baseret)
+2. ✅ Separat databaselagring (vs Coin extraData)
+3. ✅ Fuld historiesporing (vs kun nuværende)
+4. ✅ Ejerskab ved signatur (vs UTXO-forbrug)
+5. ✅ Aktiveringsforsinkelser (forebygger reorg-angreb)
 
-Systemet opnar med succes alle arkitekturmal med en ren, vedligeholdelig implementering.
+Systemet opnår med succes alle arkitekturmål med en ren, vedligeholdelig implementering.
 
 ---
 
-[<- Forrige: Konsensus og mining](3-consensus-and-mining.md) | [Indholdsfortegnelse](index.md) | [Naeste: Tidssynkronisering ->](5-timing-security.md)
+[← Forrige: Konsensus og mining](3-consensus-and-mining.md) | [📘 Indholdsfortegnelse](index.md) | [Næste: Tidssynkronisering →](5-timing-security.md)

@@ -80,15 +80,15 @@ Toutes les métadonnées de plot sont encodées dans le nom de fichier en utilis
    - Exemple : `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 caractères hexadécimaux)
-   - Valeur seed de 32 octets en hexadécimal minuscule
+   - Valeur seed de 32 octets en hexadécimal majuscule
    - **Nouveau dans PoCX** : Seed aléatoire de 32 octets dans le nom de fichier remplace la numérotation consécutive des nonces — empêchant les chevauchements de plots
    - Exemple : `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (nombre décimal)
    - **Nouvelle unité de taille dans PoCX** : Remplace le dimensionnement basé sur les nonces de POC1/POC2
    - **Conception résistante au XOR-transpose** : Chaque warp = exactement 4096 nonces (taille de partition requise pour la transformation résistante au XOR-transpose)
-   - **Taille** : 1 warp = 1073741824 octets = 1 Gio (unité pratique)
-   - Exemple : `1024` (plot de 1 Tio = 1024 warps)
+   - **Taille** : 1 warp = 1073741824 octets = 1 GiB (unité pratique)
+   - Exemple : `1024` (plot de 1 TiB = 1024 warps)
 
 4. **SCALING** (décimal préfixé par X)
    - Niveau de mise à l'échelle sous forme `X{niveau}`
@@ -97,7 +97,7 @@ Toutes les métadonnées de plot sont encodées dans le nom de fichier en utilis
 
 ### Exemples de noms de fichiers
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -124,11 +124,11 @@ Fichier Plot (PAS D'EN-TÊTE)
 
 | Constante       | Taille                  | Description                                     |
 | --------------- | ----------------------- | ----------------------------------------------- |
-| **HASH\_SIZE**  | 32 o                    | Sortie de hachage Shabal256 simple              |
-| **SCOOP\_SIZE** | 64 o (2 × HASH\_SIZE)   | Paire de hachages lue lors d'un tour de minage  |
+| **HASH\_SIZE**  | 32 B                    | Sortie de hachage Shabal256 simple              |
+| **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)   | Paire de hachages lue lors d'un tour de minage  |
 | **NUM\_SCOOPS** | 4096 (2¹²)              | Scoops par nonce ; un sélectionné par tour      |
-| **NONCE\_SIZE** | 262144 o (256 Kio)      | Tous les scoops d'un nonce (plus petite unité PoC1/PoC2) |
-| **WARP\_SIZE**  | 1073741824 o (1 Gio)    | Plus petite unité dans PoCX                     |
+| **NONCE\_SIZE** | 262144 B (256 KiB)      | Tous les scoops d'un nonce (plus petite unité PoC1/PoC2) |
+| **WARP\_SIZE**  | 1073741824 B (1 GiB)    | Plus petite unité dans PoCX                     |
 
 ### Disposition de fichier Plot optimisée SIMD
 

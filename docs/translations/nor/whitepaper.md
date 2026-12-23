@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energieffektiv konsensus for Bitcoin Core
 
-**Versjon**: 2.0 utkast
-**Dato**: Desember 2025
+**Versjon**: 2.1
+**Dato**: Desember 2026
 **Organisasjon**: Proof of Capacity Consortium
 
 ---
@@ -97,7 +97,7 @@ I motsetning til PoW skjer nesten all beregning under plotting; aktiv mining er 
 Det opprinnelige Burstcoin POC1-formatet viste en strukturell skjevhet: lavindeks-scoops var betydelig billigere å reberegne i sanntid enn høyindeks-scoops. Dette introduserte en ikke-uniform tid-minne-avveining, som tillot angripere å redusere nødvendig lagring for disse scoopene og brøt antakelsen om at alle forhåndsberegnede data var like dyre.
 
 **XOR-komprimeringsangrep (POC2):**
-I POC2 kan en angriper ta et hvilket som helst sett med 8192 nonces og partisjonere dem i to blokker på 4096 nonces (A og B). I stedet for å lagre begge blokkene, lagrer angriperen bare en avledet struktur: `A XOR transpose(B)`, der transponeringen bytter scoop- og nonce-indekser - scoop S av nonce N i blokk B blir scoop N av nonce S.
+I POC2 kan en angriper ta et hvilket som helst sett med 8192 nonces og partisjonere dem i to blokker på 4096 nonces (A og B). I stedet for å lagre begge blokkene, lagrer angriperen bare en avledet struktur: `A ⊕ transpose(B)`, der transponeringen bytter scoop- og nonce-indekser - scoop S av nonce N i blokk B blir scoop N av nonce S.
 
 Under mining, når scoop S av nonce N trengs, rekonstruerer angriperen den ved å:
 1. Lese den lagrede XOR-verdien på posisjon (S, N)
@@ -213,7 +213,7 @@ Generasjonssignaturen gir uforutsigbarheten som kreves for sikker Proof of Capac
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Der `account_id` er plotkontoen registrert i forrige blokks bevis - 20-byte HASH160 av ploteierens offentlige nøkkel, uavhengig av eventuelle forging-tildelinger. Dette produserer en sekvens av kryptografisk sterke, miner-avhengige entropiverdier. Fordi en miners offentlige nøkkel er ukjent til forrige blokk er publisert, kan ingen deltaker forutsi fremtidige scoop-valg. Dette forhindrer selektiv forhåndsberegning eller strategisk plotting og sikrer at hver blokk introduserer genuint ferskt miningarbeid.
+Der `account_id` er plotkontoen registrert i forrige blokks bevis - 20-byte HASH160 av ploteierens offentlige nøkkel, uavhengig av eventuelle forging-tildelinger. Dette produserer en sekvens av kryptografisk sterke, miner-avhengige entropiverdier. Fordi en miners konto-ID er ukjent til forrige blokk er publisert, kan ingen deltaker forutsi fremtidige scoop-valg. Dette forhindrer selektiv forhåndsberegning eller strategisk plotting og sikrer at hver blokk introduserer genuint ferskt miningarbeid.
 
 ### 4.3 Forgingprosess
 
@@ -233,9 +233,9 @@ Time Bending omformer fordelingen ved å anvende en kubikkrot-transformasjon:
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Skalafaktoren bevarer forventet blokktid (120 sekunder) samtidig som variansen reduseres dramatisk. Korte deadlines utvides, noe som forbedrer blokkpropagering og nettverkssikkerhet. Lange deadlines komprimeres, noe som forhindrer outliers fra å forsinke kjeden.
+Der `scale = block_time / (block_time^(1/3) × Γ(4/3))` og `Γ(4/3) ≈ 0.893`. Gamma-normaliseringen sikrer at forventet blokktid (120 sekunder) bevares samtidig som variansen reduseres dramatisk. Korte deadlines utvides, noe som forbedrer blokkpropagering og nettverkssikkerhet. Lange deadlines komprimeres, noe som forhindrer outliers fra å forsinke kjeden.
 
-![Blokktidsfordelinger](blocktime_distributions.svg)
+![Blokktidsfordelinger](../../blocktime_distributions.svg)
 
 Time Bending opprettholder informasjonsinnholdet i det underliggende beviset. Det endrer ikke konkurranseevnen blant minere; det omfordeler bare ventetid for å produsere jevnere, mer forutsigbare blokkintervaller. Implementasjonen bruker fastpunktaritmetikk (Q42-format) og 256-bits heltall for å sikre deterministiske resultater på tvers av alle plattformer.
 
@@ -243,7 +243,7 @@ Time Bending opprettholder informasjonsinnholdet i det underliggende beviset. De
 
 PoCX regulerer blokkproduksjon ved bruk av base target, et inversvanskelighetsmål. Den forventede blokktiden er proporsjonal med forholdet `quality / base_target`, så økning av base target akselererer blokkoppretting mens reduksjon bremser kjeden.
 
-Vanskeligheten justeres hver blokk ved bruk av den målte tiden mellom nylige blokker sammenlignet med målintervallet. Denne hyppige justeringen er nødvendig fordi lagringskapasitet kan legges til eller fjernes raskt - i motsetning til Bitcoins hashkraft, som endrer seg saktere.
+Vanskeligheten justeres hver blokk ved bruk av et rullende vindu på 24 blokker. Det faktiske tidsrommet beregnes som en hybridkorreksjon: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, som kompenserer for Time Bendings effekt på observerte blokktider. Denne hyppige justeringen er nødvendig fordi lagringskapasitet kan legges til eller fjernes raskt - i motsetning til Bitcoins hashkraft, som endrer seg saktere.
 
 Justeringen følger to veiledende begrensninger: **Gradualitet** - det målte tidsrommet begrenses til mellom halvparten og det dobbelte av målet, og per-blokk-endringer er begrenset (±20% maksimum) for å unngå oscillasjoner eller manipulasjon; **Herding** - base target kan ikke overstige sin genesis-verdi, noe som forhindrer nettverket fra noensinne å senke vanskeligheten under de opprinnelige sikkerhetsforutsetningene.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Endringshistorikk
+
+### Versjon 2.1 (desember 2026)
+
+**Lempet begrensning: coinbase-destinasjon.** Versjon 2.0 oppga at en gyldig blokk må betale sin coinbase til den effektive signererens adresse. Denne begrensningen er lempet og er ikke lenger en konsensusregel. Den effektive signereren må fortsatt signere blokken, men kan bestemme hvor belønningen går: som standard betaler den forgende noden én enkelt utdata til den effektive signereren, og en pool kan angi en utbetalingsfordeling der resten går til den effektive signereren. Dette lar en pool betale deltakerne sine direkte i coinbase. Seksjon 4.6 og 5.3 er endret tilsvarende.
+
+**Rettelser.** Følgende utsagn er gjort mer presise for å samsvare med implementasjonen; selve protokollen er uendret:
+
+- Seksjon 4.2 og 4.3: generasjonssignaturen utledes fra forrige blokks generasjonssignatur og plotkonto, uavhengig av eventuelle forging-tildelinger.
+- Seksjon 4.5: det målte tidsrommet som brukes til vanskelighetsjustering, begrenses til mellom halvparten og det dobbelte av målet.
+- Seksjon 4.6 og 6: det aksepterte skaleringsnivået er nettverksminimum eller ett nivå over det.
+- Seksjon 5.1: en oppheving avslutter forging-nøkkelens myndighet når opphevingsforsinkelsen har utløpt, ikke umiddelbart; en tildeling kan oppheves så snart den er aktiv.
+- Seksjon 7.1: `get_mining_info` rapporterer målkvaliteten og hashen til gjeldende kjedetipp; `submit_nonce` returnerer den beregnede kvaliteten og time-bended deadline.
+- Seksjon 7.2: planleggeren beholder den beste løsningen for gjeldende kjedetipp.
+- Seksjon 8.3: klokkeadvarselen sammenligner den lokale klokken med medianen av peerenes klokker og er kun veiledende.
+
+### Versjon 2.0 (desember 2025)
+
+Første publisering, som utkast. Mainnet-statusen ble lagt til etter lanseringen 3. mai 2026.
 
 ---
 

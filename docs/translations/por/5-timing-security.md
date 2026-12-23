@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Offset de Relógio | Pode Sincronizar? | Pode Minerar? | Status de Validação | Efeito Competitivo |
 |-------------------|-------------------|---------------|---------------------|-------------------|
-| -30s atrasado | ❌ NÃO - Verificação de futuro falha | N/A | **NÓ MORTO** | Não pode participar |
+| -30s atrasado | ❌ NÃO - Verificação de futuro falha | N/A | **NÓ MORTO** 💀 | Não pode participar |
 | -14s atrasado | ✅ Sim | ✅ Sim | Forja atrasada, passa validação | Perde disputas |
 | 0s perfeito | ✅ Sim | ✅ Sim | Ideal | Ideal |
-| +14s adiantado | ✅ Sim | ✅ Sim | Forja antecipada, passa validação | Ganha disputas |
+| +14s adiantado | ✅ Sim | ✅ Sim | Forja antecipada, passa validação | Ganha disputas ⚠️ |
 | +16s adiantado | ✅ Sim | ❌ Verificação de futuro falha | Não pode propagar blocos | Pode sincronizar, não pode minerar |
 
-**Insight Chave**: A janela de 15 segundos é simétrica para participação (±14,9s), mas relógios rápidos fornecem vantagem competitiva injusta dentro da tolerância.
+**Insight Chave**: A janela de 15 segundos é simétrica para participação (±14.9s), mas relógios rápidos fornecem vantagem competitiva injusta dentro da tolerância.
 
 ### Integração de Time Bending
 
-O algoritmo Time Bending (detalhado no [Capítulo 3](3-consensus-and-mining.md#cálculo-de-time-bending)) transforma deadlines brutos usando raiz cúbica:
+O algoritmo Time Bending (detalhado no [Capítulo 3](3-consensus-and-mining.md#passo-7-cálculo-de-time-bending)) transforma deadlines brutos usando raiz cúbica:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,7 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 O Bitcoin-PoCX monitora o offset de tempo entre o nó local e os peers da rede.
 
 **Mensagem de Aviso** (quando desvio excede 10 segundos):
-> "A data e hora do seu computador parecem estar mais de 10 segundos fora de sincronia com a rede, isso pode levar a falha de consenso PoCX. Por favor, verifique o relógio do seu sistema."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock." (A data e hora do seu computador parecem estar mais de 10 segundos fora de sincronia com a rede, o que pode levar a falha de consenso PoCX. Verifique o relógio do seu sistema.)
 
 **Implementação**: `src/node/timeoffsets.cpp`
 
@@ -215,7 +215,7 @@ Sua altura de mineração 100, concorrente publica bloco 99
 - Validação completa em milissegundos
 
 **Uso de Recursos:** Mínimo
-- ~20 linhas de lógica core
+- Implementação compacta em `scheduler.cpp` e `defensive_forge.cpp`
 - Reutiliza infraestrutura de validação existente
 - Duas aquisições curtas de mutex
 
@@ -225,7 +225,7 @@ Sua altura de mineração 100, concorrente publica bloco 99
 - Monitoramento opcional via logs de debug
 
 **Status**: Ativo em todos os releases do Bitcoin-PoCX
-**Introduzido Primeiro**: 10/10/2025
+**Introduzido Primeiro**: 2025-10-10
 
 ---
 
@@ -242,7 +242,7 @@ Um minerador com relógio **+14s à frente** pode:
 5. **Ganha disputas** contra mineradores honestos
 
 **Impacto Sem Forja Defensiva**:
-A vantagem é limitada a 14,9 segundos (não o suficiente para pular trabalho significativo de PoC), mas fornece vantagem consistente em disputas de blocos.
+A vantagem é limitada a 14.9 segundos (não o suficiente para pular trabalho significativo de PoC), mas fornece vantagem consistente em disputas de blocos.
 
 **Mitigação (Forja Defensiva)**:
 - Mineradores honestos detectam competição na mesma altura
@@ -310,7 +310,7 @@ Um nó **>15s atrasado** é catastrófico:
 
 ### Resolução de Problemas
 
-**Aviso: "10 segundos fora de sincronia"**
+**Aviso: "10 seconds out of sync"** (10 segundos fora de sincronia)
 - Ação: Verificar e corrigir sincronização de relógio do sistema
 - Impacto: Margem de 5 segundos antes de falha crítica
 - Ferramentas: NTP, chrony, systemd-timesyncd
@@ -381,12 +381,12 @@ Um nó **>15s atrasado** é catastrófico:
 - Forja defensiva: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentação Relacionada**:
-- Algoritmo Time Bending: [Capítulo 3: Consenso e Mineração](3-consensus-and-mining.md#cálculo-de-time-bending)
+- Algoritmo Time Bending: [Capítulo 3: Consenso e Mineração](3-consensus-and-mining.md#passo-7-cálculo-de-time-bending)
 - Validação de bloco: [Capítulo 3: Validação de Bloco](3-consensus-and-mining.md#validação-de-bloco)
 
 ---
 
-**Gerado**: 10/10/2025
+**Gerado**: 2025-10-10
 **Status**: Implementação Completa
 **Cobertura**: Requisitos de sincronização de tempo, tratamento de desvio de relógio, forja defensiva
 

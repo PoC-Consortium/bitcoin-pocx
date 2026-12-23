@@ -1,4 +1,4 @@
-[<- 이전: 소개](1-introduction.md) | [목차](index.md) | [다음: 합의 및 채굴 ->](3-consensus-and-mining.md)
+[← 이전: 소개](1-introduction.md) | [📘 목차](index.md) | [다음: 합의 및 채굴 →](3-consensus-and-mining.md)
 
 ---
 
@@ -31,15 +31,15 @@ PoCX 플롯 파일은 효율적인 채굴 작업을 위해 구성된 사전 계�
 **레이아웃 최적화**: HDD 효율성을 위한 기본 순차 스쿱 레이아웃
 
 ### POC2 형식 (Burstcoin)
-- PoW 분포 결함 수정
-- XOR-전치 취약점은 패치되지 않음
+- ✅ **PoW 분포 결함 수정**
+- ❌ **XOR-전치 취약점은 패치되지 않은 채 남음**
 - **레이아웃**: 순차 스쿱 최적화 유지
 
 ### PoCX 형식 (현재)
-- **PoW 분포 수정** (POC2에서 상속)
-- **XOR-전치 취약점 패치** (PoCX 고유)
-- **향상된 SIMD/GPU 레이아웃** - 병렬 처리 및 메모리 통합 최적화
-- **확장 가능한 작업 증명** - 계산 능력이 증가해도 시간-메모리 트레이드오프 방지 (PoW는 플롯 파일 생성 또는 업그레이드 시에만 수행)
+- ✅ **PoW 분포 수정** (POC2에서 상속)
+- ✅ **XOR-전치 취약점 패치** (PoCX 고유)
+- ✅ **향상된 SIMD/GPU 레이아웃** - 병렬 처리 및 메모리 통합 최적화
+- ✅ **확장 가능한 작업 증명** - 계산 능력이 증가해도 시간-메모리 트레이드오프 방지 (PoW는 플롯 파일 생성 또는 업그레이드 시에만 수행)
 
 ## XOR-전치 인코딩
 
@@ -97,7 +97,7 @@ XOR-전치는 각 스쿱을 기본 X0 데이터의 전체 행과 전체 열과 �
 
 ### 예시 파일명
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -126,7 +126,7 @@ FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE133
 | -------------- | ----------------------- | ----------------------------------------- |
 | **HASH\_SIZE** | 32 B                    | 단일 Shabal256 해시 출력                   |
 | **SCOOP\_SIZE**| 64 B (2 × HASH\_SIZE)   | 채굴 라운드에서 읽는 해시 쌍               |
-| **NUM\_SCOOPS**| 4096 (2^12)             | 논스당 스쿱; 라운드당 하나 선택            |
+| **NUM\_SCOOPS**| 4096 (2¹²)              | 논스당 스쿱; 라운드당 하나 선택            |
 | **NONCE\_SIZE**| 262144 B (256 KiB)      | 논스의 모든 스쿱 (PoC1/PoC2 최소 단위)     |
 | **WARP\_SIZE** | 1073741824 B (1 GiB)    | PoCX의 최소 단위                          |
 
@@ -218,7 +218,7 @@ Word2: [N0][N1][N2][N3]...[N15]
 - **X1**: XOR-전치 기준선 - 첫 번째 강화 형식 (1× 작업)
 - **X2**: 2× X1 작업 (2 워프에 걸친 XOR)
 - **X3**: 4× X1 작업 (4 워프에 걸친 XOR)
-- **...**
+- **…**
 - **Xn**: 2^(n-1) × X1 작업 내장
 
 ### 이점
@@ -237,12 +237,12 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 | 기능 | POC1 | POC2 | PoCX |
 |------|------|------|------|
-| PoW 분포 | 결함 | 수정 | 수정 |
-| XOR-전치 저항 | 취약 | 취약 | 수정 |
-| SIMD 최적화 | 없음 | 없음 | 고급 |
-| GPU 최적화 | 없음 | 없음 | 최적화 |
-| 확장 가능한 작업 증명 | 없음 | 없음 | 있음 |
-| 시드 지원 | 없음 | 없음 | 있음 |
+| PoW 분포 | ❌ 결함 | ✅ 수정 | ✅ 수정 |
+| XOR-전치 저항 | ❌ 취약 | ❌ 취약 | ✅ 수정 |
+| SIMD 최적화 | ❌ 없음 | ❌ 없음 | ✅ 고급 |
+| GPU 최적화 | ❌ 없음 | ❌ 없음 | ✅ 최적화 |
+| 확장 가능한 작업 증명 | ❌ 없음 | ❌ 없음 | ✅ 있음 |
+| 시드 지원 | ❌ 없음 | ❌ 없음 | ✅ 있음 |
 
 PoCX 형식은 알려진 모든 취약점을 해결하면서 현대 하드웨어에 대한 상당한 성능 향상을 제공하는 용량 증명 플롯 형식의 최신 기술을 대표합니다.
 
@@ -254,4 +254,4 @@ PoCX 형식은 알려진 모든 취약점을 해결하면서 현대 하드웨어
 
 ---
 
-[<- 이전: 소개](1-introduction.md) | [목차](index.md) | [다음: 합의 및 채굴 ->](3-consensus-and-mining.md)
+[← 이전: 소개](1-introduction.md) | [📘 목차](index.md) | [다음: 합의 및 채굴 →](3-consensus-and-mining.md)

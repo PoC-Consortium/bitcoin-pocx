@@ -1,4 +1,4 @@
-[Sebelumnya: Pendahuluan](1-introduction.md) | [Daftar Isi](index.md) | [Berikutnya: Konsensus dan Penambangan](3-consensus-and-mining.md)
+[← Sebelumnya: Pendahuluan](1-introduction.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Konsensus dan Penambangan →](3-consensus-and-mining.md)
 
 ---
 
@@ -31,15 +31,15 @@ File plot PoCX berisi nilai hash Shabal256 yang telah dihitung sebelumnya, diorg
 **Optimasi Tata Letak**: Tata letak scoop sekuensial dasar untuk efisiensi HDD
 
 ### Format POC2 (Burstcoin)
-- Cacat distribusi PoW diperbaiki
-- Kerentanan XOR-transpose tetap tidak ditambal
+- ✅ **Cacat distribusi PoW diperbaiki**
+- ❌ **Kerentanan XOR-transpose tetap tidak ditambal**
 - **Tata Letak**: Mempertahankan optimasi scoop sekuensial
 
 ### Format PoCX (Saat Ini)
-- Distribusi PoW diperbaiki (diwarisi dari POC2)
-- Kerentanan XOR-transpose ditambal (unik untuk PoCX)
-- Tata letak SIMD/GPU yang ditingkatkan dioptimalkan untuk pemrosesan paralel dan memory coalescing
-- Proof-of-work yang dapat diskalakan mencegah tradeoff waktu-memori seiring kekuatan komputasi berkembang (PoW dilakukan hanya saat membuat atau meningkatkan file plot)
+- ✅ **Distribusi PoW diperbaiki** (diwarisi dari POC2)
+- ✅ **Kerentanan XOR-transpose ditambal** (unik untuk PoCX)
+- ✅ **Tata letak SIMD/GPU yang ditingkatkan**, dioptimalkan untuk pemrosesan paralel dan memory coalescing
+- ✅ **Proof-of-work yang dapat diskalakan** mencegah tradeoff waktu–memori seiring kekuatan komputasi berkembang (PoW dilakukan hanya saat membuat atau meningkatkan file plot)
 
 ## Encoding XOR-Transpose
 
@@ -80,7 +80,7 @@ Semua metadata plot dikodekan dalam nama file menggunakan format persis ini:
    - Contoh: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 karakter heksadesimal)
-   - Nilai seed 32-byte sebagai hex huruf kecil
+   - Nilai seed 32-byte sebagai hex huruf besar
    - **Baru di PoCX**: Seed acak 32-byte dalam nama file menggantikan penomoran nonce berurutan — mencegah tumpang tindih plot
    - Contoh: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -93,11 +93,11 @@ Semua metadata plot dikodekan dalam nama file menggunakan format persis ini:
 4. **SCALING** (desimal dengan awalan X)
    - Tingkat penskalaan sebagai `X{level}`
    - Nilai lebih tinggi = lebih banyak proof-of-work diperlukan
-   - Contoh: `X4` (2^4 = 16x kesulitan POC2)
+   - Contoh: `X4` (2^4 = 16× kesulitan POC2)
 
 ### Contoh Nama File
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -125,8 +125,8 @@ File Plot (TANPA HEADER)
 | Konstanta        | Ukuran                    | Deskripsi                                     |
 | --------------- | ----------------------- | ----------------------------------------------- |
 | **HASH\_SIZE**  | 32 B                   | Output hash Shabal256 tunggal                    |
-| **SCOOP\_SIZE** | 64 B (2 x HASH\_SIZE)  | Pasangan hash yang dibaca dalam satu putaran penambangan |
-| **NUM\_SCOOPS** | 4096 (2^12)             | Scoop per nonce; satu dipilih per putaran        |
+| **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Pasangan hash yang dibaca dalam satu putaran penambangan |
+| **NUM\_SCOOPS** | 4096 (2¹²)             | Scoop per nonce; satu dipilih per putaran        |
 | **NONCE\_SIZE** | 262144 B (256 KiB)     | Semua scoop dari satu nonce (unit terkecil PoC1/PoC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Unit terkecil di PoCX                           |
 
@@ -134,7 +134,7 @@ File Plot (TANPA HEADER)
 
 PoCX mengimplementasikan pola akses nonce yang sadar-SIMD yang memungkinkan pemrosesan vektor
 dari beberapa nonce secara bersamaan. Ini dibangun di atas konsep dari [penelitian optimasi
-POC2x16](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) untuk memaksimalkan throughput memori dan efisiensi SIMD.
+POC2×16](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) untuk memaksimalkan throughput memori dan efisiensi SIMD.
 
 ---
 
@@ -217,11 +217,11 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Tingkat Penskalaan
 - **X0**: Nonce dasar tanpa encoding XOR-transpose (teoritis, tidak digunakan untuk penambangan)
-- **X1**: Baseline XOR-transpose—format pertama yang diperkeras (1x pekerjaan)
-- **X2**: 2x pekerjaan X1 (XOR di 2 warp)
-- **X3**: 4x pekerjaan X1 (XOR di 4 warp)
-- **...**
-- **Xn**: 2^(n-1) x pekerjaan X1 tertanam
+- **X1**: Baseline XOR-transpose—format pertama yang diperkeras (1× pekerjaan)
+- **X2**: 2× pekerjaan X1 (XOR di 2 warp)
+- **X3**: 4× pekerjaan X1 (XOR di 4 warp)
+- **…**
+- **Xn**: 2^(n-1) × pekerjaan X1 tertanam
 
 ### Manfaat
 - **Kesulitan PoW yang dapat disesuaikan**: Meningkatkan persyaratan komputasi untuk mengikuti perangkat keras yang lebih cepat
@@ -239,21 +239,21 @@ Alternatifnya, Anda dapat terus menggunakan plot Anda saat ini tanpa upgrade, te
 
 | Fitur | POC1 | POC2 | PoCX |
 |---------|------|------|------|
-| Distribusi PoW | Cacat | Diperbaiki | Diperbaiki |
-| Ketahanan XOR-Transpose | Rentan | Rentan | Diperbaiki |
-| Optimasi SIMD | Tidak ada | Tidak ada | Lanjutan |
-| Optimasi GPU | Tidak ada | Tidak ada | Dioptimalkan |
-| Proof-of-Work yang Dapat Diskalakan | Tidak ada | Tidak ada | Ya |
-| Dukungan Seed | Tidak ada | Tidak ada | Ya |
+| Distribusi PoW | ❌ Cacat | ✅ Diperbaiki | ✅ Diperbaiki |
+| Ketahanan XOR-Transpose | ❌ Rentan | ❌ Rentan | ✅ Diperbaiki |
+| Optimasi SIMD | ❌ Tidak ada | ❌ Tidak ada | ✅ Lanjutan |
+| Optimasi GPU | ❌ Tidak ada | ❌ Tidak ada | ✅ Dioptimalkan |
+| Proof-of-Work yang Dapat Diskalakan | ❌ Tidak ada | ❌ Tidak ada | ✅ Ya |
+| Dukungan Seed | ❌ Tidak ada | ❌ Tidak ada | ✅ Ya |
 
 Format PoCX mewakili state-of-the-art saat ini dalam format plot Proof of Capacity, mengatasi semua kerentanan yang diketahui sambil memberikan peningkatan kinerja yang signifikan untuk perangkat keras modern.
 
 ## Referensi dan Bacaan Lanjutan
 
 - **Latar Belakang POC1/POC2**: [Gambaran Penambangan Burstcoin](https://www.burstcoin.community/burstcoin-mining/) - Panduan komprehensif untuk format Proof of Capacity tradisional
-- **Penelitian POC2x16**: [Pengumuman CIP: POC2x16 - Format plot baru yang dioptimalkan](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Penelitian optimasi SIMD asli yang menginspirasi PoCX
+- **Penelitian POC2×16**: [Pengumuman CIP: POC2×16 - Format plot baru yang dioptimalkan](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Penelitian optimasi SIMD asli yang menginspirasi PoCX
 - **Algoritma Hash Shabal**: [Proyek Saphir: Shabal, Pengajuan ke Kompetisi Algoritma Hash Kriptografis NIST](https://www.cs.rit.edu/~ark/20090927/Round2Candidates/Shabal.pdf) - Spesifikasi teknis algoritma Shabal256 yang digunakan dalam penambangan PoC
 
 ---
 
-[Sebelumnya: Pendahuluan](1-introduction.md) | [Daftar Isi](index.md) | [Berikutnya: Konsensus dan Penambangan](3-consensus-and-mining.md)
+[← Sebelumnya: Pendahuluan](1-introduction.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Konsensus dan Penambangan →](3-consensus-and-mining.md)

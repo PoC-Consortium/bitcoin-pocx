@@ -3,7 +3,7 @@
 **Version**: 1.0
 **Bitcoin Core Basis**: v31.3
 **Status**: Mainnet aktiv (seit 3. Mai 2026)
-**Letzte Aktualisierung**: 25.12.2025
+**Letzte Aktualisierung**: 2026-06-08
 
 ---
 
@@ -50,7 +50,7 @@ Vollständige technische Spezifikation des PoCX-Konsensmechanismus: Blockstruktu
 ### Teil II: Erweiterte Funktionen
 
 **[Kapitel 4: Forging-Zuweisungssystem](4-forging-assignments.md)**
-OP_RETURN-basierte Architektur zur Delegation von Forging-Rechten: Transaktionsstruktur, Datenbankdesign, Zustandsautomat, Reorg-Behandlung und RPC-Schnittstelle.
+Reine OP_RETURN-Architektur zur Delegation von Forging-Rechten: Transaktionsstruktur, Datenbankdesign, Zustandsautomat, Reorg-Behandlung und RPC-Schnittstelle.
 
 **[Kapitel 5: Zeitsynchronisation und Sicherheit](5-timing-security.md)**
 Uhrendrift-Toleranz, defensiver Forging-Mechanismus, Schutz vor Uhrenmanipulation und zeitbezogene Sicherheitsaspekte.
@@ -91,7 +91,7 @@ Benutzerhandbuch für das Bitcoin-PoCX Qt-Wallet: Forging-Zuweisungsdialog, Tran
 → Lesen Sie alle Kapitel der Reihe nach
 → Vergleichen Sie die durchgehend notierten Implementierungsdateien
 → Untersuchen Sie die Verzeichnisstruktur `src/pocx/`
-→ Erstellen Sie Releases mit [GUIX](../bitcoin/contrib/guix/README.md)
+→ Erstellen Sie Releases mit [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -116,7 +116,7 @@ Benutzerhandbuch für das Bitcoin-PoCX Qt-Wallet: Forging-Zuweisungsdialog, Tran
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfigurieren
 cmake -B build
 
 # Kompilieren
@@ -136,7 +136,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Release-Builds
 
-Für reproduzierbare Release-Binärdateien verwenden Sie das GUIX-Build-System: Siehe [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Für reproduzierbare Release-Binärdateien verwenden Sie das GUIX-Build-System: Siehe [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -166,9 +166,9 @@ Für reproduzierbare Release-Binärdateien verwenden Sie das GUIX-Build-System: 
 
 ## Projektstatus
 
-**Funktionsumfang abgeschlossen**: Alle Konsensregeln, Mining, Zuweisungen und Wallet-Funktionen implementiert.
+**✅ Funktionsumfang abgeschlossen**: Alle Konsensregeln, Mining, Zuweisungen und Wallet-Funktionen implementiert.
 
-**Dokumentation abgeschlossen**: Alle 8 Kapitel vollständig und gegen die Codebasis verifiziert.
+**✅ Dokumentation abgeschlossen**: Alle 8 Kapitel vollständig und gegen die Codebasis verifiziert.
 
 **🚀 Mainnet aktiv**: Mainnet ist seit dem 3. Mai 2026 live.
 

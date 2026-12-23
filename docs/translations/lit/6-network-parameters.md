@@ -24,14 +24,14 @@ Išsami Bitcoin-PoCX tinklo konfigūracijos informacija visuose tinklo tipuose.
 
 ### Bazinio tikslo skaičiavimas
 
-**Formulė**: `pradinis_bazinis_tikslas = 2^42 / bloko_laikas_sekundėmis`
+**Formulė**: `genesis_base_target = 2^42 / block_time_seconds`
 
 **Pagrindimas**:
 - Kiekvienas nonce reprezentuoja 256 KiB (64 baitai × 4096 scoops)
-- 1 TiB = 2^22 nonces (pradinis tinklo talpos prielaida)
+- 1 TiB = 2^22 nonces (pradinės tinklo talpos prielaida)
 - Tikėtina minimali kokybė n nonces ≈ 2^64 / n
-- 1 TiB: E(kokybė) = 2^64 / 2^22 = 2^42
-- Todėl: bazinis_tikslas = 2^42 / bloko_laikas
+- 1 TiB: E(quality) = 2^64 / 2^22 = 2^42
+- Todėl: base_target = 2^42 / block_time
 
 **Apskaičiuotos reikšmės**:
 - Pagrindinis tinklas/Testinis tinklas/Signet (120s): `36650387592`
@@ -39,7 +39,7 @@ Išsami Bitcoin-PoCX tinklo konfigūracijos informacija visuose tinklo tipuose.
 
 ### Pradinis pranešimas
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Kiekvienas tinklas turi savo pradinį pranešimą. Išsamiau žr. `src/kernel/chainparams.cpp`.
 
 ---
 
@@ -262,7 +262,7 @@ struct PoCXCompressionBounds {
 };
 ```
 
-**Santykis**: `tikslas = min + 1` (visada vienas lygis aukščiau minimumo)
+**Santykis**: `target = min + 1` (visada vienas lygis aukščiau minimumo)
 
 ### Mastelio didinimo grafikas
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX kasimo serveris (reikalingas išoriniams kasėjams)
-
 # RPC nustatymai
 server=1
-rpcuser=jūsųvartotojas
-rpcpassword=jūsųslaptažodis
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 

@@ -1,4 +1,4 @@
-[← Önceki: Giriş](1-introduction.md) | [İçindekiler](index.md) | [Sonraki: Konsensüs ve Madencilik →](3-consensus-and-mining.md)
+[← Önceki: Giriş](1-introduction.md) | [📘 İçindekiler](index.md) | [Sonraki: Konsensüs ve Madencilik →](3-consensus-and-mining.md)
 
 ---
 
@@ -32,7 +32,7 @@ PoCX plot dosyaları, verimli madencilik işlemleri için düzenlenmiş, öncede
 
 ### POC2 Formatı (Burstcoin)
 - ✅ **PoW dağılım kusuru düzeltildi**
-- ❌ **XOR-transpose güvenlik açığı yamalı kalmadı**
+- ❌ **XOR-transpose güvenlik açığı yamalanmadan kaldı**
 - **Düzen**: Sıralı scoop optimizasyonu korundu
 
 ### PoCX Formatı (Güncel)
@@ -69,35 +69,35 @@ Sonuç olarak, tam X1 warp'ını depolamak madenciler için hesaplama açısınd
 Tüm plot metadata'sı dosya adında bu kesin format kullanılarak kodlanır:
 
 ```
-{HESAP_YÜKÜ}_{SEED}_{WARP'LAR}_{ÖLÇEKLENDİRME}.pocx
+{ACCOUNT_PAYLOAD}_{SEED}_{WARPS}_{SCALING}.pocx
 ```
 
 ### Dosya Adı Bileşenleri
 
-1. **HESAP_YÜKÜ** (40 onaltılık karakter)
+1. **ACCOUNT_PAYLOAD** (hesap yükü; 40 onaltılık karakter)
    - Ham 20 baytlık hesap yükü, büyük harfli onaltılık olarak
    - Ağdan bağımsız (ağ kimliği veya sağlama toplamı yok)
    - Örnek: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 onaltılık karakter)
-   - 32 baytlık seed değeri, küçük harfli onaltılık olarak
+   - 32 baytlık seed değeri, büyük harfli onaltılık olarak
    - **PoCX'te Yeni**: Dosya adında rastgele 32 baytlık seed, ardışık nonce numaralandırmasının yerini alır — plot örtüşmelerini önler
    - Örnek: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
-3. **WARP'LAR** (ondalık sayı)
+3. **WARPS** (warp sayısı; ondalık sayı)
    - **PoCX'te YENİ boyut birimi**: POC1/POC2'den nonce tabanlı boyutlandırmanın yerini alır
    - **XOR-transpose dirençli tasarım**: Her warp = tam 4096 nonce (XOR-transpose dirençli dönüşüm için gereken bölüm boyutu)
    - **Boyut**: 1 warp = 1073741824 bayt = 1 GiB (kullanışlı birim)
    - Örnek: `1024` (1 TiB plot = 1024 warp)
 
-4. **ÖLÇEKLENDİRME** (X önekli ondalık)
+4. **SCALING** (ölçeklendirme; X önekli ondalık)
    - `X{seviye}` olarak ölçeklendirme seviyesi
    - Daha yüksek değerler = daha fazla iş kanıtı gerekli
    - Örnek: `X4` (2^4 = 16× POC2 zorluğu)
 
 ### Örnek Dosya Adları
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -254,4 +254,4 @@ PoCX formatı, tüm bilinen güvenlik açıklarını giderirken modern donanım 
 
 ---
 
-[← Önceki: Giriş](1-introduction.md) | [İçindekiler](index.md) | [Sonraki: Konsensüs ve Madencilik →](3-consensus-and-mining.md)
+[← Önceki: Giriş](1-introduction.md) | [📘 İçindekiler](index.md) | [Sonraki: Konsensüs ve Madencilik →](3-consensus-and-mining.md)

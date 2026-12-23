@@ -1,4 +1,4 @@
-[Sebelumnya: Sinkronisasi Waktu](5-timing-security.md) | [Daftar Isi](index.md) | [Berikutnya: Referensi RPC](7-rpc-reference.md)
+[← Sebelumnya: Sinkronisasi Waktu](5-timing-security.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Referensi RPC →](7-rpc-reference.md)
 
 ---
 
@@ -27,19 +27,19 @@ Referensi lengkap untuk konfigurasi jaringan Bitcoin-PoCX di semua tipe jaringan
 **Formula**: `genesis_base_target = 2^42 / block_time_seconds`
 
 **Alasan**:
-- Setiap nonce mewakili 256 KiB (64 byte x 4096 scoop)
+- Setiap nonce mewakili 256 KiB (64 byte × 4096 scoop)
 - 1 TiB = 2^22 nonce (asumsi kapasitas jaringan awal)
-- Kualitas minimum yang diharapkan untuk n nonce ~ 2^64 / n
+- Kualitas minimum yang diharapkan untuk n nonce ≈ 2^64 / n
 - Untuk 1 TiB: E(kualitas) = 2^64 / 2^22 = 2^42
 - Oleh karena itu: base_target = 2^42 / block_time
 
 **Nilai yang Dihitung**:
-- Mainnet/Testnet/Signet (120 detik): `36650387592`
-- Regtest (120 detik): Menggunakan mode kalibrasi kapasitas rendah (base_power 2^58)
+- Mainnet/Testnet/Signet (120s): `36650387592`
+- Regtest (120s): Menggunakan mode kalibrasi kapasitas rendah (base_power 2^58)
 
 ### Pesan Genesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Setiap jaringan memiliki pesan genesisnya sendiri. Lihat `src/kernel/chainparams.cpp` untuk detailnya.
 
 ---
 
@@ -132,8 +132,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Kalibrasi Kapasitas Rendah**: `true` (menggunakan kalibrasi 64-nonce ≈ 16 MiB daripada 1 TiB)
 
 **Penundaan Penugasan**:
-- **Aktivasi**: `4` blok (~8 menit pada jarak 120 detik)
-- **Pencabutan**: `8` blok (~16 menit pada jarak 120 detik)
+- **Aktivasi**: `4` blok (~8 menit pada jarak 120s)
+- **Pencabutan**: `8` blok (~16 menit pada jarak 120s)
 
 ### Parameter Signet
 
@@ -162,10 +162,10 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **MAX_FUTURE_BLOCK_TIME**: `15` detik
 - Khusus PoCX (Bitcoin menggunakan 2 jam)
 - Alasan: Waktu PoC memerlukan validasi hampir real-time
-- Blok lebih dari 15 detik di masa depan ditolak
+- Blok lebih dari 15s di masa depan ditolak
 
 **Peringatan Offset Waktu**: `10` detik
-- Operator diperingatkan ketika jam node menyimpang >10 detik dari waktu jaringan
+- Operator diperingatkan ketika jam node menyimpang >10s dari waktu jaringan
 - Tidak ada penegakan, hanya informasional
 
 **Target Waktu Blok**:
@@ -190,12 +190,12 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **nForgingAssignmentDelay** (penundaan aktivasi):
 - Mainnet: `30` blok (~1 jam)
 - Testnet: `30` blok (~1 jam)
-- Regtest: `4` blok (~8 menit pada jarak 120 detik)
+- Regtest: `4` blok (~8 menit pada jarak 120s)
 
 **nForgingRevocationDelay** (penundaan pencabutan):
 - Mainnet: `720` blok (~24 jam)
 - Testnet: `720` blok (~24 jam)
-- Regtest: `8` blok (~16 menit pada jarak 120 detik)
+- Regtest: `8` blok (~16 menit pada jarak 120s)
 
 **Alasan**:
 - Penundaan aktivasi mencegah penugasan ulang cepat selama perlombaan blok
@@ -277,7 +277,7 @@ Tingkat penskalaan meningkat pada **jadwal eksponensial** berdasarkan interval h
 | Tahun 60-124 | 15750000 hingga 32549999 | 15-30 | X5 | X6 |
 | Tahun 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**Tinggi Kunci** (tahun -> halving -> blok):
+**Tinggi Kunci** (tahun → halving → blok):
 - Tahun 4: Halving 1 pada blok 1050000
 - Tahun 12: Halving 3 pada blok 3150000
 - Tahun 28: Halving 7 pada blok 7350000
@@ -289,18 +289,18 @@ Tingkat penskalaan meningkat pada **jadwal eksponensial** berdasarkan interval h
 **Penskalaan PoW**:
 - Tingkat penskalaan X0: Baseline POC2 (teoritis)
 - Tingkat penskalaan X1: Baseline XOR-transpose
-- Tingkat penskalaan Xn: 2^(n-1) x pekerjaan X1 tertanam
+- Tingkat penskalaan Xn: 2^(n-1) × pekerjaan X1 tertanam
 - Setiap tingkat menggandakan pekerjaan pembuatan plot
 
 **Penyelarasan Ekonomi**:
-- Hadiah blok dipotong setengah -> kesulitan pembuatan plot meningkat
+- Hadiah blok dipotong setengah → kesulitan pembuatan plot meningkat
 - Mempertahankan margin keamanan: biaya pembuatan plot > biaya pencarian
 - Mencegah inflasi kapasitas dari peningkatan perangkat keras
 
 ### Validasi Plot
 
 **Aturan Validasi**:
-- Bukti yang dikirim harus memiliki tingkat penskalaan >= minimum
+- Bukti yang dikirim harus memiliki tingkat penskalaan ≥ minimum
 - Bukti dengan penskalaan > target: ditolak (`bad-pocx-compression`); rentang yang diterima adalah [minimum, target]
 - Bukti di bawah minimum: ditolak (PoW tidak cukup)
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# Server penambangan PoCX (diperlukan untuk miner eksternal)
-
 # Pengaturan RPC
 server=1
-rpcuser=username_anda
-rpcpassword=password_anda
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -448,4 +446,4 @@ Bab terkait:
 
 ---
 
-[Sebelumnya: Sinkronisasi Waktu](5-timing-security.md) | [Daftar Isi](index.md) | [Berikutnya: Referensi RPC](7-rpc-reference.md)
+[← Sebelumnya: Sinkronisasi Waktu](5-timing-security.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Referensi RPC →](7-rpc-reference.md)

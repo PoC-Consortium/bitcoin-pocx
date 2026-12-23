@@ -1,4 +1,4 @@
-[Tabla de contenidos](index.md) | [Siguiente: Formato de parcelas →](2-plot-format.md)
+[📘 Tabla de contenidos](index.md) | [Siguiente: Formato de parcelas →](2-plot-format.md)
 
 ---
 
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Compatibilidad ascendente**: Sincronización regular con actualizaciones de Bitcoin Core mantenida a través de puntos de integración aislados.
 
-**Implementación nativa en C++**: Algoritmos criptográficos escalares (Shabal256, cálculo de scoop, compresión) integrados directamente en Bitcoin Core para validación de consenso.
+**Implementación nativa en C++**: Algoritmos criptográficos optimizados con SIMD (Shabal256 con AVX2/SSE2, cálculo de scoop, compresión) integrados directamente en Bitcoin Core para validación de consenso.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Estructura de bloque**: Campos específicos de PoCX reemplazan el nonce PoW y los bits de dificultad
   - Firma de generación (entropía de minería determinista)
   - Objetivo base (inverso de la dificultad)
-  - Prueba PoCX (ID de cuenta, semilla, nonce)
+  - Prueba PoCX (ID de cuenta, semilla, nonce, compresión, calidad)
   - Firma de bloque (demuestra propiedad de la parcela)
 
 - **Validación**: Pipeline de validación de 5 etapas desde verificación de encabezado hasta conexión de bloque
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problema**: Los tiempos de bloque tradicionales de PoC siguen una distribución exponencial, causando bloques largos cuando ningún minero encuentra una buena solución.
 
-**Solución**: Transformación de distribución de exponencial a Weibull (parámetro de forma k=3) usando raíz cúbica: `Y = escala × (X^(1/3))`.
+**Solución**: Transformación de distribución de exponencial a Weibull (parámetro de forma k=3) usando raíz cúbica: `Y = scale × (X^(1/3))`, donde `X = raw_quality / base_target`.
 
-**Efecto**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Efecto**: Los bloques extremadamente rápidos se retrasan y los extremadamente lentos se acortan, lo que reduce la varianza y mantiene el tiempo de bloque promedio en 120 segundos.
 
 **Detalles**: [Capítulo 3: Consenso y minería](3-consensus-and-mining.md)
 
@@ -193,12 +193,12 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build (-DBUILD_GUI=ON es necesario para bitcoin-qt)
+# Compilar (-DBUILD_GUI=ON es necesario para bitcoin-qt)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detalles**: Consulte `bitcoin/doc/build-*.md` para instrucciones de compilación específicas de cada plataforma
 
 ### 2. Ejecutar el nodo
 
@@ -323,4 +323,4 @@ Basado en el formato POC2 (Burstcoin) con mejoras:
 
 ---
 
-[Tabla de contenidos](index.md) | [Siguiente: Formato de parcelas →](2-plot-format.md)
+[📘 Tabla de contenidos](index.md) | [Siguiente: Formato de parcelas →](2-plot-format.md)

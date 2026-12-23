@@ -1,4 +1,4 @@
-[<- 이전: RPC 참조](7-rpc-reference.md) | [목차](index.md)
+[← 이전: RPC 참조](7-rpc-reference.md) | [📘 목차](index.md)
 
 ---
 
@@ -28,7 +28,7 @@ Bitcoin-PoCX Qt 지갑과 포징 할당 관리를 위한 완전한 가이드입�
 Bitcoin-PoCX Qt 지갑(`bitcoin-qt`)은 다음을 제공합니다:
 - 표준 Bitcoin Core 지갑 기능 (송금, 수신, 트랜잭션 관리)
 - **포징 할당 관리자**: 플롯 할당 생성/취소를 위한 GUI
-- **채굴 서버 모드**: `` 플래그로 채굴 관련 기능 활성화
+- **채굴 기능**: `ENABLE_POCX=ON`으로 컴파일하면 채굴 RPC와 포징 할당을 항상 사용할 수 있음
 - **트랜잭션 내역**: 할당 및 취소 트랜잭션 표시
 
 ### 지갑 시작하기
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qt 지갑(`bitcoin-qt`)은 다음을 제공합니다:
 ./build/bin/bitcoin-qt
 ```
 
-**채굴 포함** (할당 대화상자 활성화):
+**RPC 포함** (외부 마이너용):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Bitcoin-PoCX Qt 지갑(`bitcoin-qt`)은 다음을 제공합니다:
 ### 채굴 요구사항
 
 **채굴 작업용**:
-- `` 플래그 필요
 - P2WPKH 주소와 개인키가 있는 지갑
 - 플롯 생성을 위한 외부 플로터 (`pocx_plotter`)
 - 채굴을 위한 외부 마이너 (`pocx_miner`)
@@ -73,9 +72,9 @@ Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **사토시** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100000000 sat |
 
-**GUI 설정**: 설정 -> 옵션… -> 표시 -> 금액을 표시할 단위 (macOS: 환경설정)
+**GUI 설정**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,8 +82,7 @@ Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
 
 ### 대화상자 접근
 
-**메뉴**: `지갑 -> 포징 할당`
-**도구 모음**: 채굴 아이콘 (`` 플래그 사용 시에만 표시)
+**도구 모음 탭**: 메인 도구 모음의 Mining 아이콘 (`ENABLE_POCX=ON`으로 컴파일한 경우 표시)
 **창 크기**: 600×450 픽셀
 
 ### 대화상자 모드
@@ -105,10 +103,10 @@ Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
 - 플롯 주소에 확인된 UTXO 있음
 
 **단계**:
-1. "할당 생성" 모드 선택
+1. "Create Assignment"(할당 생성) 모드 선택
 2. 드롭다운에서 플롯 주소 선택 또는 수동 입력
 3. 포징 주소 입력 (풀 또는 위임자)
-4. "할당 전송" 클릭 (입력이 유효하면 버튼 활성화)
+4. "Send Assignment"(할당 전송) 클릭 (입력이 유효하면 버튼 활성화)
 5. 트랜잭션 즉시 브로드캐스트
 6. `nForgingAssignmentDelay` 블록 후 할당 활성화:
    - 메인넷/테스트넷: 30 블록 (~1시간)
@@ -131,9 +129,9 @@ Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
 - 플롯 주소에 확인된 UTXO 있음
 
 **단계**:
-1. "할당 취소" 모드 선택
+1. "Revoke Assignment"(할당 취소) 모드 선택
 2. 플롯 주소 선택
-3. "취소 전송" 클릭
+3. "Send Revocation"(취소 전송) 클릭
 4. 트랜잭션 즉시 브로드캐스트
 5. `nForgingRevocationDelay` 블록 후 취소 유효:
    - 메인넷/테스트넷: 720 블록 (~24시간)
@@ -156,50 +154,50 @@ Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
 **요구사항**: 로드된 지갑 (읽기 전용, 개인키나 잠금 해제 필요 없음). 지갑이 없으면 `bitcoin-cli get_assignment`를 사용하세요.
 
 **단계**:
-1. "할당 상태 확인" 모드 선택
+1. "Check Assignment Status"(할당 상태 확인) 모드 선택
 2. 플롯 주소 입력
-3. "상태 확인" 클릭
+3. "Check Status"(상태 확인) 클릭
 4. 상태 박스에 세부사항과 함께 현재 상태 표시
 
 **상태 표시** (색상 코드):
 
 **회색 - UNASSIGNED**
 ```
-UNASSIGNED - 할당이 존재하지 않음
+UNASSIGNED - No assignment exists
 ```
 
 **주황색 - ASSIGNING**
 ```
-ASSIGNING - 할당 활성화 대기 중
-포징 주소: pocx1qforger...
-생성 높이: 12000
-활성화 높이: 12030 (5 블록 남음)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **녹색 - ASSIGNED**
 ```
-ASSIGNED - 활성 할당
-포징 주소: pocx1qforger...
-생성 높이: 12000
-활성화 높이: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **적주황색 - REVOKING**
 ```
-REVOKING - 취소 대기 중
-포징 주소: pocx1qforger... (아직 활성)
-할당 생성: 12000, 활성화: 12030
-취소 높이: 12300
-취소가 유효해지는 높이: 13020 (50 블록 남음)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **빨간색 - REVOKED**
 ```
-REVOKED - 할당 취소됨
-이전 할당 대상: pocx1qforger...
-할당 생성: 12000, 활성화: 12030
-취소 높이: 12300
-취소 유효: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -242,23 +240,23 @@ REVOKED - 할당 취소됨
 ### 트랜잭션 필터링
 
 **사용 가능한 필터**:
-- "전체" (기본, 할당/취소 포함)
+- "All"(전체) (기본, 할당/취소 포함)
 - 날짜 범위
 - 최소 금액
 - 주소로 검색
 - 트랜잭션 ID로 검색
 - 라벨로 검색 (주소에 라벨이 있는 경우)
 
-**참고**: 할당/취소 트랜잭션은 현재 "전체" 필터에 표시됩니다. 전용 유형 필터는 아직 구현되지 않았습니다.
+**참고**: 할당/취소 트랜잭션은 현재 "All" 필터에 표시됩니다. 전용 유형 필터는 아직 구현되지 않았습니다.
 
 ### 트랜잭션 정렬
 
-**정렬 순서** (유형별):
-- Generated (유형 0)
-- Received (유형 1-3)
-- Assignment (유형 4)
-- Revocation (유형 5)
-- Sent (유형 6+)
+**정렬 순서** (UI 정렬 키 기준):
+- 보냄 (SendToAddress, SendToOther)
+- 받음 (RecvWithAddress, RecvFromOther)
+- 할당 (PoCXAssignment)
+- 취소 (PoCXRevocation)
+- 기타 / 생성됨
 
 ---
 
@@ -283,8 +281,8 @@ REVOKED - 할당 취소됨
 **플롯 주소 콤보박스**:
 - 지갑의 수신 주소로 자동 채워짐
 - P2WPKH가 아닌 주소 필터링
-- 형식 표시: 라벨이 있으면 "라벨 (주소)", 없으면 주소만
-- 첫 번째 항목: "-- 사용자 정의 주소 입력 --" (수동 입력용)
+- 형식 표시: 라벨이 있으면 "Label (address)", 없으면 주소만
+- 첫 번째 항목: 수동 입력을 위한 "-- Enter custom address --"
 
 **수동 입력**:
 - 입력 시 형식 검증
@@ -295,11 +293,11 @@ REVOKED - 할당 취소됨
 
 **대화상자 오류**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "잘못된 주소 형식"
-- "플롯 주소에 코인이 없습니다. 소유권을 증명할 수 없습니다."
-- "감시 전용 지갑으로는 트랜잭션을 생성할 수 없습니다"
-- "지갑을 사용할 수 없습니다"
+- 포징 주소가 유효하지 않으면 별도 메시지 없이 Send 버튼이 비활성화됨
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC에서)
 
 ---
@@ -332,7 +330,7 @@ server=1
    pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **채굴 서버로 노드 시작**:
+2. **RPC를 활성화하여 노드 시작**:
    ```bash
    bitcoin-qt -server
    ```
@@ -361,8 +359,8 @@ server=1
    - 포징 할당 대화상자 열기
    - 플롯 주소 선택
    - 풀의 포징 주소 입력
-   - "할당 전송" 클릭
-   - 활성화 지연 대기 (테스트넷 30 블록)
+   - "Send Assignment" 클릭
+   - 활성화 지연 대기 (메인넷/테스트넷 30 블록)
 
 3. **마이너 구성**:
    - **풀** 엔드포인트 지정 (로컬 노드 아님)
@@ -388,7 +386,7 @@ server=1
 **보상 일정**:
 - 초기: 블록당 10 BTCX
 - 반감: 1050000 블록마다 (~4년)
-- 일정: 10 -> 5 -> 2.5 -> 1.25 -> ...
+- 일정: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -396,19 +394,19 @@ server=1
 
 ### 일반적인 문제
 
-#### "지갑에 플롯 주소의 개인키가 없습니다"
+#### "Cannot create transactions with watch-only wallet"
 
-**원인**: 지갑이 해당 주소를 소유하지 않음
+**원인**: 지갑이 개인키 없이 주소만 가져옴
 **해결책**:
 - `importdescriptors` RPC로 개인키 가져오기 (예: `wpkh(<WIF>)` 디스크립터)
 - 또는 지갑이 소유한 다른 플롯 주소 사용
 
-#### "이 플롯에 이미 할당이 존재합니다"
+#### "Cannot create assignment: plot is in ... state"
 
-**원인**: 플롯이 이미 다른 주소에 할당됨
+**원인**: 플롯이 UNASSIGNED 또는 REVOKED 상태가 아님
 **해결책**:
 1. 기존 할당 취소
-2. 취소 지연 대기 (테스트넷 720 블록)
+2. 취소 지연 대기 (메인넷/테스트넷 720 블록, regtest 8 블록)
 3. 새 할당 생성
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -432,18 +430,13 @@ server=1
 - 상태 확인: 활성화까지 남은 블록
 - 지연 기간 완료 대기
 
-#### "플롯 주소에 코인이 없습니다"
+#### "No coins available at the plot address"
 
 **원인**: 플롯 주소에 확인된 UTXO 없음
 **해결책**:
 1. 플롯 주소에 자금 전송
 2. 1 확인 대기
 3. 할당 생성 재시도
-
-#### "감시 전용 지갑으로는 트랜잭션을 생성할 수 없습니다"
-
-**원인**: 지갑이 개인키 없이 주소만 가져옴
-**해결책**: 주소만이 아닌 전체 개인키 가져오기
 
 ### 디버그 단계
 
@@ -516,12 +509,12 @@ server=1
 
 ### 할당 지연
 
-**활성화 지연** (테스트넷 30 블록):
+**활성화 지연** (메인넷/테스트넷 30 블록):
 - 체인 포크 중 빠른 재할당 방지
 - 네트워크가 합의에 도달하도록 허용
 - 우회 불가
 
-**취소 지연** (테스트넷 720 블록):
+**취소 지연** (메인넷/테스트넷 720 블록):
 - 채굴 풀에 안정성 제공
 - 할당 "그리핑" 공격 방지
 - 지연 중 포징 주소가 활성 상태 유지
@@ -566,4 +559,4 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 
 ---
 
-[<- 이전: RPC 참조](7-rpc-reference.md) | [목차](index.md)
+[← 이전: RPC 참조](7-rpc-reference.md) | [📘 목차](index.md)

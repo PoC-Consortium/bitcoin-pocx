@@ -3,7 +3,7 @@
 **Versio**: 1.0
 **Bitcoin Core -pohja**: v31.3
 **Tila**: Pääverkko käytössä (3. toukokuuta 2026 alkaen)
-**Päivitetty viimeksi**: 25.12.2025
+**Päivitetty viimeksi**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@ Käyttöopas Bitcoin-PoCX Qt -lompakolle: forging-delegointidialogi, transaktioh
 → Lue kaikki luvut järjestyksessä
 → Tutki viittaukset toteutustiedostoihin dokumentaation läpi
 → Tutustu `src/pocx/`-hakemistorakenteeseen
-→ Luo julkaisut [GUIX:n](../bitcoin/contrib/guix/README.md) avulla
+→ Luo julkaisut [GUIX:n](../../../bitcoin/contrib/guix/README.md) avulla
 
 ---
 
@@ -118,7 +118,7 @@ Käyttöopas Bitcoin-PoCX Qt -lompakolle: forging-delegointidialogi, transaktioh
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfiguroi
 cmake -B build
 
 # Rakenna
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Julkaisubuildit
 
-Toistettaviin julkaisutiedostoihin käytä GUIX-rakennusjärjestelmää: Katso [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Toistettaviin julkaisutiedostoihin käytä GUIX-rakennusjärjestelmää: Katso [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -168,11 +168,11 @@ Toistettaviin julkaisutiedostoihin käytä GUIX-rakennusjärjestelmää: Katso [
 
 ## Projektin tila
 
-**Ominaisuudet valmiit**: Kaikki konsensussäännöt, louhinta, delegoinnit ja lompakko-ominaisuudet toteutettu.
+**✅ Ominaisuudet valmiit**: Kaikki konsensussäännöt, louhinta, delegoinnit ja lompakko-ominaisuudet toteutettu.
 
-**Dokumentaatio valmis**: Kaikki 8 lukua valmiina ja tarkistettu koodipohjaa vasten.
+**✅ Dokumentaatio valmis**: Kaikki 8 lukua valmiina ja tarkistettu koodipohjaa vasten.
 
-**Pääverkko käytössä**: Pääverkko on ollut käytössä 3. toukokuuta 2026 alkaen.
+**🚀 Pääverkko käytössä**: Pääverkko on ollut käytössä 3. toukokuuta 2026 alkaen.
 
 ---
 

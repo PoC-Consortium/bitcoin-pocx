@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **תאימות upstream**: סנכרון קבוע עם עדכוני Bitcoin Core נשמר דרך נקודות אינטגרציה מבודדות.
 
-**יישום C++ טבעי**: אלגוריתמים קריפטוגרפיים סקלריים (Shabal256, חישוב scoop, דחיסה) משולבים ישירות ב-Bitcoin Core לאימות קונצנזוס.
+**יישום C++ טבעי**: אלגוריתמים קריפטוגרפיים מותאמי SIMD (Shabal256 עם AVX2/SSE2, חישוב scoop, דחיסה) משולבים ישירות ב-Bitcoin Core לאימות קונצנזוס.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **מבנה בלוק**: שדות ספציפיים ל-PoCX מחליפים את nonce וסיביות הקושי של PoW
   - חתימת יצירה (אנטרופיית כרייה דטרמיניסטית)
   - Base target (הפוך של קושי)
-  - הוכחת PoCX (מזהה חשבון, seed, nonce)
+  - הוכחת PoCX (מזהה חשבון, seed, nonce, דחיסה, איכות)
   - חתימת בלוק (מוכיחה בעלות על plot)
 
 - **אימות**: צינור אימות של 5 שלבים מבדיקת כותרת ועד חיבור בלוק
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **בעיה**: זמני בלוקים מסורתיים ב-PoC עוקבים אחר התפלגות מעריכית, מה שמוביל לבלוקים ארוכים כאשר אף כורה לא מוצא פתרון טוב.
 
-**פתרון**: טרנספורמציית התפלגות ממעריכית ל-Weibull (צורה k=3) באמצעות שורש שלישי: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**פתרון**: טרנספורמציית התפלגות ממעריכית ל-Weibull (צורה k=3) באמצעות שורש שלישי: `Y = scale × (X^(1/3))` כאשר `X = raw_quality / base_target`.
 
-**אפקט**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**אפקט**: בלוקים מהירים במיוחד מעוכבים ובלוקים איטיים במיוחד מתקצרים, כך שהשונות קטנה בעוד זמן הבלוק הממוצע נשמר על 120 שניות.
 
 **פרטים**: [פרק 3: קונצנזוס וכרייה](3-consensus-and-mining.md)
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**פרטים**: ראו `bitcoin/doc/build-*.md` להוראות בנייה ספציפיות לפלטפורמה
 
 ### 2. הפעלת צומת
 

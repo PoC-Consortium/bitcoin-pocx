@@ -1,4 +1,4 @@
-[Obsah](index.md) | [Další: Formát plotů →](2-plot-format.md)
+[📘 Obsah](index.md) | [Další: Formát plotů →](2-plot-format.md)
 
 ---
 
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Kompatibilita s upstreamem**: Pravidelná synchronizace s aktualizacemi Bitcoin Core udržovaná prostřednictvím izolovaných integračních bodů.
 
-**Nativní C++ implementace**: Skalární kryptografické algoritmy (Shabal256, výpočet scoop, komprese) integrované přímo do Bitcoin Core pro validaci konsenzu.
+**Nativní C++ implementace**: Kryptografické algoritmy optimalizované pro SIMD (Shabal256 s AVX2/SSE2, výpočet scoop, komprese) integrované přímo do Bitcoin Core pro validaci konsenzu.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Struktura bloků**: PoCX-specifická pole nahrazují PoW nonce a difficulty bits
   - Generační podpis (deterministická entropie těžby)
   - Base target (inverzní hodnota obtížnosti)
-  - PoCX důkaz (account ID, seed, nonce)
+  - PoCX důkaz (account ID, seed, nonce, komprese, kvalita)
   - Podpis bloku (prokazuje vlastnictví plotu)
 
 - **Validace**: 5-stupňová validační pipeline od kontroly hlavičky po připojení bloku
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problém**: Tradiční časy bloků PoC následují exponenciální distribuci, což vede k dlouhým blokům, když žádný těžař nenajde dobré řešení.
 
-**Řešení**: Transformace distribuce z exponenciální na Weibull (shape k=3) pomocí třetí odmocniny: `Y = měřítko × (X^(1/3))`.
+**Řešení**: Transformace distribuce z exponenciální na Weibull (shape k=3) pomocí třetí odmocniny: `Y = scale × (X^(1/3))`, kde `X = raw_quality / base_target`.
 
-**Efekt**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Efekt**: Extrémně rychlé bloky jsou zpožděny a extrémně pomalé bloky zkráceny, čímž se snižuje variance při zachování průměrného času bloku 120 sekund.
 
 **Podrobnosti**: [Kapitola 3: Konsenzus a těžba](3-consensus-and-mining.md)
 
@@ -156,7 +156,7 @@ bitcoin-pocx/
 | **Proces těžby** | Najít nonce s hashem < target | Najít nonce s deadline < uplynulý čas |
 | **Obtížnost** | Pole `bits`, upravováno každých 2016 bloků | Pole `base_target`, upravováno každý blok |
 | **Čas bloku** | ~10 minut (exponenciální distribuce) | 120 sekund (time-bended, snížená variance) |
-| **Subsidy** | 50 BTC → 25 → 12,5 → ... | 10 BTC → 5 → 2,5 → ... |
+| **Subsidy** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Hardware** | ASIC (specializovaný) | HDD (běžný hardware) |
 | **Identita těžby** | Anonymní | Vlastník plotu nebo delegát |
 
@@ -193,12 +193,12 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build (-DBUILD_GUI=ON je potřeba pro bitcoin-qt)
+# Sestavení (-DBUILD_GUI=ON je potřeba pro bitcoin-qt)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Podrobnosti**: Viz `bitcoin/doc/build-*.md` pro pokyny k sestavení specifické pro platformu
 
 ### 2. Spusťte uzel
 
@@ -323,4 +323,4 @@ Založeno na formátu POC2 (Burstcoin) s vylepšeními:
 
 ---
 
-[Obsah](index.md) | [Další: Formát plotů →](2-plot-format.md)
+[📘 Obsah](index.md) | [Další: Formát plotů →](2-plot-format.md)

@@ -1,4 +1,4 @@
-[Sisällysluettelo](index.md) | [Seuraava: Plottimuoto →](2-plot-format.md)
+[📘 Sisällysluettelo](index.md) | [Seuraava: Plottimuoto →](2-plot-format.md)
 
 ---
 
@@ -28,7 +28,7 @@ Proof of Capacity (PoC) on konsensusmekanismi, jossa louhintateho on verrannolli
 **Energiatehokkuus**: Plottitiedostot generoidaan kerran ja niitä käytetään uudelleen loputtomasti. Louhinta kuluttaa minimaalisesti prosessoritehoa – pääasiassa levyn I/O:ta.
 
 **PoCX-parannukset**:
-- Korjattu XOR-transpose-pakkausshyökkäys (50 % aika–muisti-vaihtokauppa POC2:ssa)
+- Korjattu XOR-transpose-pakkaushyökkäys (50 % aika–muisti-vaihtokauppa POC2:ssa)
 - 16-noncen-tasautettu layout modernille laitteistolle
 - Skaalautuva proof-of-work plotin generoinnissa (Xn-skaalaustasot)
 - Natiivi C++-integraatio suoraan Bitcoin Coreen
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Upstream-yhteensopivuus**: Säännöllinen synkronointi Bitcoin Core -päivitysten kanssa ylläpidetään eristettyjen integraatiopisteiden kautta.
 
-**Natiivi C++-toteutus**: Skalaarit kryptografiset algoritmit (Shabal256, scoop-laskenta, pakkaus) integroitu suoraan Bitcoin Coreen konsensusvalidointia varten.
+**Natiivi C++-toteutus**: SIMD-optimoidut kryptografiset algoritmit (Shabal256 AVX2/SSE2-tuella, scoop-laskenta, pakkaus) integroitu suoraan Bitcoin Coreen konsensusvalidointia varten.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Lohkorakenne**: PoCX-spesifiset kentät korvaavat PoW:n noncen ja vaikeusbittien
   - Generointiallekirjoitus (deterministinen louhintaentropia)
   - Perustavoite (vaikeuden käänteisluku)
-  - PoCX-todiste (tilitunniste, seed, nonce)
+  - PoCX-todiste (tilitunniste, seed, nonce, pakkaus, laatu)
   - Lohkoallekirjoitus (todistaa plotin omistajuuden)
 
 - **Validointi**: 5-vaiheinen validointiputki otsikon tarkistuksesta lohkon liittämiseen
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Ongelma**: Perinteinen PoC-lohkoaika noudattaa eksponentiaalijakaumaa, mikä johtaa pitkiin lohkoihin kun kukaan louhija ei löydä hyvää ratkaisua.
 
-**Ratkaisu**: Jakauman muunnos eksponentiaalisesta Weibull (muoto k=3) -jakaumaksi kuutiojuuren avulla: `Y = skaala × (X^(1/3))`.
+**Ratkaisu**: Jakauman muunnos eksponentiaalisesta Weibull (muoto k=3) -jakaumaksi kuutiojuuren avulla: `Y = scale × (X^(1/3))`, missä `X = raw_quality / base_target`.
 
-**Vaikutus**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Vaikutus**: Äärimmäisen nopeat lohkot viivästyvät ja äärimmäisen hitaat lohkot lyhenevät, mikä pienentää varianssia ja säilyttää keskimääräisen lohkoajan 120 sekunnissa.
 
 **Lisätiedot**: [Luku 3: Konsensus ja louhinta](3-consensus-and-mining.md)
 
@@ -156,7 +156,7 @@ bitcoin-pocx/
 | **Louhintaprosessi** | Etsi nonce jolla hash < tavoite | Etsi nonce jolla deadline < kulunut aika |
 | **Vaikeus** | `bits`-kenttä, säädetään 2016 lohkon välein | `base_target`-kenttä, säädetään jokaisessa lohkossa |
 | **Lohkoaika** | ~10 minuuttia (eksponentiaalijakauma) | 120 sekuntia (aikataivutettu, pienempi varianssi) |
-| **Palkkio** | 50 BTC → 25 → 12,5 → ... | 10 BTC → 5 → 2,5 → ... |
+| **Palkkio** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Laitteisto** | ASIC:t (erikoistunut) | HDD:t (tavallinen laitteisto) |
 | **Louhinnan identiteetti** | Anonyymi | Plotin omistaja tai delegoitu |
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Lisätiedot**: Katso alustakohtaiset rakennusohjeet tiedostoista `bitcoin/doc/build-*.md`
 
 ### 2. Käynnistä solmu
 
@@ -237,7 +237,7 @@ Käytä `pocx_miner`-ohjelmaa (viitetoteutus) yhdistyäksesi solmusi RPC-rajapin
 ### Plottimuoto
 
 Perustuu POC2-muotoon (Burstcoin) parannuksineen:
-- Korjattu tietoturvaongelma (XOR-transpose-pakkausshyökkäys)
+- Korjattu tietoturvaongelma (XOR-transpose-pakkaushyökkäys)
 - Skaalautuva proof-of-work
 - SIMD-optimoitu layout
 - Seed-toiminnallisuus
@@ -323,4 +323,4 @@ Perustuu POC2-muotoon (Burstcoin) parannuksineen:
 
 ---
 
-[Sisällysluettelo](index.md) | [Seuraava: Plottimuoto →](2-plot-format.md)
+[📘 Sisällysluettelo](index.md) | [Seuraava: Plottimuoto →](2-plot-format.md)

@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Nivelul minim de scalare crește cu 1
 - Nivelul țintă de scalare crește cu 1
 - Menține marja de siguranță între costurile de creare și căutare a plot-urilor
-- Nivel maxim de scalare: 255
+- Nivel maxim de scalare: 7 (țintă = minim + 1, minimul fiind plafonat la 6)
 
 **Implementare:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Returnează: height, generation_signature, base_target, block_hash
 ```
 
-**Blocare:** `cs_main` gestionat intern, nicio blocare menținută în thread-ul RPC
+**Blocare:** `cs_main` este achiziționat pentru scurt timp în timpul achiziției contextului și al verificării portofelului
 
 #### Pasul 3: Validarea contextului
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Verificare semnătură de generare
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Verificare țintă de bază
+if (base_target != context.base_target) reject;
 ```
 
 #### Pasul 4: Verificarea portofelului
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Suport pentru atribuiri:** Proprietarul plot-ului poate atribui drepturile de forjare unei alte adrese. Portofelul trebuie să aibă cheia pentru semnatarul efectiv, nu neapărat proprietarul plot-ului. Un singur portofel cu o cheie disponibilă este suficient; un portofel blocat este raportat separat, astfel încât operatorul să îl poată debloca.
 
-#### Step 5: Compression Validation
+#### Pasul 5: Validarea compresiei
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### Pasul 6: Validarea dovezii
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 octeți
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 octeți
     compression,
-    &result             // Output: quality
+    &result             // Ieșire: quality
 );
 ```
 
 **Algoritm:**
 1. Decodează semnătura de generare din hex
-2. Calculează cea mai bună calitate în intervalul de compresie folosind algoritmi optimizați SIMD
+2. Calculează calitatea la nivelul de compresie specificat
 3. Calculează deadline-ul brut = quality / base_target (fără verificare de prag)
 4. Returnează valoarea brută a calității
 
 **Implementare:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Pasul 6: Calculul Time Bending
+#### Pasul 7: Calculul Time Bending
 ```cpp
 // Deadline brut ajustat la dificultate (secunde)
 uint64_t deadline_seconds = quality / base_target;
@@ -290,7 +293,7 @@ unde:
 
 **Implementare:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: Trimiterea la forjare
+#### Pasul 8: Trimiterea la forger
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,8 +301,8 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
-    coinbase_outputs  // optional pool payout split (empty = single output)
+    block_hash,       // singurul indicator de învechire
+    coinbase_outputs  // împărțire opțională a plăților pentru pool (gol = o singură ieșire)
 );
 ```
 
@@ -349,10 +352,8 @@ while (!shutdown) {
 ```cpp
 1. Obține context proaspăt: GetNewBlockContext(*chainman)
 
-2. Verificări de învechire (respingere silențioasă):
-   - Nepotrivire înălțime → respinge
-   - Nepotrivire semnătură de generare → respinge
-   - Hash-ul blocului vârf s-a schimbat (reorg) → resetează starea de forjare
+2. Verificare de învechire (respingere silențioasă):
+   - Nepotrivire block_hash → respinge (acoperă înălțimea, gen_sig și reorg-urile)
 
 3. Calculează deadline-ul Time Bended:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -490,26 +491,15 @@ bool CheckBlockHeader(
 ```
 
 **Validare PoCX (când ENABLE_POCX este definit, fCheckPOW este setat și înălțimea > 0):**
-```cpp
-if (block.nHeight > 0 && fCheckPOW) {
-    // Validare de bază a semnăturii (fără suport pentru atribuiri încă)
-    if (!VerifyPoCXBlockCompactSignature(block)) {
-        return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-sig");
-    }
-}
-```
 
-**Validarea de bază a semnăturii:**
-1. Verifică prezența câmpurilor pubkey și semnătură
-2. Validează dimensiunea pubkey (33 octeți comprimat)
-3. Validează dimensiunea semnăturii (65 octeți compact)
-4. Recuperează pubkey din semnătură: `pubkey.RecoverCompact(hash, signature)`
-5. Verifică că pubkey-ul recuperat corespunde cu cel stocat
+1. **Validarea semnăturii**: Verifică semnătura blocului prin `VerifyPoCXBlockCompactSignature()` (eroare: `"bad-pocx-sig"`)
+2. **Verificarea intervalului de compresie**: Verifică că `compression` se încadrează în limitele din `GetPoCXCompressionBounds()` (eroare: `"bad-pocx-compression"`)
+3. **Proof of Capacity**: Validarea completă a dovezii PoC prin `ValidateProofOfCapacity()` (eroare: `"bad-pocx-proof"`)
+4. **Potrivirea calității**: Calitatea trimisă trebuie să corespundă calității calculate (eroare: `"bad-pocx-quality-mismatch"`)
 
-Validarea completă a dovezii PoC (`ValidateProofOfCapacity()`, eroare: `"bad-pocx-proof"`) și verificarea potrivirii calității (eroare: `"bad-pocx-quality-mismatch"`) sunt omise când `skip_pocx_proof` este setat, adică atunci când dovada din header a fost deja validată (validare în loturi în timpul sincronizării header-elor, `src/pocx/consensus/batch_validation.cpp`). Pe regtest, în locul lor este acceptată o dovadă sintetică deterministă (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+Pașii 3 și 4 sunt omiși când `skip_pocx_proof` este setat, adică atunci când dovada din header a fost deja validată (validare în loturi în timpul sincronizării header-elor, `src/pocx/consensus/batch_validation.cpp`). Pe regtest, în locul lor este acceptată o dovadă sintetică deterministă (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
-**Implementare:** `src/validation.cpp:CheckBlockHeader()`
-**Logica semnăturii:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+**Implementare:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Etapa 2: Validarea blocului (CheckBlock)
 
@@ -520,7 +510,7 @@ Validarea completă a dovezii PoC (`ValidateProofOfCapacity()`, eroare: `"bad-po
 - Limitele dimensiunii blocului
 - Reguli standard de consens Bitcoin
 
-**Implementare:** `src/consensus/validation.cpp:CheckBlock()`
+**Implementare:** `src/validation.cpp:CheckBlock()`
 
 ### Etapa 3: Validarea contextuală a header-ului (ContextualCheckBlockHeader)
 
@@ -528,50 +518,50 @@ Validarea completă a dovezii PoC (`ValidateProofOfCapacity()`, eroare: `"bad-po
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Pasul 1: Validează înălțimea blocului
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Pasul 2: Validează semnătura de generare
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Pasul 3: Validează ținta de bază
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // Pasul 4: Marcajul de timp nu este prea departe în viitor (MAX_FUTURE_BLOCK_TIME = 15 secunde)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // Pasul 5: Marcajul de timp nu merge înapoi
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // Pasul 6: Verifică sincronizarea deadline-ului (deadline time-bended <= timpul scurs)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // Pasul 7: Forjare defensivă (nu este o regulă de validitate, peer-ul nu este penalizat)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Pași de validare:**
+1. **Înălțime:** Trebuie să fie înălțimea anterioară + 1
+2. **Semnătura de generare:** Trebuie să corespundă valorii calculate din blocul anterior
+3. **Ținta de bază:** Trebuie să corespundă valorii precalculate din blocul anterior
 4. **Limita în viitor:** Marcajul de timp este cu cel mult 15 secunde înaintea ceasului local
 5. **Timp monoton:** Marcajul de timp nu este anterior celui al blocului precedent
 6. **Sincronizarea deadline-ului:** Deadline-ul time-bended trebuie să fie ≤ timpul scurs
@@ -646,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Primire bloc
     ↓
-CheckBlockHeader (semnătură de bază)
+CheckBlockHeader (semnătură, compresie, dovadă PoC, potrivirea calității)
     ↓
 CheckBlock (tranzacții, merkle)
     ↓
-ContextualCheckBlockHeader (gen sig, țintă bază, dovadă PoC, deadline)
+ContextualCheckBlockHeader (înălțime, gen sig, țintă de bază, deadline)
     ↓
 ConnectBlock (semnătură extinsă cu atribuiri, tranziții de stare)
     ↓
@@ -735,8 +725,9 @@ Transaction {
 3. Cel mult o revocare per plot într-un bloc și nu în același bloc cu o atribuire pentru acel plot
 
 **Efect:**
-- Tranziție imediată a stării la REVOKED
-- Proprietarul plot-ului poate forja imediat
+- Starea trece în REVOKING
+- După `nForgingRevocationDelay` blocuri (720 mainnet, 8 regtest), trece în REVOKED
+- Proprietarul plot-ului poate forja din nou după ce revocarea intră în vigoare
 - Poate crea o atribuire nouă după aceea
 
 ### Validarea atribuirilor în timpul mineritului
@@ -801,7 +792,7 @@ if (pubkey_account != effective_signer) reject;
 if (current_tip_hash != stored_tip_hash) {
     // Reorganizare de lanț detectată
     reset_forging_state();
-    log("Vârful lanțului s-a schimbat, resetez forjarea");
+    log("Chain tip changed, resetting forging");
 }
 ```
 
@@ -829,7 +820,7 @@ Thread B: cs_wallet → cs_main
    - Toată validarea înainte de trimiterea la forger
 
 2. **Forger:** Arhitectură bazată pe coadă
-   - Un singur thread worker (fără join-uri de thread)
+   - Un singur thread worker (așteptat prin join la oprire)
    - Context proaspăt la fiecare acces
    - `cs_main` luat doar pentru căutări scurte ale vârfului, niciodată în timp ce `cs_wallet` este deținut
 
@@ -849,7 +840,7 @@ Thread B: cs_wallet → cs_main
 
 **O singură achiziție de context:**
 - Un singur apel `GetNewBlockContext()` per trimitere
-- Rezultatele sunt cached pentru verificări multiple
+- Rezultatele sunt păstrate în cache pentru verificări multiple
 - Încă o achiziție scurtă de cs_main (căutarea atribuirii în RPC, timpul vârfului în forger)
 
 **Eficiența cozii:**
@@ -883,7 +874,7 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **Hash-ul semnăturii blocului:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Folosește HashWriter (double-SHA256) cu serializarea Bitcoin (șiruri prefixate cu lungimea)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -918,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Implementări de bază:**
 - Interfață RPC: `src/pocx/rpc/mining.cpp`
 - Coadă forger: `src/pocx/mining/scheduler.cpp`
-- Validare consens: `src/pocx/consensus/proof.cpp`
-- Validare dovadă: `src/pocx/consensus/signature.cpp`
+- Validare dovadă: `src/pocx/consensus/proof.cpp`
+- Validare semnătură: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Validare bloc: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Logica atribuirilor: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -977,11 +968,15 @@ unde:
 
 **Formulă:**
 ```
-avg_base_target = medie_mobilă(ținte de bază recente)
-interval_timp_real = clamp(interval_timp_real, interval_timp_țintă / 2, interval_timp_țintă * 2)
-factor_ajustare = interval_timp_real / interval_timp_țintă
-new_base_target = avg_base_target * factor_ajustare
-new_base_target = clamp(new_base_target, ±20% of prev_base_target)
+avg_base_target = moving_average(ținte de bază recente)
+
+// Corecție hibridă: timpul real (wall-clock) ajustat cu deadline-urile time-bended
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
+adjustment_factor = actual_timespan / target_timespan
+new_base_target = avg_base_target * adjustment_factor
+new_base_target = clamp(new_base_target, ±20% din prev_base_target)
 new_base_target = min(new_base_target, genesis_base_target)   // niciodată mai ușor decât la genesis
 new_base_target = max(new_base_target, 1)
 ```

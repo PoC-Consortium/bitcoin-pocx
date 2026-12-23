@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - न्यूनतम स्केलिंग स्तर 1 से बढ़ता है
 - लक्ष्य स्केलिंग स्तर 1 से बढ़ता है
 - Plot निर्माण और लुकअप लागत के बीच सुरक्षा मार्जिन बनाए रखता है
-- अधिकतम स्केलिंग स्तर: 255
+- अधिकतम स्केलिंग स्तर: 7 (target = min + 1, जहां min की ऊपरी सीमा 6 है)
 
 **कार्यान्वयन:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // लौटाता है: height, generation_signature, base_target, block_hash
 ```
 
-**लॉकिंग:** `cs_main` आंतरिक रूप से संभाला, RPC थ्रेड में कोई लॉक नहीं
+**लॉकिंग:** संदर्भ अधिग्रहण और वॉलेट सत्यापन के दौरान `cs_main` थोड़ी देर के लिए लिया जाता है
 
 #### चरण 3: संदर्भ सत्यापन
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Generation signature जांच
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Base target जांच
+if (base_target != context.base_target) reject;
 ```
 
 #### चरण 4: वॉलेट सत्यापन
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **असाइनमेंट समर्थन:** Plot मालिक दूसरे पते को फोर्जिंग अधिकार असाइन कर सकता है। वॉलेट के पास प्रभावी हस्ताक्षरकर्ता के लिए कुंजी होनी चाहिए, जरूरी नहीं कि plot मालिक के लिए। उपलब्ध कुंजी वाला एक वॉलेट पर्याप्त है; लॉक किए गए वॉलेट की सूचना अलग से दी जाती है ताकि ऑपरेटर उसे अनलॉक कर सके।
 
-#### Step 5: Compression Validation
+#### चरण 5: Compression सत्यापन
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### चरण 6: प्रमाण सत्यापन
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 बाइट्स
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 बाइट्स
     compression,
-    &result             // Output: quality
+    &result             // आउटपुट: quality
 );
 ```
 
 **एल्गोरिथम:**
 1. हेक्स से generation signature डिकोड करें
-2. SIMD-अनुकूलित एल्गोरिथम का उपयोग करके compression रेंज में सर्वोत्तम गुणवत्ता गणना करें
+2. निर्दिष्ट compression स्तर पर गुणवत्ता गणना करें
 3. रॉ deadline = quality / base_target गणना करें (कोई थ्रेशोल्ड जांच नहीं)
 4. रॉ गुणवत्ता मान लौटाएं
 
 **कार्यान्वयन:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### चरण 6: Time Bending गणना
+#### चरण 7: Time Bending गणना
 ```cpp
 // रॉ कठिनाई-समायोजित deadline (सेकंड)
 uint64_t deadline_seconds = quality / base_target;
@@ -290,7 +293,7 @@ Y = scale * (X^(1/3))
 
 **कार्यान्वयन:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: Forger सबमिशन
+#### चरण 8: Forger सबमिशन
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // एकमात्र staleness संकेतक
     coinbase_outputs  // वैकल्पिक पूल भुगतान विभाजन (खाली = एकल आउटपुट)
 );
 ```
@@ -350,9 +353,7 @@ while (!shutdown) {
 1. ताज़ा संदर्भ प्राप्त करें: GetNewBlockContext(*chainman)
 
 2. Staleness जांच (मौन त्याग):
-   - ऊंचाई बेमेल → त्याग
-   - Generation signature बेमेल → त्याग
-   - टिप ब्लॉक हैश बदला (reorg) → फोर्जिंग स्थिति रीसेट
+   - block_hash बेमेल → त्याग (ऊंचाई, gen_sig और reorgs को कवर करता है)
 
 3. Time Bended deadline गणना करें:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -498,15 +499,7 @@ bool CheckBlockHeader(
 
 चरण 3 और 4 तब छोड़ दिए जाते हैं जब `skip_pocx_proof` सेट हो, अर्थात हेडर का प्रमाण पहले ही सत्यापित हो चुका हो (हेडर सिंक के दौरान बैच सत्यापन, `src/pocx/consensus/batch_validation.cpp`)। Regtest पर उनके स्थान पर एक नियतात्मक सिंथेटिक प्रमाण स्वीकार किया जाता है (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`)।
 
-**बुनियादी हस्ताक्षर सत्यापन:**
-1. Pubkey और signature फ़ील्ड की उपस्थिति जांचें
-2. Pubkey आकार सत्यापित करें (33 बाइट्स संपीड़ित)
-3. Signature आकार सत्यापित करें (65 बाइट्स कॉम्पैक्ट)
-4. Signature से pubkey पुनर्प्राप्त करें: `pubkey.RecoverCompact(hash, signature)`
-5. सत्यापित करें कि पुनर्प्राप्त pubkey संग्रहीत pubkey से मेल खाता है
-
-**कार्यान्वयन:** `src/validation.cpp:CheckBlockHeader()`
-**हस्ताक्षर लॉजिक:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+**कार्यान्वयन:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### चरण 2: ब्लॉक सत्यापन (CheckBlock)
 
@@ -517,7 +510,7 @@ bool CheckBlockHeader(
 - ब्लॉक आकार सीमाएं
 - मानक Bitcoin सहमति नियम
 
-**कार्यान्वयन:** `src/consensus/validation.cpp:CheckBlock()`
+**कार्यान्वयन:** `src/validation.cpp:CheckBlock()`
 
 ### चरण 3: संदर्भात्मक हेडर सत्यापन (ContextualCheckBlockHeader)
 
@@ -525,50 +518,50 @@ bool CheckBlockHeader(
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // चरण 1: ब्लॉक ऊंचाई सत्यापित करें
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // चरण 2: Generation signature सत्यापित करें
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // चरण 3: Base target सत्यापित करें
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // चरण 4: टाइमस्टैम्प भविष्य में बहुत आगे नहीं (MAX_FUTURE_BLOCK_TIME = 15 सेकंड)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // चरण 5: टाइमस्टैम्प पीछे नहीं जाता
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // चरण 6: Deadline टाइमिंग सत्यापित करें (time-bended deadline <= बीता हुआ समय)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // चरण 7: डिफेंसिव फोर्जिंग (वैधता नियम नहीं, peer को दंडित नहीं किया जाता)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**सत्यापन चरण:**
+1. **ऊंचाई:** पिछली ऊंचाई + 1 होनी चाहिए
+2. **Generation Signature:** पिछले ब्लॉक से गणना किए गए मान से मेल खाना चाहिए
+3. **Base Target:** पिछले ब्लॉक से पूर्व-गणना किए गए मान से मेल खाना चाहिए
 4. **भविष्य सीमा:** टाइमस्टैम्प स्थानीय घड़ी से अधिकतम 15 सेकंड आगे
 5. **मोनोटोनिक समय:** टाइमस्टैम्प पिछले ब्लॉक के टाइमस्टैम्प से पहले का नहीं
 6. **Deadline टाइमिंग:** Time-bended deadline ≤ बीता हुआ समय होना चाहिए
@@ -643,7 +636,7 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 ब्लॉक प्राप्त करें
     ↓
-CheckBlockHeader (बुनियादी हस्ताक्षर)
+CheckBlockHeader (हस्ताक्षर, compression, PoC प्रमाण, गुणवत्ता मिलान)
     ↓
 CheckBlock (लेनदेन, merkle)
     ↓
@@ -732,8 +725,9 @@ Transaction {
 3. एक ब्लॉक में प्रति plot अधिकतम एक निरस्तीकरण, और उसी ब्लॉक में नहीं जिसमें उस plot का असाइनमेंट हो
 
 **प्रभाव:**
-- REVOKED में तत्काल स्थिति संक्रमण
-- Plot मालिक तुरंत फोर्ज कर सकता है
+- स्थिति REVOKING में संक्रमित होती है
+- `nForgingRevocationDelay` ब्लॉक (720 mainnet, 8 regtest) के बाद REVOKED में संक्रमित होती है
+- निरस्तीकरण प्रभावी होने के बाद plot मालिक फिर से फोर्ज कर सकता है
 - बाद में नया असाइनमेंट बना सकता है
 
 ### माइनिंग के दौरान असाइनमेंट सत्यापन
@@ -826,7 +820,7 @@ Thread B: cs_wallet → cs_main
    - Forger सबमिशन से पहले सभी सत्यापन
 
 2. **Forger:** कतार-आधारित आर्किटेक्चर
-   - एकल वर्कर थ्रेड (कोई थ्रेड जॉइन नहीं)
+   - एकल वर्कर थ्रेड (शटडाउन पर जॉइन किया जाता है)
    - प्रत्येक एक्सेस पर ताज़ा संदर्भ
    - `cs_main` केवल संक्षिप्त टिप लुकअप के लिए लिया जाता है, `cs_wallet` रखते हुए कभी नहीं
 
@@ -880,7 +874,7 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **ब्लॉक हस्ताक्षर हैश:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Bitcoin सीरियलाइज़ेशन (लंबाई-उपसर्ग वाली स्ट्रिंग्स) के साथ HashWriter (double-SHA256) का उपयोग करता है
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -915,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **कोर कार्यान्वयन:**
 - RPC इंटरफ़ेस: `src/pocx/rpc/mining.cpp`
 - Forger कतार: `src/pocx/mining/scheduler.cpp`
-- सहमति सत्यापन: `src/pocx/consensus/proof.cpp`
-- प्रमाण सत्यापन: `src/pocx/consensus/signature.cpp`
+- प्रमाण सत्यापन: `src/pocx/consensus/proof.cpp`
+- हस्ताक्षर सत्यापन: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - ब्लॉक सत्यापन: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - असाइनमेंट लॉजिक: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -976,14 +970,14 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ```
 avg_base_target = moving_average(recent base targets)
 
-// Hybrid correction: wall-clock time adjusted by bended deadlines
+// हाइब्रिड सुधार: bended deadlines द्वारा समायोजित वॉल-क्लॉक समय
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
-new_base_target = min(new_base_target, genesis_base_target)   // never easier than genesis
+new_base_target = min(new_base_target, genesis_base_target)   // genesis से आसान कभी नहीं
 new_base_target = max(new_base_target, 1)
 ```
 

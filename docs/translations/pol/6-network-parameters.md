@@ -1,4 +1,4 @@
-[← Poprzedni: Synchronizacja czasu](5-timing-security.md) | [Spis treści](index.md) | [Dalej: Dokumentacja RPC →](7-rpc-reference.md)
+[← Poprzedni: Synchronizacja czasu](5-timing-security.md) | [📘 Spis treści](index.md) | [Dalej: Dokumentacja RPC →](7-rpc-reference.md)
 
 ---
 
@@ -39,7 +39,7 @@ Kompletne odniesienie dla konfiguracji sieci Bitcoin-PoCX we wszystkich typach s
 
 ### Wiadomość genesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Każda sieć ma własną wiadomość genesis. Szczegóły znajdują się w `src/kernel/chainparams.cpp`.
 
 ---
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# Serwer wydobywczy PoCX (wymagany dla zewnętrznych górników)
-
 # Ustawienia RPC
 server=1
-rpcuser=twojanazwauzytkownika
-rpcpassword=twojehaslo
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -448,4 +446,4 @@ Powiązane rozdziały:
 
 ---
 
-[← Poprzedni: Synchronizacja czasu](5-timing-security.md) | [Spis treści](index.md) | [Dalej: Dokumentacja RPC →](7-rpc-reference.md)
+[← Poprzedni: Synchronizacja czasu](5-timing-security.md) | [📘 Spis treści](index.md) | [Dalej: Dokumentacja RPC →](7-rpc-reference.md)

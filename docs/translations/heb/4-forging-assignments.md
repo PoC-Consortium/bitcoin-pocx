@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // בדוק אם תוכנית ה-witness של P2WPKH תואמת לכתובת ה-plot
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -679,11 +679,11 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 ```
 src/
-├── coins.h                        # מבנה ForgingAssignment, מתודות CCoinsViewCache [710 שורות]
-├── coins.cpp                      # ניהול מטמון, כתיבות אצווה [603 שורות]
+├── coins.h                        # מבנה ForgingAssignment, מתודות CCoinsViewCache
+├── coins.cpp                      # ניהול מטמון, כתיבות אצווה
 │
-├── txdb.h                         # מתודות הקצאה CCoinsViewDB [90 שורות]
-├── txdb.cpp                       # קריאה/כתיבה למסד נתונים [349 שורות]
+├── txdb.h                         # מתודות הקצאה CCoinsViewDB
+├── txdb.cpp                       # קריאה/כתיבה למסד נתונים
 │
 ├── undo.h                         # מבנה ForgingUndo ל-reorgs
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # פורמט OP_RETURN, פרסור, אימות
-    │   ├── opcodes.cpp            # [259 שורות] הגדרות סמנים, פעולות OP_RETURN, בדיקת בעלות
+    │   ├── opcodes.cpp            # הגדרות סמנים, פעולות OP_RETURN, בדיקת בעלות
     │   ├── assignment_state.h     # עוזרי GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # פונקציות שאילתת מצב הקצאה
     │   ├── replay.h               # ארגון מחדש/שחזור של אפקטי הקצאה
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # פקודות RPC צומת (ללא ארנק)
-    │   ├── assignments.cpp        # RPCs get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # פקודות RPC ארנק
     │   └── assignments_wallet.cpp # RPCs create_assignment, revoke_assignment
     │

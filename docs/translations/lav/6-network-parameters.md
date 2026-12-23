@@ -39,7 +39,7 @@ Pilnīga atsauce Bitcoin-PoCX tīkla konfigurācijai visos tīkla tipos.
 
 ### Ģenēzes ziņojums
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Katram tīklam ir savs ģenēzes ziņojums. Sīkāku informāciju skatiet `src/kernel/chainparams.cpp`.
 
 ---
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX kalnrūpniecības serveris (nepieciešams ārējiem kalnračiem)
-
 # RPC iestatījumi
 server=1
-rpcuser=jusu_lietotajvards
-rpcpassword=jusu_parole
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 

@@ -1,4 +1,4 @@
-[← Önceki: Dövme Atamaları](4-forging-assignments.md) | [İçindekiler](index.md) | [Sonraki: Ağ Parametreleri →](6-network-parameters.md)
+[← Önceki: Dövme Atamaları](4-forging-assignments.md) | [📘 İçindekiler](index.md) | [Sonraki: Ağ Parametreleri →](6-network-parameters.md)
 
 ---
 
@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Saat Ofseti | Senkronize Olabilir mi? | Madencilik Yapabilir mi? | Doğrulama Durumu | Rekabet Etkisi |
 |-------------|-------------------------|--------------------------|------------------|----------------|
-| -30s yavaş | HAYIR - Gelecek kontrolü başarısız | Yok | **ÖLÜ DÜĞÜM** | Katılamaz |
-| -14s yavaş | Evet | Evet | Geç dövme, doğrulamayı geçer | Yarışları kaybeder |
-| 0s mükemmel | Evet | Evet | Optimal | Optimal |
-| +14s hızlı | Evet | Evet | Erken dövme, doğrulamayı geçer | Yarışları kazanır |
-| +16s hızlı | Evet | HAYIR - Gelecek kontrolü başarısız | Blokları yayamaz | Senkronize olabilir, madencilik yapamaz |
+| -30s yavaş | ❌ HAYIR - Gelecek kontrolü başarısız | Yok | **ÖLÜ DÜĞÜM** 💀 | Katılamaz |
+| -14s yavaş | ✅ Evet | ✅ Evet | Geç dövme, doğrulamayı geçer | Yarışları kaybeder |
+| 0s mükemmel | ✅ Evet | ✅ Evet | Optimal | Optimal |
+| +14s hızlı | ✅ Evet | ✅ Evet | Erken dövme, doğrulamayı geçer | Yarışları kazanır ⚠️ |
+| +16s hızlı | ✅ Evet | ❌ Gelecek kontrolü başarısız | Blokları yayamaz | Senkronize olabilir, madencilik yapamaz |
 
 **Önemli İçgörü**: 15 saniyelik pencere katılım için simetriktir (±14.9s), ancak hızlı saatler tolerans dahilinde haksız rekabet avantajı sağlar.
 
 ### Zaman Bükme Entegrasyonu
 
-Zaman Bükme algoritması ([Bölüm 3](3-consensus-and-mining.md#zaman-bükme-hesaplaması)'te detaylı) küp kök kullanarak ham son tarihleri dönüştürür:
+Zaman Bükme algoritması ([Bölüm 3](3-consensus-and-mining.md#adım-7-zaman-bükme-hesaplaması)'te detaylı) küp kök kullanarak ham son tarihleri dönüştürür:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX, yerel düğüm ile ağ eşleri arasındaki zaman ofsetini izler.
 
 **Uyarı Mesajı** (sapma 10 saniyeyi aştığında):
-> "Bilgisayarınızın tarih ve saati ağla 10 saniyeden fazla senkronize dışı görünüyor, bu PoCX konsensüs hatasına yol açabilir. Lütfen sistem saatinizi kontrol edin."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Bilgisayarınızın tarih ve saati ağla 10 saniyeden fazla senkronize dışı görünüyor; bu, PoCX konsensüs hatasına yol açabilir. Lütfen sistem saatinizi kontrol edin.)
 
 **Uygulama**: `src/node/timeoffsets.cpp`
 
@@ -116,7 +118,7 @@ Bitcoin-PoCX, yerel düğüm ile ağ eşleri arasındaki zaman ofsetini izler.
 
 ### Nedir
 
-Savunmacı dövme, Bitcoin-PoCX'te blok üretiminde zamanlama tabanlı avantajları ortadan kaldıran standart bir madenci davranışıdır. Madenciciniz aynı yükseklikte rakip bir blok aldığında, daha iyi bir çözümünüz olup olmadığını otomatik olarak kontrol eder. Varsa, bloğunuzu hemen döver, saat manipülasyonu tabanlı rekabet yerine kalite tabanlı rekabeti sağlar.
+Savunmacı dövme, Bitcoin-PoCX'te blok üretiminde zamanlama tabanlı avantajları ortadan kaldıran standart bir madenci davranışıdır. Madenciniz aynı yükseklikte rakip bir blok aldığında, daha iyi bir çözümünüz olup olmadığını otomatik olarak kontrol eder. Varsa, bloğunuzu hemen döver, saat manipülasyonu tabanlı rekabet yerine kalite tabanlı rekabeti sağlar.
 
 ### Problem
 
@@ -215,7 +217,7 @@ Madencilik yüksekliğiniz 100, rakip blok 99 yayınlıyor
 - Doğrulama milisaniyeler içinde tamamlanır
 
 **Kaynak Kullanımı:** Minimum
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- `scheduler.cpp` ve `defensive_forge.cpp` içinde kompakt uygulama
 - Mevcut doğrulama altyapısını yeniden kullanır
 - İki kısa mutex edinimi
 
@@ -310,7 +312,7 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 
 ### Sorun Giderme
 
-**Uyarı: "10 saniye senkronize dışı"**
+**Uyarı: "10 seconds out of sync"** (10 saniye senkronize dışı)
 - Eylem: Sistem saat senkronizasyonunu kontrol et ve düzelt
 - Etki: Kritik hatadan önce 5 saniyelik tampon
 - Araçlar: NTP, chrony, systemd-timesyncd
@@ -381,7 +383,7 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 - Savunmacı dövme: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **İlgili Dokümantasyon**:
-- Zaman Bükme algoritması: [Bölüm 3: Konsensüs ve Madencilik](3-consensus-and-mining.md#zaman-bükme-hesaplaması)
+- Zaman Bükme algoritması: [Bölüm 3: Konsensüs ve Madencilik](3-consensus-and-mining.md#adım-7-zaman-bükme-hesaplaması)
 - Blok doğrulama: [Bölüm 3: Blok Doğrulama](3-consensus-and-mining.md#blok-doğrulama)
 
 ---
@@ -392,4 +394,4 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 
 ---
 
-[← Önceki: Dövme Atamaları](4-forging-assignments.md) | [İçindekiler](index.md) | [Sonraki: Ağ Parametreleri →](6-network-parameters.md)
+[← Önceki: Dövme Atamaları](4-forging-assignments.md) | [📘 İçindekiler](index.md) | [Sonraki: Ağ Parametreleri →](6-network-parameters.md)

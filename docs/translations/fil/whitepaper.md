@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Mahusay sa Enerhiyang Consensus para sa Bitcoin Core
 
-**Bersyon**: 2.0 Draft
-**Petsa**: Disyembre 2025
+**Bersyon**: 2.1
+**Petsa**: Disyembre 2026
 **Organisasyon**: Proof of Capacity Consortium
 
 ---
@@ -44,7 +44,7 @@ Ini-integrate ng Bitcoin-PoCX ang PoC consensus sa Bitcoin Core sa halip na guma
 
 ---
 
-## 2. Background: Proof of Capacity
+## 2. Konteksto: Proof of Capacity
 
 ### 2.1 Kasaysayan
 
@@ -62,7 +62,7 @@ Ang PoC mining ay batay sa malalaki, precomputed na plot file na naka-store sa d
 Ang pangunahing yunit ng plot data. Ang bawat nonce ay naglalaman ng 4096 scoop (256 KiB sa kabuuan) na ginawa sa pamamagitan ng Shabal256 mula sa address ng miner at nonce index.
 
 **Scoop:**
-Isang 64-byte na segment sa loob ng isang nonce. Para sa bawat block, deterministically na pinipili ng network ang isang scoop index (0-4095) batay sa generation signature ng nakaraang block. Tanging ang scoop na ito bawat nonce ang kailangang basahin.
+Isang 64-byte na segment sa loob ng isang nonce. Para sa bawat block, deterministically na pinipili ng network ang isang scoop index (0–4095) batay sa generation signature ng nakaraang block. Tanging ang scoop na ito bawat nonce ang kailangang basahin.
 
 **Generation Signature:**
 Isang 256-bit na halaga na nakuha mula sa nakaraang block. Nagbibigay ito ng entropy para sa scoop selection at pumipigil sa mga miner na mahulaan ang mga hinaharap na scoop index.
@@ -77,7 +77,7 @@ Ang PoC mining ay binubuo ng isang beses na plotting step at isang magaang per-b
 **Isang Beses na Setup:**
 - Plot generation: Kalkulahin ang mga nonce sa pamamagitan ng Shabal256 at isulat ang mga ito sa disk.
 
-**Per-Block Mining:**
+**Mining Bawat Block:**
 - Scoop selection: Tukuyin ang scoop index mula sa generation signature.
 - Plot scanning: Basahin ang scoop na iyon mula sa lahat ng nonce sa mga plot ng miner.
 
@@ -86,18 +86,18 @@ Ang PoC mining ay binubuo ng isang beses na plotting step at isang magaang per-b
 - Deadline: I-convert ang quality sa isang deadline gamit ang base target (isang difficulty-adjusted parameter na tinitiyak na maabot ng network ang target na block interval): `deadline = quality / base_target`
 - Bended deadline: Ilapat ang Time-Bending transformation upang mabawasan ang variance habang pinapanatili ang inaasahang block time.
 
-**Block Forging:**
+**Pag-forge ng Block:**
 Ang miner na may pinakamaikling (bended) deadline ay nag-forge ng susunod na block kapag lumipas na ang oras na iyon.
 
 Hindi tulad ng PoW, halos lahat ng computation ay nangyayari sa panahon ng plotting; ang aktibong mining ay pangunahing disk-bound at napakababang power.
 
 ### 2.4 Mga Kilalang Vulnerability sa Mga Nakaraang Sistema
 
-**POC1 Distribution Flaw:**
+**Distribution Flaw ng POC1:**
 Ang orihinal na Burstcoin POC1 format ay nagpakita ng structural bias: ang mga low-index scoop ay makabuluhang mas mura na i-recompute on-the-fly kaysa sa mga high-index scoop. Nagpakilala ito ng isang non-uniform time-memory tradeoff, na nagpapahintulot sa mga attacker na bawasan ang kinakailangang storage para sa mga scoop na iyon at sinisira ang palagay na lahat ng precomputed data ay pantay na mahal.
 
 **XOR Compression Attack (POC2):**
-Sa POC2, maaaring kumuha ang isang attacker ng anumang hanay ng 8192 nonce at hatiin ang mga ito sa dalawang block ng 4096 nonce (A at B). Sa halip na i-store ang parehong block, ini-store ng attacker ang isang derived structure lamang: `A XOR transpose(B)`, kung saan ang transpose ay nagpapalit ng scoop at nonce index—ang scoop S ng nonce N sa block B ay nagiging scoop N ng nonce S.
+Sa POC2, maaaring kumuha ang isang attacker ng anumang hanay ng 8192 nonce at hatiin ang mga ito sa dalawang block ng 4096 nonce (A at B). Sa halip na i-store ang parehong block, ini-store ng attacker ang isang derived structure lamang: `A ⊕ transpose(B)`, kung saan ang transpose ay nagpapalit ng scoop at nonce index—ang scoop S ng nonce N sa block B ay nagiging scoop N ng nonce S.
 
 Sa panahon ng mining, kapag kailangan ang scoop S ng nonce N, nire-reconstruct ito ng attacker sa pamamagitan ng:
 1. Pagbabasa ng stored XOR value sa posisyon (S, N)
@@ -115,9 +115,9 @@ Ang mga limitasyon ng mga nakaraang sistema ng PoC ay nagpalinaw na ang secure, 
 
 ---
 
-## 3. PoCX Plot Format
+## 3. Format ng PoCX Plot
 
-### 3.1 Base Nonce Construction
+### 3.1 Pagbuo ng Base Nonce
 
 Ang isang nonce ay isang 256 KiB data structure na deterministically na nakuha mula sa tatlong parameter: isang 20-byte address payload, isang 32-byte seed, at isang 64-bit nonce index.
 
@@ -127,7 +127,7 @@ Ang isang final diffusion step ay nagha-hash ng completed buffer at nagba-XOR ng
 
 Ang final nonce ay binubuo ng 4096 scoop na tig-64 byte bawat isa at bumubuo ng pangunahing yunit na ginagamit sa mining.
 
-### 3.2 SIMD-Aligned Plot Layout
+### 3.2 SIMD-Aligned na Layout ng Plot
 
 Upang i-maximize ang throughput sa modernong hardware, inaayos ng PoCX ang nonce data sa disk upang mapadali ang vectorized processing. Sa halip na i-store ang bawat nonce nang sequential, inaayos ng PoCX ang kaukulang 4-byte word sa maraming consecutive nonce nang magkakadikit. Pinapayagan nito ang isang memory fetch na magbigay ng data para sa lahat ng SIMD lane, pinapaliit ang mga cache miss at inaalis ang scatter-gather overhead.
 
@@ -145,7 +145,7 @@ Word2: [N0][N1][N2]...[N15]
 
 Ang layout na ito ay nakikinabang sa parehong CPU at GPU miner, na nagpapagana ng high-throughput, parallelized scoop evaluation habang pinapanatili ang isang simpleng scalar access pattern para sa consensus verification. Tinitiyak nito na ang mining ay nililimitahan ng storage bandwidth sa halip na CPU computation, pinapanatili ang low-power na katangian ng Proof of Capacity.
 
-### 3.3 Warp Structure at XOR-Transpose Encoding
+### 3.3 Istruktura ng Warp at XOR-Transpose Encoding
 
 Ang isang warp ay ang pangunahing storage unit sa PoCX, na binubuo ng 4096 nonce (1 GiB). Ang uncompressed format, na tinutukoy bilang X0, ay naglalaman ng mga base nonce eksakto tulad ng ginawa ng construction sa Seksyon 3.1.
 
@@ -167,7 +167,7 @@ Ang XOR-transpose ay nag-i-interlock ng bawat scoop sa isang buong row at isang 
 
 Bilang resulta, ang pag-iimbak ng buong X1 warp ang nagiging tanging computationally viable na estratehiya para sa mga miner, sinasara ang time-memory tradeoff na sinamantala sa mga nakaraang disenyo.
 
-### 3.4 Disk Layout
+### 3.4 Layout sa Disk
 
 Ang mga PoCX plot file ay binubuo ng maraming consecutive X1 warp. Upang i-maximize ang operational efficiency sa panahon ng mining, ang data sa loob ng bawat file ay nakaayos ayon sa scoop: lahat ng scoop 0 data mula sa bawat warp ay naka-store nang sequential, sinusundan ng lahat ng scoop 1 data, at iba pa, hanggang scoop 4095.
 
@@ -175,7 +175,7 @@ Ang **scoop-sequential ordering** na ito ay nagpapahintulot sa mga miner na basa
 
 Pinagsama sa XOR-transpose encoding ng Seksyon 3.3, tinitiyak ng layout na ito na ang file ay parehong **structurally hardened** at **operationally efficient**: sinusuportahan ng sequential scoop ordering ang optimal disk I/O, habang pinapayagan ng SIMD-aligned memory layout (tingnan ang Seksyon 3.2) ang high-throughput, parallelized scoop evaluation.
 
-### 3.5 Proof-of-Work Scaling (Xn)
+### 3.5 Pag-scale ng Proof-of-Work (Xn)
 
 Nagpapatupad ang PoCX ng scalable precomputation sa pamamagitan ng konsepto ng mga scaling level, na tinukoy bilang Xn, upang umakma sa umuusbong na performance ng hardware. Ang baseline X1 format ay kumakatawan sa unang XOR-transpose hardened warp structure.
 
@@ -183,7 +183,7 @@ Ang bawat scaling level Xn ay nagpapataas ng proof-of-work na naka-embed sa bawa
 
 Ang mga kasalukuyang plot file na ginawa sa mas mababang scaling level ay maaari pa ring gamitin para sa mining, ngunit nag-co-contribute sila ng proporsyonal na mas kaunting work patungo sa block generation, na sumasalamin sa kanilang mas mababang embedded proof-of-work. Tinitiyak ng mekanismong ito na ang mga PoCX plot ay nananatiling secure, flexible, at economically balanced sa paglipas ng panahon.
 
-### 3.6 Seed Functionality
+### 3.6 Functionality ng Seed
 
 Ang seed parameter ay nagpapagana ng maraming non-overlapping plot bawat address nang walang manual coordination.
 
@@ -193,7 +193,7 @@ Ang seed parameter ay nagpapagana ng maraming non-overlapping plot bawat address
 
 ---
 
-## 4. Proof of Capacity Consensus
+## 4. Consensus na Proof of Capacity
 
 Pinapalawak ng PoCX ang Nakamoto consensus ng Bitcoin gamit ang isang storage-bound proof mechanism. Sa halip na gumastos ng enerhiya sa paulit-ulit na hashing, ang mga miner ay nag-commit ng malalaking halaga ng precomputed data—mga plot—sa disk. Sa panahon ng block generation, kailangan nilang hanapin ang isang maliit, hindi mahuhulaan na bahagi ng data na ito at baguhin ito sa isang proof. Ang miner na nagbibigay ng pinakamahusay na proof sa loob ng inaasahang time window ay nakakuha ng karapatang mag-forge ng susunod na block.
 
@@ -207,25 +207,25 @@ Sa mataas na antas, ang isang PoCX block ay naglalaman ng: ang block height, na 
 
 Ang proof ay nag-e-embed ng lahat ng consensus-relevant na impormasyon na kailangan ng mga validator upang i-recompute ang challenge, i-verify ang napiling scoop, at kumpirmahin ang resultang quality. Sa pamamagitan ng pagpapalawak sa halip na muling pagdidisenyo ng block structure, nananatiling conceptually aligned ang PoCX sa Bitcoin habang pinapagana ang isang pundamentally iba na pinagmulan ng mining work.
 
-### 4.2 Generation Signature Chain
+### 4.2 Chain ng Generation Signature
 
 Ang generation signature ay nagbibigay ng hindi mahuhulaan na kinakailangan para sa secure na Proof of Capacity mining. Ang bawat block ay kinukuha ang generation signature nito mula sa generation signature at plot account ng nakaraang block, tinitiyak na ang mga miner ay hindi maaaring mahulaan ang mga hinaharap na challenge o mag-precompute ng mga advantageous plot region:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Kung saan ang `account_id` ay ang plot account na nakatala sa proof ng nakaraang block—ang 20-byte HASH160 ng public key ng may-ari ng plot, hiwalay sa anumang forging assignment. Gumagawa ito ng isang sequence ng cryptographically strong, miner-dependent entropy value. Dahil ang public key ng isang miner ay hindi kilala hanggang ma-publish ang nakaraang block, walang kalahok ang makapaghuhula ng mga hinaharap na scoop selection. Pinipigilan nito ang selective precomputation o strategic plotting at tinitiyak na ang bawat block ay nagpapakilala ng tunay na bagong mining work.
+Kung saan ang `account_id` ay ang plot account na nakatala sa proof ng nakaraang block—ang 20-byte HASH160 ng public key ng may-ari ng plot, hiwalay sa anumang forging assignment. Gumagawa ito ng isang sequence ng cryptographically strong, miner-dependent entropy value. Dahil ang account ID ng isang miner ay hindi kilala hanggang ma-publish ang nakaraang block, walang kalahok ang makapaghuhula ng mga hinaharap na scoop selection. Pinipigilan nito ang selective precomputation o strategic plotting at tinitiyak na ang bawat block ay nagpapakilala ng tunay na bagong mining work.
 
 ### 4.3 Proseso ng Forging
 
 Ang mining sa PoCX ay binubuo ng pagbabago ng stored data sa isang proof na ganap na pinapagalaw ng generation signature. Bagama't ang proseso ay deterministic, ang hindi mahuhulaan ng signature ay tinitiyak na ang mga miner ay hindi maaaring maghanda nang maaga at dapat paulit-ulit na i-access ang kanilang stored plot.
 
-**Challenge Derivation (Scoop Selection):** Hina-hash ng miner ang kasalukuyang generation signature kasama ang block height upang makakuha ng scoop index sa range 0-4095. Tinutukoy ng index na ito kung aling 64-byte segment ng bawat stored nonce ang lalahok sa proof. Dahil ang generation signature ay nakadepende sa plot account ng nakaraang block, ang scoop selection ay nagiging kilala lamang sa sandaling ma-publish ang block.
+**Challenge Derivation (Scoop Selection):** Hina-hash ng miner ang kasalukuyang generation signature kasama ang block height upang makakuha ng scoop index sa range 0–4095. Tinutukoy ng index na ito kung aling 64-byte segment ng bawat stored nonce ang lalahok sa proof. Dahil ang generation signature ay nakadepende sa plot account ng nakaraang block, ang scoop selection ay nagiging kilala lamang sa sandaling ma-publish ang block.
 
 **Proof Evaluation (Quality Calculation):** Para sa bawat nonce sa isang plot, kinukuha ng miner ang napiling scoop at hina-hash ito kasama ang generation signature upang makakuha ng quality—isang 64-bit na halaga na ang magnitude ay tumutukoy sa competitiveness ng miner. Ang mas mababang quality ay tumutugma sa isang mas mahusay na proof.
 
 **Deadline Formation (Time Bending):** Ang raw deadline ay proporsyonal sa quality at inversely proportional sa base target. Sa mga legacy PoC design, ang mga deadline na ito ay sumusunod sa isang highly skewed exponential distribution, na gumagawa ng mahabang tail delay na hindi nagbibigay ng karagdagang seguridad. Binabago ng PoCX ang raw deadline gamit ang Time Bending (Seksyon 4.4), binabawasan ang variance at tinitiyak ang predictable block interval. Kapag lumipas na ang bended deadline, nag-forge ang miner ng block sa pamamagitan ng pag-embed ng proof at pag-sign nito gamit ang effective forging key.
 
-### 4.4 Time Bending
+### 4.4 Ang Time Bending
 
 Ang Proof of Capacity ay gumagawa ng exponentially distributed deadline. Pagkatapos ng maikling panahon—karaniwang ilang dosenang segundo—nakilala na ng bawat miner ang kanilang pinakamahusay na proof, at anumang karagdagang oras ng paghihintay ay nag-co-contribute lamang ng latency, hindi seguridad.
 
@@ -233,23 +233,23 @@ Binabago ng Time Bending ang distribution sa pamamagitan ng pag-apply ng cube ro
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Pinapanatili ng scale factor ang inaasahang block time (120 segundo) habang lubos na binabawasan ang variance. Ang mga maikling deadline ay pinapalawak, pinapabuti ang block propagation at network safety. Ang mga mahabang deadline ay nako-compress, pinipigilan ang mga outlier na mag-delay ng chain.
+Kung saan `scale = block_time / (block_time^(1/3) × Γ(4/3))` at `Γ(4/3) ≈ 0.893`. Tinitiyak ng Gamma normalization na napapanatili ang inaasahang block time (120 segundo) habang lubos na binabawasan ang variance. Ang mga maikling deadline ay pinapalawak, pinapabuti ang block propagation at network safety. Ang mga mahabang deadline ay nako-compress, pinipigilan ang mga outlier na mag-delay ng chain.
 
-![Block Time Distributions](blocktime_distributions.svg)
+![Mga Distribusyon ng Block Time](../../blocktime_distributions.svg)
 
 Pinapanatili ng Time Bending ang informational content ng underlying proof. Hindi nito binabago ang competitiveness sa mga miner; nire-reallocate lamang nito ang oras ng paghihintay upang makagawa ng mas makinis, mas predictable block interval. Gumagamit ang implementasyon ng fixed-point arithmetic (Q42 format) at 256-bit integer upang matiyak ang deterministic na mga resulta sa lahat ng platform.
 
-### 4.5 Difficulty Adjustment
+### 4.5 Pagsasaayos ng Difficulty
 
 Nire-regulate ng PoCX ang block production gamit ang base target, isang inverse difficulty measure. Ang inaasahang block time ay proporsyonal sa ratio na `quality / base_target`, kaya ang pagpapataas ng base target ay nagpapabilis ng block creation habang ang pagpapababa nito ay nagpapabagal ng chain.
 
-Nag-aadjust ang difficulty bawat block gamit ang nasukat na oras sa pagitan ng mga kamakailang block kumpara sa target interval. Ang madalas na adjustment na ito ay kinakailangan dahil ang storage capacity ay maaaring idagdag o alisin nang mabilis—hindi tulad ng hashpower ng Bitcoin, na nagbabago nang mas mabagal.
+Nag-aadjust ang difficulty bawat block gamit ang isang 24-block rolling window. Ang aktwal na timespan ay kinakalkula bilang isang hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, na nagbabayad-pinsala sa epekto ng Time Bending sa mga naobserbahang block time. Ang madalas na adjustment na ito ay kinakailangan dahil ang storage capacity ay maaaring idagdag o alisin nang mabilis—hindi tulad ng hashpower ng Bitcoin, na nagbabago nang mas mabagal.
 
 Sumusunod ang adjustment sa dalawang gumagabay na constraint: **Graduality**—ang sinukat na timespan ay nililimitahan sa pagitan ng kalahati at doble ng target nito, at ang mga per-block change ay bounded (±20% maximum) upang maiwasan ang mga oscillation o manipulation; **Hardening**—ang base target ay hindi maaaring lumampas sa genesis value nito, pinipigilan ang network na kailanman ibaba ang difficulty sa ibaba ng orihinal na security assumption.
 
-### 4.6 Block Validity
+### 4.6 Validity ng Block
 
-Ang isang block sa PoCX ay valid kapag nagpapakita ito ng isang verifiable storage-derived proof na consistent sa consensus state. Independiyenteng kini-recompute ng mga validator ang scoop selection, kinukuha ang inaasahang quality mula sa isinumiteng nonce at plot metadata, inilalapat ang Time Bending transformation, at kinukumpirma na ang miner ay eligible na mag-forge ng block sa idineklara oras.
+Ang isang block sa PoCX ay valid kapag nagpapakita ito ng isang verifiable storage-derived proof na consistent sa consensus state. Independiyenteng kini-recompute ng mga validator ang scoop selection, kinukuha ang inaasahang quality mula sa isinumiteng nonce at plot metadata, inilalapat ang Time Bending transformation, at kinukumpirma na ang miner ay eligible na mag-forge ng block sa idineklarang oras.
 
 Partikular, ang isang valid na block ay nangangailangan ng: lumipas na ang deadline mula sa parent block; ang isinumiteng quality ay tumutugma sa computed quality para sa proof; ang scaling level ay nasa loob ng tinatanggap na range (ang network minimum o isang level na mas mataas); ang generation signature ay tumutugma sa inaasahang halaga; ang base target ay tumutugma sa inaasahang halaga; at ang block signature ay nagmumula sa effective signer. Ang destinasyon ng coinbase ay hindi bahagi ng mga patakarang ito: bilang default, ang forging node ay nagbabayad ng isang output sa effective signer, at maaaring tumukoy ang isang pool ng payout split na ang natitira ay napupunta sa effective signer.
 
@@ -267,7 +267,7 @@ Sinusuportahan din ng mga assignment ang malinis na paghihiwalay sa pagitan ng m
 
 Samakatuwid, ang mga forging assignment ay nagbibigay ng operational flexibility habang pinapanatili ang prinsipyo na ang kontrol sa stored capacity ay hindi dapat kailanman ma-transfer sa mga intermediary.
 
-### 5.2 Assignment Protocol
+### 5.2 Protocol ng Assignment
 
 Ang mga assignment ay idinedeklara sa pamamagitan ng mga OP_RETURN transaction upang maiwasan ang hindi kinakailangang paglaki ng UTXO set. Ang isang assignment transaction ay tumutukoy ng plot address at ng forging address na awtorisadong mag-produce ng mga block gamit ang kapasidad ng plot na iyon. Ang isang revocation transaction ay naglalaman lamang ng plot address. Sa parehong kaso, pinapatunayan ng may-ari ng plot ang kontrol sa pamamagitan ng pag-sign ng spending input ng transaksyon.
 
@@ -289,7 +289,7 @@ Samakatuwid, ang mga forging assignment ay nagpapakilala ng flexible delegation 
 
 ---
 
-## 6. Dynamic Scaling
+## 6. Dynamic na Scaling
 
 Habang umuunlad ang hardware, ang halaga ng pag-compute ng mga plot ay bumababa kumpara sa pagbabasa ng precomputed work mula sa disk. Kung walang mga countermeasure, ang mga attacker ay maaaring mag-generate ng mga proof on-the-fly na mas mabilis kaysa sa mga miner na nagbabasa ng stored work, sinasaktan ang security model ng Proof of Capacity.
 
@@ -318,15 +318,15 @@ Ang mga block na naglalaman ng mga proof na mas mababa sa minimum scaling level 
 
 Hinahati ng PoCX ang mga consensus-critical operation mula sa mga resource-intensive task ng mining, pinapagana ang parehong seguridad at kahusayan. Pinapanatili ng node ang blockchain, vine-validate ang mga block, pinamamahalaan ang mempool, at inilalantad ang isang RPC interface. Hinahawakan ng mga external miner ang plot storage, scoop reading, quality calculation, at deadline management. Ang paghihiwalay na ito ay nagpapanatiling simple at auditable ang consensus logic habang pinapayagan ang mga miner na mag-optimize para sa disk throughput.
 
-### 7.1 Mining RPC Interface
+### 7.1 RPC Interface para sa Mining
 
 Nakikipag-ugnayan ang mga miner sa node sa pamamagitan ng minimal na hanay ng mga RPC call. Ang get_mining_info RPC ay nagbibigay ng kasalukuyang block height, generation signature, base target, target quality, ang hash ng kasalukuyang chain tip, at ang acceptable range ng mga plot scaling level. Gamit ang impormasyong ito, nag-compute ang mga miner ng mga candidate nonce. Pinapayagan ng submit_nonce RPC ang mga miner na magsumite ng iminumungkahing solusyon, kabilang ang plot identifier, nonce index, scaling level, at miner account. Sine-evaluate ng node ang submission at tumutugon gamit ang computed quality at time-bended deadline kung valid ang proof.
 
-### 7.2 Forging Scheduler
+### 7.2 Ang Forging Scheduler
 
 Pinapanatili ng node ang isang forging scheduler, na sumusubaybay sa mga incoming submission at napapanatili lamang ang pinakamahusay na solusyon para sa kasalukuyang chain tip. Ang mga isinumiteng nonce ay kinuqueue na may mga built-in na proteksyon laban sa submission flooding o denial-of-service attack. Naghihintay ang scheduler hanggang mag-expire ang calculated deadline o dumating ang isang mas mahusay na solusyon, kung saan ina-assemble nito ang isang block, nilalagdaan ito gamit ang effective forging key, at ipina-publish ito sa network.
 
-### 7.3 Defensive Forging
+### 7.3 Depensibong Forging (Defensive Forging)
 
 Upang maiwasan ang mga timing attack o mga insentibo para sa clock manipulation, nagpapatupad ang PoCX ng defensive forging. Kung dumating ang isang nakikipagkumpitensyang block para sa parehong height, inihahambing ng scheduler ang lokal na solusyon sa bagong block. Kung mas mahusay ang lokal na quality, agad na nag-forge ang node sa halip na hintayin ang orihinal na deadline. Tinitiyak nito na ang mga miner ay hindi makakakuha ng kalamangan sa pamamagitan lamang ng pag-adjust ng mga lokal na orasan; ang pinakamahusay na solusyon ang laging mananalo, pinapanatili ang fairness at network security.
 
@@ -413,14 +413,14 @@ Ang mga talahanayan sa ibaba ay nagbubuod ng mga resultang mainnet, testnet, at 
 | Parameter | Halaga |
 |-----------|-------|
 | Magic byte | `0xa7 0x3c 0x91 0x5e` |
-| Default port | 8338 |
+| Default na port | 8338 |
 | Bech32 HRP | `pocx` |
 | Target na block time | 120 segundo |
 | Panimulang subsidy | 10 BTCX |
 | Halving interval | 1050000 block (~4 na taon) |
 | Kabuuang supply | ~21 milyong BTCX |
-| Assignment activation | 30 block |
-| Assignment revocation | 720 block |
+| Activation ng assignment | 30 block |
+| Revocation ng assignment | 720 block |
 | Rolling window | 24 block |
 
 ### 10.2 Testnet
@@ -428,7 +428,7 @@ Ang mga talahanayan sa ibaba ay nagbubuod ng mga resultang mainnet, testnet, at 
 | Parameter | Halaga |
 |-----------|-------|
 | Magic byte | `0x6d 0xf2 0x48 0xb4` |
-| Default port | 18338 |
+| Default na port | 18338 |
 | Bech32 HRP | `tpocx` |
 | Target na block time | 120 segundo |
 | Ibang mga parameter | Pareho sa mainnet |
@@ -438,13 +438,13 @@ Ang mga talahanayan sa ibaba ay nagbubuod ng mga resultang mainnet, testnet, at 
 | Parameter | Halaga |
 |-----------|-------|
 | Magic byte | `0xfa 0xbf 0xb5 0xda` |
-| Default port | 18444 |
+| Default na port | 18444 |
 | Bech32 HRP | `rpocx` |
 | Target na block time | 120 segundo |
 | Halving interval | 500 block |
-| Assignment activation | 4 block |
-| Assignment revocation | 8 block |
-| Low-capacity mode | Naka-enable (~16 MiB plot, 64 nonce) |
+| Activation ng assignment | 4 block |
+| Revocation ng assignment | 8 block |
+| Low-capacity na mode | Naka-enable (~16 MiB plot, 64 nonce) |
 
 ---
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Kasaysayan ng mga Pagbabago
+
+### Bersyon 2.1 (Disyembre 2026)
+
+**Niluwagang constraint: destinasyon ng coinbase.** Isinaad ng Bersyon 2.0 na ang isang valid na block ay dapat magbayad ng coinbase nito sa address ng effective signer. Niluwagan na ang constraint na ito at hindi na ito isang patakaran ng consensus. Ang effective signer pa rin ang dapat lumagda sa block, ngunit maaari na nitong pagpasyahan kung saan mapupunta ang reward: bilang default, ang forging node ay nagbabayad ng isang output sa effective signer, at maaaring tumukoy ang isang pool ng payout split na ang natitira ay napupunta sa effective signer. Pinapayagan nito ang isang pool na direktang bayaran ang mga kalahok nito sa coinbase. Binago nang naaayon ang mga Seksyon 4.6 at 5.3.
+
+**Mga Pagwawasto.** Ginawang mas tumpak ang mga sumusunod na pahayag upang tumugma sa implementasyon; ang protocol mismo ay hindi nagbago:
+
+- Mga Seksyon 4.2 at 4.3: ang generation signature ay kinukuha mula sa generation signature at plot account ng nakaraang block, hiwalay sa anumang forging assignment.
+- Seksyon 4.5: ang sinukat na timespan na ginagamit para sa pagsasaayos ng difficulty ay nililimitahan sa pagitan ng kalahati at doble ng target nito.
+- Mga Seksyon 4.6 at 6: ang tinatanggap na scaling level ay ang network minimum o isang level na mas mataas dito.
+- Seksyon 5.1: winawakasan ng isang revocation ang authority ng forging key kapag lumipas na ang revocation delay, hindi kaagad; maaaring i-revoke ang isang assignment kapag aktibo na ito.
+- Seksyon 7.1: iniuulat ng `get_mining_info` ang target quality at ang hash ng kasalukuyang chain tip; ibinabalik ng `submit_nonce` ang computed quality at ang time-bended deadline.
+- Seksyon 7.2: pinapanatili ng scheduler ang pinakamahusay na solusyon para sa kasalukuyang chain tip.
+- Seksyon 8.3: inihahambing ng babala sa orasan ang lokal na orasan sa median ng mga orasan ng mga peer at ito ay advisory lamang.
+
+### Bersyon 2.0 (Disyembre 2025)
+
+Unang paglalathala, bilang isang draft. Idinagdag ang katayuan ng mainnet pagkatapos ng paglulunsad noong 3 Mayo 2026.
 
 ---
 

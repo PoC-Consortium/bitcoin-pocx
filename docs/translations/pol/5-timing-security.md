@@ -1,4 +1,4 @@
-[← Poprzedni: Przydziały kucia](4-forging-assignments.md) | [Spis treści](index.md) | [Dalej: Parametry sieci →](6-network-parameters.md)
+[← Poprzedni: Przydziały kucia](4-forging-assignments.md) | [📘 Spis treści](index.md) | [Dalej: Parametry sieci →](6-network-parameters.md)
 
 ---
 
@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Przesunięcie zegara | Może synchronizować? | Może wydobywać? | Status walidacji | Efekt konkurencyjny |
 |---------------------|----------------------|-----------------|------------------|---------------------|
-| -30s wolny | NIE - sprawdzenie przyszłości niepowodzenie | N/D | **MARTWY WĘZEŁ** | Nie może uczestniczyć |
-| -14s wolny | TAK | TAK | Późne kucie, przechodzi walidację | Przegrywa wyścigi |
-| 0s idealny | TAK | TAK | Optymalny | Optymalny |
-| +14s szybki | TAK | TAK | Wczesne kucie, przechodzi walidację | Wygrywa wyścigi |
-| +16s szybki | TAK | NIE - sprawdzenie przyszłości niepowodzenie | Nie może propagować bloków | Może synchronizować, nie może wydobywać |
+| -30s wolny | ❌ NIE - sprawdzenie przyszłości kończy się niepowodzeniem | N/D | **MARTWY WĘZEŁ** 💀 | Nie może uczestniczyć |
+| -14s wolny | ✅ Tak | ✅ Tak | Późne kucie, przechodzi walidację | Przegrywa wyścigi |
+| 0s idealny | ✅ Tak | ✅ Tak | Optymalny | Optymalny |
+| +14s szybki | ✅ Tak | ✅ Tak | Wczesne kucie, przechodzi walidację | Wygrywa wyścigi ⚠️ |
+| +16s szybki | ✅ Tak | ❌ Sprawdzenie przyszłości kończy się niepowodzeniem | Nie może propagować bloków | Może synchronizować, nie może wydobywać |
 
 **Kluczowy wniosek**: 15-sekundowe okno jest symetryczne dla uczestnictwa (±14.9s), ale szybkie zegary zapewniają nieuczciwą przewagę konkurencyjną w granicach tolerancji.
 
 ### Integracja Time Bending
 
-Algorytm Time Bending (szczegółowo opisany w [Rozdziale 3](3-consensus-and-mining.md#obliczenie-time-bending)) transformuje surowe deadline'y używając pierwiastka sześciennego:
+Algorytm Time Bending (szczegółowo opisany w [Rozdziale 3](3-consensus-and-mining.md#krok-7-obliczenie-time-bending)) transformuje surowe deadline'y używając pierwiastka sześciennego:
 
 ```
 time_bended_deadline = skala × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = skala × (deadline_seconds)^(1/3)
 Bitcoin-PoCX monitoruje przesunięcie czasu między lokalnym węzłem a peerami sieci.
 
 **Komunikat ostrzegawczy** (gdy dryf przekracza 10 sekund):
-> "Data i godzina twojego komputera wydają się być zsynchronizowane z siecią z dokładnością gorszą niż 10 sekund, co może prowadzić do niepowodzenia konsensusu PoCX. Sprawdź zegar systemowy."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Data i godzina twojego komputera wydają się odbiegać od czasu sieci o ponad 10 sekund, co może prowadzić do niepowodzenia konsensusu PoCX. Sprawdź zegar systemowy.)
 
 **Implementacja**: `src/node/timeoffsets.cpp`
 
@@ -215,7 +217,7 @@ Twoja wysokość wydobycia 100, konkurent publikuje blok 99
 - Walidacja kończy się w milisekundach
 
 **Użycie zasobów:** Minimalne
-- ~20 linii podstawowej logiki
+- Zwarta implementacja w `scheduler.cpp` i `defensive_forge.cpp`
 - Wykorzystuje istniejącą infrastrukturę walidacji
 - Dwa krótkie pozyskania mutexu
 
@@ -225,7 +227,7 @@ Twoja wysokość wydobycia 100, konkurent publikuje blok 99
 - Opcjonalne monitorowanie przez logi debugowania
 
 **Status**: Aktywny we wszystkich wydaniach Bitcoin-PoCX
-**Pierwsze wprowadzenie**: 10.10.2025
+**Pierwsze wprowadzenie**: 2025-10-10
 
 ---
 
@@ -381,15 +383,15 @@ Węzeł **>15s za** jest katastrofalny:
 - Kucie obronne: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Powiązana dokumentacja**:
-- Algorytm Time Bending: [Rozdział 3: Konsensus i wydobycie](3-consensus-and-mining.md#obliczenie-time-bending)
+- Algorytm Time Bending: [Rozdział 3: Konsensus i wydobycie](3-consensus-and-mining.md#krok-7-obliczenie-time-bending)
 - Walidacja bloku: [Rozdział 3: Walidacja bloku](3-consensus-and-mining.md#walidacja-bloku)
 
 ---
 
-**Wygenerowano**: 10.10.2025
+**Wygenerowano**: 2025-10-10
 **Status**: Kompletna implementacja
 **Zakres**: Wymagania synchronizacji czasu, obsługa dryfu zegara, kucie obronne
 
 ---
 
-[← Poprzedni: Przydziały kucia](4-forging-assignments.md) | [Spis treści](index.md) | [Dalej: Parametry sieci →](6-network-parameters.md)
+[← Poprzedni: Przydziały kucia](4-forging-assignments.md) | [📘 Spis treści](index.md) | [Dalej: Parametry sieci →](6-network-parameters.md)

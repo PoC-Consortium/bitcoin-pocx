@@ -1,4 +1,4 @@
-[Sisukord](index.md) | [Järgmine: Graafikuvorming ->](2-plot-format.md)
+[📘 Sisukord](index.md) | [Järgmine: Graafikuvorming →](2-plot-format.md)
 
 ---
 
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Ülesvoolu ühilduvus**: Regulaarne sünkroniseerimine Bitcoin Core'i uuendustega säilitatakse läbi isoleeritud integratsioonipunktide.
 
-**Natiivne C++ implementatsioon**: Skalaarsed krüptograafilised algoritmid (Shabal256, scoop arvutamine, kompressioon) on integreeritud otse Bitcoin Core'i konsensuse valideerimiseks.
+**Natiivne C++ implementatsioon**: SIMD-optimeeritud krüptograafilised algoritmid (Shabal256 AVX2/SSE2-ga, scoop arvutamine, kompressioon) on integreeritud otse Bitcoin Core'i konsensuse valideerimiseks.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Ploki struktuur**: PoCX-spetsiifilised väljad asendavad PoW nonce'i ja raskusbitte
   - Genereerimisallkiri (deterministiline kaevandamise entroopia)
   - Baassihtmärk (raskuse pöördväärtus)
-  - PoCX tõestus (konto ID, seeme, nonce)
+  - PoCX tõestus (konto ID, seeme, nonce, kompressioon, kvaliteet)
   - Ploki allkiri (tõestab graafikuomanikku)
 
 - **Valideerimine**: 5-astmeline valideerimise töövoog päise kontrollist ploki ühendamiseni
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Probleem**: Traditsioonilised PoC plokkide ajad järgivad eksponentsiaalset jaotust, mis viib pikkade plokkideni, kui ükski kaevandaja ei leia head lahendust.
 
-**Lahendus**: Jaotuse teisendamine eksponentsiaalsest Weibull (kuju k=3) jaotuseks kuupjuurega: `Y = skaala × (X^(1/3))`.
+**Lahendus**: Jaotuse teisendamine eksponentsiaalsest Weibull (kuju k=3) jaotuseks kuupjuurega: `Y = scale × (X^(1/3))`, kus `X = raw_quality / base_target`.
 
-**Tulemus**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Tulemus**: Äärmiselt kiired plokid lükkuvad edasi ja äärmiselt aeglased plokid lühenevad, mis vähendab varieeruvust, säilitades samal ajal keskmise plokiaja 120 sekundit.
 
 **Detailid**: [Peatükk 3: Konsensus ja kaevandamine](3-consensus-and-mining.md)
 
@@ -108,7 +108,7 @@ bitcoin-pocx/
 
 ### 5. Dünaamiline kompressiooni skaleerimine
 
-**Majanduslik joondamine**: Skaleerimistaseme nõuded suurenevad eksponentsiaalsel graafikus (Aastad 4, 12, 28, 60, 124 = poolnemised 1, 3, 7, 15, 31).
+**Majanduslik joondamine**: Skaleerimistaseme nõuded suurenevad eksponentsiaalse ajakava järgi (aastad 4, 12, 28, 60, 124 = poolnemised 1, 3, 7, 15, 31).
 
 **Tulemus**: Kui plokkide tasud vähenevad, graafikugenereerimise raskus suureneb. Säilitab ohutuspiiri graafikukoostamise ja otsimise kulude vahel.
 
@@ -156,7 +156,7 @@ bitcoin-pocx/
 | **Kaevandamisprotsess** | Leia nonce räsiga < sihtmärk | Leia nonce tähtajaga < möödunud aeg |
 | **Raskus** | `bits` väli, kohandatakse iga 2016 ploki järel | `base_target` väli, kohandatakse igal plokil |
 | **Plokkide aeg** | ~10 minutit (eksponentsiaalne jaotus) | 120 sekundit (ajapaindega, vähendatud varieeruvus) |
-| **Subsiidium** | 50 BTC -> 25 -> 12.5 -> ... | 10 BTC -> 5 -> 2.5 -> ... |
+| **Subsiidium** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Riistvara** | ASIC-id (spetsialiseeritud) | HDD-d (tavapärane riistvara) |
 | **Kaevandamise identiteet** | Anonüümne | Graafikuomanik või delegaat |
 
@@ -189,16 +189,16 @@ bitcoin-pocx/
 ### 1. Kompileeri Bitcoin-PoCX
 
 ```bash
-# Klooni koos alamoodulitega
+# Klooni koos alammoodulitega
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Ehitamine (bitcoin-qt jaoks on vaja -DBUILD_GUI=ON)
+# Kompileeri (bitcoin-qt jaoks on vaja -DBUILD_GUI=ON)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detailid**: Vaata platvormispetsiifilisi kompileerimisjuhiseid failidest `bitcoin/doc/build-*.md`
 
 ### 2. Käivita sõlm
 
@@ -242,7 +242,7 @@ Põhineb POC2 vormingul (Burstcoin) täiustustega:
 - SIMD-optimeeritud paigutus
 - Seemefunktsioon
 
-### Lähteprojectid
+### Lähteprojektid
 
 - **pocx_miner**: Referentsimplementatsioon põhineb [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Referentsimplementatsioon põhineb [engraver](https://github.com/PoC-Consortium/engraver)
@@ -323,4 +323,4 @@ Põhineb POC2 vormingul (Burstcoin) täiustustega:
 
 ---
 
-[Sisukord](index.md) | [Järgmine: Graafikuvorming ->](2-plot-format.md)
+[📘 Sisukord](index.md) | [Järgmine: Graafikuvorming →](2-plot-format.md)

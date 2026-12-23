@@ -1,4 +1,4 @@
-[<- Föregående: Tidssynkronisering](5-timing-security.md) | [Innehållsförteckning](index.md) | [Nästa: RPC-referens ->](7-rpc-reference.md)
+[← Föregående: Tidssynkronisering](5-timing-security.md) | [📘 Innehållsförteckning](index.md) | [Nästa: RPC-referens →](7-rpc-reference.md)
 
 ---
 
@@ -35,11 +35,11 @@ Fullständig referens för Bitcoin-PoCX-nätverkskonfiguration över alla nätve
 
 **Beräknade värden**:
 - Mainnet/Testnet/Signet (120s): `36650387592`
-- Regtest (120s): Använder lågkapacitetskalibreringläge (base_power 2^58)
+- Regtest (120s): Använder lågkapacitetskalibreringsläge (base_power 2^58)
 
 ### Genesismeddelande
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Varje nätverk har sitt eget genesismeddelande. Se `src/kernel/chainparams.cpp` för detaljer.
 
 ---
 
@@ -91,7 +91,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **Blocktiming**:
 - **Blocktidsmål**: `120` sekunder
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
-- **Tillåt minimsvårighet**: `true`
+- **Tillåt minimisvårighet**: `true`
 
 **Blockbelöningar**:
 - **Initial subvention**: `10 BTC`
@@ -127,7 +127,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Svårighetsjustering**:
 - **Rullande fönster**: `24` block
-- **Tillåt minimsvårighet**: `true`
+- **Tillåt minimisvårighet**: `true`
 - **Ingen omjustering**: `true`
 - **Lågkapacitetskalibrering**: `true` (använder 64-nonce-kalibrering ≈ 16 MiB istället för 1 TiB)
 
@@ -277,7 +277,7 @@ Skalningsnivåer ökar enligt **exponentiellt schema** baserat på halveringsint
 | År 60-124 | 15750000 till 32549999 | 15-30 | X5 | X6 |
 | År 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**Nyckelhöjder** (år -> halveringar -> block):
+**Nyckelhöjder** (år → halveringar → block):
 - År 4: Halvering 1 vid block 1050000
 - År 12: Halvering 3 vid block 3150000
 - År 28: Halvering 7 vid block 7350000
@@ -293,14 +293,14 @@ Skalningsnivåer ökar enligt **exponentiellt schema** baserat på halveringsint
 - Varje nivå fördubblar plotgenereringsarbete
 
 **Ekonomisk anpassning**:
-- Blockbelöningar halveras -> plotgenereringssvårighet ökar
+- Blockbelöningar halveras → plotgenereringssvårighet ökar
 - Bibehåller säkerhetsmarginal: plotskapandekostnad > uppslagskostnad
 - Förhindrar kapacitetsinflation från hårdvaruförbättringar
 
 ### Plotvalidering
 
 **Valideringsregler**:
-- Skickade bevis måste ha skalningsnivå >= minimum
+- Skickade bevis måste ha skalningsnivå ≥ minimum
 - Bevis med skalning > mål: avvisas (`bad-pocx-compression`); accepterat intervall är [minimum, mål]
 - Bevis under minimum: avvisas (otillräckligt PoW)
 
@@ -409,8 +409,8 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 # RPC-inställningar
 server=1
-rpcuser=dittanvändarnamn
-rpcpassword=dittlösenord
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -446,4 +446,4 @@ Relaterade kapitel:
 
 ---
 
-[<- Föregående: Tidssynkronisering](5-timing-security.md) | [Innehållsförteckning](index.md) | [Nästa: RPC-referens ->](7-rpc-reference.md)
+[← Föregående: Tidssynkronisering](5-timing-security.md) | [📘 Innehållsförteckning](index.md) | [Nästa: RPC-referens →](7-rpc-reference.md)

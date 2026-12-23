@@ -34,7 +34,7 @@
 ### get_mining_info
 
 **Категория**: mining
-**Изисква Mining сървър**: Не
+
 **Изисква портфейл**: Не
 
 **Цел**: Връща текущи параметри за копаене, необходими на външни миньори за сканиране на plot файлове и изчисляване на крайни срокове.
@@ -87,22 +87,21 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Категория**: mining
-**Изисква Mining сървър**: Да
 **Изисква портфейл**: Да (за частни ключове)
 
 **Цел**: Подаване на PoCX решение за копаене. Валидира доказателство, поставя на опашка за time-bended подписване и автоматично създава блок в планираното време.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (точно 40 hex символа = 20 байта; адрес не се приема)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, optional) - Разпределение на изплащанията на пула `[{"address": "...", "amount_sat": n}, ...]`; остатъкът (неразпределената награда плюс всички такси) отива при ефективния подписващ. Ако е пропуснат = един изход към ефективния подписващ
+**Параметри**:
+1. `block_hash` (string hex, задължителен) — Хеш на предишния блок
+2. `height` (числово, задължителен) — Височина на блок
+3. `generation_signature` (string hex, задължителен) — Генерационен подпис (64 символа)
+4. `base_target` (числово, задължителен) — Базова цел за този блок
+5. `account_id` (string hex, задължителен) — Account ID (точно 40 hex символа = 20 байта; адрес не се приема)
+6. `seed` (string hex, задължителен) — Seed на plot (64 hex символа = 32 байта)
+7. `nonce` (числово, задължителен) — Nonce за копаене
+8. `compression` (числово, задължителен) — Използвано ниво на компресия (1-6)
+9. `raw_quality` (числово, задължителен) — Сурово качество от валидацията на доказателството
+10. `coinbase_outputs` (масив, незадължителен) — Разпределение на изплащанията на пула `[{"address": "...", "amount_sat": n}, ...]`; остатъкът (неразпределената награда плюс всички такси) отива при ефективния подписващ. Ако е пропуснат = един изход към ефективния подписващ
 
 **Върнати стойности** (успех):
 ```json
@@ -119,8 +118,10 @@ bitcoin-cli get_mining_info
    - Account ID: точно 40 hex символа
    - Seed: точно 64 hex символа
 2. **Валидация на контекст**:
+   - Хешът на блока трябва да съвпада с текущия връх
    - Височината трябва да съвпада с текущ връх + 1
    - Генерационният подпис трябва да съвпада с текущия
+   - Базовата цел трябва да съвпада с текущата
 3. **Верификация на портфейл**:
    - Определяне на ефективен подписващ (проверка за активни делегирания)
    - Проверка дали портфейлът има частен ключ за ефективния подписващ
@@ -179,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Категория**: mining
-**Изисква Mining сървър**: Не
+
 **Изисква портфейл**: Не
 
 **Цел**: Заявка за статус на делегиране за адрес на plot. Само за четене, не изисква портфейл.
@@ -273,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Категория**: wallet
-**Изисква Mining сървър**: Не
+
 **Изисква портфейл**: Да (трябва да е зареден и отключен)
 
 **Цел**: Създаване на транзакция за делегиране за делегиране на права за подписване на друг адрес (напр. mining пул).
@@ -307,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Активиране**:
 - Делегирането става ASSIGNING при потвърждение
-- Става ACTIVE след `nForgingAssignmentDelay` блока
+- Става ASSIGNED след `nForgingAssignmentDelay` блока
 - Забавянето предотвратява бързо пределегиране при разклонения на веригата
 
 **Кодове за грешка**:
@@ -331,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Категория**: wallet
-**Изисква Mining сървър**: Не
+
 **Изисква портфейл**: Да (трябва да е зареден и отключен)
 
 **Цел**: Отмяна на съществуващо делегиране, връщане на права за подписване на собственика на plot.
@@ -419,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (числово) — PoCX базова цел за трудност
 - `generation_signature` (string hex) — Генерационен подпис
 - `pocx_proof` (обект):
-  - `account_id` (string hex) — ID на акаунт на plot (20 байта)
+  - `account_id` (string) — Акаунт на plot като bech32 адрес
   - `seed` (string hex) — Seed на plot (32 байта)
   - `nonce` (числово) — Nonce за копаене
   - `compression` (числово) — Използвано ниво на мащабиране
@@ -504,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (числово) — За pool копаене
 
 **PoCX премахнати полета**:
-- `target` — Премахнат (специфично за PoW)
+- `target` — Премахнат (заменен от `base_target`)
 - `noncerange` — Премахнат (специфично за PoW)
 - `bits` — Премахнат (специфично за PoW)
 
@@ -535,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Статус**: Достъпни като скрити команди (`generatetoaddress`, `generatetodescriptor`, `generateblock` функционират в regtest за тестване; `generate` е заглушка, която винаги връща `RPC_METHOD_NOT_FOUND`, както в Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Забележка**: В regtest PoCX режим тези команди търсят валидни PoCX доказателства в движение
+- **В продукция**: Използвайте външен plotter + миньор + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Имплементация**: `src/rpc/mining.cpp`
 
 ---
 
@@ -571,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Сканиране на plot файлове (външна имплементация)
@@ -590,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Решение прието! Качество: {result['raw_quality']}, "
-              f"Време за подписване: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Отхвърлено: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Изчакване на следващ блок
     time.sleep(10)  # Интервал на polling

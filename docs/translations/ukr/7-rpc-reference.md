@@ -34,7 +34,7 @@
 ### get_mining_info
 
 **Категорія**: mining
-**Потрібен сервер майнінгу**: Ні
+
 **Потрібен гаманець**: Ні
 
 **Призначення**: Повертає поточні параметри майнінгу, необхідні зовнішнім майнерам для сканування файлів плотів та обчислення дедлайнів.
@@ -87,21 +87,20 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Категорія**: mining
-**Потрібен сервер майнінгу**: Так
 **Потрібен гаманець**: Так (для приватних ключів)
 
 **Призначення**: Подання рішення майнінгу PoCX. Валідує доказ, ставить у чергу для time-bended кування та автоматично створює блок у запланований час.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (рівно 40 hex символів = 20 байтів; адреса не приймається)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Параметри**:
+1. `block_hash` (рядок hex, обов'язково) - Хеш попереднього блоку
+2. `height` (числове, обов'язково) - Висота блоку
+3. `generation_signature` (рядок hex, обов'язково) - Сигнатура генерації (64 символи)
+4. `base_target` (числове, обов'язково) - Базова ціль для цього блоку
+5. `account_id` (рядок hex, обов'язково) - ID облікового запису (рівно 40 hex символів = 20 байтів; адреса не приймається)
+6. `seed` (рядок hex, обов'язково) - Seed плоту (64 hex символи = 32 байти)
+7. `nonce` (числове, обов'язково) - Nonce майнінгу
+8. `compression` (числове, обов'язково) - Використаний рівень стиснення (1-6)
+9. `raw_quality` (числове, обов'язково) - Сира якість з валідації доказу
 10. `coinbase_outputs` (масив, опціонально) - Розподіл виплат пулу `[{"address": "...", "amount_sat": n}, ...]`; залишок (нерозподілена винагорода плюс усі комісії) іде ефективному підписанту. Якщо не вказано = один вихід ефективному підписанту
 
 **Повертані значення** (успіх):
@@ -119,8 +118,10 @@ bitcoin-cli get_mining_info
    - Account ID: рівно 40 hex символів
    - Seed: рівно 64 hex символи
 2. **Валідація контексту**:
+   - Хеш блоку повинен відповідати поточній верхівці
    - Висота повинна відповідати поточній верхівці + 1
    - Сигнатура генерації повинна відповідати поточній
+   - Базова ціль повинна відповідати поточній
 3. **Перевірка гаманця**:
    - Визначення ефективного підписанта (перевірка на активні призначення)
    - Перевірка наявності приватного ключа гаманця для ефективного підписанта
@@ -179,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Категорія**: mining
-**Потрібен сервер майнінгу**: Ні
+
 **Потрібен гаманець**: Ні
 
 **Призначення**: Запит статусу призначення кування для адреси плоту. Тільки для читання, гаманець не потрібен.
@@ -273,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Категорія**: wallet
-**Потрібен сервер майнінгу**: Ні
+
 **Потрібен гаманець**: Так (повинен бути завантажений та розблокований)
 
 **Призначення**: Створення транзакції призначення кування для делегування прав кування іншій адресі (напр., пулу майнінгу).
@@ -307,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Активація**:
 - Призначення стає ASSIGNING при підтвердженні
-- Стає ACTIVE після `nForgingAssignmentDelay` блоків
+- Стає ASSIGNED після `nForgingAssignmentDelay` блоків
 - Затримка запобігає швидкому перепризначенню під час форків ланцюга
 
 **Коди помилок**:
@@ -331,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Категорія**: wallet
-**Потрібен сервер майнінгу**: Ні
+
 **Потрібен гаманець**: Так (повинен бути завантажений та розблокований)
 
 **Призначення**: Скасування існуючого призначення кування, повернення прав кування власнику плоту.
@@ -419,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (числове) - Базова ціль складності PoCX
 - `generation_signature` (рядок hex) - Сигнатура генерації
 - `pocx_proof` (об'єкт):
-  - `account_id` (рядок hex) - ID облікового запису плоту (20 байтів)
+  - `account_id` (рядок) - Обліковий запис плоту як адреса bech32
   - `seed` (рядок hex) - Seed плоту (32 байти)
   - `nonce` (числове) - Nonce майнінгу
   - `compression` (числове) - Використаний рівень масштабування
@@ -504,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (числове) - Для пул-майнінгу
 
 **Видалені поля PoCX**:
-- `target` - Видалено (специфічне для PoW)
+- `target` - Видалено (замінено на `base_target`)
 - `noncerange` - Видалено (специфічне для PoW)
 - `bits` - Видалено (специфічне для PoW)
 
@@ -535,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Статус**: Доступні як приховані команди (`generatetoaddress`, `generatetodescriptor`, `generateblock` працюють у regtest для тестування; `generate` — заглушка, яка завжди повертає `RPC_METHOD_NOT_FOUND`, як у Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Примітка**: У режимі regtest PoCX ці команди шукають валідні докази PoCX на льоту
+- **Продакшен**: Використовуйте зовнішній плотер + майнер + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Реалізація**: `src/rpc/mining.cpp`
 
 ---
 
@@ -571,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Сканування файлів плотів (зовнішня реалізація)
@@ -590,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Рішення прийнято! Якість: {result['raw_quality']}, "
-              f"Час кування: {result['poc_time']}с")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Відхилено: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Очікування наступного блоку
     time.sleep(10)  # Інтервал опитування

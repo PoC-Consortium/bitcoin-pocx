@@ -31,15 +31,15 @@ PoCX-plotfiler inneholder forhåndsberegnede Shabal256-hashverdier organisert fo
 **Layout-optimalisering**: Grunnleggende sekvensiell scoop-layout for HDD-effektivitet
 
 ### POC2-format (Burstcoin)
-- Fikset PoW-fordelingsfeil
-- XOR-transpose-sårbarhet forble ufikset
+- ✅ **Fikset PoW-fordelingsfeil**
+- ❌ **XOR-transpose-sårbarhet forble ufikset**
 - **Layout**: Opprettholdt sekvensiell scoop-optimalisering
 
 ### PoCX-format (nåværende)
-- Fikset PoW-fordeling (arvet fra POC2)
-- Fikset XOR-transpose-sårbarhet (unikt for PoCX)
-- Forbedret SIMD/GPU-layout optimalisert for parallell prosessering og minnesammenslåing
-- Skalerbar proof-of-work forhindrer tid-minne-avveininger etter hvert som beregningskraft øker (PoW utføres kun ved oppretting eller oppgradering av plotfiler)
+- ✅ **Fikset PoW-fordeling** (arvet fra POC2)
+- ✅ **Fikset XOR-transpose-sårbarhet** (unikt for PoCX)
+- ✅ **Forbedret SIMD/GPU-layout** optimalisert for parallell prosessering og minnesammenslåing
+- ✅ **Skalerbar proof-of-work** forhindrer tid-minne-avveininger etter hvert som beregningskraft øker (PoW utføres kun ved oppretting eller oppgradering av plotfiler)
 
 ## XOR-transpose-koding
 
@@ -62,7 +62,7 @@ Transpose-trinnet bytter scoop- og nonce-indekser. I matrisetermer - der rader r
 
 XOR-transpose sammenlåser hver scoop med en hel rad og en hel kolonne av de underliggende X0-dataene. Å gjenopprette en enkelt X1-scoop krever tilgang til data som spenner over alle 4096 scoop-indekser. Ethvert forsøk på å beregne manglende data ville kreve regenerering av 4096 fulle nonces i stedet for en enkelt nonce - noe som fjerner den asymmetriske kostnadsstrukturen som ble utnyttet av XOR-angrepet.
 
-Som et resultat blir lagring av den fulle X1-warpen den eneste beregingsmessig levedyktige strategien for minere.
+Som et resultat blir lagring av den fulle X1-warpen den eneste beregningsmessig levedyktige strategien for minere.
 
 ## Filnavn-metadatastruktur
 
@@ -80,7 +80,7 @@ All plotmetadata er kodet i filnavnet med dette eksakte formatet:
    - Eksempel: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 hex-tegn)
-   - 32-byte seed-verdi som små bokstaver hex
+   - 32-byte seed-verdi som store bokstaver hex
    - **Nytt i PoCX**: Tilfeldig 32-byte seed i filnavn erstatter fortløpende nonce-nummerering - forhindrer plotoverlapping
    - Eksempel: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ All plotmetadata er kodet i filnavnet med dette eksakte formatet:
 
 ### Eksempler på filnavn
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -218,7 +218,7 @@ Word2: [N0][N1][N2][N3]...[N15]
 - **X1**: XOR-transpose-grunnlinje - første herdede format (1× arbeid)
 - **X2**: 2× X1-arbeid (XOR på tvers av 2 warps)
 - **X3**: 4× X1-arbeid (XOR på tvers av 4 warps)
-- **...**
+- **…**
 - **Xn**: 2^(n-1) × X1-arbeid innebygd
 
 ### Fordeler
@@ -237,12 +237,12 @@ Alternativt kan du fortsette å bruke dine nåværende plotter uten oppgradering
 
 | Funksjon | POC1 | POC2 | PoCX |
 |----------|------|------|------|
-| PoW-fordeling | Feilaktig | Fikset | Fikset |
-| XOR-transpose-motstand | Sårbar | Sårbar | Fikset |
-| SIMD-optimalisering | Ingen | Ingen | Avansert |
-| GPU-optimalisering | Ingen | Ingen | Optimalisert |
-| Skalerbar proof-of-work | Ingen | Ingen | Ja |
-| Seed-støtte | Ingen | Ingen | Ja |
+| PoW-fordeling | ❌ Feilaktig | ✅ Fikset | ✅ Fikset |
+| XOR-transpose-motstand | ❌ Sårbar | ❌ Sårbar | ✅ Fikset |
+| SIMD-optimalisering | ❌ Ingen | ❌ Ingen | ✅ Avansert |
+| GPU-optimalisering | ❌ Ingen | ❌ Ingen | ✅ Optimalisert |
+| Skalerbar proof-of-work | ❌ Ingen | ❌ Ingen | ✅ Ja |
+| Seed-støtte | ❌ Ingen | ❌ Ingen | ✅ Ja |
 
 PoCX-formatet representerer den nåværende state-of-the-art innen Proof of Capacity-plotformater, og adresserer alle kjente sårbarheter samtidig som det gir betydelige ytelsesforbedringer for moderne maskinvare.
 

@@ -10,13 +10,13 @@ Inilalarawan ng dokumentong ito ang format ng PoCX plot, isang pinahusay na bers
 
 Ang mga PoCX plot file ay naglalaman ng mga pre-computed Shabal256 hash value na nakaayos para sa mahusay na mga operasyon ng mining. Kasunod ng tradisyon ng PoC mula pa noong POC1, **lahat ng metadata ay naka-embed sa filename** - walang file header.
 
-### File Extension
+### Extension ng File
 - **Standard**: `.pocx` (mga natapos na plot)
-- **In Progress**: `.tmp` (habang nagplo-plot, pinalitan ng pangalan sa `.pocx` kapag kumpleto)
+- **Kasalukuyang Ginagawa**: `.tmp` (habang nagplo-plot, pinalitan ng pangalan sa `.pocx` kapag kumpleto)
 
 ## Makasaysayang Konteksto at Ebolusyon ng Vulnerability
 
-### POC1 Format (Legacy)
+### Format na POC1 (Legacy)
 **Dalawang Pangunahing Vulnerability (Mga Time-Memory Tradeoff):**
 
 1. **PoW Distribution Flaw**
@@ -24,24 +24,24 @@ Ang mga PoCX plot file ay naglalaman ng mga pre-computed Shabal256 hash value na
    - Ang mga mababang scoop number ay maaaring kalkulahin nang on-the-fly
    - **Epekto**: Nabawasang mga kinakailangan sa storage para sa mga attacker
 
-2. **XOR Compression Attack** (50% Time-Memory Tradeoff)
+2. **XOR Compression Attack** (50% na Time-Memory Tradeoff)
    - Sinamantala ang mga mathematical property upang makamit ang 50% na pagbawas sa storage
    - **Epekto**: Ang mga attacker ay maaaring mag-mine gamit ang kalahati ng kinakailangang storage
 
 **Layout Optimization**: Pangunahing sequential scoop layout para sa kahusayan ng HDD
 
-### POC2 Format (Burstcoin)
+### Format na POC2 (Burstcoin)
 - ✅ **Naayos ang PoW distribution flaw**
 - ❌ **Nananatiling hindi na-patch ang XOR-transpose vulnerability**
 - **Layout**: Pinanatili ang sequential scoop optimization
 
-### PoCX Format (Kasalukuyan)
+### Format na PoCX (Kasalukuyan)
 - ✅ **Naayos na PoW distribution** (minana mula sa POC2)
 - ✅ **Na-patch ang XOR-transpose vulnerability** (natatangi sa PoCX)
 - ✅ **Pinahusay na SIMD/GPU layout** na na-optimize para sa parallel processing at memory coalescing
 - ✅ **Scalable proof-of-work** na pumipigil sa mga time-memory tradeoff habang lumalaki ang computational power (ginagawa lamang ang PoW kapag gumagawa o nag-a-upgrade ng mga plotfile)
 
-## XOR-Transpose Encoding
+## Encoding na XOR-Transpose
 
 ### Ang Problema: 50% Time-Memory Tradeoff
 
@@ -84,20 +84,20 @@ Lahat ng plot metadata ay naka-encode sa filename gamit ang eksaktong format na 
    - **Bago sa PoCX**: Random 32-byte seed sa filename na pumapalit sa consecutive nonce numbering — pumipigil sa mga overlap ng plot
    - Halimbawa: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
-3. **WARPS** (decimal number)
+3. **WARPS** (decimal na numero)
    - **BAGONG unit ng laki sa PoCX**: Pumapalit sa nonce-based sizing mula sa POC1/POC2
    - **XOR-transpose resistant na disenyo**: Bawat warp = eksaktong 4096 nonce (laki ng partition na kinakailangan para sa XOR-transpose resistant transformation)
    - **Laki**: 1 warp = 1073741824 byte = 1 GiB (maginhawang unit)
    - Halimbawa: `1024` (1 TiB plot = 1024 warp)
 
-4. **SCALING** (X-prefixed decimal)
+4. **SCALING** (decimal na may prefix na X)
    - Scaling level bilang `X{level}`
    - Mas mataas na halaga = mas maraming proof-of-work na kinakailangan
    - Halimbawa: `X4` (2^4 = 16× POC2 difficulty)
 
 ### Mga Halimbawa ng Filename
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -130,7 +130,7 @@ Plot File (WALANG HEADER)
 | **NONCE\_SIZE** | 262144 B (256 KiB)     | Lahat ng scoop ng isang nonce (pinakamaliit na unit ng PoC1/PoC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Pinakamaliit na unit sa PoCX                           |
 
-### SIMD-Optimized Plot File Layout
+### SIMD-Optimized na Layout ng Plot File
 
 Nagpapatupad ang PoCX ng SIMD-aware na nonce access pattern na nagpapagana ng vectorized processing
 ng maraming nonce nang sabay-sabay. Ito ay bumubuo sa mga konsepto mula sa [POC2×16 optimization
@@ -159,7 +159,7 @@ Ang scatter-gather access ay nagpapababa ng throughput.
 
 ---
 
-#### PoCX SIMD-Optimized Layout
+#### SIMD-Optimized na Layout ng PoCX
 
 Ang PoCX ay nag-iimbak ng **mga word position sa 16 nonce** nang magkakadikit:
 
@@ -171,7 +171,7 @@ Word1_N0 Word1_N1 Word1_N2 ... Word1_N15
 ...
 ```
 
-**ASCII Diagram**
+**ASCII na Diagram**
 
 ```
 Tradisyunal na layout:
@@ -199,7 +199,7 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ---
 
-#### SIMD Scaling
+#### Pag-scale ng SIMD
 
 | SIMD       | Vector Width* | Mga Nonce | Processing Cycle bawat Cache Line |
 |------------|---------------|--------|---------------------------------|
@@ -213,14 +213,14 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 
 
-## Proof-of-Work Scaling
+## Pag-scale ng Proof-of-Work
 
 ### Mga Scaling Level
 - **X0**: Base nonce na walang XOR-transpose encoding (teoretikal, hindi ginagamit para sa mining)
 - **X1**: XOR-transpose baseline—unang hardened format (1× work)
 - **X2**: 2× X1 work (XOR sa 2 warp)
 - **X3**: 4× X1 work (XOR sa 4 warp)
-- **...**
+- **…**
 - **Xn**: 2^(n-1) × X1 work na naka-embed
 
 ### Mga Benepisyo

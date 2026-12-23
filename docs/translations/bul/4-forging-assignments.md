@@ -679,11 +679,11 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 ```
 src/
-├── coins.h                        # Структура ForgingAssignment, методи на CCoinsViewCache [710 реда]
-├── coins.cpp                      # Управление на кеш, batch записи [603 реда]
+├── coins.h                        # Структура ForgingAssignment, методи на CCoinsViewCache
+├── coins.cpp                      # Управление на кеш, batch записи
 │
-├── txdb.h                         # Методи за делегиране на CCoinsViewDB [90 реда]
-├── txdb.cpp                       # Четене/запис в база данни [349 реда]
+├── txdb.h                         # Методи за делегиране на CCoinsViewDB
+├── txdb.cpp                       # Четене/запис в база данни
 │
 ├── undo.h                         # Структура ForgingUndo за реорганизации
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN формат, парсване, проверка
-    │   ├── opcodes.cpp            # [259 реда] Дефиниции на маркери, OP_RETURN операции, проверка на собственост
+    │   ├── opcodes.cpp            # Дефиниции на маркери, OP_RETURN операции, проверка на собственост
     │   ├── assignment_state.h     # Помощници GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Функции за заявка на състояние на делегиране
     │   ├── replay.h               # Реорг/повторно прилагане на ефекти от делегиране

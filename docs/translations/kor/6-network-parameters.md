@@ -1,4 +1,4 @@
-[<- 이전: 시간 동기화](5-timing-security.md) | [목차](index.md) | [다음: RPC 참조 ->](7-rpc-reference.md)
+[← 이전: 시간 동기화](5-timing-security.md) | [📘 목차](index.md) | [다음: RPC 참조 →](7-rpc-reference.md)
 
 ---
 
@@ -39,7 +39,7 @@
 
 ### 제네시스 메시지
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+각 네트워크에는 고유한 제네시스 메시지가 있습니다. 자세한 내용은 `src/kernel/chainparams.cpp`를 참조하세요.
 
 ---
 
@@ -277,7 +277,7 @@ struct PoCXCompressionBounds {
 | 년차 60-124 | 15750000 ~ 32549999 | 15-30 | X5 | X6 |
 | 년차 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**주요 높이** (년차 -> 반감 횟수 -> 블록):
+**주요 높이** (년차 → 반감 횟수 → 블록):
 - 년차 4: 반감 1, 블록 1050000
 - 년차 12: 반감 3, 블록 3150000
 - 년차 28: 반감 7, 블록 7350000
@@ -293,14 +293,14 @@ struct PoCXCompressionBounds {
 - 각 레벨이 플롯 생성 작업을 두 배로 증가
 
 **경제적 정렬**:
-- 블록 보상 반감 -> 플롯 생성 난이도 증가
+- 블록 보상 반감 → 플롯 생성 난이도 증가
 - 안전 마진 유지: 플롯 생성 비용 > 조회 비용
 - 하드웨어 개선으로 인한 용량 인플레이션 방지
 
 ### 플롯 검증
 
 **검증 규칙**:
-- 제출된 증명은 스케일링 레벨 >= 최소여야 함
+- 제출된 증명은 스케일링 레벨 ≥ 최소여야 함
 - 목표보다 높은 스케일링의 증명: 거부됨 (`bad-pocx-compression`); 허용 범위는 [최소, 목표]
 - 최소 미만의 증명: 거부됨 (불충분한 PoW)
 
@@ -407,8 +407,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX 채굴 서버 (외부 마이너에 필요)
-
 # RPC 설정
 server=1
 rpcuser=yourusername
@@ -448,4 +446,4 @@ maxconnections=125
 
 ---
 
-[<- 이전: 시간 동기화](5-timing-security.md) | [목차](index.md) | [다음: RPC 참조 ->](7-rpc-reference.md)
+[← 이전: 시간 동기화](5-timing-security.md) | [📘 목차](index.md) | [다음: RPC 참조 →](7-rpc-reference.md)

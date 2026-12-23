@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Suderinamumas su pirminiu kodu**: Reguliarus sinchronizavimas su Bitcoin Core atnaujinimais palaikomas per izoliuotus integracijos taškus.
 
-**Natūralus C++ įgyvendinimas**: Skalariniai kriptografiniai algoritmai (Shabal256, scoop skaičiavimas, suspaudimas) integruoti tiesiai į Bitcoin Core konsensuso validacijai.
+**Natūralus C++ įgyvendinimas**: SIMD optimizuoti kriptografiniai algoritmai (Shabal256 su AVX2/SSE2, scoop skaičiavimas, suspaudimas) integruoti tiesiai į Bitcoin Core konsensuso validacijai.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Bloko struktūra**: PoCX specifiniai laukai pakeičia PoW nonce ir sudėtingumo bitus
   - Generavimo parašas (deterministinė kasimo entropija)
   - Bazinis tikslas (sudėtingumo atvirkštinė reikšmė)
-  - PoCX įrodymas (paskyros ID, sėkla, nonce)
+  - PoCX įrodymas (paskyros ID, sėkla, nonce, suspaudimas, kokybė)
   - Bloko parašas (įrodo grafiko nuosavybę)
 
 - **Validacija**: 5 etapų validacijos konvejeris nuo antraštės patikros iki bloko prijungimo
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problema**: Tradiciniai PoC bloko laikai seka eksponentinį pasiskirstymą, sukeliantį ilgus blokus, kai joks kasėjas neranda gero sprendimo.
 
-**Sprendimas**: Pasiskirstymo transformacija iš eksponentinio į Weibull (formos parametras k=3) naudojant kubinę šaknį: `Y = skalė × (X^(1/3))`.
+**Sprendimas**: Pasiskirstymo transformacija iš eksponentinio į Weibull (formos parametras k=3) naudojant kubinę šaknį: `Y = scale × (X^(1/3))`, kur `X = raw_quality / base_target`.
 
-**Poveikis**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Poveikis**: Itin greiti blokai atidedami, o itin lėti sutrumpinami - taip sumažinama dispersija ir išlaikomas 120 sekundžių vidutinis bloko laikas.
 
 **Detalės**: [3 skyrius: Konsensusas ir kasimas](3-consensus-and-mining.md)
 
@@ -92,7 +92,7 @@ bitcoin-pocx/
 - Šaltoji saugykla (kasimo raktas atskirtas nuo grafiko nuosavybės)
 - Daugiašalis kasimas (bendra infrastruktūra)
 
-**Architektūra**: Tik OP_RETURN dizainas - jokių specialių UTXO, priskyrimai sekamas atskirai chainstate duomenų bazėje.
+**Architektūra**: Tik OP_RETURN dizainas - jokių specialių UTXO, priskyrimai sekami atskirai chainstate duomenų bazėje.
 
 **Detalės**: [4 skyrius: Kalimo priskyrimai](4-forging-assignments.md)
 
@@ -110,7 +110,7 @@ bitcoin-pocx/
 
 **Ekonominis suderinimas**: Mastelio lygio reikalavimai didėja eksponentiškai (4, 12, 28, 60, 124 metai = pusės 1, 3, 7, 15, 31).
 
-**Poveikis**: Mažėjant bloko atlyginimu, grafiko generavimo sudėtingumas didėja. Išlaiko saugumo ribą tarp grafiko kūrimo ir paieškos kaštų.
+**Poveikis**: Mažėjant bloko atlyginimams, grafiko generavimo sudėtingumas didėja. Išlaiko saugumo ribą tarp grafiko kūrimo ir paieškos kaštų.
 
 **Apsaugo**: Nuo talpos infliacijos dėl greitesnės aparatinės įrangos laikui bėgant.
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detalės**: Platformai būdingas kompiliavimo instrukcijas žr. `bitcoin/doc/build-*.md`
 
 ### 2. Paleisti mazgą
 

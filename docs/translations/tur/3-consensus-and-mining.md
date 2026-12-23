@@ -1,4 +1,4 @@
-[← Önceki: Plot Formatı](2-plot-format.md) | [İçindekiler](index.md) | [Sonraki: Dövme Atamaları →](4-forging-assignments.md)
+[← Önceki: Plot Formatı](2-plot-format.md) | [📘 İçindekiler](index.md) | [Sonraki: Dövme Atamaları →](4-forging-assignments.md)
 
 ---
 
@@ -87,7 +87,7 @@ class CBlock : public CBlockHeader {
 
 **Hesaplama:**
 ```
-generationSignature = SHA256(önceki_generationSignature || önceki_madenci_pubkey)
+generationSignature = dSHA256(prev_generationSignature || prev_account_id_20bytes)
 ```
 
 **Genesis Bloğu:** Sabit kodlanmış bir başlangıç üretim imzası kullanır
@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Minimum ölçeklendirme seviyesi 1 artar
 - Hedef ölçeklendirme seviyesi 1 artar
 - Plot oluşturma ve arama maliyetleri arasında güvenlik marjını korur
-- Maksimum ölçeklendirme seviyesi: 255
+- Maksimum ölçeklendirme seviyesi: 7 (hedef = min + 1, min en fazla 6 olur)
 
 **Uygulama:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -196,10 +196,10 @@ coinbase_outputs (optional)
 #### Adım 1: Hızlı Format Doğrulaması
 ```cpp
 // Hesap Kimliği: 40 hex karakter = 20 bayt
-if (account_id.length() != 40 || !IsHex(account_id)) reddet;
+if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
 // Seed: 64 hex karakter = 32 bayt
-if (seed.length() != 64 || !IsHex(seed)) reddet;
+if (seed.length() != 64 || !IsHex(seed)) reject;
 ```
 
 #### Adım 2: Bağlam Edinimi
@@ -208,18 +208,21 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Döndürür: height, generation_signature, base_target, block_hash
 ```
 
-**Kilitleme:** `cs_main` dahili olarak yönetilir, RPC iş parçacığında kilit tutulmaz
+**Kilitleme:** `cs_main`, bağlam edinimi ve cüzdan doğrulaması sırasında kısa süreliğine alınır
 
 #### Adım 3: Bağlam Doğrulaması
 ```cpp
 // Yükseklik kontrolü
-if (height != context.height) reddet;
+if (height != context.height) reject;
 
 // Blok hash'i kontrolü
-if (block_hash != context.block_hash) reddet;
+if (block_hash != context.block_hash) reject;
 
 // Üretim imzası kontrolü
-if (submitted_gen_sig != context.generation_signature) reddet;
+if (submitted_gen_sig != context.generation_signature) reject;
+
+// Temel hedef kontrolü
+if (base_target != context.base_target) reject;
 ```
 
 #### Adım 4: Cüzdan Doğrulaması
@@ -231,42 +234,42 @@ effective_signer = GetEffectiveSigner(plot_address, height,
 // Yüklü her cüzdanda etkin imzalayanın özel anahtarını ara
 // haveAccountKey() Available, Locked veya Absent döndürür
 for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
-if (availability == Locked) reddet;   // RPC_WALLET_UNLOCK_NEEDED
-if (availability == Absent) reddet;   // "No private key available for effective signer ..."
+if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
+if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
 **Atama Desteği:** Plot sahibi dövme haklarını başka bir adrese atamış olabilir. Cüzdan, plot sahibi için değil, etkin imzalayan için anahtara sahip olmalıdır. Anahtarı kullanılabilir olan tek bir cüzdan yeterlidir; kilitli bir cüzdan, operatörün kilidini açabilmesi için ayrıca bildirilir.
 
-#### Step 5: Compression Validation
+#### Adım 5: Sıkıştırma Doğrulaması
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 6: Proof Validation
+#### Adım 6: Kanıt Doğrulaması
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
-    account_id_hex,
     base_target,
+    account_payload,     // 20 bayt
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 bayt
     compression,
-    &result             // Output: quality
+    &result             // Çıktı: kalite
 );
 ```
 
-**Algorithm:**
-1. Decode generation signature from hex
-2. Calculate quality at specified compression level
+**Algoritma:**
+1. Üretim imzasını hex'ten çöz
+2. Belirtilen sıkıştırma seviyesinde kaliteyi hesapla
 3. Ham son tarihi hesapla = quality / base_target (eşik kontrolü yok)
-4. Return raw quality value
+4. Ham kalite değerini döndür
 
-**Implementation:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
+**Uygulama:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Step 7: Time Bending Bükme Hesaplaması
+#### Adım 7: Zaman Bükme Hesaplaması
 ```cpp
 // Ham zorluk ayarlı son tarih (saniye)
 uint64_t deadline_seconds = quality / base_target;
@@ -290,7 +293,7 @@ burada:
 
 **Uygulama:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission Gönderimi
+#### Adım 8: Dövücüye Gönderim
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // tek bayatlık göstergesi
     coinbase_outputs  // isteğe bağlı havuz ödeme paylaşımı (boş = tek çıktı)
 );
 ```
@@ -349,10 +352,8 @@ while (!shutdown) {
 ```cpp
 1. Taze bağlam al: GetNewBlockContext(*chainman)
 
-2. Bayatlık kontrolleri (sessiz atma):
-   - Yükseklik uyuşmazlığı → at
-   - Üretim imzası uyuşmazlığı → at
-   - Uç blok hash'i değişti (yeniden düzenleme) → dövme durumunu sıfırla
+2. Bayatlık kontrolü (sessiz atma):
+   - block_hash uyuşmazlığı → at (yükseklik, gen_sig ve yeniden düzenlemeleri kapsar)
 
 3. Zaman Bükülmüş son tarihi hesapla:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -498,8 +499,7 @@ bool CheckBlockHeader(
 
 `skip_pocx_proof` ayarlı olduğunda, yani başlığın kanıtı zaten doğrulanmışsa (başlık senkronizasyonu sırasında toplu doğrulama, `src/pocx/consensus/batch_validation.cpp`), 3. ve 4. adımlar atlanır. Regtest'te bunların yerine deterministik bir sentetik kanıt kabul edilir (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
-**Uygulama:** `src/validation.cpp:CheckBlockHeader()`
-**İmza Mantığı:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+**Uygulama:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Aşama 2: Blok Doğrulaması (CheckBlock)
 
@@ -510,7 +510,7 @@ bool CheckBlockHeader(
 - Blok boyut sınırları
 - Standart Bitcoin konsensüs kuralları
 
-**Uygulama:** `src/consensus/validation.cpp:CheckBlock()`
+**Uygulama:** `src/validation.cpp:CheckBlock()`
 
 ### Aşama 3: Bağlamsal Başlık Doğrulaması (ContextualCheckBlockHeader)
 
@@ -518,18 +518,18 @@ bool CheckBlockHeader(
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Adım 1: Blok yüksekliğini doğrula
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Adım 2: Üretim imzasını doğrula
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Adım 3: Temel hedefi doğrula
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
@@ -558,10 +558,10 @@ bool CheckBlockHeader(
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Doğrulama Adımları:**
+1. **Yükseklik:** Önceki yükseklik + 1 olmalıdır
+2. **Üretim İmzası:** Önceki bloktan hesaplanan değerle eşleşmelidir
+3. **Temel Hedef:** Önceki bloktan önceden hesaplanan değerle eşleşmelidir
 4. **Gelecek Sınırı:** Zaman damgası yerel saatin en fazla 15 saniye ilerisinde olabilir
 5. **Monoton Zaman:** Zaman damgası önceki bloğunkinden erken olamaz
 6. **Son Tarih Zamanlaması:** Zaman bükülmüş son tarih ≤ geçen süre olmalıdır
@@ -636,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Blok Al
     ↓
-CheckBlockHeader (signature, compression, PoC proof, quality match)
+CheckBlockHeader (imza, sıkıştırma, PoC kanıtı, kalite eşleşmesi)
     ↓
 CheckBlock (işlemler, merkle)
     ↓
-ContextualCheckBlockHeader (signature, compression, PoC proof, quality match)
+ContextualCheckBlockHeader (yükseklik, üretim imzası, temel hedef, son tarih)
     ↓
 ConnectBlock (atamalarla genişletilmiş imza, durum geçişleri)
     ↓
@@ -725,8 +725,9 @@ Transaction {
 3. Bir blokta plot başına en fazla bir iptal; ayrıca iptal, o plot için bir atamayla aynı blokta yer alamaz
 
 **Etki:**
-- REVOKED durumuna anında geçiş
-- Plot sahibi hemen dövebilir
+- Durum REVOKING'e geçer
+- `nForgingRevocationDelay` blok sonra (mainnet 720, regtest 8) REVOKED durumuna geçer
+- İptal yürürlüğe girdikten sonra plot sahibi yeniden dövebilir
 - Ardından yeni atama oluşturulabilir
 
 ### Madencilik Sırasında Atama Doğrulaması
@@ -735,7 +736,7 @@ Transaction {
 ```cpp
 // submit_nonce doğrulamasında
 effective_signer = GetEffectiveSigner(plot_address, height, assignment);
-if (wallet->haveAccountKey(effective_signer) != Available) reddet;
+if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
 // Blok dövmede
 coinbase_script = P2WPKH(effective_signer);  // Ödül varsayılan olarak buraya gider
@@ -749,7 +750,7 @@ signature = effective_signer_key.SignCompact(hash);  // Etkin imzalayanla imzala
 // VerifyPoCXBlockCompactSignature'da (genişletilmiş)
 effective_signer = GetEffectiveSigner(proof.account_id, height, plot_assignment);
 pubkey_account = ExtractAccountIDFromPubKey(block.vchPubKey);
-if (pubkey_account != effective_signer) reddet;
+if (pubkey_account != effective_signer) reject;
 ```
 
 **Temel Özellikler:**
@@ -791,7 +792,7 @@ if (pubkey_account != effective_signer) reddet;
 if (current_tip_hash != stored_tip_hash) {
     // Zincir yeniden düzenlemesi tespit edildi
     reset_forging_state();
-    log("Zincir ucu değişti, dövme sıfırlanıyor");
+    log("Chain tip changed, resetting forging");
 }
 ```
 
@@ -816,10 +817,10 @@ if (current_tip_hash != stored_tip_hash) {
 1. **submit_nonce:** `cs_main` iki kez kısa süreliğine alınır, kanıt doğrulaması sırasında asla tutulmaz
    - `GetNewBlockContext()` kilitlemeyi dahili olarak yönetir
    - Atama sorgusu için ikinci bir kısa edinim
-   - Dövücü gönderimine kadar tüm doğrulama
+   - Tüm doğrulama dövücüye gönderimden önce yapılır
 
 2. **Dövücü:** Kuyruk tabanlı mimari
-   - Tek işçi iş parçacığı (iş parçacığı birleştirme yok)
+   - Tek işçi iş parçacığı (kapanışta join edilir)
    - Her erişimde taze bağlam
    - `cs_main` yalnızca kısa uç sorguları için alınır, `cs_wallet` tutulurken asla alınmaz
 
@@ -868,15 +869,15 @@ if (current_tip_hash != stored_tip_hash) {
 
 **Üretim İmzası:**
 ```cpp
-SHA256(önceki_generation_signature || önceki_madenci_pubkey_33bayt)
+dSHA256(prev_generation_signature || prev_account_id_20bytes)
 ```
 
 **Blok İmza Hash'i:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Bitcoin serileştirmesiyle (uzunluk önekli dizgiler) HashWriter (çift SHA256) kullanır
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
-hash = hasher.GetHash();  // double-SHA256
+hash = hasher.GetHash();  // çift SHA256
 ```
 
 **Kompakt İmza Formatı:**
@@ -908,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Çekirdek Uygulamalar:**
 - RPC Arayüzü: `src/pocx/rpc/mining.cpp`
 - Dövücü Kuyruğu: `src/pocx/mining/scheduler.cpp`
-- Konsensüs Doğrulaması: `src/pocx/consensus/proof.cpp`
-- Kanıt Doğrulaması: `src/pocx/consensus/signature.cpp`
+- Kanıt Doğrulaması: `src/pocx/consensus/proof.cpp`
+- İmza Doğrulaması: `src/pocx/consensus/signature.cpp`
 - Zaman Bükme: `src/pocx/algorithms/time_bending.cpp`
 - Blok Doğrulaması: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Atama Mantığı: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -968,8 +969,9 @@ burada:
 **Formül:**
 ```
 avg_base_target = moving_average(son temel hedefler)
+// Hibrit düzeltme: duvar saati süresi, bükülmüş son tarihlerle düzeltilir
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
-
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
@@ -985,4 +987,4 @@ Genesis'i izleyen blok, genesis temel hedefini değiştirmeden kullanır.
 
 ---
 
-[← Önceki: Plot Formatı](2-plot-format.md) | [İçindekiler](index.md) | [Sonraki: Dövme Atamaları →](4-forging-assignments.md)
+[← Önceki: Plot Formatı](2-plot-format.md) | [📘 İçindekiler](index.md) | [Sonraki: Dövme Atamaları →](4-forging-assignments.md)

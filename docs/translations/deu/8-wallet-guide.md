@@ -28,7 +28,7 @@ Vollständige Anleitung zum Bitcoin-PoCX Qt-Wallet und zur Forging-Zuweisungsver
 Das Bitcoin-PoCX Qt-Wallet (`bitcoin-qt`) bietet:
 - Standard Bitcoin Core Wallet-Funktionalität (Senden, Empfangen, Transaktionsverwaltung)
 - **Forging-Zuweisungsmanager**: GUI zum Erstellen/Widerrufen von Plot-Zuweisungen
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **Mining-Funktionen**: Mining-RPCs und Forging-Zuweisungen sind immer verfügbar, wenn mit `ENABLE_POCX=ON` kompiliert wurde
 - **Transaktionsverlauf**: Anzeige von Zuweisungs- und Widerrufstransaktionen
 
 ### Starten des Wallets
@@ -38,7 +38,7 @@ Das Bitcoin-PoCX Qt-Wallet (`bitcoin-qt`) bietet:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**Mit RPC** (für externe Miner):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Das Bitcoin-PoCX Qt-Wallet (`bitcoin-qt`) bietet:
 ### Mining-Anforderungen
 
 **Für Mining-Operationen**:
-- `` Flag erforderlich
 - Wallet mit P2WPKH-Adressen und privaten Schlüsseln
 - Externer Plotter (`pocx_plotter`) für Plot-Generierung
 - Externer Miner (`pocx_miner`) für Mining
@@ -70,12 +69,12 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 
 | Einheit     | Satoshis  | Anzeige          |
 |-------------|-----------|------------------|
-| **BTCX**    | 100000000 | 1,00000000 BTCX  |
+| **BTCX**    | 100000000 | 1.00000000 BTCX  |
 | **mBTCX**   | 100000    | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100  | 1,000,000.00 bits |
 | **satoshi** | 1         | 100000000 sat    |
 
-**GUI-Einstellungen**: Einstellungen → Konfiguration… → Anzeige → Einheit der Beträge (macOS: Einstellungen)
+**GUI-Einstellungen**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,8 +82,7 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 
 ### Zugriff auf den Dialog
 
-**Menü**: `Wallet → Forging-Zuweisungen`
-**Symbolleiste**: Mining-Symbol (nur sichtbar mit `` Flag)
+**Symbolleisten-Reiter**: Mining-Symbol in der Hauptsymbolleiste (sichtbar, wenn mit `ENABLE_POCX=ON` kompiliert)
 **Fenstergröße**: 600×450 Pixel
 
 ### Dialog-Modi
@@ -105,10 +103,10 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 - Plot-Adresse hat bestätigte UTXOs
 
 **Schritte**:
-1. Modus "Zuweisung erstellen" wählen
+1. Modus "Create Assignment" (Zuweisung erstellen) wählen
 2. Plot-Adresse aus Dropdown wählen oder manuell eingeben
 3. Forging-Adresse eingeben (Pool oder Delegierter)
-4. "Zuweisung senden" klicken (Schaltfläche aktiviert wenn Eingaben gültig)
+4. "Send Assignment" (Zuweisung senden) klicken (Schaltfläche aktiviert, wenn Eingaben gültig)
 5. Transaktion wird sofort gesendet
 6. Zuweisung aktiv nach `nForgingAssignmentDelay` Blöcken:
    - Mainnet/Testnet: 30 Blöcke (~1 Stunde)
@@ -131,9 +129,9 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 - Plot-Adresse hat bestätigte UTXOs
 
 **Schritte**:
-1. Modus "Zuweisung widerrufen" wählen
+1. Modus "Revoke Assignment" (Zuweisung widerrufen) wählen
 2. Plot-Adresse wählen
-3. "Widerruf senden" klicken
+3. "Send Revocation" (Widerruf senden) klicken
 4. Transaktion wird sofort gesendet
 5. Widerruf wirksam nach `nForgingRevocationDelay` Blöcken:
    - Mainnet/Testnet: 720 Blöcke (~24 Stunden)
@@ -156,50 +154,50 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 **Anforderungen**: Geladenes Wallet (nur-lesen, keine privaten Schlüssel und kein Entsperren erforderlich). Ohne Wallet `bitcoin-cli get_assignment` verwenden.
 
 **Schritte**:
-1. Modus "Zuweisungsstatus prüfen" wählen
+1. Modus "Check Assignment Status" (Zuweisungsstatus prüfen) wählen
 2. Plot-Adresse eingeben
-3. "Status prüfen" klicken
+3. "Check Status" (Status prüfen) klicken
 4. Statusfeld zeigt aktuellen Zustand mit Details
 
 **Zustandsindikatoren** (farbcodiert):
 
 **Grau - UNASSIGNED**
 ```
-UNASSIGNED - Keine Zuweisung vorhanden
+UNASSIGNED - No assignment exists
 ```
 
 **Orange - ASSIGNING**
 ```
-ASSIGNING - Zuweisung wartet auf Aktivierung
-Forging-Adresse: pocx1qforger...
-Erstellt bei Höhe: 12000
-Aktiviert bei Höhe: 12030 (5 Blöcke verbleibend)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Grün - ASSIGNED**
 ```
-ASSIGNED - Aktive Zuweisung
-Forging-Adresse: pocx1qforger...
-Erstellt bei Höhe: 12000
-Aktiviert bei Höhe: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Rotorange - REVOKING**
 ```
-REVOKING - Widerruf ausstehend
-Forging-Adresse: pocx1qforger... (noch aktiv)
-Zuweisung erstellt: 12000, aktiviert: 12030
-Widerrufen bei Höhe: 12300
-Widerruf wird wirksam bei: 13020 (50 Blöcke verbleibend)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Rot - REVOKED**
 ```
-REVOKED - Zuweisung widerrufen
-Vorher zugewiesen an: pocx1qforger...
-Zuweisung erstellt: 12000, aktiviert: 12030
-Widerrufen bei Höhe: 12300
-Widerruf wirksam: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -208,7 +206,7 @@ Widerruf wirksam: 13020
 
 ### Anzeige von Zuweisungstransaktionen
 
-**Typ**: "Zuweisung"
+**Typ**: "Assignment" (Zuweisung)
 **Symbol**: Mining-Symbol (wie bei geschürften Blöcken)
 
 **Adressspalte**: Plot-Adresse (Adresse deren Forging-Rechte zugewiesen werden)
@@ -225,7 +223,7 @@ Widerruf wirksam: 13020
 
 ### Anzeige von Widerrufstransaktionen
 
-**Typ**: "Widerruf"
+**Typ**: "Revocation" (Widerruf)
 **Symbol**: Mining-Symbol
 
 **Adressspalte**: Plot-Adresse
@@ -242,23 +240,23 @@ Widerruf wirksam: 13020
 ### Transaktionsfilterung
 
 **Verfügbare Filter**:
-- "Alle" (Standard, enthält Zuweisungen/Widerrufe)
+- "All" (Standard, enthält Zuweisungen/Widerrufe)
 - Datumsbereich
 - Mindestbetrag
 - Suche nach Adresse
 - Suche nach Transaktions-ID
 - Suche nach Label (falls Adresse beschriftet)
 
-**Hinweis**: Zuweisungs-/Widerrufstransaktionen erscheinen derzeit unter "Alle"-Filter. Dedizierter Typfilter noch nicht implementiert.
+**Hinweis**: Zuweisungs-/Widerrufstransaktionen erscheinen derzeit unter dem Filter "All". Dedizierter Typfilter noch nicht implementiert.
 
 ### Transaktionssortierung
 
-**Sortierreihenfolge** (nach Typ):
-- Generiert (Typ 0)
-- Empfangen (Typ 1-3)
-- Zuweisung (Typ 4)
-- Widerruf (Typ 5)
-- Gesendet (Typ 6+)
+**Sortierreihenfolge** (nach UI-Sortierschlüssel):
+- Gesendet (SendToAddress, SendToOther)
+- Empfangen (RecvWithAddress, RecvFromOther)
+- Zuweisung (PoCXAssignment)
+- Widerruf (PoCXRevocation)
+- Sonstige / Generiert
 
 ---
 
@@ -284,7 +282,7 @@ Widerruf wirksam: 13020
 - Automatisch mit Empfangsadressen des Wallets befüllt
 - Filtert Nicht-P2WPKH-Adressen aus
 - Zeigt Format: "Label (adresse)" falls beschriftet, sonst nur Adresse
-- Erster Eintrag: "-- Benutzerdefinierte Adresse eingeben --" für manuelle Eingabe
+- Erster Eintrag: "-- Enter custom address --" für manuelle Eingabe
 
 **Manuelle Eingabe**:
 - Validiert Format bei Eingabe
@@ -295,11 +293,11 @@ Widerruf wirksam: 13020
 
 **Dialogfehler**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "Ungültiges Adressformat"
-- "Keine Coins an der Plot-Adresse verfügbar. Eigentum kann nicht bewiesen werden."
-- "Kann keine Transaktionen mit Watch-Only-Wallet erstellen"
-- "Wallet nicht verfügbar"
+- Eine ungültige Forging-Adresse deaktiviert stillschweigend die Senden-Schaltfläche
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (von RPC)
 
 ---
@@ -329,10 +327,10 @@ server=1
 
 1. **Plotdateien generieren**:
    ```bash
-   pocx_plotter --account <plot_adresse_hash160> --seed <32_bytes> --nonces <anzahl>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Node starten** mit Mining-Server:
+2. **Node starten** mit aktiviertem RPC:
    ```bash
    bitcoin-qt -server
    ```
@@ -344,7 +342,7 @@ server=1
 
 4. **Mining starten**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /pfad/zu/plots
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Überwachen**:
@@ -361,8 +359,8 @@ server=1
    - Forging-Zuweisungsdialog öffnen
    - Plot-Adresse auswählen
    - Forging-Adresse des Pools eingeben
-   - "Zuweisung senden" klicken
-   - Auf Aktivierungsverzögerung warten (30 blocks mainnet/testnet))
+   - "Send Assignment" klicken
+   - Auf Aktivierungsverzögerung warten (30 Blöcke Mainnet/Testnet)
 
 3. **Miner konfigurieren**:
    - Auf **Pool**-Endpunkt zeigen (nicht lokaler Node)
@@ -388,7 +386,7 @@ server=1
 **Belohnungszeitplan**:
 - Initial: 10 BTCX pro Block
 - Halving: Alle 1050000 Blöcke (~4 Jahre)
-- Zeitplan: 10 → 5 → 2,5 → 1,25 → ...
+- Zeitplan: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -396,15 +394,19 @@ server=1
 
 ### Häufige Probleme
 
+#### "Cannot create transactions with watch-only wallet"
+
+**Ursache**: Wallet hat Adresse ohne privaten Schlüssel importiert
+**Lösung**:
 - Privaten Schlüssel über den RPC `importdescriptors` importieren (z.B. ein `wpkh(<WIF>)`-Deskriptor)
-- Or use different plot address owned by wallet
+- Oder eine andere Plot-Adresse verwenden, die dem Wallet gehört
 
-#### "Zuweisung existiert bereits für diesen Plot"
+#### "Cannot create assignment: plot is in ... state"
 
-**Ursache**: Plot bereits an andere Adresse zugewiesen
+**Ursache**: Plot ist nicht im Zustand UNASSIGNED oder REVOKED
 **Lösung**:
 1. Bestehende Zuweisung widerrufen
-2. Auf Widerrufsverzögerung warten (720 blocks mainnet/testnet))
+2. Auf Widerrufsverzögerung warten (720 Blöcke Mainnet/Testnet, 8 Blöcke Regtest)
 3. Neue Zuweisung erstellen
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -428,7 +430,7 @@ server=1
 - Status prüfen: verbleibende Blöcke bis Aktivierung
 - Warten bis Verzögerungsperiode abgeschlossen
 
-#### "Keine Coins an der Plot-Adresse verfügbar"
+#### "No coins available at the plot address"
 
 **Ursache**: Plot-Adresse hat keine bestätigten UTXOs
 **Lösung**:
@@ -507,26 +509,26 @@ server=1
 
 ### Zuweisungsverzögerungen
 
-**Aktivierungsverzögerung** (30 blocks mainnet/testnet)):
+**Aktivierungsverzögerung** (30 Blöcke Mainnet/Testnet):
 - Verhindert schnelle Neuzuweisung bei Chain-Forks
 - Ermöglicht Netzwerkkonsens
 - Kann nicht umgangen werden
 
-**Widerrufsverzögerung** (720 blocks mainnet/testnet)):
+**Widerrufsverzögerung** (720 Blöcke Mainnet/Testnet):
 - Bietet Stabilität für Mining-Pools
-- Verhindert "Zuweisungs-Hopping"-Angriffe
+- Verhindert "Griefing"-Angriffe mit Zuweisungen
 - Forging-Adresse bleibt während Verzögerung aktiv
 
 ### Wallet-Verschlüsselung
 
 **Verschlüsselung aktivieren**:
 ```bash
-bitcoin-cli encryptwallet "ihre_passphrase"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Für Transaktionen entsperren**:
 ```bash
-bitcoin-cli walletpassphrase "ihre_passphrase" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Best Practices**:

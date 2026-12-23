@@ -36,7 +36,7 @@ Faili za plot za PoCX zina thamani za hash za Shabal256 zilizohesabiwa mapema zi
 - **Mpangilio**: Ulidumisha uboreshaji wa scoop wa mfuatano
 
 ### Muundo wa PoCX (Wa Sasa)
-- ✅ **Usambazaji wa PoW uliorekebishwa** (umetiwa kutoka POC2)
+- ✅ **Usambazaji wa PoW uliorekebishwa** (umerithiwa kutoka POC2)
 - ✅ **Udhaifu wa XOR-transpose umezibwa** (wa kipekee kwa PoCX)
 - ✅ **Mpangilio ulioboreshwa wa SIMD/GPU** ulioimarishwa kwa uchakataji sambamba na ujumuishaji wa kumbukumbu
 - ✅ **Proof-of-work inayopanuka** inazuia biashara za muda-kumbukumbu kadri nguvu ya kompyuta inavyoongezeka (PoW inafanywa tu wakati wa kuunda au kuboresha faili za plot)
@@ -80,7 +80,7 @@ Metadata yote ya plot imesimbwa katika jina la faili kwa kutumia muundo huu hali
    - Mfano: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (herufi 64 za hex)
-   - Thamani ya mbegu ya byte 32 kama hex ya herufi ndogo
+   - Thamani ya mbegu ya byte 32 kama hex ya herufi kubwa
    - **Mpya katika PoCX**: Mbegu ya nasibu ya byte 32 katika jina la faili inabadilisha uhesabuaji wa nonce za mfuatano — kuzuia kuingiliana kwa plot
    - Mfano: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Metadata yote ya plot imesimbwa katika jina la faili kwa kutumia muundo huu hali
 
 ### Mifano ya Majina ya Faili
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -240,7 +240,7 @@ Vinginevyo, unaweza kuendelea kutumia plot zako za sasa bila kuboresha, lakini k
 | Usambazaji wa PoW | ❌ Wenye kasoro | ✅ Umerekebishwa | ✅ Umerekebishwa |
 | Ustahimilivu wa XOR-Transpose | ❌ Dhaifu | ❌ Dhaifu | ✅ Umerekebishwa |
 | Uboreshaji wa SIMD | ❌ Hakuna | ❌ Hakuna | ✅ Wa Juu |
-| Uboreshaji wa GPU | ❌ Hakuna | ❌ Hakuna | ✅ Umeimba |
+| Uboreshaji wa GPU | ❌ Hakuna | ❌ Hakuna | ✅ Umeboreshwa |
 | Proof-of-Work inayopanuka | ❌ Hakuna | ❌ Hakuna | ✅ Ndiyo |
 | Msaada wa Mbegu | ❌ Hakuna | ❌ Hakuna | ✅ Ndiyo |
 

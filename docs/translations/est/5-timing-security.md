@@ -1,4 +1,4 @@
-[<- Eelmine: Sepistamisülesanded](4-forging-assignments.md) | [Sisukord](index.md) | [Järgmine: Võrguparameetrid ->](6-network-parameters.md)
+[← Eelmine: Sepistamisülesanded](4-forging-assignments.md) | [📘 Sisukord](index.md) | [Järgmine: Võrguparameetrid →](6-network-parameters.md)
 
 ---
 
@@ -21,7 +21,7 @@ PoCX konsensus nõuab täpset ajasünkroniseerimist üle võrgu. See peatükk do
 1. [Ajasünkroniseerimise nõuded](#ajasünkroniseerimise-nõuded)
 2. [Kellanihe tuvastamine ja hoiatused](#kellanihe-tuvastamine-ja-hoiatused)
 3. [Kaitsev sepistamismehhanism](#kaitsev-sepistamismehhanism)
-4. [Turvaohule analüüs](#turvaohtude-analüüs)
+4. [Turvaohtude analüüs](#turvaohtude-analüüs)
 5. [Parimad praktikad sõlmeoperaatoritele](#parimad-praktikad-sõlmeoperaatoritele)
 
 ---
@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Kella nihe | Saab sünkroniseerida? | Saab kaevandada? | Valideerimise staatus | Konkurentsimõju |
 |------------|----------------------|------------------|----------------------|-----------------|
-| -30s aeglane | EI - Tuleviku kontroll ebaõnnestub | Ei kohaldu | **SURNUD SÕLM** | Ei saa osaleda |
-| -14s aeglane | JAH | JAH | Hiline sepistamine, läbib valideerimise | Kaotab võidujooksud |
-| 0s täpne | JAH | JAH | Optimaalne | Optimaalne |
-| +14s kiire | JAH | JAH | Varane sepistamine, läbib valideerimise | Võidab võidujooksud |
-| +16s kiire | JAH | EI - Tuleviku kontroll ebaõnnestub | Ei saa plokke levitada | Saab sünkroniseerida, ei saa kaevandada |
+| -30s aeglane | ❌ EI - Tuleviku kontroll ebaõnnestub | Ei kohaldu | **SURNUD SÕLM** 💀 | Ei saa osaleda |
+| -14s aeglane | ✅ Jah | ✅ Jah | Hiline sepistamine, läbib valideerimise | Kaotab võidujooksud |
+| 0s täpne | ✅ Jah | ✅ Jah | Optimaalne | Optimaalne |
+| +14s kiire | ✅ Jah | ✅ Jah | Varane sepistamine, läbib valideerimise | Võidab võidujooksud ⚠️ |
+| +16s kiire | ✅ Jah | ❌ Tuleviku kontroll ebaõnnestub | Ei saa plokke levitada | Saab sünkroniseerida, ei saa kaevandada |
 
 **Põhiline taipamine**: 15-sekundiline aken on sümmeetriline osalemiseks (±14.9s), kuid kiired kellad annavad ebaõiglase konkurentsieelise tolerantsi piires.
 
 ### Ajapainde integratsioon
 
-Ajapainde algoritm (detailselt kirjeldatud [Peatükk 3](3-consensus-and-mining.md#ajapainde-arvutamine)) teisendab töötlemata tähtajad kuupjuurega:
+Ajapainde algoritm (detailselt kirjeldatud [Peatükk 3](3-consensus-and-mining.md#samm-7-ajapainde-arvutamine)) teisendab töötlemata tähtajad kuupjuurega:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX jälgib ajanihett kohaliku sõlme ja võrgu partnerite vahel.
 
 **Hoiatusteade** (kui nihe ületab 10 sekundit):
-> "Teie arvuti kuupäev ja kellaaeg näivad olevat üle 10 sekundi võrgust erinevad, see võib põhjustada PoCX konsensuse ebaõnnestumist. Palun kontrollige oma süsteemikella."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Tõlge: teie arvuti kuupäev ja kellaaeg näivad olevat võrguga võrreldes üle 10 sekundi sünkroonist väljas, see võib põhjustada PoCX konsensuse ebaõnnestumist. Palun kontrollige oma süsteemikella.)
 
 **Implementatsioon**: `src/node/timeoffsets.cpp`
 
@@ -152,28 +154,28 @@ Kui teine kaevandaja avaldab ploki samal kõrgusel, mida teie kaevandate:
 
 ```
 Aeg 150s: Kaevandaja B (kell +10s) sepistab kvaliteediga 1000
-          -> Ploki ajatempel näitab 160s (10s tulevikus)
+          → Ploki ajatempel näitab 160s (10s tulevikus)
 
 Aeg 150s: Teie sõlm saab kaevandaja B ploki
-          -> Tuvastab: sama kõrgus, kvaliteet 1000
-          -> Teil on: kvaliteet 800 (parem!)
-          -> Tegevus: Lükka kaevandaja B plokk lokaalselt tagasi, sepista kohe
-          -> Ploki ajatemplit nihutatakse järelejäänud tähtaja võrra edasi, et
-             tähtaja kontroll läbitaks (peab jääma 15s tolerantsi piiresse)
+          → Tuvastab: sama kõrgus, kvaliteet 1000
+          → Teil on: kvaliteet 800 (parem!)
+          → Tegevus: Lükka kaevandaja B plokk lokaalselt tagasi, sepista kohe
+          → Ploki ajatemplit nihutatakse järelejäänud tähtaja võrra edasi, et
+            tähtaja kontroll läbitaks (peab jääma 15s tolerantsi piiresse)
 
 Aeg 152s: Teised sõlmed valideerivad mõlemad plokid
-          -> Mõlemad kehtivad (15s tolerantsi piires)
-          -> Kvaliteet 800 võidab (madalam = parem)
-          -> Teie plokist saab ahela tipp
+          → Mõlemad kehtivad (15s tolerantsi piires)
+          → Kvaliteet 800 võidab (madalam = parem)
+          → Teie plokist saab ahela tipp
 ```
 
 #### Stsenaarium: Tõeline ümberkorraldus
 
 ```
 Teie kaevandamise kõrgus 100, konkurent avaldab ploki 99
--> Pole sama-kõrguse konkurents
--> Kaitsev sepistamine EI käivitu
--> Normaalne ümberkorralduse käsitlemine jätkub
+→ Pole sama-kõrguse konkurents
+→ Kaitsev sepistamine EI käivitu
+→ Normaalne ümberkorralduse käsitlemine jätkub
 ```
 
 ### Eelised
@@ -215,7 +217,7 @@ Teie kaevandamise kõrgus 100, konkurent avaldab ploki 99
 - Valideerimine lõpeb millisekunditega
 
 **Ressursside kasutus:** Minimaalne
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Kompaktne implementatsioon failides `scheduler.cpp` ja `defensive_forge.cpp`
 - Taaskasutab olemasolevat valideerimise infrastruktuuri
 - Kaks lühikest muteksi haaramist
 
@@ -310,7 +312,7 @@ Sõlm **>15s maas** on katastroofiline:
 
 ### Veaotsing
 
-**Hoiatus: "10 sekundit sünkronisatsioonist väljas"**
+**Hoiatus: "10 seconds out of sync"** (10 sekundit sünkroonist väljas)
 - Tegevus: Kontrolli ja paranda süsteemikella sünkroniseerimist
 - Mõju: 5-sekundiline puhver enne kriitilist ebaõnnestumist
 - Tööriistad: NTP, chrony, systemd-timesyncd
@@ -381,7 +383,7 @@ Sõlm **>15s maas** on katastroofiline:
 - Kaitsev sepistamine: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Seotud dokumentatsioon**:
-- Ajapainde algoritm: [Peatükk 3: Konsensus ja kaevandamine](3-consensus-and-mining.md#ajapainde-arvutamine)
+- Ajapainde algoritm: [Peatükk 3: Konsensus ja kaevandamine](3-consensus-and-mining.md#samm-7-ajapainde-arvutamine)
 - Ploki valideerimine: [Peatükk 3: Ploki valideerimine](3-consensus-and-mining.md#ploki-valideerimine)
 
 ---
@@ -392,4 +394,4 @@ Sõlm **>15s maas** on katastroofiline:
 
 ---
 
-[<- Eelmine: Sepistamisülesanded](4-forging-assignments.md) | [Sisukord](index.md) | [Järgmine: Võrguparameetrid ->](6-network-parameters.md)
+[← Eelmine: Sepistamisülesanded](4-forging-assignments.md) | [📘 Sisukord](index.md) | [Järgmine: Võrguparameetrid →](6-network-parameters.md)

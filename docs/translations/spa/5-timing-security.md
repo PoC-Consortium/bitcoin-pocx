@@ -1,4 +1,4 @@
-[← Anterior: Asignaciones de forjado](4-forging-assignments.md) | [Tabla de contenidos](index.md) | [Siguiente: Parámetros de red →](6-network-parameters.md)
+[← Anterior: Asignaciones de forjado](4-forging-assignments.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Parámetros de red →](6-network-parameters.md)
 
 ---
 
@@ -64,20 +64,20 @@ if (poc_time > elapsed_time) {
 
 | Desviación del reloj | ¿Puede sincronizar? | ¿Puede minar? | Estado de validación | Efecto competitivo |
 |----------------------|---------------------|---------------|---------------------|-------------------|
-| -30s atrasado | NO - Falla verificación de futuro | N/A | **NODO MUERTO** | No puede participar |
-| -14s atrasado | Sí | Sí | Forjado tardío, pasa validación | Pierde carreras |
-| 0s perfecto | Sí | Sí | Óptimo | Óptimo |
-| +14s adelantado | Sí | Sí | Forjado temprano, pasa validación | Gana carreras |
-| +16s adelantado | Sí | NO - Falla verificación de futuro | No puede propagar bloques | Puede sincronizar, no puede minar |
+| -30s atrasado | ❌ NO - Falla verificación de futuro | N/A | **NODO MUERTO** 💀 | No puede participar |
+| -14s atrasado | ✅ Sí | ✅ Sí | Forjado tardío, pasa validación | Pierde carreras |
+| 0s perfecto | ✅ Sí | ✅ Sí | Óptimo | Óptimo |
+| +14s adelantado | ✅ Sí | ✅ Sí | Forjado temprano, pasa validación | Gana carreras ⚠️ |
+| +16s adelantado | ✅ Sí | ❌ Falla verificación de futuro | No puede propagar bloques | Puede sincronizar, no puede minar |
 
 **Información clave**: La ventana de 15 segundos es simétrica para participación (±14.9s), pero los relojes adelantados proporcionan una ventaja competitiva injusta dentro de la tolerancia.
 
 ### Integración de flexión temporal
 
-El algoritmo de flexión temporal (detallado en el [Capítulo 3](3-consensus-and-mining.md#cálculo-de-flexión-temporal)) transforma los plazos crudos usando raíz cúbica:
+El algoritmo de flexión temporal (detallado en el [Capítulo 3](3-consensus-and-mining.md#paso-7-cálculo-de-flexión-temporal)) transforma los plazos crudos usando raíz cúbica:
 
 ```
-plazo_flexionado = escala × (plazo_segundos)^(1/3)
+time_bended_deadline = scale × (deadline_seconds)^(1/3)
 ```
 
 **Interacción con deriva del reloj**:
@@ -94,7 +94,9 @@ plazo_flexionado = escala × (plazo_segundos)^(1/3)
 Bitcoin-PoCX monitorea el desfase temporal entre el nodo local y los pares de la red.
 
 **Mensaje de advertencia** (cuando la deriva excede 10 segundos):
-> "La fecha y hora de su computadora parecen estar desfasadas más de 10 segundos respecto a la red, esto puede causar fallas de consenso PoCX. Por favor verifique el reloj de su sistema."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (La fecha y hora de su computadora parecen estar desfasadas más de 10 segundos respecto a la red, lo que puede causar fallos de consenso PoCX. Verifique el reloj de su sistema.)
 
 **Implementación**: `src/node/timeoffsets.cpp`
 
@@ -215,7 +217,7 @@ Su altura de minería 100, competidor publica bloque 99
 - La validación se completa en milisegundos
 
 **Uso de recursos:** Mínimo
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Implementación compacta en `scheduler.cpp` y `defensive_forge.cpp`
 - Reutiliza infraestructura de validación existente
 - Dos adquisiciones breves de mutex
 
@@ -310,7 +312,7 @@ Un nodo **>15s atrasado** es catastrófico:
 
 ### Solución de problemas
 
-**Advertencia: "10 segundos desfasado de la sincronización"**
+**Advertencia: "10 seconds out of sync"** (desfase respecto a la red)
 - Acción: Verifique y corrija la sincronización del reloj del sistema
 - Impacto: Margen de 5 segundos antes del fallo crítico
 - Herramientas: NTP, chrony, systemd-timesyncd
@@ -381,7 +383,7 @@ Un nodo **>15s atrasado** es catastrófico:
 - Forjado defensivo: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentación relacionada**:
-- Algoritmo de flexión temporal: [Capítulo 3: Consenso y minería](3-consensus-and-mining.md#cálculo-de-flexión-temporal)
+- Algoritmo de flexión temporal: [Capítulo 3: Consenso y minería](3-consensus-and-mining.md#paso-7-cálculo-de-flexión-temporal)
 - Validación de bloques: [Capítulo 3: Validación de bloques](3-consensus-and-mining.md#validación-de-bloques)
 
 ---
@@ -392,4 +394,4 @@ Un nodo **>15s atrasado** es catastrófico:
 
 ---
 
-[← Anterior: Asignaciones de forjado](4-forging-assignments.md) | [Tabla de contenidos](index.md) | [Siguiente: Parámetros de red →](6-network-parameters.md)
+[← Anterior: Asignaciones de forjado](4-forging-assignments.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Parámetros de red →](6-network-parameters.md)

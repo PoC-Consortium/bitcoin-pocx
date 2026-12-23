@@ -3,7 +3,7 @@
 **Versión**: 1.0
 **Base de Bitcoin Core**: v31.3
 **Estado**: Mainnet activa (desde el 3 de mayo de 2026)
-**Última actualización**: 2025-12-25
+**Última actualización**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Guía de usuario para la cartera Qt de Bitcoin-PoCX: diálogo de asignación de 
 → Lea todos los capítulos secuencialmente
 → Consulte los archivos de implementación referenciados
 → Examine la estructura del directorio `src/pocx/`
-→ Compile versiones con [GUIX](../bitcoin/contrib/guix/README.md)
+→ Compile versiones con [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -114,7 +114,7 @@ Guía de usuario para la cartera Qt de Bitcoin-PoCX: diálogo de asignación de 
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Configurar
 cmake -B build
 
 # Compilar
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Compilaciones de lanzamiento
 
-Para binarios reproducibles de lanzamiento, use el sistema de compilación GUIX: Consulte [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Para binarios reproducibles de lanzamiento, use el sistema de compilación GUIX: Consulte [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -164,9 +164,9 @@ Para binarios reproducibles de lanzamiento, use el sistema de compilación GUIX:
 
 ## Estado del proyecto
 
-**Funcionalidad completa**: Todas las reglas de consenso, minería, asignaciones y características de cartera implementadas.
+**✅ Funcionalidad completa**: Todas las reglas de consenso, minería, asignaciones y características de cartera implementadas.
 
-**Documentación completa**: Los 8 capítulos completos y verificados contra el código fuente.
+**✅ Documentación completa**: Los 8 capítulos completos y verificados contra el código fuente.
 
 **🚀 Mainnet activa**: La mainnet está activa desde el 3 de mayo de 2026.
 

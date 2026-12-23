@@ -28,7 +28,7 @@ Guia completo para a carteira Qt do Bitcoin-PoCX e gerenciamento de atribuição
 A carteira Qt do Bitcoin-PoCX (`bitcoin-qt`) fornece:
 - Funcionalidade padrão de carteira Bitcoin Core (enviar, receber, gerenciamento de transações)
 - **Gerenciador de Atribuição de Forja**: GUI para criar/revogar atribuições de plots
-- **Modo Servidor de Mineração**: Flag `` habilita recursos relacionados a mineração
+- **Recursos de Mineração**: RPCs de mineração e atribuições de forja estão sempre disponíveis quando compilado com `ENABLE_POCX=ON`
 - **Histórico de Transações**: Exibição de transações de atribuição e revogação
 
 ### Iniciando a Carteira
@@ -38,7 +38,7 @@ A carteira Qt do Bitcoin-PoCX (`bitcoin-qt`) fornece:
 ./build/bin/bitcoin-qt
 ```
 
-**Com Mineração** (habilita diálogo de atribuição):
+**Com RPC** (para mineradores externos):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ A carteira Qt do Bitcoin-PoCX (`bitcoin-qt`) fornece:
 ### Requisitos de Mineração
 
 **Para Operações de Mineração**:
-- Flag `` necessária
 - Carteira com endereços P2WPKH e chaves privadas
 - Plotter externo (`pocx_plotter`) para geração de plots
 - Minerador externo (`pocx_miner`) para mineração
@@ -70,12 +69,12 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 
 | Unidade | Satoshis | Exibição |
 |---------|----------|----------|
-| **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1.000,00000 mBTCX |
-| **µBTCX (bits)** | 100 | 1.000.000,00 bits |
+| **BTCX** | 100000000 | 1.00000000 BTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Configurações da GUI**: Configurações → Opções… → Exibição → Unidade para mostrar valores (macOS: Preferências)
+**Configurações da GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,8 +82,7 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 
 ### Acessando o Diálogo
 
-**Menu**: `Carteira → Atribuições de Forja`
-**Barra de Ferramentas**: Ícone de mineração (visível apenas com flag ``)
+**Aba da Barra de Ferramentas**: Ícone de mineração na barra de ferramentas principal (visível quando compilado com `ENABLE_POCX=ON`)
 **Tamanho da Janela**: 600×450 pixels
 
 ### Modos do Diálogo
@@ -105,10 +103,10 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 - Endereço do plot tem UTXOs confirmados
 
 **Passos**:
-1. Selecione o modo "Criar Atribuição"
+1. Selecione o modo "Create Assignment" (Criar Atribuição)
 2. Escolha o endereço do plot no dropdown ou insira manualmente
 3. Insira o endereço de forja (pool ou delegado)
-4. Clique em "Enviar Atribuição" (botão habilitado quando inputs válidos)
+4. Clique em "Send Assignment" (Enviar Atribuição; botão habilitado quando inputs válidos)
 5. Transação transmitida imediatamente
 6. Atribuição ativa após `nForgingAssignmentDelay` blocos:
    - Mainnet/Testnet: 30 blocos (~1 hora)
@@ -131,9 +129,9 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 - Endereço do plot tem UTXOs confirmados
 
 **Passos**:
-1. Selecione o modo "Revogar Atribuição"
+1. Selecione o modo "Revoke Assignment" (Revogar Atribuição)
 2. Escolha o endereço do plot
-3. Clique em "Enviar Revogação"
+3. Clique em "Send Revocation" (Enviar Revogação)
 4. Transação transmitida imediatamente
 5. Revogação efetiva após `nForgingRevocationDelay` blocos:
    - Mainnet/Testnet: 720 blocos (~24 horas)
@@ -156,50 +154,50 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 **Requisitos**: Carteira carregada (somente leitura, sem necessidade de chaves privadas ou desbloqueio). Sem carteira, use `bitcoin-cli get_assignment`.
 
 **Passos**:
-1. Selecione o modo "Verificar Status de Atribuição"
+1. Selecione o modo "Check Assignment Status" (Verificar Status de Atribuição)
 2. Insira o endereço do plot
-3. Clique em "Verificar Status"
+3. Clique em "Check Status" (Verificar Status)
 4. Caixa de status exibe estado atual com detalhes
 
 **Indicadores de Estado** (codificados por cor):
 
 **Cinza - UNASSIGNED**
 ```
-UNASSIGNED - Nenhuma atribuição existe
+UNASSIGNED - No assignment exists
 ```
 
 **Laranja - ASSIGNING**
 ```
-ASSIGNING - Atribuição pendente de ativação
-Endereço de Forja: pocx1qforger...
-Criada na altura: 12000
-Ativa na altura: 12030 (5 blocos restantes)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Verde - ASSIGNED**
 ```
-ASSIGNED - Atribuição ativa
-Endereço de Forja: pocx1qforger...
-Criada na altura: 12000
-Ativada na altura: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Vermelho-Laranja - REVOKING**
 ```
-REVOKING - Revogação pendente
-Endereço de Forja: pocx1qforger... (ainda ativo)
-Atribuição criada: 12000, ativada: 12030
-Revogada na altura: 12300
-Revogação torna-se efetiva em: 13020 (50 blocos restantes)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Vermelho - REVOKED**
 ```
-REVOKED - Atribuição revogada
-Anteriormente atribuído para: pocx1qforger...
-Atribuição criada: 12000, ativada: 12030
-Revogada na altura: 12300
-Revogação efetiva: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -208,7 +206,7 @@ Revogação efetiva: 13020
 
 ### Exibição de Transação de Atribuição
 
-**Tipo**: "Atribuição"
+**Tipo**: "Assignment" (Atribuição)
 **Ícone**: Ícone de mineração (mesmo que blocos minerados)
 
 **Coluna de Endereço**: Endereço do plot (endereço cujos direitos de forja estão sendo atribuídos)
@@ -219,13 +217,13 @@ Revogação efetiva: 13020
 - ID da transação
 - Endereço do plot da atribuição
 - Endereço de forja da atribuição (parseado do OP_RETURN)
-- Altura de ativação da atribuição ("Confirmação pendente" até ser confirmada)
+- Altura de ativação da atribuição ("Pending confirmation" até ser confirmada)
 - Taxa de transação
 - Timestamp
 
 ### Exibição de Transação de Revogação
 
-**Tipo**: "Revogação"
+**Tipo**: "Revocation" (Revogação)
 **Ícone**: Ícone de mineração
 
 **Coluna de Endereço**: Endereço do plot
@@ -242,23 +240,23 @@ Revogação efetiva: 13020
 ### Filtragem de Transações
 
 **Filtros Disponíveis**:
-- "Todas" (padrão, inclui atribuições/revogações)
+- "All" (Todas; padrão, inclui atribuições/revogações)
 - Intervalo de datas
 - Valor mínimo
 - Busca por endereço
 - Busca por ID de transação
 - Busca por rótulo (se endereço rotulado)
 
-**Nota**: Transações de Atribuição/Revogação atualmente aparecem sob filtro "Todas". Filtro dedicado por tipo ainda não implementado.
+**Nota**: Transações de Atribuição/Revogação atualmente aparecem sob o filtro "All". Filtro dedicado por tipo ainda não implementado.
 
 ### Ordenação de Transações
 
-**Ordem de Ordenação** (por tipo):
-- Geradas (tipo 0)
-- Recebidas (tipo 1-3)
-- Atribuição (tipo 4)
-- Revogação (tipo 5)
-- Enviadas (tipo 6+)
+**Ordem de Ordenação** (pela chave de ordenação da UI):
+- Enviadas (SendToAddress, SendToOther)
+- Recebidas (RecvWithAddress, RecvFromOther)
+- Atribuição (PoCXAssignment)
+- Revogação (PoCXRevocation)
+- Outras / Geradas
 
 ---
 
@@ -283,8 +281,8 @@ Revogação efetiva: 13020
 **ComboBox de Endereço do Plot**:
 - Automaticamente populado com endereços de recebimento da carteira
 - Filtra endereços não-P2WPKH
-- Mostra formato: "Rótulo (endereço)" se rotulado, caso contrário apenas endereço
-- Primeiro item: "-- Inserir endereço personalizado --" para entrada manual
+- Mostra formato: "Label (address)" (rótulo e endereço) se rotulado, caso contrário apenas endereço
+- Primeiro item: "-- Enter custom address --" (inserir endereço personalizado) para entrada manual
 
 **Entrada Manual**:
 - Valida formato quando inserido
@@ -295,11 +293,11 @@ Revogação efetiva: 13020
 
 **Erros do Diálogo**:
 - "Plot address must be segwit v0 (bech32)"
-- "Endereço de forja deve ser P2WPKH (bech32)"
-- "Formato de endereço inválido"
-- "Sem moedas disponíveis no endereço do plot. Não é possível provar propriedade."
-- "Não é possível criar transações com carteira somente observação"
-- "Carteira não disponível"
+- Endereço de forja inválido desabilita silenciosamente o botão Send
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (do RPC)
 
 ---
@@ -329,10 +327,10 @@ server=1
 
 1. **Gerar Arquivos de Plot**:
    ```bash
-   pocx_plotter --account <hash160_endereco_plot> --seed <32_bytes> --nonces <contagem>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Iniciar Nó** com servidor de mineração:
+2. **Iniciar Nó** com RPC habilitado:
    ```bash
    bitcoin-qt -server
    ```
@@ -344,7 +342,7 @@ server=1
 
 4. **Iniciar Mineração**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /caminho/para/plots
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Monitorar**:
@@ -361,8 +359,8 @@ server=1
    - Abrir Diálogo de Atribuição de Forja
    - Selecionar endereço do plot
    - Inserir endereço de forja do pool
-   - Clicar em "Enviar Atribuição"
-   - Aguardar atraso de ativação (30 blocos testnet)
+   - Clicar em "Send Assignment"
+   - Aguardar atraso de ativação (30 blocos mainnet/testnet)
 
 3. **Configurar Minerador**:
    - Apontar para endpoint do **pool** (não nó local)
@@ -388,7 +386,7 @@ server=1
 **Cronograma de Recompensa**:
 - Inicial: 10 BTCX por bloco
 - Halving: A cada 1050000 blocos (~4 anos)
-- Cronograma: 10 → 5 → 2,5 → 1,25 → ...
+- Cronograma: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -396,19 +394,19 @@ server=1
 
 ### Problemas Comuns
 
-#### "Carteira não possui chave privada para endereço do plot"
+#### "Cannot create transactions with watch-only wallet"
 
-**Causa**: Carteira não é dona do endereço
+**Causa**: Carteira importou endereço sem chave privada
 **Solução**:
 - Importar chave privada via RPC `importdescriptors` (ex: um descritor `wpkh(<WIF>)`)
 - Ou usar endereço de plot diferente que a carteira possui
 
-#### "Atribuição já existe para este plot"
+#### "Cannot create assignment: plot is in ... state"
 
-**Causa**: Plot já atribuído para outro endereço
+**Causa**: Plot não está no estado UNASSIGNED ou REVOKED
 **Solução**:
 1. Revogar atribuição existente
-2. Aguardar atraso de revogação (720 blocos testnet)
+2. Aguardar atraso de revogação (720 blocos mainnet/testnet, 8 blocos regtest)
 3. Criar nova atribuição
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -425,30 +423,20 @@ server=1
 - Aumentar parâmetro de taxa
 - Aguardar limpeza do mempool
 
-#### "ASSIGNING - Atribuição pendente de ativação"
+#### "ASSIGNING - Assignment pending activation"
 
 **Causa**: Atraso de ativação ainda não expirou
 **Solução**:
 - Verificar status: blocos restantes até ativação
 - Aguardar período de atraso completar
 
-#### "Sem moedas disponíveis no endereço do plot"
+#### "No coins available at the plot address"
 
 **Causa**: Endereço do plot não tem UTXOs confirmados
 **Solução**:
 1. Enviar fundos para endereço do plot
 2. Aguardar 1 confirmação
 3. Tentar novamente criação de atribuição
-
-#### "Não é possível criar transações com carteira somente observação"
-
-**Causa**: Carteira importou endereço sem chave privada
-**Solução**: Importar chave privada completa, não apenas endereço
-
-#### "Aba de Atribuição de Forja não visível"
-
-**Causa**: Nó iniciado sem flag ``
-**Solução**: Reiniciar com `bitcoin-qt -server`
 
 ### Passos de Depuração
 
@@ -521,12 +509,12 @@ server=1
 
 ### Atrasos de Atribuição
 
-**Atraso de Ativação** (30 blocos testnet):
+**Atraso de Ativação** (30 blocos mainnet/testnet):
 - Previne reatribuição rápida durante forks de cadeia
 - Permite rede atingir consenso
 - Não pode ser contornado
 
-**Atraso de Revogação** (720 blocos testnet):
+**Atraso de Revogação** (720 blocos mainnet/testnet):
 - Fornece estabilidade para pools de mineração
 - Previne ataques de "griefing" de atribuição
 - Endereço de forja permanece ativo durante atraso
@@ -535,12 +523,12 @@ server=1
 
 **Habilitar Criptografia**:
 ```bash
-bitcoin-cli encryptwallet "sua_frase_secreta"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Desbloquear para Transações**:
 ```bash
-bitcoin-cli walletpassphrase "sua_frase_secreta" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Melhores Práticas**:

@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Съвместимост с upstream**: Редовна синхронизация с актуализации на Bitcoin Core се поддържа чрез изолирани интеграционни точки.
 
-**Нативна C++ имплементация**: Скаларни криптографски алгоритми (Shabal256, изчисление на scoop, компресия) са интегрирани директно в Bitcoin Core за консенсусна валидация.
+**Нативна C++ имплементация**: SIMD-оптимизирани криптографски алгоритми (Shabal256 с AVX2/SSE2, изчисление на scoop, компресия) са интегрирани директно в Bitcoin Core за консенсусна валидация.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Структура на блок**: PoCX-специфични полета заместват PoW nonce и difficulty bits
   - Генерационен подпис (детерминистична ентропия за копаене)
   - Базова цел (обратна на трудността)
-  - PoCX доказателство (account ID, seed, nonce)
+  - PoCX доказателство (account ID, seed, nonce, compression, quality)
   - Подпис на блок (доказва собственост върху plot)
 
 - **Валидация**: 5-етапен верификационен поток от проверка на заглавие до свързване на блок
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Проблем**: Традиционните PoC времена на блокове следват експоненциално разпределение, което води до дълги блокове, когато никой миньор не намира добро решение.
 
-**Решение**: Трансформация на разпределението от експоненциално към Weibull (shape k=3) чрез кубичен корен: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**Решение**: Трансформация на разпределението от експоненциално към Weibull (shape k=3) чрез кубичен корен: `Y = scale × (X^(1/3))`, където `X = raw_quality / base_target`.
 
-**Ефект**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Ефект**: Изключително бързите блокове се забавят, а изключително бавните се скъсяват, което намалява вариацията, като средното време на блок се запазва на 120 секунди.
 
 **Подробности**: [Глава 3: Консенсус и копаене](3-consensus-and-mining.md)
 
@@ -193,12 +193,12 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build (-DBUILD_GUI=ON е необходим за bitcoin-qt)
+# Изграждане (-DBUILD_GUI=ON е необходим за bitcoin-qt)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Подробности**: Вижте `bitcoin/doc/build-*.md` за специфични за платформата инструкции за изграждане
 
 ### 2. Стартиране на възел
 

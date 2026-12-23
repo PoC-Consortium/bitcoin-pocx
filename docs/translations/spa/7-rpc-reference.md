@@ -1,4 +1,4 @@
-[← Anterior: Parámetros de red](6-network-parameters.md) | [Tabla de contenidos](index.md) | [Siguiente: Guía de cartera →](8-wallet-guide.md)
+[← Anterior: Parámetros de red](6-network-parameters.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Guía de cartera →](8-wallet-guide.md)
 
 ---
 
@@ -34,6 +34,7 @@ Referencia completa para los comandos RPC de Bitcoin-PoCX, incluyendo RPCs de mi
 ### get_mining_info
 
 **Categoría**: minería
+
 **Requiere cartera**: No
 
 **Propósito**: Devuelve los parámetros de minería actuales necesarios para que los mineros externos escaneen archivos de parcela y calculen plazos.
@@ -90,22 +91,22 @@ bitcoin-cli get_mining_info
 
 **Propósito**: Enviar una solución de minería PoCX. Valida la prueba, la pone en cola para forjado con flexión temporal y crea automáticamente el bloque en el tiempo programado.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (exactamente 40 caracteres hex = 20 bytes; no se acepta una dirección)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parámetros**:
+1. `block_hash` (cadena hex, requerido) - Hash del bloque anterior
+2. `height` (numérico, requerido) - Altura de bloque
+3. `generation_signature` (cadena hex, requerido) - Firma de generación (64 caracteres)
+4. `base_target` (numérico, requerido) - Objetivo base para este bloque
+5. `account_id` (cadena hex, requerido) - ID de cuenta (exactamente 40 caracteres hex = 20 bytes; no se acepta una dirección)
+6. `seed` (cadena hex, requerido) - Semilla de parcela (64 caracteres hex = 32 bytes)
+7. `nonce` (numérico, requerido) - Nonce de minería
+8. `compression` (numérico, requerido) - Nivel de compresión usado (1-6)
+9. `raw_quality` (numérico, requerido) - Calidad cruda de la validación de prueba
 10. `coinbase_outputs` (array, opcional) - Reparto de pagos del pool `[{"address": "...", "amount_sat": n}, ...]`; el resto (recompensa no asignada más todas las comisiones) va al firmante efectivo. Omitido = una única salida al firmante efectivo
 
 **Valores de retorno** (éxito):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // calidad cruda de la validación de prueba
   "poc_time": 45            // tiempo de forjado con flexión temporal en segundos
 }
 ```
@@ -117,10 +118,10 @@ No hay campo `accepted`. En caso de rechazo, el RPC **no** devuelve un objeto JS
    - ID de cuenta: exactamente 40 caracteres hex
    - Semilla: exactamente 64 caracteres hex
 2. **Validación de contexto**:
-   - Block hash must match current tip
+   - El hash de bloque debe coincidir con la punta actual
    - La altura debe coincidir con la punta actual + 1
    - La firma de generación debe coincidir con la actual
-   - Base target must match current
+   - El objetivo base debe coincidir con el actual
 3. **Verificación de cartera**:
    - Determinar firmante efectivo (verificar asignaciones activas)
    - Verificar que la cartera tiene clave privada para el firmante efectivo
@@ -179,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Categoría**: minería
+
 **Requiere cartera**: No
 
 **Propósito**: Consultar el estado de asignación de forjado para una dirección de parcela. Solo lectura, no requiere cartera.
@@ -272,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Categoría**: cartera
+
 **Requiere cartera**: Sí (debe estar cargada y desbloqueada)
 
 **Propósito**: Crear transacción de asignación de forjado para delegar derechos de forjado a otra dirección (por ejemplo, pool de minería).
@@ -305,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Activación**:
 - La asignación se convierte en ASSIGNING en la confirmación
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Se convierte en ASSIGNED después de `nForgingAssignmentDelay` bloques
 - El retardo previene reasignación rápida durante bifurcaciones de cadena
 
 **Códigos de error**:
@@ -329,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Categoría**: cartera
+
 **Requiere cartera**: Sí (debe estar cargada y desbloqueada)
 
 **Propósito**: Revocar asignación de forjado existente, devolviendo los derechos de forjado al propietario de parcela.
@@ -391,7 +395,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ### getdifficulty
 
 **Modificaciones PoCX**:
-- **Cálculo**: `objetivo_base_referencia / objetivo_base_actual`
+- **Cálculo**: `reference_base_target / current_base_target`
 - **Referencia**: Capacidad de red de 1 TiB (base_target = 36650387592)
 - **Interpretación**: Capacidad de almacenamiento estimada de la red en TiB
   - Ejemplo: `1.0` = ~1 TiB
@@ -416,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numérico) - Objetivo base de dificultad PoCX
 - `generation_signature` (cadena hex) - Firma de generación
 - `pocx_proof` (objeto):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (cadena) - Cuenta de parcela como dirección bech32
   - `seed` (cadena hex) - Semilla de parcela (32 bytes)
   - `nonce` (numérico) - Nonce de minería
   - `compression` (numérico) - Nivel de escalado usado
@@ -501,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numérico) - Para minería en pool
 
 **Campos eliminados por PoCX**:
-- `target` - Eliminado (específico de PoW)
+- `target` - Eliminado (reemplazado por `base_target`)
 - `noncerange` - Eliminado (específico de PoW)
 - `bits` - Eliminado (específico de PoW)
 
@@ -532,10 +536,10 @@ Los siguientes RPCs específicos de PoW están **deshabilitados** en modo PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Estado**: Disponibles como comandos ocultos (`generatetoaddress`, `generatetodescriptor`, `generateblock` funcionales en regtest para pruebas; `generate` es un stub que siempre devuelve `RPC_METHOD_NOT_FOUND`, como en Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Nota**: En modo PoCX de regtest, estos comandos buscan pruebas PoCX válidas al vuelo
+- **Producción**: Use graficador externo + minero + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementación**: `src/rpc/mining.cpp`
 
 ---
 
@@ -548,12 +552,12 @@ Los siguientes RPCs específicos de PoW están **deshabilitados** en modo PoCX:
 import requests
 import time
 
-RPC_URL = "http://usuario:contraseña@localhost:8332"
+RPC_URL = "http://user:pass@localhost:8332"
 
 def rpc_call(method, params=[]):
     payload = {
         "jsonrpc": "2.0",
-        "id": "minero",
+        "id": "miner",
         "method": method,
         "params": params
     }
@@ -568,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Escanear archivos de parcela (implementación externa)
@@ -587,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"¡Solución aceptada! Calidad: {result['raw_quality']}, "
-              f"Tiempo de forjado: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Rechazado: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Esperar siguiente bloque
     time.sleep(10)  # Intervalo de sondeo
@@ -683,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No hay clave privada disponible para el firmante efectivo"
+  "message": "No private key available for effective signer"
 }
 ```
 **Solución**: Importar clave para la dirección de parcela o forjado
@@ -721,4 +725,4 @@ Capítulos relacionados:
 
 ---
 
-[← Anterior: Parámetros de red](6-network-parameters.md) | [Tabla de contenidos](index.md) | [Siguiente: Guía de cartera →](8-wallet-guide.md)
+[← Anterior: Parámetros de red](6-network-parameters.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Guía de cartera →](8-wallet-guide.md)

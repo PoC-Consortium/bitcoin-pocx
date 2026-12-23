@@ -39,7 +39,7 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 
 ### 创世消息
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+每个网络都有自己的创世消息。详情参见 `src/kernel/chainparams.cpp`。
 
 ---
 
@@ -86,7 +86,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **地址前缀**（Base58）：
 - PUBKEY_ADDRESS：`127`
 - SCRIPT_ADDRESS：`132`
-- SECRET_KEY：`255`
+- SECRET_KEY：`239`
 
 **区块时间**：
 - **区块时间目标**：`120` 秒
@@ -170,7 +170,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **区块时间目标**：
 - 主网/测试网/Signet：`120` 秒
-- Regtest：`1` 秒
+- Regtest：`120` 秒
 
 **TIMESTAMP_WINDOW**：`15` 秒（等于 MAX_FUTURE_BLOCK_TIME）
 
@@ -317,7 +317,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### 种子节点和 DNS 种子
 
-**状态**：活跃（主网自 2026年5月3日起已上线）
+**状态**：活跃（主网自 2026 年 5 月 3 日起已上线）
 
 **主网 DNS 种子**：
 - `seeds.bitcoin-pocx.org`
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # 网络选择
 #testnet=1
 #regtest=1
-
-# PoCX 挖矿服务器（外部矿工需要）
 
 # RPC 设置
 server=1

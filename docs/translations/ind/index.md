@@ -3,7 +3,7 @@
 **Versi**: 1.0
 **Basis Bitcoin Core**: v31.3
 **Status**: Mainnet Aktif (sejak 3 Mei 2026)
-**Terakhir Diperbarui**: 2025-12-25
+**Terakhir Diperbarui**: 2026-06-08
 
 ---
 
@@ -71,25 +71,25 @@ Panduan pengguna untuk dompet Qt Bitcoin-PoCX: dialog penugasan forging, riwayat
 ## Navigasi Cepat
 
 ### Untuk Operator Node
-- Mulai dengan [Bab 1: Pendahuluan](1-introduction.md)
-- Kemudian tinjau [Bab 6: Parameter Jaringan](6-network-parameters.md)
-- Konfigurasikan penambangan dengan [Bab 8: Panduan Dompet](8-wallet-guide.md)
+→ Mulai dengan [Bab 1: Pendahuluan](1-introduction.md)
+→ Kemudian tinjau [Bab 6: Parameter Jaringan](6-network-parameters.md)
+→ Konfigurasikan penambangan dengan [Bab 8: Panduan Dompet](8-wallet-guide.md)
 
 ### Untuk Penambang
-- Pahami [Bab 2: Format Plot](2-plot-format.md)
-- Pelajari prosesnya di [Bab 3: Konsensus dan Penambangan](3-consensus-and-mining.md)
-- Integrasikan menggunakan [Bab 7: Referensi RPC](7-rpc-reference.md)
+→ Pahami [Bab 2: Format Plot](2-plot-format.md)
+→ Pelajari prosesnya di [Bab 3: Konsensus dan Penambangan](3-consensus-and-mining.md)
+→ Integrasikan menggunakan [Bab 7: Referensi RPC](7-rpc-reference.md)
 
 ### Untuk Operator Pool
-- Tinjau [Bab 4: Penugasan Forging](4-forging-assignments.md)
-- Pelajari [Bab 7: Referensi RPC](7-rpc-reference.md)
-- Implementasikan menggunakan RPC penugasan dan submit_nonce
+→ Tinjau [Bab 4: Penugasan Forging](4-forging-assignments.md)
+→ Pelajari [Bab 7: Referensi RPC](7-rpc-reference.md)
+→ Implementasikan menggunakan RPC penugasan dan submit_nonce
 
 ### Untuk Pengembang
-- Baca semua bab secara berurutan
-- Referensi silang file implementasi yang dicatat di seluruh dokumen
-- Periksa struktur direktori `src/pocx/`
-- Bangun rilis dengan [GUIX](../bitcoin/contrib/guix/README.md)
+→ Baca semua bab secara berurutan
+→ Referensi silang file implementasi yang dicatat di seluruh dokumen
+→ Periksa struktur direktori `src/pocx/`
+→ Bangun rilis dengan [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -114,10 +114,10 @@ Panduan pengguna untuk dompet Qt Bitcoin-PoCX: dialog penugasan forging, riwayat
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfigurasi
 cmake -B build
 
-# Build
+# Bangun
 cmake --build build -j$(nproc)
 ```
 
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Build Rilis
 
-Untuk biner rilis yang dapat direproduksi, gunakan sistem build GUIX: Lihat [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Untuk biner rilis yang dapat direproduksi, gunakan sistem build GUIX: Lihat [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -164,9 +164,9 @@ Untuk biner rilis yang dapat direproduksi, gunakan sistem build GUIX: Lihat [bit
 
 ## Status Proyek
 
-**Fitur Lengkap**: Semua aturan konsensus, penambangan, penugasan, dan fitur dompet telah diimplementasikan.
+**✅ Fitur Lengkap**: Semua aturan konsensus, penambangan, penugasan, dan fitur dompet telah diimplementasikan.
 
-**Dokumentasi Lengkap**: Semua 8 bab lengkap dan diverifikasi terhadap basis kode.
+**✅ Dokumentasi Lengkap**: Semua 8 bab lengkap dan diverifikasi terhadap basis kode.
 
 **🚀 Mainnet Aktif**: Mainnet telah aktif sejak 3 Mei 2026.
 
@@ -190,4 +190,4 @@ Atribusi framework inti PoCX didokumentasikan di [Bab 2: Format Plot](2-plot-for
 
 ---
 
-**Mulai Membaca**: [Bab 1: Pendahuluan dan Gambaran Umum](1-introduction.md)
+**Mulai Membaca**: [Bab 1: Pendahuluan dan Gambaran Umum →](1-introduction.md)

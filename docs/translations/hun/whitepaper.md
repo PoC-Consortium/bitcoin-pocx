@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energiahatékony Konszenzus a Bitcoin Core-hoz
 
-**Verzió**: 2.0 Tervezet
-**Dátum**: 2025. december
+**Verzió**: 2.1
+**Dátum**: 2026. december
 **Szervezet**: Proof of Capacity Consortium
 
 ---
@@ -83,7 +83,7 @@ A PoC bányászat egy egyszeri plotolási lépésből és egy könnyűsúlyú bl
 
 **Minőségi Csővezeték:**
 - Nyers minőség: Minden scoop hash-elése a generációs aláírással Shabal256Lite használatával, 64 bites minőség érték előállítása (alacsonyabb jobb).
-- Határidő: Minőség átalakítása határidővé az alap célérték használatával (nehézséggel beállított paraméter, amely biztosítja, hogy a hálózat elérje a célzott blokk intervallumot): `határidő = minőség / alap_célérték`
+- Határidő: Minőség átalakítása határidővé az alap célérték használatával (nehézséggel beállított paraméter, amely biztosítja, hogy a hálózat elérje a célzott blokk intervallumot): `deadline = quality / base_target`
 - Hajlított határidő: Time-Bending transzformáció alkalmazása a szórás csökkentésére a várt blokkidő megőrzése mellett.
 
 **Blokk Kovácsolás:**
@@ -97,7 +97,7 @@ A PoW-val ellentétben szinte minden számítás a plotolás során történik; 
 Az eredeti Burstcoin POC1 formátum strukturális torzítást mutatott: az alacsony indexű scoop-ok menet közben jelentősen olcsóbban voltak újraszámíthatók, mint a magas indexű scoop-ok. Ez nem egyenletes idő-memória kompromisszumot vezetett be, lehetővé téve a támadók számára, hogy csökkentsék a szükséges tárolást ezekhez a scoop-okhoz, és megtörve azt a feltételezést, hogy minden előre kiszámított adat egyformán költséges.
 
 **XOR Tömörítési Támadás (POC2):**
-A POC2-ben egy támadó vehet bármilyen 8192 nonce-os halmazt és két 4096 nonce-os blokkra (A és B) oszthatja. Ahelyett, hogy mindkét blokkot tárolná, a támadó csak egy származtatott struktúrát tárol: `A ⊕ transzponált(B)`, ahol a transzponálás felcseréli a scoop és nonce indexeket — a B blokk N nonce-ának S scoop-ja az S nonce N scoop-jává válik.
+A POC2-ben egy támadó vehet bármilyen 8192 nonce-os halmazt és két 4096 nonce-os blokkra (A és B) oszthatja. Ahelyett, hogy mindkét blokkot tárolná, a támadó csak egy származtatott struktúrát tárol: `A ⊕ transpose(B)`, ahol a transzponálás felcseréli a scoop és nonce indexeket — a B blokk N nonce-ának S scoop-ja az S nonce N scoop-jává válik.
 
 Bányászat közben, amikor egy N nonce S scoop-jára van szükség, a támadó rekonstruálja azt:
 1. A tárolt XOR érték olvasása az (S, N) pozícióban
@@ -189,7 +189,7 @@ A seed paraméter lehetővé teszi több, át nem fedő plot létrehozását cí
 
 **Probléma (POC2)**: A bányászoknak manuálisan kellett nyomon követniük a nonce tartományokat a plotfájlok között az átfedés elkerülése érdekében. Az átfedő nonce-ok tárolást pazarolnak anélkül, hogy növelnék a bányászati teljesítményt.
 
-**Megoldás**: Minden `(cím, seed)` pár független kulcsteret definiál. A különböző seed-del rendelkező plotok soha nem fedik át egymást, függetlenül a nonce tartományoktól. A bányászok szabadon hozhatnak létre plotokat koordináció nélkül.
+**Megoldás**: Minden `(address, seed)` pár független kulcsteret definiál. A különböző seed-del rendelkező plotok soha nem fedik át egymást, függetlenül a nonce tartományoktól. A bányászok szabadon hozhatnak létre plotokat koordináció nélkül.
 
 ---
 
@@ -211,9 +211,9 @@ A bizonyíték minden konszenzus-releváns információt beágyaz, amelyre a val
 
 A generációs aláírás biztosítja a biztonságos Proof of Capacity bányászathoz szükséges kiszámíthatatlanságot. Minden blokk az előző blokk generációs aláírásából és plot fiókjából származtatja a generációs aláírását, biztosítva, hogy a bányászok ne tudjanak előre jelezni jövőbeli kihívásokat vagy előre kiszámítani előnyös plot régiókat:
 
-`generációsAláírás[n] = SHA256(generációsAláírás[n-1] || account_id[n-1])`
+`generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Ahol az `account_id` az előző blokk bizonyítékában rögzített plot fiók — a plot tulajdonos publikus kulcsának 20 bájtos HASH160-ja, függetlenül bármilyen kovácsolási megbízástól. Ez kriptográfiailag erős, bányász-függő entrópia értékek sorozatát állítja elő. Mivel a bányász publikus kulcsa ismeretlen az előző blokk közzétételéig, egyetlen résztvevő sem tudja előre megjósolni a jövőbeli scoop kiválasztásokat. Ez megakadályozza a szelektív előszámítást vagy stratégiai plotolást, és biztosítja, hogy minden blokk valóban friss bányászati munkát vezet be.
+Ahol az `account_id` az előző blokk bizonyítékában rögzített plot fiók — a plot tulajdonos publikus kulcsának 20 bájtos HASH160-ja, függetlenül bármilyen kovácsolási megbízástól. Ez kriptográfiailag erős, bányász-függő entrópia értékek sorozatát állítja elő. Mivel a bányász account ID-ja ismeretlen az előző blokk közzétételéig, egyetlen résztvevő sem tudja előre megjósolni a jövőbeli scoop kiválasztásokat. Ez megakadályozza a szelektív előszámítást vagy stratégiai plotolást, és biztosítja, hogy minden blokk valóban friss bányászati munkát vezet be.
 
 ### 4.3 Kovácsolási Folyamat
 
@@ -231,19 +231,19 @@ A Proof of Capacity exponenciálisan eloszló határidőket produkál. Rövid id
 
 A Time Bending köbgyök transzformáció alkalmazásával átformálja az eloszlást:
 
-`határidő_hajlított = skála × (minőség / alap_célérték)^(1/3)`
+`deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-A skálatényező megőrzi a várt blokkidőt (120 másodperc), miközben drámaian csökkenti a szórást. A rövid határidők kiterjesztésre kerülnek, javítva a blokk terjesztést és hálózati biztonságot. A hosszú határidők tömörítésre kerülnek, megakadályozva, hogy a kiugró értékek késleltessék a láncot.
+Ahol `scale = block_time / (block_time^(1/3) × Γ(4/3))` és `Γ(4/3) ≈ 0.893`. A Gamma normalizálás biztosítja, hogy a várt blokkidő (120 másodperc) megmaradjon, miközben drámaian csökkenti a szórást. A rövid határidők kiterjesztésre kerülnek, javítva a blokk terjesztést és hálózati biztonságot. A hosszú határidők tömörítésre kerülnek, megakadályozva, hogy a kiugró értékek késleltessék a láncot.
 
-![Blokkidő Eloszlások](blocktime_distributions.svg)
+![Blokkidő Eloszlások](../../blocktime_distributions.svg)
 
 A Time Bending megőrzi az alapul szolgáló bizonyíték információtartalmát. Nem módosítja a bányászok közötti versenyképességet; csak újraosztja a várakozási időt, simább, kiszámíthatóbb blokk intervallumokat produkálva. Az implementáció fixpontos aritmetikát (Q42 formátum) és 256 bites egészeket használ, determinisztikus eredményeket biztosítva minden platformon.
 
 ### 4.5 Nehézség Beállítás
 
-A PoCX az alap célérték használatával szabályozza a blokkgyártást, amely inverz nehézségi mérték. A várt blokkidő arányos a `minőség / alap_célérték` aránnyal, így az alap célérték növelése felgyorsítja a blokkgyártást, csökkentése pedig lassítja a láncot.
+A PoCX az alap célérték használatával szabályozza a blokkgyártást, amely inverz nehézségi mérték. A várt blokkidő arányos a `quality / base_target` aránnyal, így az alap célérték növelése felgyorsítja a blokkgyártást, csökkentése pedig lassítja a láncot.
 
-Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
+A nehézség minden blokknál igazodik egy 24 blokkos gördülő ablak alapján. A tényleges időtartam hibrid korrekcióként kerül kiszámításra: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, kompenzálva a Time Bending hatását a megfigyelt blokkidőkre. Erre a gyakori beállításra azért van szükség, mert a tárolókapacitás gyorsan hozzáadható vagy eltávolítható — ellentétben a Bitcoin hash-teljesítményével, amely lassabban változik.
 
 A beállítás két irányadó korlátozást követ: **Fokozatosság** — a mért időtartam a célérték fele és kétszerese közé van korlátozva, és a blokkonkénti változások korlátozottak (maximum ±20%), az oszcillációk vagy manipuláció elkerülésére; **Megerősítés** — az alap célérték nem haladhatja meg a genezis értékét, megakadályozva, hogy a hálózat valaha is az eredeti biztonsági feltételezések alá csökkentse a nehézséget.
 
@@ -404,7 +404,7 @@ A PoCX funkcionalitás ilyen módon történő elkülönítésével az implement
 
 ## 10. Hálózati Paraméterek
 
-A PoCX a Bitcoin hálózati infrastruktúrájára épít és újrahasználja a lánc paraméter keretrendszerét. A kapacitás-alapú bányászat, megbízás kezelés és plot skálázás támogatásához számos paraméter ki lett bővítve vagy felülírva. Ez magában foglalja a blokkidő célt, kezdeti jutalmat, felezési ütemtervet, megbízás aktiválási és visszavonási késleltetéseket, valamint a hálózati azonosítókat, mint a magic bájtok, portok és Bech32 előtagok. A testnet és regtest környezetek tovább állítják ezeket a paramétereket a gyors iteráció és alacsony kapacitású tesztelés lehetővé tételéhez.
+A PoCX a Bitcoin hálózati infrastruktúrájára épít és újrahasználja a lánc paraméter keretrendszerét. A kapacitás-alapú bányászat, a blokk intervallumok, a megbízás kezelés és a plot skálázás támogatásához számos paraméter ki lett bővítve vagy felülírva. Ez magában foglalja a blokkidő célt, kezdeti jutalmat, felezési ütemtervet, megbízás aktiválási és visszavonási késleltetéseket, valamint a hálózati azonosítókat, mint a magic bájtok, portok és Bech32 előtagok. A testnet és regtest környezetek tovább állítják ezeket a paramétereket a gyors iteráció és alacsony kapacitású tesztelés lehetővé tételéhez.
 
 Az alábbi táblázatok összefoglalják az eredményül kapott mainnet, testnet és regtest beállításokat, kiemelve, hogyan adaptálja a PoCX a Bitcoin alapparamétereit egy tárolás-kötött konszenzus modellhez.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Változástörténet
+
+### 2.1 Verzió (2026. december)
+
+**Enyhített korlátozás: a coinbase célcíme.** A 2.0 verzió azt állította, hogy egy érvényes blokknak a coinbase-t az effektív aláíró címére kell kifizetnie. Ez a korlátozás enyhítésre került, és többé nem konszenzus szabály. Az effektív aláírónak továbbra is alá kell írnia a blokkot, de eldöntheti, hová kerüljön a jutalom: alapértelmezés szerint a kovácsoló csomópont egyetlen kimenetet fizet az effektív aláírónak, egy pool pedig megadhat egy kifizetési felosztást, amelynek maradéka az effektív aláírónak megy. Ez lehetővé teszi, hogy egy pool közvetlenül a coinbase-ben fizesse ki a résztvevőit. A 4.6 és az 5.3 szakasz ennek megfelelően módosult.
+
+**Helyesbítések.** Az alábbi állítások pontosításra kerültek, hogy megfeleljenek az implementációnak; maga a protokoll változatlan:
+
+- 4.2 és 4.3 szakasz: a generációs aláírás az előző blokk generációs aláírásából és plot fiókjából származik, függetlenül bármilyen kovácsolási megbízástól.
+- 4.5 szakasz: a nehézség beállításhoz használt mért időtartam a célérték fele és kétszerese közé van korlátozva.
+- 4.6 és 6. szakasz: az elfogadott skálázási szint a hálózati minimum vagy az annál egy szinttel magasabb.
+- 5.1 szakasz: a visszavonás a visszavonási késleltetés letelte után szünteti meg a kovácsolási kulcs jogosultságát, nem azonnal; a megbízás akkor vonható vissza, amint aktív.
+- 7.1 szakasz: a `get_mining_info` a cél minőséget és az aktuális lánccsúcs hash-ét is közli; a `submit_nonce` a kiszámított minőséget és a time-bended határidőt adja vissza.
+- 7.2 szakasz: az ütemező az aktuális lánccsúcsra vonatkozó legjobb megoldást tartja meg.
+- 8.3 szakasz: az óra-figyelmeztetés a helyi órát a társak óráinak mediánjával hasonlítja össze, és csak tájékoztató jellegű.
+
+### 2.0 Verzió (2025. december)
+
+Első közzététel, tervezetként. A mainnet állapot a 2026. május 3-i indulás után került hozzáadásra.
 
 ---
 

@@ -1,4 +1,4 @@
-[Sebelumnya: Konsensus dan Penambangan](3-consensus-and-mining.md) | [Daftar Isi](index.md) | [Berikutnya: Sinkronisasi Waktu](5-timing-security.md)
+[← Sebelumnya: Konsensus dan Penambangan](3-consensus-and-mining.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Sinkronisasi Waktu →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Dokumen ini menjelaskan sistem penugasan forging PoCX yang **telah diimplementasikan** menggunakan arsitektur hanya-OP_RETURN. Sistem ini memungkinkan pemilik plot untuk mendelegasikan hak forging ke alamat terpisah melalui transaksi on-chain, dengan keamanan reorganisasi penuh dan operasi database atomik.
 
-**Status:** Sepenuhnya Diimplementasikan dan Beroperasi
+**Status:** ✅ Sepenuhnya Diimplementasikan dan Beroperasi
 
 ## Filosofi Desain Inti
 
@@ -84,10 +84,10 @@ Semua data penugasan disimpan dalam database LevelDB yang sama dengan set UTXO (
 ```
 chainstate/ LevelDB:
 ├─ Set UTXO (standar Bitcoin Core)
-│  └─ Prefiks 'C': COutPoint -> Coin
+│  └─ Prefiks 'C': COutPoint → Coin
 │
 └─ Status Penugasan (tambahan PoCX)
-   └─ Prefiks 'A': (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
+   └─ Prefiks 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Riwayat penuh: semua penugasan per plot dari waktu ke waktu
 ```
 
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Periksa apakah program witness P2WPKH cocok dengan alamat plot
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -283,8 +283,8 @@ consensus.nForgingRevocationDelay = 720;   // Penundaan aktivasi pencabutan (~1 
 ```
 
 **Transisi Status:**
-- Penugasan: `UNASSIGNED -> ASSIGNING (penundaan) -> ASSIGNED`
-- Pencabutan: `ASSIGNED -> REVOKING (penundaan) -> REVOKED`
+- Penugasan: `UNASSIGNED → ASSIGNING (penundaan) → ASSIGNED`
+- Pencabutan: `ASSIGNED → REVOKING (penundaan) → REVOKED`
 
 **Implementasi:** `src/consensus/params.h`, `src/kernel/chainparams.cpp`
 
@@ -330,24 +330,24 @@ Setelah sebuah blok terhubung atau reorg selesai, `Chainstate::RemoveInvalidAssi
 
 ```
 Siaran Transaksi
-       |
+       ↓
 CheckTransaction() [tx_check.cpp]
-  - Maks satu OP_RETURN POCX
-       |
+  ✓ Maks satu OP_RETURN POCX
+       ↓
 MemPoolAccept::PreChecks() [validation.cpp]
-  - Verifikasi kepemilikan plot
-  - Periksa status penugasan
-  - Periksa konflik mempool
-       |
-   Valid -> Terima ke Mempool
-   Tidak Valid -> Tolak (jangan propagasi)
-       |
+  ✓ Verifikasi kepemilikan plot
+  ✓ Periksa status penugasan
+  ✓ Periksa konflik mempool
+       ↓
+   Valid → Terima ke Mempool
+   Tidak Valid → Tolak (jangan propagasi)
+       ↓
 Penambangan Blok
-       |
+       ↓
 ConnectBlock() [validation.cpp]
-  - Validasi ulang semua pemeriksaan (pertahanan berlapis)
-  - Terapkan perubahan status
-  - Catat info undo
+  ✓ Validasi ulang semua pemeriksaan (pertahanan berlapis)
+  ✓ Terapkan perubahan status
+  ✓ Catat info undo
 ```
 
 ### Pertahanan Berlapis
@@ -364,24 +364,24 @@ Validasi blok tetap otoritatif untuk konsensus.
 ### Arsitektur Tiga Lapis
 
 ```
-+------------------------------------------+
-|   CCoinsViewCache (Cache Memori)         |  <- Perubahan penugasan dilacak di memori
-|   - Coins: cacheCoins                    |
-|   - Assignments: pendingAssignments      |
-|   - Pelacakan dirty: dirtyPlots          |
-|   - Penghapusan: deletedAssignments      |
-|   - Pelacakan memori: cachedAssignmentsUsage |
-+------------------------------------------+
-                    | Flush()
-+------------------------------------------+
-|   CCoinsViewDB (Lapisan Database)        |  <- Penulisan atomik tunggal
-|   - BatchWrite(): UTXO + Assignments     |
-+------------------------------------------+
-                    | WriteBatch()
-+------------------------------------------+
-|   LevelDB (Penyimpanan Disk)             |  <- Jaminan ACID
-|   - Transaksi atomik                     |
-+------------------------------------------+
+┌─────────────────────────────────────────┐
+│   CCoinsViewCache (Cache Memori)        │  ← Perubahan penugasan dilacak di memori
+│   - Coins: cacheCoins                   │
+│   - Assignments: pendingAssignments     │
+│   - Pelacakan dirty: dirtyPlots         │
+│   - Penghapusan: deletedAssignments     │
+│   - Pelacakan memori: cachedAssignmentsUsage │
+└─────────────────────────────────────────┘
+                    ↓ Flush()
+┌─────────────────────────────────────────┐
+│   CCoinsViewDB (Lapisan Database)       │  ← Penulisan atomik tunggal
+│   - BatchWrite(): UTXO + Assignments    │
+└─────────────────────────────────────────┘
+                    ↓ WriteBatch()
+┌─────────────────────────────────────────┐
+│   LevelDB (Penyimpanan Disk)            │  ← Jaminan ACID
+│   - Transaksi atomik                    │
+└─────────────────────────────────────────┘
 ```
 
 ### Proses Flush
@@ -550,7 +550,7 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Cache penugasan
-    mutable PendingAssignmentsMap pendingAssignments;      // plot -> baris penugasan yang tertunda
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → baris penugasan yang tertunda
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Lacak plot yang dimodifikasi
     mutable DeletedAssignmentsSet deletedAssignments;      // Tombstone: baris (plot, height, txid) yang dihapus saat flush
     mutable size_t cachedAssignmentsUsage{0};              // Pelacakan memori
@@ -702,12 +702,12 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Perintah RPC node (tanpa dompet)
-    │   ├── assignments.cpp        # RPC get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Perintah RPC dompet
     │   └── assignments_wallet.cpp # RPC create_assignment, revoke_assignment
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, target dasar genesis, jadwal kompresi
+        └── params.h               # PoCXCompressionBounds, base target genesis, jadwal kompresi
 ```
 
 > **Catatan:** Konstanta penundaan penugasan `nForgingAssignmentDelay` / `nForgingRevocationDelay` berada di `Consensus::Params` Bitcoin Core (`src/consensus/params.h`) dan diatur per-jaringan di `src/kernel/chainparams.cpp` — bukan di `pocx/consensus/params.h`.
@@ -752,15 +752,15 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 ### Pengujian yang Diimplementasikan
 
-- Parsing dan validasi OP_RETURN
-- Verifikasi kepemilikan
-- Pembuatan penugasan ConnectBlock
-- Pencabutan ConnectBlock
-- Penanganan reorg DisconnectBlock
-- Operasi baca/tulis database
-- Transisi status (UNASSIGNED -> ASSIGNING -> ASSIGNED -> REVOKING -> REVOKED)
-- Perintah RPC (get_assignment, create_assignment, revoke_assignment)
-- Pembuatan transaksi dompet
+✅ Parsing dan validasi OP_RETURN
+✅ Verifikasi kepemilikan
+✅ Pembuatan penugasan ConnectBlock
+✅ Pencabutan ConnectBlock
+✅ Penanganan reorg DisconnectBlock
+✅ Operasi baca/tulis database
+✅ Transisi status (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ Perintah RPC (get_assignment, create_assignment, revoke_assignment)
+✅ Pembuatan transaksi dompet
 
 ### Area Cakupan Pengujian
 
@@ -791,7 +791,7 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 ### Validasi Blok
 
-- Penugasan/pencabutan tidak valid -> blok ditolak (kegagalan konsensus)
+- Penugasan/pencabutan tidak valid → blok ditolak (kegagalan konsensus)
 - Output OP_RETURN secara otomatis dikecualikan dari set UTXO (perilaku Bitcoin standar)
 - Pemrosesan penugasan terjadi sebelum pembaruan UTXO di ConnectBlock
 
@@ -799,13 +799,13 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 Sistem penugasan forging PoCX sebagaimana diimplementasikan menyediakan:
 
-- **Kesederhanaan:** Transaksi Bitcoin standar, tanpa UTXO khusus
-- **Hemat Biaya:** Tidak ada persyaratan dust, hanya biaya transaksi
-- **Keamanan Reorg:** Data undo komprehensif memulihkan status yang benar
-- **Pembaruan Atomik:** Konsistensi database melalui batch LevelDB
-- **Riwayat Lengkap:** Jejak audit lengkap dari semua penugasan dari waktu ke waktu
-- **Arsitektur Bersih:** Modifikasi Bitcoin Core minimal, kode PoCX terisolasi
-- **Siap Produksi:** Sepenuhnya diimplementasikan, diuji, dan beroperasi
+✅ **Kesederhanaan:** Transaksi Bitcoin standar, tanpa UTXO khusus
+✅ **Hemat Biaya:** Tidak ada persyaratan dust, hanya biaya transaksi
+✅ **Keamanan Reorg:** Data undo komprehensif memulihkan status yang benar
+✅ **Pembaruan Atomik:** Konsistensi database melalui batch LevelDB
+✅ **Riwayat Lengkap:** Jejak audit lengkap dari semua penugasan dari waktu ke waktu
+✅ **Arsitektur Bersih:** Modifikasi Bitcoin Core minimal, kode PoCX terisolasi
+✅ **Siap Produksi:** Sepenuhnya diimplementasikan, diuji, dan beroperasi
 
 ### Kualitas Implementasi
 
@@ -816,14 +816,14 @@ Sistem penugasan forging PoCX sebagaimana diimplementasikan menyediakan:
 
 ### Keputusan Desain Utama yang Divalidasi
 
-1. Pendekatan hanya OP_RETURN (vs berbasis UTXO)
-2. Penyimpanan database terpisah (vs Coin extraData)
-3. Pelacakan riwayat penuh (vs hanya saat ini)
-4. Kepemilikan oleh tanda tangan (vs pengeluaran UTXO)
-5. Penundaan aktivasi (mencegah serangan reorg)
+1. ✅ Pendekatan hanya OP_RETURN (vs berbasis UTXO)
+2. ✅ Penyimpanan database terpisah (vs Coin extraData)
+3. ✅ Pelacakan riwayat penuh (vs hanya saat ini)
+4. ✅ Kepemilikan oleh tanda tangan (vs pengeluaran UTXO)
+5. ✅ Penundaan aktivasi (mencegah serangan reorg)
 
 Sistem berhasil mencapai semua tujuan arsitektur dengan implementasi yang bersih dan dapat dipelihara.
 
 ---
 
-[Sebelumnya: Konsensus dan Penambangan](3-consensus-and-mining.md) | [Daftar Isi](index.md) | [Berikutnya: Sinkronisasi Waktu](5-timing-security.md)
+[← Sebelumnya: Konsensus dan Penambangan](3-consensus-and-mining.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Sinkronisasi Waktu →](5-timing-security.md)

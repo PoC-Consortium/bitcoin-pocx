@@ -1,4 +1,4 @@
-[Vorige: Consensus en mining](3-consensus-and-mining.md) | [Inhoudsopgave](index.md) | [Volgende: Tijdsynchronisatie](5-timing-security.md)
+[← Vorige: Consensus en mining](3-consensus-and-mining.md) | [📘 Inhoudsopgave](index.md) | [Volgende: Tijdsynchronisatie →](5-timing-security.md)
 
 ---
 
@@ -6,11 +6,11 @@
 
 ## Samenvatting
 
-Dit document beschrijft het **geimplementeerde** PoCX forging-toewijzingssysteem met een alleen-OP_RETURN-architectuur. Het systeem stelt ploteigenaren in staat om forgingrechten te delegeren aan afzonderlijke adressen via on-chain transacties, met volledige reorg-veiligheid en atomische database-operaties.
+Dit document beschrijft het **geïmplementeerde** PoCX forging-toewijzingssysteem met een alleen-OP_RETURN-architectuur. Het systeem stelt ploteigenaren in staat om forgingrechten te delegeren aan afzonderlijke adressen via on-chain transacties, met volledige reorg-veiligheid en atomische database-operaties.
 
-**Status:** Volledig geimplementeerd en operationeel
+**Status:** ✅ Volledig geïmplementeerd en operationeel
 
-## Kernontwerp filosofie
+## Kernontwerpfilosofie
 
 **Kernprincipe:** Toewijzingen zijn machtigingen, geen activa
 
@@ -26,7 +26,7 @@ Dit document beschrijft het **geimplementeerde** PoCX forging-toewijzingssysteem
 
 ```
 Invoer:
-  Minstens een invoer moet een P2WPKH-uitvoer van het plotadres besteden,
+  Minstens één invoer moet een P2WPKH-uitvoer van het plotadres besteden,
   ondertekend met gewone SIGHASH_ALL (bewijst eigenaarschap + betaalt kosten).
   De wallet plaatst deze invoer als eerste; verdere invoer mag de kosten dekken.
 
@@ -45,7 +45,7 @@ Uitvoer:
 
 ```
 Invoer:
-  Minstens een invoer moet een P2WPKH-uitvoer van het plotadres besteden,
+  Minstens één invoer moet een P2WPKH-uitvoer van het plotadres besteden,
   ondertekend met gewone SIGHASH_ALL (bewijst eigenaarschap + betaalt kosten).
   De wallet plaatst deze invoer als eerste; verdere invoer mag de kosten dekken.
 
@@ -72,7 +72,7 @@ Uitvoer:
 - Standaard Bitcoin-transacties (geen protocolwijzigingen)
 - OP_RETURN-uitvoer zijn aantoonbaar onbestedbaar (nooit toegevoegd aan UTXO-set)
 - Ploteigenaarschap bewezen door een SIGHASH_ALL-handtekening op een willekeurige invoer die van het plotadres besteedt
-- Lage kosten (~200 bytes, doorgaans <0,0001 BTC transactiekosten)
+- Lage kosten (~200 bytes, doorgaans <0.0001 BTC transactiekosten)
 - Wallet selecteert automatisch grootste UTXO van plotadres om eigenaarschap te bewijzen
 
 ## Database-architectuur
@@ -84,10 +84,10 @@ Alle toewijzingsgegevens worden opgeslagen in dezelfde LevelDB-database als de U
 ```
 chainstate/ LevelDB:
 ├─ UTXO-set (Bitcoin Core standaard)
-│  └─ 'C'-voorvoegsel: COutPoint -> Coin
+│  └─ 'C'-voorvoegsel: COutPoint → Coin
 │
 └─ Toewijzingsstatus (PoCX-toevoegingen)
-   └─ 'A'-voorvoegsel: (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
+   └─ 'A'-voorvoegsel: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Volledige geschiedenis: alle toewijzingen per plot door de tijd
 ```
 
@@ -102,8 +102,8 @@ struct ForgingAssignment {
     std::array<uint8_t, 20> forgingAddress;   // Forgingrechtenhouder (20-byte P2WPKH-hash)
 
     // Toewijzingslevenscyclus
-    uint256 assignment_txid;                   // Transactie die toewijzing creeerde
-    int assignment_height;                     // Blokhoogte gecreeerd
+    uint256 assignment_txid;                   // Transactie die toewijzing creëerde
+    int assignment_height;                     // Blokhoogte gecreëerd
     int assignment_effective_height;           // Wanneer het actief wordt (hoogte + vertraging)
 
     // Intrekkingslevenscyclus
@@ -125,7 +125,7 @@ struct ForgingAssignment {
 ```cpp
 enum class ForgingState : uint8_t {
     UNASSIGNED = 0,  // Geen toewijzing bestaat
-    ASSIGNING = 1,   // Toewijzing gecreeerd, wachtend op activeringsvertraging
+    ASSIGNING = 1,   // Toewijzing gecreëerd, wachtend op activeringsvertraging
     ASSIGNED = 2,    // Toewijzing actief, forgen toegestaan
     REVOKING = 3,    // Ingetrokken, maar nog actief tijdens vertragingsperiode
     REVOKED = 4      // Volledig ingetrokken, niet langer actief
@@ -163,7 +163,7 @@ struct AssignmentHistoryKey {
 Toewijzings- en intrekkings-OP_RETURN's worden verwerkt tijdens blokverbinding in `validation.cpp`:
 
 ```cpp
-// Locatie: Na scriptvalidatie, voor UpdateCoins
+// Locatie: Na scriptvalidatie, vóór UpdateCoins
 #ifdef ENABLE_POCX
 for (const auto& tx : block.vtx) {
     for (const CTxOut& output : tx.vout) {
@@ -181,11 +181,11 @@ for (const auto& tx : block.vtx) {
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
 
-            // Maximaal een toewijzing per plot per blok
+            // Maximaal één toewijzing per plot per blok
             if (!plots_assigned_in_block.insert(plot_addr).second)
                 return state.Invalid("duplicate-assignment-in-block");
 
-            // Creeer nieuwe toewijzing
+            // Creëer nieuwe toewijzing
             int activation_height = height + consensus.nForgingAssignmentDelay;
             ForgingAssignment assignment(plot_addr, forge_addr, tx.GetHash(),
                                        height, activation_height);
@@ -208,7 +208,7 @@ for (const auto& tx : block.vtx) {
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
 
-            // Maximaal een intrekking per plot per blok, en geen voor een
+            // Maximaal één intrekking per plot per blok, en geen voor een
             // plot dat in hetzelfde blok is toegewezen
             if (!plots_revoked_in_block.insert(plot_addr).second)
                 return state.Invalid("duplicate-revocation-in-block");
@@ -243,7 +243,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Controleer dat minstens een invoer ondertekend is door ploteigenaar met gewone SIGHASH_ALL
+    // Controleer dat minstens één invoer ondertekend is door ploteigenaar met gewone SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -283,20 +283,20 @@ consensus.nForgingRevocationDelay = 720;   // Intrekkingsactiveringsvertraging (
 ```
 
 **Statusovergangen:**
-- Toewijzing: `UNASSIGNED -> ASSIGNING (vertraging) -> ASSIGNED`
-- Intrekking: `ASSIGNED -> REVOKING (vertraging) -> REVOKED`
+- Toewijzing: `UNASSIGNED → ASSIGNING (vertraging) → ASSIGNED`
+- Intrekking: `ASSIGNED → REVOKING (vertraging) → REVOKED`
 
 **Implementatie:** `src/consensus/params.h`, `src/kernel/chainparams.cpp`
 
 ## Mempool-validatie
 
-Toewijzings- en intrekkingstransacties worden gevalideerd bij mempool-acceptatie om ongeldige transacties af te wijzen voor netwerkpropagatie.
+Toewijzings- en intrekkingstransacties worden gevalideerd bij mempool-acceptatie om ongeldige transacties af te wijzen vóór netwerkpropagatie.
 
 ### Transactieniveau-controles (CheckTransaction)
 
 Uitgevoerd in `src/consensus/tx_check.cpp` zonder ketenstatus-toegang:
 
-1. **Maximum een POCX OP_RETURN:** Transactie mag niet meerdere POCX/XCOP-markeringen bevatten
+1. **Maximaal één POCX OP_RETURN:** Transactie mag niet meerdere POCX/XCOP-markeringen bevatten
 
 **Implementatie:** `src/consensus/tx_check.cpp`
 
@@ -330,24 +330,24 @@ Nadat een blok is verbonden of een reorg is voltooid, verwijdert `Chainstate::Re
 
 ```
 Transactie-uitzending
-       |
+       ↓
 CheckTransaction() [tx_check.cpp]
-  Controle max een POCX OP_RETURN
-       |
+  ✓ Max. één POCX OP_RETURN
+       ↓
 MemPoolAccept::PreChecks() [validation.cpp]
-  Verifieer ploteigenaarschap
-  Controleer toewijzingsstatus
-  Controleer mempool-conflicten
-       |
-   Geldig -> Accepteer in mempool
-   Ongeldig -> Weiger (niet propageren)
-       |
+  ✓ Verifieer ploteigenaarschap
+  ✓ Controleer toewijzingsstatus
+  ✓ Controleer mempool-conflicten
+       ↓
+   Geldig → Accepteer in mempool
+   Ongeldig → Weiger (niet propageren)
+       ↓
 Blokmining
-       |
+       ↓
 ConnectBlock() [validation.cpp]
-  Hervalideer alle controles (defense in depth)
-  Pas statuswijzigingen toe
-  Registreer undo-info
+  ✓ Hervalideer alle controles (defense in depth)
+  ✓ Pas statuswijzigingen toe
+  ✓ Registreer undo-info
 ```
 
 ### Defense in depth
@@ -364,24 +364,24 @@ Blokvalidatie blijft gezaghebbend voor consensus.
 ### Drie-lagen architectuur
 
 ```
-+------------------------------------------+
-|   CCoinsViewCache (Geheugencache)        |  <- Toewijzingswijzigingen bijgehouden in geheugen
-|   - Coins: cacheCoins                    |
-|   - Toewijzingen: pendingAssignments     |
-|   - Dirty-tracking: dirtyPlots           |
-|   - Verwijderingen: deletedAssignments   |
-|   - Geheugentracking: cachedAssignmentsUsage |
-+------------------------------------------+
-                    | Flush()
-+------------------------------------------+
-|   CCoinsViewDB (Databaselaag)            |  <- Enkele atomische schrijfactie
-|   - BatchWrite(): UTXO's + toewijzingen  |
-+------------------------------------------+
-                    | WriteBatch()
-+------------------------------------------+
-|   LevelDB (Schijfopslag)                 |  <- ACID-garanties
-|   - Atomische transactie                 |
-+------------------------------------------+
+┌──────────────────────────────────────────┐
+│   CCoinsViewCache (Geheugencache)        │  ← Toewijzingswijzigingen bijgehouden in geheugen
+│   - Coins: cacheCoins                    │
+│   - Toewijzingen: pendingAssignments     │
+│   - Dirty-tracking: dirtyPlots           │
+│   - Verwijderingen: deletedAssignments   │
+│   - Geheugentracking: cachedAssignmentsUsage │
+└──────────────────────────────────────────┘
+                    ↓ Flush()
+┌──────────────────────────────────────────┐
+│   CCoinsViewDB (Databaselaag)            │  ← Enkele atomische schrijfactie
+│   - BatchWrite(): UTXO's + toewijzingen  │
+└──────────────────────────────────────────┘
+                    ↓ WriteBatch()
+┌──────────────────────────────────────────┐
+│   LevelDB (Schijfopslag)                 │  ← ACID-garanties
+│   - Atomische transactie                 │
+└──────────────────────────────────────────┘
 ```
 
 ### Flush-proces
@@ -550,7 +550,7 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Toewijzingscaches
-    mutable PendingAssignmentsMap pendingAssignments;      // plot -> wachtende toewijzingsrijen
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → wachtende toewijzingsrijen
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Houd gewijzigde plots bij
     mutable DeletedAssignmentsSet deletedAssignments;      // Tombstones: rijen (plot, height, txid) die bij flush worden gewist
     mutable size_t cachedAssignmentsUsage{0};              // Geheugentracking
@@ -625,7 +625,7 @@ Retourneert de bevestigde toewijzingsstatus voor een plotadres, op de huidige ti
 bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
-Creert een toewijzingstransactie:
+Creëert een toewijzingstransactie:
 - Selecteert automatisch grootste UTXO van plotadres om eigenaarschap te bewijzen
 - Bouwt transactie met OP_RETURN + wisselgeld-uitvoer (wisselgeld wordt weggelaten als het dust zou zijn)
 - Ondertekent met sleutel van ploteigenaar
@@ -640,7 +640,7 @@ Retourneert `txid`, `hex`, `plot_address` en `forging_address`. De optionele `fe
 bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
-Creert een intrekkingstransactie:
+Creëert een intrekkingstransactie:
 - Selecteert automatisch grootste UTXO van plotadres om eigenaarschap te bewijzen
 - Bouwt transactie met OP_RETURN + wisselgeld-uitvoer (wisselgeld wordt weggelaten als het dust zou zijn)
 - Ondertekent met sleutel van ploteigenaar
@@ -661,7 +661,7 @@ Het wallet-transactiecreatieproces:
 ```cpp
 1. Parse en valideer adressen (moet P2WPKH bech32 zijn)
 2. Bouw de OP_RETURN-uitvoer
-3. Bepaal het kostenpercentage; alleen bevestigde coins worden gebruikt
+3. Bepaal het kostentarief; alleen bevestigde coins worden gebruikt
 4. Begin met de grootste UTXO van het plotadres (bewijst eigenaarschap)
 5. Voeg verdere plot-invoer toe, daarna andere wallet-invoer, tot de kosten gedekt zijn
 6. Voeg een wisselgeld-uitvoer toe, of laat het wisselgeld weg als het dust zou zijn
@@ -718,7 +718,7 @@ src/
 
 - **Huidige toewijzing ophalen:** O(n) - scan alle toewijzingen voor plotadres om meest recente te vinden
 - **Toewijzingsgeschiedenis ophalen:** O(n) - itereer alle toewijzingen voor plot
-- **Toewijzing creeren:** O(1) - enkele invoeg
+- **Toewijzing creëren:** O(1) - enkele invoeg
 - **Toewijzing intrekken:** O(1) - enkele update
 - **Reorg (per toewijzing):** O(1) - directe undo-gegevenstoepassing
 
@@ -734,7 +734,7 @@ Waarbij n = aantal toewijzingen voor een plot (doorgaans klein, < 10)
 
 - **Per toewijzing:** ~200 bytes op schijf (met LevelDB-overhead)
 - **10000 toewijzingen:** ~2 MB schijfruimte
-- **Verwaarloosbaar vergeleken met UTXO-set:** <0,001% van typische chainstate
+- **Verwaarloosbaar vergeleken met UTXO-set:** <0.001% van typische chainstate
 
 ## Huidige beperkingen en toekomstig werk
 
@@ -752,15 +752,15 @@ Waarbij n = aantal toewijzingen voor een plot (doorgaans klein, < 10)
 
 ### Geimplementeerde tests
 
-- OP_RETURN-parsing en validatie
-- Eigenaarschapsverificatie
-- ConnectBlock-toewijzingscreatie
-- ConnectBlock-intrekking
-- DisconnectBlock-reorg-afhandeling
-- Database lees/schrijfoperaties
-- Statusovergangen (UNASSIGNED -> ASSIGNING -> ASSIGNED -> REVOKING -> REVOKED)
-- RPC-opdrachten (get_assignment, create_assignment, revoke_assignment)
-- Wallet-transactiecreatie
+✅ OP_RETURN-parsing en validatie
+✅ Eigenaarschapsverificatie
+✅ ConnectBlock-toewijzingscreatie
+✅ ConnectBlock-intrekking
+✅ DisconnectBlock-reorg-afhandeling
+✅ Database lees/schrijfoperaties
+✅ Statusovergangen (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ RPC-opdrachten (get_assignment, create_assignment, revoke_assignment)
+✅ Wallet-transactiecreatie
 
 ### Testdekkingsgebieden
 
@@ -774,14 +774,14 @@ Waarbij n = aantal toewijzingen voor een plot (doorgaans klein, < 10)
 1. **Eigenaarschap:** Transactie moet ondertekend zijn door ploteigenaar (P2WPKH-invoer vanaf het plotadres, gewone SIGHASH_ALL)
 2. **Status:** Plot moet in UNASSIGNED of REVOKED status zijn
 3. **Formaat:** Geldige OP_RETURN met POCX-markering + 2x 20-byte adressen
-4. **Uniciteit:** Een actieve toewijzing per plot tegelijk, en maximaal een toewijzing per plot per blok
+4. **Uniciteit:** Eén actieve toewijzing per plot tegelijk, en maximaal één toewijzing per plot per blok
 
 ### Intrekkingsregels
 
 1. **Eigenaarschap:** Transactie moet ondertekend zijn door ploteigenaar (P2WPKH-invoer vanaf het plotadres, gewone SIGHASH_ALL)
 2. **Status:** Plot moet in ASSIGNED-status zijn (niet ASSIGNING, REVOKING of REVOKED)
 3. **Formaat:** Geldige OP_RETURN met XCOP-markering + 20-byte adres
-4. **Uniciteit:** Maximaal een intrekking per plot per blok, en geen voor een plot dat in hetzelfde blok is toegewezen
+4. **Uniciteit:** Maximaal één intrekking per plot per blok, en geen voor een plot dat in hetzelfde blok is toegewezen
 
 ### Activeringsregels
 
@@ -791,21 +791,21 @@ Waarbij n = aantal toewijzingen voor een plot (doorgaans klein, < 10)
 
 ### Blokvalidatie
 
-- Ongeldige toewijzing/intrekking -> blok afgewezen (consensusfout)
+- Ongeldige toewijzing/intrekking → blok afgewezen (consensusfout)
 - OP_RETURN-uitvoer automatisch uitgesloten van UTXO-set (standaard Bitcoin-gedrag)
-- Toewijzingsverwerking vindt plaats voor UTXO-updates in ConnectBlock
+- Toewijzingsverwerking vindt plaats vóór UTXO-updates in ConnectBlock
 
 ## Conclusie
 
-Het PoCX forging-toewijzingssysteem zoals geimplementeerd biedt:
+Het PoCX forging-toewijzingssysteem zoals geïmplementeerd biedt:
 
-- **Eenvoud:** Standaard Bitcoin-transacties, geen speciale UTXO's
-- **Kosteneffectief:** Geen dust-vereiste, alleen transactiekosten
-- **Reorg-veiligheid:** Uitgebreide undo-gegevens herstellen correcte status
-- **Atomische updates:** Databaseconsistentie via LevelDB-batches
-- **Volledige geschiedenis:** Complete audittrail van alle toewijzingen door de tijd
-- **Schone architectuur:** Minimale Bitcoin Core-wijzigingen, geisoleerde PoCX-code
-- **Productiegereed:** Volledig geimplementeerd, getest en operationeel
+✅ **Eenvoud:** Standaard Bitcoin-transacties, geen speciale UTXO's
+✅ **Kosteneffectief:** Geen dust-vereiste, alleen transactiekosten
+✅ **Reorg-veiligheid:** Uitgebreide undo-gegevens herstellen correcte status
+✅ **Atomische updates:** Databaseconsistentie via LevelDB-batches
+✅ **Volledige geschiedenis:** Complete audittrail van alle toewijzingen door de tijd
+✅ **Schone architectuur:** Minimale Bitcoin Core-wijzigingen, geïsoleerde PoCX-code
+✅ **Productiegereed:** Volledig geïmplementeerd, getest en operationeel
 
 ### Implementatiekwaliteit
 
@@ -816,14 +816,14 @@ Het PoCX forging-toewijzingssysteem zoals geimplementeerd biedt:
 
 ### Gevalideerde ontwerpbeslissingen
 
-1. Alleen-OP_RETURN-aanpak (vs. UTXO-gebaseerd)
-2. Afzonderlijke database-opslag (vs. Coin extraData)
-3. Volledige geschiedenisbijhouding (vs. alleen-huidige)
-4. Eigenaarschap door handtekening (vs. UTXO-besteding)
-5. Activeringsvertragingen (voorkomt reorg-aanvallen)
+1. ✅ Alleen-OP_RETURN-aanpak (vs. UTXO-gebaseerd)
+2. ✅ Afzonderlijke database-opslag (vs. Coin extraData)
+3. ✅ Volledige geschiedenisbijhouding (vs. alleen-huidige)
+4. ✅ Eigenaarschap door handtekening (vs. UTXO-besteding)
+5. ✅ Activeringsvertragingen (voorkomt reorg-aanvallen)
 
 Het systeem bereikt succesvol alle architectuurdoelen met een schone, onderhoudbare implementatie.
 
 ---
 
-[Vorige: Consensus en mining](3-consensus-and-mining.md) | [Inhoudsopgave](index.md) | [Volgende: Tijdsynchronisatie](5-timing-security.md)
+[← Vorige: Consensus en mining](3-consensus-and-mining.md) | [📘 Inhoudsopgave](index.md) | [Volgende: Tijdsynchronisatie →](5-timing-security.md)

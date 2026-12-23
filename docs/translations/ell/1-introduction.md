@@ -1,4 +1,4 @@
-[Πίνακας Περιεχομένων](index.md) | [Επόμενο: Μορφή Plot →](2-plot-format.md)
+[📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Μορφή Plot →](2-plot-format.md)
 
 ---
 
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Συμβατότητα Upstream**: Διατηρείται τακτικός συγχρονισμός με ενημερώσεις Bitcoin Core μέσω απομονωμένων σημείων ενσωμάτωσης.
 
-**Εγγενής Υλοποίηση C++**: Οι scalar κρυπτογραφικοί αλγόριθμοι (Shabal256, υπολογισμός scoop, συμπίεση) ενσωματώνονται απευθείας στο Bitcoin Core για επικύρωση συναίνεσης.
+**Εγγενής Υλοποίηση C++**: Κρυπτογραφικοί αλγόριθμοι βελτιστοποιημένοι με SIMD (Shabal256 με AVX2/SSE2, υπολογισμός scoop, συμπίεση) ενσωματώνονται απευθείας στο Bitcoin Core για επικύρωση συναίνεσης.
 
 ---
 
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Πρόβλημα**: Οι παραδοσιακοί χρόνοι block PoC ακολουθούν εκθετική κατανομή, οδηγώντας σε μεγάλα blocks όταν κανένας εξορύκτης δεν βρίσκει καλή λύση.
 
-**Λύση**: Μετασχηματισμός κατανομής από εκθετική σε Weibull (shape k=3) χρησιμοποιώντας κυβική ρίζα: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**Λύση**: Μετασχηματισμός κατανομής από εκθετική σε Weibull (shape k=3) χρησιμοποιώντας κυβική ρίζα: `Y = scale × (X^(1/3))` όπου `X = raw_quality / base_target`.
 
-**Αποτέλεσμα**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Αποτέλεσμα**: Τα εξαιρετικά γρήγορα blocks καθυστερούν και τα εξαιρετικά αργά blocks συντομεύουν, μειώνοντας τη διακύμανση και διατηρώντας τον μέσο χρόνο block στα 120 δευτερόλεπτα.
 
 **Λεπτομέρειες**: [Κεφάλαιο 3: Συναίνεση και Εξόρυξη](3-consensus-and-mining.md)
 
@@ -193,12 +193,12 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build (το -DBUILD_GUI=ON χρειάζεται για το bitcoin-qt)
+# Μεταγλώττιση (το -DBUILD_GUI=ON χρειάζεται για το bitcoin-qt)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Λεπτομέρειες**: Δείτε το `bitcoin/doc/build-*.md` για οδηγίες μεταγλώττισης ανά πλατφόρμα
 
 ### 2. Εκτέλεση Κόμβου
 
@@ -323,4 +323,4 @@ cmake --build build
 
 ---
 
-[Πίνακας Περιεχομένων](index.md) | [Επόμενο: Μορφή Plot →](2-plot-format.md)
+[📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Μορφή Plot →](2-plot-format.md)

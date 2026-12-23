@@ -80,7 +80,7 @@ XOR-transpose повезује сваки scoop са целим редом и ц
    - Пример: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 хексадецимална карактера)
-   - 32-бајтна seed вредност као мала хексадецимала
+   - 32-бајтна seed вредност као велика хексадецимала
    - **Ново у PoCX**: Случајни 32-бајтни seed у имену датотеке замењује узастопно нумерисање nonce-ова — спречава преклапање плотова
    - Пример: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ XOR-transpose повезује сваки scoop са целим редом и ц
 
 ### Примери имена датотека
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 

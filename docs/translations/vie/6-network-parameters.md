@@ -29,17 +29,17 @@ Tham chiếu đầy đủ cho cấu hình mạng Bitcoin-PoCX trên tất cả c
 **Lý do**:
 - Mỗi nonce đại diện cho 256 KiB (64 byte × 4096 scoop)
 - 1 TiB = 2^22 nonce (giả định dung lượng mạng ban đầu)
-- Chất lượng tối thiểu kỳ vọng cho n nonce khoảng 2^64 / n
+- Chất lượng tối thiểu kỳ vọng cho n nonce ≈ 2^64 / n
 - Với 1 TiB: E(chất lượng) = 2^64 / 2^22 = 2^42
 - Do đó: base_target = 2^42 / block_time
 
 **Giá trị Được tính**:
-- Mainnet/Testnet/Signet (120 giây): `36650387592`
-- Regtest (120 giây): Sử dụng chế độ hiệu chuẩn dung lượng thấp (base_power 2^58)
+- Mainnet/Testnet/Signet (120s): `36650387592`
+- Regtest (120s): Sử dụng chế độ hiệu chuẩn dung lượng thấp (base_power 2^58)
 
 ### Thông điệp Genesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Mỗi mạng có thông điệp genesis riêng. Xem `src/kernel/chainparams.cpp` để biết chi tiết.
 
 ---
 
@@ -132,8 +132,8 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Hiệu chuẩn Dung lượng Thấp**: `true` (sử dụng hiệu chuẩn 64-nonce ≈ 16 MiB thay vì 1 TiB)
 
 **Độ trễ Ủy quyền**:
-- **Kích hoạt**: `4` khối (~8 phút với khoảng cách 120 giây)
-- **Thu hồi**: `8` khối (~16 phút với khoảng cách 120 giây)
+- **Kích hoạt**: `4` khối (~8 phút với khoảng cách 120s)
+- **Thu hồi**: `8` khối (~16 phút với khoảng cách 120s)
 
 ### Tham số Signet
 
@@ -162,15 +162,15 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **MAX_FUTURE_BLOCK_TIME**: `15` giây
 - Đặc thù PoCX (Bitcoin sử dụng 2 giờ)
 - Lý do: Timing PoC yêu cầu xác thực gần thời gian thực
-- Khối hơn 15 giây trong tương lai bị từ chối
+- Khối đi trước hơn 15s trong tương lai bị từ chối
 
 **Cảnh báo Độ lệch Thời gian**: `10` giây
-- Người vận hành được cảnh báo khi đồng hồ node lệch >10 giây so với thời gian mạng
+- Người vận hành được cảnh báo khi đồng hồ node lệch >10s so với thời gian mạng
 - Không có enforcement, chỉ thông tin
 
 **Mục tiêu Thời gian Khối**:
 - Mainnet/Testnet/Signet: `120` giây
-- Regtest: `1` giây
+- Regtest: `120` giây
 
 **TIMESTAMP_WINDOW**: `15` giây (bằng MAX_FUTURE_BLOCK_TIME)
 
@@ -190,12 +190,12 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **nForgingAssignmentDelay** (độ trễ kích hoạt):
 - Mainnet: `30` khối (~1 giờ)
 - Testnet: `30` khối (~1 giờ)
-- Regtest: `4` khối (~8 phút với khoảng cách 120 giây)
+- Regtest: `4` khối (~8 phút với khoảng cách 120s)
 
 **nForgingRevocationDelay** (độ trễ thu hồi):
 - Mainnet: `720` khối (~24 giờ)
 - Testnet: `720` khối (~24 giờ)
-- Regtest: `8` khối (~16 phút với khoảng cách 120 giây)
+- Regtest: `8` khối (~16 phút với khoảng cách 120s)
 
 **Lý do**:
 - Độ trễ kích hoạt ngăn tái ủy quyền nhanh trong các cuộc đua khối
@@ -300,7 +300,7 @@ Các cấp độ mở rộng tăng theo **lịch trình mũ** dựa trên khoả
 ### Xác thực Plot
 
 **Quy tắc Xác thực**:
-- Bằng chứng gửi phải có cấp độ mở rộng >= tối thiểu
+- Bằng chứng gửi phải có cấp độ mở rộng ≥ tối thiểu
 - Bằng chứng với mở rộng > target: bị từ chối (`bad-pocx-compression`); phạm vi được chấp nhận là [tối thiểu, target]
 - Bằng chứng dưới tối thiểu: bị từ chối (PoW không đủ)
 
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # Chọn mạng
 #testnet=1
 #regtest=1
-
-# Server đào PoCX (yêu cầu cho thợ đào bên ngoài)
 
 # Cài đặt RPC
 server=1

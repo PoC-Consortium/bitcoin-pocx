@@ -3,7 +3,7 @@
 **Versione**: 1.0
 **Base Bitcoin Core**: v31.3
 **Stato**: Mainnet Attiva (dal 3 maggio 2026)
-**Ultimo aggiornamento**: 25-12-2025
+**Ultimo aggiornamento**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Guida utente per il wallet Qt di Bitcoin-PoCX: finestra di dialogo per l'assegna
 → Leggere tutti i capitoli in sequenza
 → Fare riferimenti incrociati ai file di implementazione indicati nel testo
 → Esaminare la struttura della directory `src/pocx/`
-→ Creare release con [GUIX](../bitcoin/contrib/guix/README.md)
+→ Creare release con [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -114,7 +114,7 @@ Guida utente per il wallet Qt di Bitcoin-PoCX: finestra di dialogo per l'assegna
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Configurare
 cmake -B build
 
 # Compilare
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Build di release
 
-Per binari di release riproducibili, utilizzare il sistema di build GUIX: Vedere [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Per binari di release riproducibili, utilizzare il sistema di build GUIX: Vedere [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -164,9 +164,9 @@ Per binari di release riproducibili, utilizzare il sistema di build GUIX: Vedere
 
 ## Stato del progetto
 
-**Funzionalità complete**: Tutte le regole di consenso, mining, assegnazioni e funzionalità del wallet sono implementate.
+**✅ Funzionalità complete**: Tutte le regole di consenso, mining, assegnazioni e funzionalità del wallet sono implementate.
 
-**Documentazione completa**: Tutti gli 8 capitoli sono completi e verificati rispetto al codice sorgente.
+**✅ Documentazione completa**: Tutti gli 8 capitoli sono completi e verificati rispetto al codice sorgente.
 
 **🚀 Mainnet Attiva**: La mainnet è attiva dal 3 maggio 2026.
 

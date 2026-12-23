@@ -21,15 +21,20 @@ Vollständige Referenz für Bitcoin-PoCX RPC-Befehle, einschließlich Mining-RPC
 
 ## Konfiguration
 
-### Mining RPCs
+### Mining-RPCs
 
 `get_mining_info` ist immer verfügbar, wenn mit `ENABLE_POCX=ON` kompiliert wurde; `submit_nonce` erfordert zusätzlich einen Build mit Wallet-Unterstützung (`ENABLE_WALLET`). Standard-RPC-Authentifizierung ist erforderlich. Mining-RPCs sind durch die Warteschlangenkapazität ratenbegrenzt.
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**Implementierung**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## PoCX Mining-RPCs
 
 ### get_mining_info
 
 **Kategorie**: mining
+
 **Benötigt Wallet**: Nein
 
 **Zweck**: Gibt aktuelle Mining-Parameter zurück, die externe Miner zum Scannen von Plotdateien und Berechnen von Deadlines benötigen.
@@ -86,22 +91,22 @@ bitcoin-cli get_mining_info
 
 **Zweck**: Übermittelt eine PoCX-Mining-Lösung. Validiert Beweis, reiht für Time-Bended Forging ein und erstellt automatisch Block zur geplanten Zeit.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (genau 40 Hex-Zeichen = 20 Bytes; eine Adresse wird nicht akzeptiert)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, optional) - Aufteilung der Pool-Auszahlung `[{"address": "...", "amount_sat": n}, ...]`; der Rest (nicht zugeteilte Belohnung plus alle Gebühren) geht an den effektiven Unterzeichner. Weggelassen = einzelne Ausgabe an den effektiven Unterzeichner
+**Parameter**:
+1. `block_hash` (string hex, erforderlich) - Hash des vorherigen Blocks
+2. `height` (numerisch, erforderlich) - Blockhöhe
+3. `generation_signature` (string hex, erforderlich) - Generierungssignatur (64 Zeichen)
+4. `base_target` (numerisch, erforderlich) - Basisziel für diesen Block
+5. `account_id` (string hex, erforderlich) - Konto-ID (genau 40 Hex-Zeichen = 20 Bytes; eine Adresse wird nicht akzeptiert)
+6. `seed` (string hex, erforderlich) - Plot-Seed (64 Hex-Zeichen = 32 Bytes)
+7. `nonce` (numerisch, erforderlich) - Mining-Nonce
+8. `compression` (numerisch, erforderlich) - Verwendete Kompressionsstufe (1-6)
+9. `raw_quality` (numerisch, erforderlich) - Rohqualität aus der Beweisvalidierung
+10. `coinbase_outputs` (Array, optional) - Aufteilung der Pool-Auszahlung `[{"address": "...", "amount_sat": n}, ...]`; der Rest (nicht zugeteilte Belohnung plus alle Gebühren) geht an den effektiven Unterzeichner. Weggelassen = einzelne Ausgabe an den effektiven Unterzeichner
 
 **Rückgabewerte** (Erfolg):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // Rohqualität aus der Beweisvalidierung
   "poc_time": 45            // Time-Bended Forge-Zeit in Sekunden
 }
 ```
@@ -113,10 +118,10 @@ Es gibt kein `accepted`-Feld. Bei Ablehnung gibt der RPC **kein** JSON-Objekt zu
    - Konto-ID: genau 40 Hex-Zeichen
    - Seed: genau 64 Hex-Zeichen
 2. **Kontextvalidierung**:
-   - Block hash must match current tip
+   - Block-Hash muss mit aktuellem Tip übereinstimmen
    - Höhe muss mit aktuellem Tip + 1 übereinstimmen
    - Generierungssignatur muss mit aktueller übereinstimmen
-   - Base target must match current
+   - Basisziel muss mit aktuellem übereinstimmen
 3. **Wallet-Verifikation**:
    - Effektiven Unterzeichner bestimmen (auf aktive Zuweisungen prüfen)
    - Verifizieren, dass Wallet privaten Schlüssel für effektiven Unterzeichner hat
@@ -132,7 +137,7 @@ Es gibt kein `accepted`-Feld. Bei Ablehnung gibt der RPC **kein** JSON-Objekt zu
 - `RPC_VERIFY_REJECTED`: Block-Hash stimmt nicht überein, Generierungssignatur stimmt nicht überein, Basisziel stimmt nicht überein oder Beweisvalidierung fehlgeschlagen
 - `RPC_INVALID_ADDRESS_OR_KEY`: Kein privater Schlüssel für effektiven Unterzeichner oder ungültige Adresse in `coinbase_outputs`
 - `RPC_TYPE_ERROR`: `amount_sat` außerhalb des gültigen Bereichs in `coinbase_outputs`
-- `RPC_WALLET_UNLOCK_NEEDED`: Wallet, die den Schlüssel des effektiven Unterzeichners hält, ist gesperrt (mit `walletpassphrase` entsperren)
+- `RPC_WALLET_UNLOCK_NEEDED`: Wallet, das den Schlüssel des effektiven Unterzeichners hält, ist gesperrt (mit `walletpassphrase` entsperren)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Übermittlungswarteschlange voll
 - `RPC_INTERNAL_ERROR`: PoCX-Scheduler konnte nicht initialisiert werden
 
@@ -175,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategorie**: mining
+
 **Benötigt Wallet**: Nein
 
 **Zweck**: Abfrage des Forging-Zuweisungsstatus für eine Plot-Adresse. Nur-Lesen, kein Wallet erforderlich.
@@ -268,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategorie**: wallet
+
 **Benötigt Wallet**: Ja (muss geladen und entsperrt sein)
 
 **Zweck**: Erstellt Forging-Zuweisungstransaktion zur Delegation von Forging-Rechten an eine andere Adresse (z.B. Mining-Pool).
@@ -275,7 +282,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Parameter**:
 1. `plot_address` (string, erforderlich) - Plotbesitzer-Adresse (muss privaten Schlüssel besitzen, P2WPKH bech32)
 2. `forging_address` (string, erforderlich) - Adresse für Forging-Rechte-Zuweisung (P2WPKH bech32)
-3. `fee_rate` (numerisch, optional) - Gebührenrate in BTCX/kvB (Standard: `0` → Standard-Mindestgebühren-Schätzung der Wallet; der 10×-minRelayFee-Standard gilt nur für den Qt-GUI-Dialog, nicht für diesen RPC)
+3. `fee_rate` (numerisch, optional) - Gebührenrate in BTCX/kvB (Standard: `0` → Standard-Mindestgebühren-Schätzung des Wallets; der 10×-minRelayFee-Standard gilt nur für den Qt-GUI-Dialog, nicht für diesen RPC)
 
 **Rückgabewerte**:
 ```json
@@ -301,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktivierung**:
 - Zuweisung wird ASSIGNING bei Bestätigung
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Wird ASSIGNED nach `nForgingAssignmentDelay` Blöcken
 - Verzögerung verhindert schnelle Neuzuweisung bei Chain-Forks
 
 **Fehlercodes**:
@@ -325,13 +332,14 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategorie**: wallet
+
 **Benötigt Wallet**: Ja (muss geladen und entsperrt sein)
 
 **Zweck**: Widerruft bestehende Forging-Zuweisung, gibt Forging-Rechte an Plotbesitzer zurück.
 
 **Parameter**:
 1. `plot_address` (string, erforderlich) - Plot-Adresse (muss privaten Schlüssel besitzen, P2WPKH bech32)
-2. `fee_rate` (numerisch, optional) - Gebührenrate in BTCX/kvB (Standard: `0` → Standard-Mindestgebühren-Schätzung der Wallet; der 10×-minRelayFee-Standard gilt nur für den Qt-GUI-Dialog, nicht für diesen RPC)
+2. `fee_rate` (numerisch, optional) - Gebührenrate in BTCX/kvB (Standard: `0` → Standard-Mindestgebühren-Schätzung des Wallets; der 10×-minRelayFee-Standard gilt nur für den Qt-GUI-Dialog, nicht für diesen RPC)
 
 **Rückgabewerte**:
 ```json
@@ -387,7 +395,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ### getdifficulty
 
 **PoCX-Modifikationen**:
-- **Berechnung**: `referenz_base_target / aktuelles_base_target`
+- **Berechnung**: `reference_base_target / current_base_target`
 - **Referenz**: 1 TiB Netzwerkkapazität (base_target = 36650387592)
 - **Interpretation**: Geschätzte Netzwerkspeicherkapazität in TiB
   - Beispiel: `1.0` = ~1 TiB
@@ -412,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numerisch) - PoCX-Schwierigkeits-Basisziel
 - `generation_signature` (string hex) - Generierungssignatur
 - `pocx_proof` (Objekt):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (string) - Plot-Konto als bech32-Adresse
   - `seed` (string hex) - Plot-Seed (32 Bytes)
   - `nonce` (numerisch) - Mining-Nonce
   - `compression` (numerisch) - Verwendete Skalierungsstufe
@@ -497,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numerisch) - Für Pool-Mining
 
 **PoCX entfernte Felder**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Entfernt (ersetzt durch `base_target`)
 - `noncerange` - Entfernt (PoW-spezifisch)
 - `bits` - Entfernt (PoW-spezifisch)
 
@@ -528,10 +536,10 @@ Die folgenden PoW-spezifischen RPCs sind im PoCX-Modus **deaktiviert**:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Als versteckte Befehle verfügbar (`generatetoaddress`, `generatetodescriptor`, `generateblock` funktionieren in Regtest zum Testen; `generate` ist ein Stub, der immer `RPC_METHOD_NOT_FOUND` zurückgibt, wie in Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Hinweis**: Im Regtest-PoCX-Modus suchen diese Befehle spontan (on-the-fly) nach gültigen PoCX-Beweisen
+- **Produktion**: Externen Plotter + Miner + `submit_nonce` verwenden
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementierung**: `src/rpc/mining.cpp`
 
 ---
 
@@ -544,7 +552,7 @@ Die folgenden PoW-spezifischen RPCs sind im PoCX-Modus **deaktiviert**:
 import requests
 import time
 
-RPC_URL = "http://benutzer:passwort@localhost:8332"
+RPC_URL = "http://user:pass@localhost:8332"
 
 def rpc_call(method, params=[]):
     payload = {
@@ -564,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Plotdateien scannen (externe Implementierung)
@@ -583,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Lösung akzeptiert! Qualität: {result['raw_quality']}, "
-              f"Forge-Zeit: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Abgelehnt: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Auf nächsten Block warten
     time.sleep(10)  # Abfrage-Intervall
@@ -679,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Kein privater Schlüssel für effektiven Unterzeichner verfügbar"
+  "message": "No private key available for effective signer"
 }
 ```
 **Lösung**: Schlüssel für Plot- oder Forging-Adresse importieren

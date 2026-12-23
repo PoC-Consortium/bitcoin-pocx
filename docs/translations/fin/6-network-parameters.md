@@ -1,4 +1,4 @@
-[← Edellinen: Aikasynkronointi](5-timing-security.md) | [Sisällysluettelo](index.md) | [Seuraava: RPC-viite →](7-rpc-reference.md)
+[← Edellinen: Aikasynkronointi](5-timing-security.md) | [📘 Sisällysluettelo](index.md) | [Seuraava: RPC-viite →](7-rpc-reference.md)
 
 ---
 
@@ -27,7 +27,7 @@ Täydellinen viite Bitcoin-PoCX-verkon konfiguraatiolle kaikille verkkotyypeille
 **Kaava**: `genesis_base_target = 2^42 / block_time_seconds`
 
 **Perustelu**:
-- Jokainen nonce edustaa 256 KiB:tä (64 tavua × 4096 scooopia)
+- Jokainen nonce edustaa 256 KiB:tä (64 tavua × 4096 scoopia)
 - 1 TiB = 2^22 noncea (oletettu verkon aloituskapasiteetti)
 - Odotettu vähimmäislaatu n noncelle ≈ 2^64 / n
 - 1 TiB:lle: E(quality) = 2^64 / 2^22 = 2^42
@@ -39,7 +39,7 @@ Täydellinen viite Bitcoin-PoCX-verkon konfiguraatiolle kaikille verkkotyypeille
 
 ### Genesis-viesti
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Jokaisella verkolla on oma genesis-viestinsä. Katso lisätiedot tiedostosta `src/kernel/chainparams.cpp`.
 
 ---
 
@@ -231,11 +231,11 @@ Puolittuminen 3:  1.25000000 BTC  (lohkot 3150000 - 4199999)
 
 **Maksun kohde**:
 - **Ei delegointia**: Coinbase maksaa plotin osoitteelle (proof.account_id)
-- **Delegoinnilla**: Coinbase maksaa forging-osoitteelle (tehokas allekirjoittaja)
+- **Delegoinnilla**: Coinbase maksaa forging-osoitteelle (tehollinen allekirjoittaja)
 
 **Tulostemuoto**: Oletuksena P2WPKH
-- Oletus: yksi P2WPKH-tuloste (bech32 SegWit v0) tehokkaalle allekirjoittajalle
-- Valinnainen `coinbase_outputs`-jako (katso `submit_nonce`): luetellut tulosteet maksetaan ensin, loppuosa menee tehokkaalle allekirjoittajalle
+- Oletus: yksi P2WPKH-tuloste (bech32 SegWit v0) teholliselle allekirjoittajalle
+- Valinnainen `coinbase_outputs`-jako (katso `submit_nonce`): luetellut tulosteet maksetaan ensin, loppuosa menee teholliselle allekirjoittajalle
 - Ei konsensuksen valvoma: lohkon validointi ei tarkista coinbasen kohdetta
 
 **Delegoinnin ratkaisu**:
@@ -262,11 +262,11 @@ struct PoCXCompressionBounds {
 };
 ```
 
-**Suhde**: `tavoite = minimi + 1` (aina yksi taso minimin yläpuolella)
+**Suhde**: `target = min + 1` (aina yksi taso minimin yläpuolella)
 
 ### Skaalauksen kasvatusaikataulu
 
-Skaalaustasot kasvavat **eksponentiaalisella aikataululla** puolittumisvälejen perusteella:
+Skaalaustasot kasvavat **eksponentiaalisella aikataululla** puolittumisvälien perusteella:
 
 | Aikajakso | Lohkon korkeus | Puolittumisia | Minimi | Tavoite |
 |-------------|--------------|----------|-----|--------|
@@ -277,7 +277,7 @@ Skaalaustasot kasvavat **eksponentiaalisella aikataululla** puolittumisvälejen 
 | Vuodet 60-124 | 15750000 - 32549999 | 15-30 | X5 | X6 |
 | Vuodet 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**Avainkorkedet** (vuodet → puolittumisia → lohkoja):
+**Avainkorkeudet** (vuodet → puolittumisia → lohkoja):
 - Vuosi 4: Puolittuminen 1 lohkossa 1050000
 - Vuosi 12: Puolittuminen 3 lohkossa 3150000
 - Vuosi 28: Puolittuminen 7 lohkossa 7350000
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX-louhintapalvelin (vaaditaan ulkoisille louhijoille)
-
 # RPC-asetukset
 server=1
-rpcuser=käyttäjänimesi
-rpcpassword=salasanasi
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -448,4 +446,4 @@ Liittyvät luvut:
 
 ---
 
-[← Edellinen: Aikasynkronointi](5-timing-security.md) | [Sisällysluettelo](index.md) | [Seuraava: RPC-viite →](7-rpc-reference.md)
+[← Edellinen: Aikasynkronointi](5-timing-security.md) | [📘 Sisällysluettelo](index.md) | [Seuraava: RPC-viite →](7-rpc-reference.md)

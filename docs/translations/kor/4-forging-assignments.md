@@ -1,4 +1,4 @@
-[<- 이전: 합의 및 채굴](3-consensus-and-mining.md) | [목차](index.md) | [다음: 시간 동기화 ->](5-timing-security.md)
+[← 이전: 합의 및 채굴](3-consensus-and-mining.md) | [📘 목차](index.md) | [다음: 시간 동기화 →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 이 문서는 OP_RETURN 전용 아키텍처를 사용하여 **구현된** PoCX 포징 할당 시스템을 설명합니다. 이 시스템을 통해 플롯 소유자는 온체인 트랜잭션을 통해 별도의 주소에 포징 권한을 위임할 수 있으며, 완전한 재구성 안전성과 원자적 데이터베이스 작업을 제공합니다.
 
-**상태:** 완전히 구현되어 운영 중
+**상태:** ✅ 완전히 구현되어 운영 중
 
 ## 핵심 설계 철학
 
@@ -84,10 +84,10 @@
 ```
 chainstate/ LevelDB:
 ├─ UTXO 세트 (Bitcoin Core 표준)
-│  └─ 'C' 접두사: COutPoint -> Coin
+│  └─ 'C' 접두사: COutPoint → Coin
 │
 └─ 할당 상태 (PoCX 추가)
-   └─ 'A' 접두사: (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
+   └─ 'A' 접두사: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ 전체 이력: 시간에 따른 플롯당 모든 할당
 ```
 
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // P2WPKH 증인 프로그램이 플롯 주소와 일치하는지 확인
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -283,8 +283,8 @@ consensus.nForgingRevocationDelay = 720;   // 취소 활성화 지연 (~1일)
 ```
 
 **상태 전환:**
-- 할당: `UNASSIGNED -> ASSIGNING (지연) -> ASSIGNED`
-- 취소: `ASSIGNED -> REVOKING (지연) -> REVOKED`
+- 할당: `UNASSIGNED → ASSIGNING (지연) → ASSIGNED`
+- 취소: `ASSIGNED → REVOKING (지연) → REVOKED`
 
 **구현:** `src/consensus/params.h`, `src/kernel/chainparams.cpp`
 
@@ -332,22 +332,22 @@ consensus.nForgingRevocationDelay = 720;   // 취소 활성화 지연 (~1일)
 트랜잭션 브로드캐스트
        ↓
 CheckTransaction() [tx_check.cpp]
-  최대 하나의 POCX OP_RETURN
+  ✓ 최대 하나의 POCX OP_RETURN
        ↓
 MemPoolAccept::PreChecks() [validation.cpp]
-  플롯 소유권 검증
-  할당 상태 확인
-  멤풀 충돌 확인
+  ✓ 플롯 소유권 검증
+  ✓ 할당 상태 확인
+  ✓ 멤풀 충돌 확인
        ↓
-   유효 -> 멤풀에 수락
-   무효 -> 거부 (전파하지 않음)
+   유효 → 멤풀에 수락
+   무효 → 거부 (전파하지 않음)
        ↓
 블록 채굴
        ↓
 ConnectBlock() [validation.cpp]
-  모든 검사 재검증 (심층 방어)
-  상태 변경 적용
-  실행 취소 정보 기록
+  ✓ 모든 검사 재검증 (심층 방어)
+  ✓ 상태 변경 적용
+  ✓ 실행 취소 정보 기록
 ```
 
 ### 심층 방어
@@ -365,7 +365,7 @@ ConnectBlock() [validation.cpp]
 
 ```
 ┌─────────────────────────────────────────┐
-│   CCoinsViewCache (메모리 캐시)          │  <- 할당 변경이 메모리에서 추적됨
+│   CCoinsViewCache (메모리 캐시)          │  ← 할당 변경이 메모리에서 추적됨
 │   - Coins: cacheCoins                   │
 │   - Assignments: pendingAssignments     │
 │   - 더티 추적: dirtyPlots               │
@@ -374,12 +374,12 @@ ConnectBlock() [validation.cpp]
 └─────────────────────────────────────────┘
                     ↓ Flush()
 ┌─────────────────────────────────────────┐
-│   CCoinsViewDB (데이터베이스 레이어)     │  <- 단일 원자적 쓰기
+│   CCoinsViewDB (데이터베이스 레이어)     │  ← 단일 원자적 쓰기
 │   - BatchWrite(): UTXOs + Assignments   │
 └─────────────────────────────────────────┘
                     ↓ WriteBatch()
 ┌─────────────────────────────────────────┐
-│   LevelDB (디스크 저장)                  │  <- ACID 보장
+│   LevelDB (디스크 저장)                  │  ← ACID 보장
 │   - 원자적 트랜잭션                      │
 └─────────────────────────────────────────┘
 ```
@@ -550,7 +550,7 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // 할당 캐시
-    mutable PendingAssignmentsMap pendingAssignments;      // 플롯 -> 대기 중인 할당 행
+    mutable PendingAssignmentsMap pendingAssignments;      // 플롯 → 대기 중인 할당 행
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // 수정된 플롯 추적
     mutable DeletedAssignmentsSet deletedAssignments;      // 툼스톤: 플러시 시 삭제할 행 (plot, height, txid)
     mutable size_t cachedAssignmentsUsage{0};              // 메모리 추적
@@ -679,11 +679,11 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 ```
 src/
-├── coins.h                        # ForgingAssignment 구조, CCoinsViewCache 메서드 [710줄]
-├── coins.cpp                      # 캐시 관리, 배치 쓰기 [603줄]
+├── coins.h                        # ForgingAssignment 구조, CCoinsViewCache 메서드
+├── coins.cpp                      # 캐시 관리, 배치 쓰기
 │
-├── txdb.h                         # CCoinsViewDB 할당 메서드 [90줄]
-├── txdb.cpp                       # 데이터베이스 읽기/쓰기 [349줄]
+├── txdb.h                         # CCoinsViewDB 할당 메서드
+├── txdb.cpp                       # 데이터베이스 읽기/쓰기
 │
 ├── undo.h                         # 재구성을 위한 ForgingUndo 구조
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN 형식, 파싱, 검증
-    │   ├── opcodes.cpp            # [259줄] 마커 정의, OP_RETURN 작업, 소유권 확인
+    │   ├── opcodes.cpp            #마커 정의, OP_RETURN 작업, 소유권 확인
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState 헬퍼
     │   ├── assignment_state.cpp   # 할당 상태 조회 함수
     │   ├── replay.h               # 할당 효과의 재구성/리플레이
@@ -752,15 +752,15 @@ src/
 
 ### 구현된 테스트
 
-- OP_RETURN 파싱 및 검증
-- 소유권 검증
-- ConnectBlock 할당 생성
-- ConnectBlock 취소
-- DisconnectBlock 재구성 처리
-- 데이터베이스 읽기/쓰기 작업
-- 상태 전환 (UNASSIGNED -> ASSIGNING -> ASSIGNED -> REVOKING -> REVOKED)
-- RPC 명령 (get_assignment, create_assignment, revoke_assignment)
-- 지갑 트랜잭션 생성
+✅ OP_RETURN 파싱 및 검증
+✅ 소유권 검증
+✅ ConnectBlock 할당 생성
+✅ ConnectBlock 취소
+✅ DisconnectBlock 재구성 처리
+✅ 데이터베이스 읽기/쓰기 작업
+✅ 상태 전환 (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ RPC 명령 (get_assignment, create_assignment, revoke_assignment)
+✅ 지갑 트랜잭션 생성
 
 ### 테스트 커버리지 영역
 
@@ -791,7 +791,7 @@ src/
 
 ### 블록 검증
 
-- 유효하지 않은 할당/취소 -> 블록 거부 (합의 실패)
+- 유효하지 않은 할당/취소 → 블록 거부 (합의 실패)
 - OP_RETURN 출력이 UTXO 세트에서 자동 제외됨 (표준 Bitcoin 동작)
 - 할당 처리가 ConnectBlock의 UTXO 업데이트 전에 발생
 
@@ -799,13 +799,13 @@ src/
 
 구현된 PoCX 포징 할당 시스템은 다음을 제공합니다:
 
-- **단순성:** 표준 Bitcoin 트랜잭션, 특수 UTXO 없음
-- **비용 효율성:** 더스트 요구사항 없음, 트랜잭션 수수료만
-- **재구성 안전성:** 포괄적인 실행 취소 데이터가 올바른 상태 복원
-- **원자적 업데이트:** LevelDB 배치를 통한 데이터베이스 일관성
-- **전체 이력:** 시간에 따른 모든 할당의 완전한 감사 추적
-- **깔끔한 아키텍처:** 최소한의 Bitcoin Core 수정, 격리된 PoCX 코드
-- **프로덕션 준비:** 완전히 구현되고, 테스트되고, 운영 중
+✅ **단순성:** 표준 Bitcoin 트랜잭션, 특수 UTXO 없음
+✅ **비용 효율성:** 더스트 요구사항 없음, 트랜잭션 수수료만
+✅ **재구성 안전성:** 포괄적인 실행 취소 데이터가 올바른 상태 복원
+✅ **원자적 업데이트:** LevelDB 배치를 통한 데이터베이스 일관성
+✅ **전체 이력:** 시간에 따른 모든 할당의 완전한 감사 추적
+✅ **깔끔한 아키텍처:** 최소한의 Bitcoin Core 수정, 격리된 PoCX 코드
+✅ **프로덕션 준비:** 완전히 구현되고, 테스트되고, 운영 중
 
 ### 구현 품질
 
@@ -816,14 +816,14 @@ src/
 
 ### 검증된 핵심 설계 결정
 
-1. OP_RETURN 전용 접근 방식 (UTXO 기반 대비)
-2. 별도 데이터베이스 저장 (Coin extraData 대비)
-3. 전체 이력 추적 (현재만 대비)
-4. 서명에 의한 소유권 (UTXO 지출 대비)
-5. 활성화 지연 (재구성 공격 방지)
+1. ✅ OP_RETURN 전용 접근 방식 (UTXO 기반 대비)
+2. ✅ 별도 데이터베이스 저장 (Coin extraData 대비)
+3. ✅ 전체 이력 추적 (현재만 대비)
+4. ✅ 서명에 의한 소유권 (UTXO 지출 대비)
+5. ✅ 활성화 지연 (재구성 공격 방지)
 
 이 시스템은 깔끔하고 유지 관리 가능한 구현으로 모든 아키텍처 목표를 성공적으로 달성합니다.
 
 ---
 
-[<- 이전: 합의 및 채굴](3-consensus-and-mining.md) | [목차](index.md) | [다음: 시간 동기화 ->](5-timing-security.md)
+[← 이전: 합의 및 채굴](3-consensus-and-mining.md) | [📘 목차](index.md) | [다음: 시간 동기화 →](5-timing-security.md)

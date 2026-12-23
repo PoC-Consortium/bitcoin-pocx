@@ -3,7 +3,7 @@
 **الإصدار**: 1.0
 **إصدار Bitcoin Core الأساسي**: v31.3
 **الحالة**: الشبكة الرئيسية نشطة (منذ 3 مايو 2026)
-**آخر تحديث**: 2025-12-25
+**آخر تحديث**: 2026-06-08
 
 ---
 
@@ -91,7 +91,7 @@
 → اقرأ جميع الفصول بالتسلسل
 → ارجع إلى ملفات التنفيذ المذكورة في جميع أنحاء الوثائق
 → افحص هيكل مجلد `src/pocx/`
-→ قم ببناء الإصدارات باستخدام [GUIX](../bitcoin/contrib/guix/README.md)
+→ قم ببناء الإصدارات باستخدام [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -116,7 +116,7 @@
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# التهيئة
 cmake -B build
 
 # البناء
@@ -134,9 +134,9 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 **التبعيات**: تبعيات بناء Bitcoin Core القياسية. راجع [توثيق بناء Bitcoin Core](https://github.com/bitcoin/bitcoin/tree/master/doc#building) للمتطلبات الخاصة بكل منصة.
 
-### بنية الإصدار
+### بناءات الإصدار
 
-للحصول على ثنائيات إصدار قابلة للتكرار، استخدم نظام بناء GUIX: راجع [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+للحصول على ثنائيات إصدار قابلة للتكرار، استخدم نظام بناء GUIX: راجع [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

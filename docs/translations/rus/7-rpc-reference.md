@@ -1,4 +1,4 @@
-[<- Назад: Сетевые параметры](6-network-parameters.md) | [Содержание](index.md) | [Далее: Руководство по кошельку ->](8-wallet-guide.md)
+[← Назад: Сетевые параметры](6-network-parameters.md) | [📘 Содержание](index.md) | [Далее: Руководство по кошельку →](8-wallet-guide.md)
 
 ---
 
@@ -34,6 +34,7 @@
 ### get_mining_info
 
 **Категория**: mining
+
 **Требует кошелёк**: Нет
 
 **Цель**: Возвращает текущие параметры майнинга, необходимые внешним майнерам для сканирования файлов графиков и вычисления дедлайнов.
@@ -90,22 +91,22 @@ bitcoin-cli get_mining_info
 
 **Цель**: Отправить решение майнинга PoCX. Валидирует доказательство, ставит в очередь для искривлённого по времени форджинга и автоматически создаёт блок в запланированное время.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (ровно 40 hex символов = 20 байт; адрес не принимается)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Параметры**:
+1. `block_hash` (строка hex, обязательно) — Хеш предыдущего блока
+2. `height` (числовое, обязательно) — Высота блока
+3. `generation_signature` (строка hex, обязательно) — Сигнатура генерации (64 символа)
+4. `base_target` (числовое, обязательно) — Базовая цель для этого блока
+5. `account_id` (строка hex, обязательно) — ID аккаунта (ровно 40 hex символов = 20 байт; адрес не принимается)
+6. `seed` (строка hex, обязательно) — Seed графика (64 hex символа = 32 байта)
+7. `nonce` (числовое, обязательно) — Нонс майнинга
+8. `compression` (числовое, обязательно) — Использованный уровень сжатия (1-6)
+9. `raw_quality` (числовое, обязательно) — Сырое качество из валидации доказательства
 10. `coinbase_outputs` (массив, опционально) — Разделение выплаты пула `[{"address": "...", "amount_sat": n}, ...]`; остаток (нераспределённая награда плюс все комиссии) получает эффективный подписант. Если опущен — один выход эффективному подписанту
 
 **Возвращаемые значения** (успех):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // сырое качество из валидации доказательства
   "poc_time": 45            // искривлённое время форджинга в секундах
 }
 ```
@@ -117,8 +118,10 @@ bitcoin-cli get_mining_info
    - Account ID: ровно 40 hex символов
    - Seed: ровно 64 hex символа
 2. **Валидация контекста**:
+   - Хеш блока должен совпадать с текущей вершиной
    - Высота должна совпадать с текущей вершиной + 1
    - Сигнатура генерации должна совпадать с текущей
+   - Базовая цель должна совпадать с текущей
 3. **Проверка кошелька**:
    - Определение эффективного подписанта (проверка активных делегирований)
    - Проверка наличия в кошельке приватного ключа для эффективного подписанта
@@ -177,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Категория**: mining
+
 **Требует кошелёк**: Нет
 
 **Цель**: Запрос статуса делегирования форджинга для адреса графика. Только чтение, кошелёк не требуется.
@@ -270,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Категория**: wallet
+
 **Требует кошелёк**: Да (должен быть загружен и разблокирован)
 
 **Цель**: Создание транзакции делегирования форджинга для передачи прав форджинга другому адресу (например, пулу майнинга).
@@ -277,7 +282,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Параметры**:
 1. `plot_address` (строка, обязательно) — Адрес владельца графика (должен владеть приватным ключом, P2WPKH bech32)
 2. `forging_address` (строка, обязательно) — Адрес для делегирования прав форджинга (P2WPKH bech32)
-3. `fee_rate` (числовое, опционально) — Ставка комиссии в BTCX/kvB (по умолчанию: `0` → стандартная оценка минимальной комиссии кошелька; значение по умолчанию 10x minRelayFee применяется только в диалоге Qt GUI, а не в этом RPC)
+3. `fee_rate` (числовое, опционально) — Ставка комиссии в BTCX/kvB (по умолчанию: `0` → стандартная оценка минимальной комиссии кошелька; значение по умолчанию 10× minRelayFee применяется только в диалоге Qt GUI, а не в этом RPC)
 
 **Возвращаемые значения**:
 ```json
@@ -303,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Активация**:
 - Делегирование становится ASSIGNING при подтверждении
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Становится ASSIGNED после `nForgingAssignmentDelay` блоков
 - Задержка предотвращает быстрое переназначение при форках цепочки
 
 **Коды ошибок**:
@@ -327,13 +332,14 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Категория**: wallet
+
 **Требует кошелёк**: Да (должен быть загружен и разблокирован)
 
 **Цель**: Отзыв существующего делегирования форджинга, возврат прав форджинга владельцу графика.
 
 **Параметры**:
 1. `plot_address` (строка, обязательно) — Адрес графика (должен владеть приватным ключом, P2WPKH bech32)
-2. `fee_rate` (числовое, опционально) — Ставка комиссии в BTCX/kvB (по умолчанию: `0` → стандартная оценка минимальной комиссии кошелька; значение по умолчанию 10x minRelayFee применяется только в диалоге Qt GUI, а не в этом RPC)
+2. `fee_rate` (числовое, опционально) — Ставка комиссии в BTCX/kvB (по умолчанию: `0` → стандартная оценка минимальной комиссии кошелька; значение по умолчанию 10× minRelayFee применяется только в диалоге Qt GUI, а не в этом RPC)
 
 **Возвращаемые значения**:
 ```json
@@ -414,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (числовое) — Базовая цель сложности PoCX
 - `generation_signature` (строка hex) — Сигнатура генерации
 - `pocx_proof` (объект):
-  - `account_id` (строка hex) — ID аккаунта графика (20 байт)
+  - `account_id` (строка) — Аккаунт графика в виде адреса bech32
   - `seed` (строка hex) — Seed графика (32 байта)
   - `nonce` (числовое) — Нонс майнинга
   - `compression` (числовое) — Использованный уровень масштабирования
@@ -499,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (числовое) — Для пул-майнинга
 
 **Удалённые поля PoCX**:
-- `target` — Удалено (специфично для PoW)
+- `target` — Удалено (заменено на `base_target`)
 - `noncerange` — Удалено (специфично для PoW)
 - `bits` — Удалено (специфично для PoW)
 
@@ -530,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Статус**: Доступны как скрытые команды (`generatetoaddress`, `generatetodescriptor`, `generateblock` работают в regtest для тестирования; `generate` — заглушка, всегда возвращающая `RPC_METHOD_NOT_FOUND`, как в Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Примечание**: В режиме PoCX в regtest эти команды ищут валидные доказательства PoCX на лету
+- **Продакшен**: Используйте внешний плоттер + майнер + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Реализация**: `src/rpc/mining.cpp`
 
 ---
 
@@ -566,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Сканировать файлы графиков (внешняя реализация)
@@ -585,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Решение принято! Качество: {result['raw_quality']}, "
-              f"Время форджинга: {result['poc_time']}с")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Отклонено: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Ждать следующего блока
     time.sleep(10)  # Интервал опроса
@@ -719,4 +725,4 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ---
 
-[<- Назад: Сетевые параметры](6-network-parameters.md) | [Содержание](index.md) | [Далее: Руководство по кошельку ->](8-wallet-guide.md)
+[← Назад: Сетевые параметры](6-network-parameters.md) | [📘 Содержание](index.md) | [Далее: Руководство по кошельку →](8-wallet-guide.md)

@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **التوافق مع المصدر الأصلي**: يتم الحفاظ على المزامنة المنتظمة مع تحديثات Bitcoin Core من خلال نقاط تكامل معزولة.
 
-**تنفيذ C++ أصلي**: خوارزميات التشفير القياسية (Shabal256، حساب scoop، الضغط) مدمجة مباشرة في Bitcoin Core للتحقق من الإجماع.
+**تنفيذ C++ أصلي**: خوارزميات تشفير محسّنة لـ SIMD (Shabal256 مع AVX2/SSE2، حساب scoop، الضغط) مدمجة مباشرة في Bitcoin Core للتحقق من الإجماع.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **هيكل الكتلة**: حقول خاصة بـ PoCX تحل محل nonce PoW وبتات الصعوبة
   - توقيع التوليد (إنتروبيا التعدين الحتمية)
   - الهدف الأساسي (معكوس الصعوبة)
-  - إثبات PoCX (معرف الحساب، البذرة، nonce)
+  - إثبات PoCX (معرف الحساب، البذرة، nonce، الضغط، الجودة)
   - توقيع الكتلة (يثبت ملكية الرسم)
 
 - **التحقق**: خط أنابيب تحقق من 5 مراحل من فحص الرأس حتى اتصال الكتلة
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **المشكلة**: أوقات كتل PoC التقليدية تتبع توزيعاً أسياً، مما يؤدي إلى كتل طويلة عندما لا يجد أي مُعدّن حلاً جيداً.
 
-**الحل**: تحويل التوزيع من أسي إلى Weibull (shape k=3) باستخدام الجذر التكعيبي: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**الحل**: تحويل التوزيع من أسي إلى Weibull (shape k=3) باستخدام الجذر التكعيبي: `Y = scale × (X^(1/3))` حيث `X = raw_quality / base_target`.
 
-**التأثير**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**التأثير**: تُؤخَّر الكتل السريعة جداً وتُقصَّر الكتل البطيئة جداً، مما يقلل التباين مع الحفاظ على متوسط وقت الكتلة عند 120 ثانية.
 
 **التفاصيل**: [الفصل الثالث: الإجماع والتعدين](3-consensus-and-mining.md)
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**التفاصيل**: راجع `bitcoin/doc/build-*.md` لتعليمات البناء الخاصة بكل منصة
 
 ### 2. تشغيل العقدة
 

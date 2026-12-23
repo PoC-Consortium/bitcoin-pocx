@@ -1,4 +1,4 @@
-[← Προηγούμενο: Χρονικός Συγχρονισμός](5-timing-security.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Αναφορά RPC →](7-rpc-reference.md)
+[← Προηγούμενο: Χρονικός Συγχρονισμός](5-timing-security.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Αναφορά RPC →](7-rpc-reference.md)
 
 ---
 
@@ -39,7 +39,7 @@
 
 ### Μήνυμα Genesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Κάθε δίκτυο έχει το δικό του μήνυμα genesis. Δείτε το `src/kernel/chainparams.cpp` για λεπτομέρειες.
 
 ---
 
@@ -407,8 +407,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# Διακομιστής εξόρυξης PoCX (απαιτείται για εξωτερικούς εξορύκτες)
-
 # Ρυθμίσεις RPC
 server=1
 rpcuser=yourusername
@@ -448,4 +446,4 @@ maxconnections=125
 
 ---
 
-[← Προηγούμενο: Χρονικός Συγχρονισμός](5-timing-security.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Αναφορά RPC →](7-rpc-reference.md)
+[← Προηγούμενο: Χρονικός Συγχρονισμός](5-timing-security.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Αναφορά RPC →](7-rpc-reference.md)

@@ -3,7 +3,7 @@
 **Version**: 1.0
 **Bitcoin Core-bas**: v31.3
 **Status**: Mainnet live (sedan 3 maj 2026)
-**Senast uppdaterad**: 2025-12-25
+**Senast uppdaterad**: 2026-06-08
 
 ---
 
@@ -75,25 +75,25 @@ Användarguide för Bitcoin-PoCX Qt-plånboken: dialogruta för forging assignme
 ## Snabbnavigering
 
 ### För nodoperatörer
--> Börja med [Kapitel 1: Introduktion](1-introduction.md)
--> Granska sedan [Kapitel 6: Nätverksparametrar](6-network-parameters.md)
--> Konfigurera mining med [Kapitel 8: Plånboksguide](8-wallet-guide.md)
+→ Börja med [Kapitel 1: Introduktion](1-introduction.md)
+→ Granska sedan [Kapitel 6: Nätverksparametrar](6-network-parameters.md)
+→ Konfigurera mining med [Kapitel 8: Plånboksguide](8-wallet-guide.md)
 
 ### För miners
--> Förstå [Kapitel 2: Plotformat](2-plot-format.md)
--> Lär dig processen i [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md)
--> Integrera med [Kapitel 7: RPC-referens](7-rpc-reference.md)
+→ Förstå [Kapitel 2: Plotformat](2-plot-format.md)
+→ Lär dig processen i [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md)
+→ Integrera med [Kapitel 7: RPC-referens](7-rpc-reference.md)
 
 ### För pooloperatörer
--> Granska [Kapitel 4: Forging Assignments](4-forging-assignments.md)
--> Studera [Kapitel 7: RPC-referens](7-rpc-reference.md)
--> Implementera med assignment-RPC:er och submit_nonce
+→ Granska [Kapitel 4: Forging Assignments](4-forging-assignments.md)
+→ Studera [Kapitel 7: RPC-referens](7-rpc-reference.md)
+→ Implementera med assignment-RPC:er och submit_nonce
 
 ### För utvecklare
--> Läs alla kapitel i ordning
--> Korshänvisa implementationsfiler som nämns genomgående
--> Undersök katalogstrukturen `src/pocx/`
--> Bygg releaser med [GUIX](../bitcoin/contrib/guix/README.md)
+→ Läs alla kapitel i ordning
+→ Korshänvisa implementationsfiler som nämns genomgående
+→ Undersök katalogstrukturen `src/pocx/`
+→ Bygg releaser med [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -118,7 +118,7 @@ Användarguide för Bitcoin-PoCX Qt-plånboken: dialogruta för forging assignme
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfigurera
 cmake -B build
 
 # Bygg
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Releasebyggen
 
-För reproducerbara releasebinärer, använd GUIX-byggsystemet: Se [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+För reproducerbara releasebinärer, använd GUIX-byggsystemet: Se [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -168,9 +168,9 @@ För reproducerbara releasebinärer, använd GUIX-byggsystemet: Se [bitcoin/cont
 
 ## Projektstatus
 
-**Funktionskomplett**: Alla konsensusregler, mining, tilldelningar och plånboksfunktioner är implementerade.
+**✅ Funktionskomplett**: Alla konsensusregler, mining, tilldelningar och plånboksfunktioner är implementerade.
 
-**Dokumentation komplett**: Alla 8 kapitel är kompletta och verifierade mot kodbasen.
+**✅ Dokumentation komplett**: Alla 8 kapitel är kompletta och verifierade mot kodbasen.
 
 **🚀 Mainnet live**: Mainnet har varit live sedan 3 maj 2026.
 
@@ -194,4 +194,4 @@ Attribution för PoCX core framework dokumenteras i [Kapitel 2: Plotformat](2-pl
 
 ---
 
-**Börja läsa**: [Kapitel 1: Introduktion och översikt ->](1-introduction.md)
+**Börja läsa**: [Kapitel 1: Introduktion och översikt →](1-introduction.md)

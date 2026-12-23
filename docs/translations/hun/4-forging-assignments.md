@@ -32,7 +32,7 @@ Bemenetek:
 
 Kimenetek:
   [0]: OP_RETURN (POCX jelölő + plot cím + kovácsolási cím)
-       Formátum: OP_RETURN <0x2c> "POCX" <plot_cím_20> <kovácsolási_cím_20>
+       Formátum: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Méret: 46 bájt összesen (1 bájt OP_RETURN + 1 bájt hossz + 44 bájt adat)
        Érték: 0 BTC (elkölthetetlen, nem adódik az UTXO halmazhoz)
 
@@ -51,7 +51,7 @@ Bemenetek:
 
 Kimenetek:
   [0]: OP_RETURN (XCOP jelölő + plot cím)
-       Formátum: OP_RETURN <0x18> "XCOP" <plot_cím_20>
+       Formátum: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Méret: 26 bájt összesen (1 bájt OP_RETURN + 1 bájt hossz + 24 bájt adat)
        Érték: 0 BTC (elkölthetetlen, nem adódik az UTXO halmazhoz)
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' előtag: COutPoint → Coin
 │
 └─ Megbízás Állapot (PoCX kiegészítések)
-   └─ 'A' előtag: (plot_cím, megbízás_magasság, megbízás_txid) → ForgingAssignment
+   └─ 'A' előtag: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Teljes előzmény: minden megbízás plotonként időben
 ```
 
@@ -785,8 +785,8 @@ Ahol n = megbízások száma plotonként (jellemzően kicsi, < 10)
 
 ### Aktiválási Szabályok
 
-- **Megbízás aktiválás:** `megbízás_magasság + nForgingAssignmentDelay`
-- **Visszavonás aktiválás:** `visszavonás_magasság + nForgingRevocationDelay`
+- **Megbízás aktiválás:** `assignment_height + nForgingAssignmentDelay`
+- **Visszavonás aktiválás:** `revocation_height + nForgingRevocationDelay`
 - **Késleltetések:** Hálózatonként konfigurálható (mainnet/testnet: 30 blokk ≈ 1 óra megbízásokhoz, 720 blokk ≈ 1 nap visszavonásokhoz; regtest: 4 és 8)
 
 ### Blokk Validáció

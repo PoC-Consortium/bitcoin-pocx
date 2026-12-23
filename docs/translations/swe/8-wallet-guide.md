@@ -1,4 +1,4 @@
-[<- Föregående: RPC-referens](7-rpc-reference.md) | [Innehållsförteckning](index.md)
+[← Föregående: RPC-referens](7-rpc-reference.md) | [📘 Innehållsförteckning](index.md)
 
 ---
 
@@ -28,7 +28,7 @@ Fullständig guide till Bitcoin-PoCX Qt-plånboken och forging assignment-hanter
 Bitcoin-PoCX Qt-plånboken (`bitcoin-qt`) tillhandahåller:
 - Standard Bitcoin Core-plånboksfunktionalitet (skicka, ta emot, transaktionshantering)
 - **Forging Assignment Manager**: GUI för att skapa/återkalla plottilldelningar
-- **Miningserverläge**: ``-flagga aktiverar miningrelaterade funktioner
+- **Miningfunktioner**: Mining-RPC:er och forging assignments är alltid tillgängliga vid kompilering med `ENABLE_POCX=ON`
 - **Transaktionshistorik**: Visning av tilldelnings- och återkallelsetransaktioner
 
 ### Starta plånboken
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qt-plånboken (`bitcoin-qt`) tillhandahåller:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**Med RPC** (för externa miners):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Bitcoin-PoCX Qt-plånboken (`bitcoin-qt`) tillhandahåller:
 ### Miningkrav
 
 **För miningoperationer**:
-- ``-flagga krävs
 - Plånbok med P2WPKH-adresser och privata nycklar
 - Extern plotter (`pocx_plotter`) för plotgenerering
 - Extern miner (`pocx_miner`) för mining
@@ -75,7 +74,7 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI-inställningar**: Settings -> Options… -> Display -> Unit to show amounts in (macOS: Preferences)
+**GUI-inställningar**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,7 +82,7 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 
 ### Åtkomst till dialogen
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**Verktygsfältsflik**: Miningikon i huvudverktygsfältet (synlig vid kompilering med `ENABLE_POCX=ON`)
 **Fönsterstorlek**: 600×450 pixlar
 
 ### Dialoglägen
@@ -104,10 +103,10 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 - Plotadress har bekräftade UTXO:er
 
 **Steg**:
-1. Välj läget "Skapa tilldelning"
+1. Välj läget "Create Assignment" (skapa tilldelning)
 2. Välj plotadress från rullgardinsmeny eller ange manuellt
 3. Ange forgingsadress (pool eller delegat)
-4. Klicka "Skicka tilldelning" (knapp aktiveras när indata är giltig)
+4. Klicka "Send Assignment" (skicka tilldelning; knappen aktiveras när indata är giltig)
 5. Transaktion sänds omedelbart
 6. Tilldelning aktiv efter `nForgingAssignmentDelay` block:
    - Mainnet/Testnet: 30 block (~1 timme)
@@ -117,7 +116,7 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 
 **Transaktionsstruktur**:
 - Input: UTXO från plotadress (bevisar ägarskap)
-- OP_RETURN-utdata: `POCX`-markör + plot_address + forging_address (46-byte skript, 44-byte datanyttolast)
+- OP_RETURN-utdata (46-byte skript, 44-byte datanyttolast): `POCX`-markör + plot_address + forging_address
 - Växelutdata: Returneras till plånbok
 
 #### Läge 2: Återkalla tilldelning
@@ -130,9 +129,9 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 - Plotadress har bekräftade UTXO:er
 
 **Steg**:
-1. Välj läget "Återkalla tilldelning"
+1. Välj läget "Revoke Assignment" (återkalla tilldelning)
 2. Välj plotadress
-3. Klicka "Skicka återkallelse"
+3. Klicka "Send Revocation" (skicka återkallelse)
 4. Transaktion sänds omedelbart
 5. Återkallelse effektiv efter `nForgingRevocationDelay` block:
    - Mainnet/Testnet: 720 block (~24 timmar)
@@ -145,7 +144,7 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 
 **Transaktionsstruktur**:
 - Input: UTXO från plotadress (bevisar ägarskap)
-- OP_RETURN-utdata: `XCOP`-markör + plot_address (26-byte skript, 24-byte datanyttolast)
+- OP_RETURN-utdata (26-byte skript, 24-byte datanyttolast): `XCOP`-markör + plot_address
 - Växelutdata: Returneras till plånbok
 
 #### Läge 3: Kontrollera tilldelningsstatus
@@ -155,59 +154,59 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 **Krav**: Laddad plånbok (skrivskyddad, inga privata nycklar eller upplåsning behövs). Utan plånbok, använd `bitcoin-cli get_assignment`.
 
 **Steg**:
-1. Välj läget "Kontrollera tilldelningsstatus"
+1. Välj läget "Check Assignment Status" (kontrollera tilldelningsstatus)
 2. Ange plotadress
-3. Klicka "Kontrollera status"
+3. Klicka "Check Status" (kontrollera status)
 4. Statusrutan visar aktuellt tillstånd med detaljer
 
 **Statusindikatorer** (färgkodade):
 
 **Grå - UNASSIGNED (Otilldelad)**
 ```
-UNASSIGNED - Ingen tilldelning existerar
+UNASSIGNED - No assignment exists
 ```
 
 **Orange - ASSIGNING (Tilldelas)**
 ```
-ASSIGNING - Tilldelning väntar på aktivering
-Forgingsadress: pocx1qforger...
-Skapad vid höjd: 12000
-Aktiveras vid höjd: 12030 (5 block kvar)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Grön - ASSIGNED (Tilldelad)**
 ```
-ASSIGNED - Aktiv tilldelning
-Forgingsadress: pocx1qforger...
-Skapad vid höjd: 12000
-Aktiverad vid höjd: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Rödorange - REVOKING (Återkallar)**
 ```
-REVOKING - Återkallelse väntar
-Forgingsadress: pocx1qforger... (fortfarande aktiv)
-Tilldelning skapad: 12000, aktiverad: 12030
-Återkallad vid höjd: 12300
-Återkallelse träder i kraft vid: 13020 (50 block kvar)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Röd - REVOKED (Återkallad)**
 ```
-REVOKED - Tilldelning återkallad
-Tidigare tilldelad till: pocx1qforger...
-Tilldelning skapad: 12000, aktiverad: 12030
-Återkallad vid höjd: 12300
-Återkallelse effektiv: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
 
 ## Transaktionshistorik
 
-### Visning av tilldelningsstransaktioner
+### Visning av tilldelningstransaktioner
 
-**Typ**: "Tilldelning"
+**Typ**: "Assignment" (tilldelning)
 **Ikon**: Miningikon (samma som minade block)
 
 **Adresskolumn**: Plotadress (adress vars forgingsrättigheter tilldelas)
@@ -224,7 +223,7 @@ Tilldelning skapad: 12000, aktiverad: 12030
 
 ### Visning av återkallelsetransaktioner
 
-**Typ**: "Återkallelse"
+**Typ**: "Revocation" (återkallelse)
 **Ikon**: Miningikon
 
 **Adresskolumn**: Plotadress
@@ -241,23 +240,23 @@ Tilldelning skapad: 12000, aktiverad: 12030
 ### Transaktionsfiltrering
 
 **Tillgängliga filter**:
-- "Alla" (standard, inkluderar tilldelningar/återkallelser)
+- "All" (alla; standard, inkluderar tilldelningar/återkallelser)
 - Datumintervall
 - Minsta belopp
 - Sök efter adress
 - Sök efter transaktions-ID
 - Sök efter etikett (om adress etiketterad)
 
-**Notera**: Tilldelnings-/återkallelsetransaktioner visas för närvarande under "Alla"-filter. Dedikerat typfilter inte ännu implementerat.
+**Notera**: Tilldelnings-/återkallelsetransaktioner visas för närvarande under filtret "All". Dedikerat typfilter inte ännu implementerat.
 
 ### Transaktionssortering
 
-**Sorteringsordning** (efter typ):
-- Genererad (typ 0)
-- Mottagen (typ 1-3)
-- Tilldelning (typ 4)
-- Återkallelse (typ 5)
-- Skickad (typ 6+)
+**Sorteringsordning** (efter UI-sorteringsnyckel):
+- Skickad (SendToAddress, SendToOther)
+- Mottagen (RecvWithAddress, RecvFromOther)
+- Tilldelning (PoCXAssignment)
+- Återkallelse (PoCXRevocation)
+- Övrigt / Genererad
 
 ---
 
@@ -282,8 +281,8 @@ Tilldelning skapad: 12000, aktiverad: 12030
 **Plotadress-ComboBox**:
 - Fylls automatiskt med plånbokens mottagningsadresser
 - Filtrerar bort icke-P2WPKH-adresser
-- Visar format: "Etikett (adress)" om etiketterad, annars bara adress
-- Första objektet: "-- Ange anpassad adress --" för manuell inmatning
+- Visar format: "Label (address)" (etikett och adress) om etiketterad, annars bara adress
+- Första objektet: "-- Enter custom address --" (ange anpassad adress) för manuell inmatning
 
 **Manuell inmatning**:
 - Validerar format vid inmatning
@@ -294,11 +293,11 @@ Tilldelning skapad: 12000, aktiverad: 12030
 
 **Dialogfel**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "Ogiltigt adressformat"
-- "Inga coins tillgängliga på plotadressen. Kan inte bevisa ägarskap."
-- "Kan inte skapa transaktioner med watch-only-plånbok"
-- "Plånbok inte tillgänglig"
+- En ogiltig forgingsadress inaktiverar Send-knappen utan något meddelande
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (från RPC)
 
 ---
@@ -328,9 +327,10 @@ server=1
 
 1. **Generera plotfiler**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <antal>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
+2. **Starta nod** med RPC aktiverat:
    ```bash
    bitcoin-qt -server
    ```
@@ -342,7 +342,7 @@ server=1
 
 4. **Starta mining**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /sökväg/till/plottar
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Övervaka**:
@@ -359,8 +359,8 @@ server=1
    - Öppna Forging Assignment-dialog
    - Välj plotadress
    - Ange poolens forgingsadress
-   - Klicka "Skicka tilldelning"
-   - Vänta på aktiveringsfördröjning (30 blocks mainnet/testnet))
+   - Klicka "Send Assignment"
+   - Vänta på aktiveringsfördröjning (30 block mainnet/testnet)
 
 3. **Konfigurera miner**:
    - Peka på **pool**-endpoint (inte lokal nod)
@@ -386,7 +386,7 @@ server=1
 **Belöningsschema**:
 - Initial: 10 BTCX per block
 - Halvering: Var 1050000:e block (~4 år)
-- Schema: 10 -> 5 -> 2.5 -> 1.25 -> ...
+- Schema: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -401,12 +401,12 @@ server=1
 - Importera den privata nyckeln via RPC:n `importdescriptors` (t.ex. en `wpkh(<WIF>)`-deskriptor)
 - Eller använd en annan plotadress som plånboken äger
 
-#### "Tilldelning existerar redan för denna plot"
+#### "Cannot create assignment: plot is in ... state"
 
-**Orsak**: Plot redan tilldelad till annan adress
+**Orsak**: Ploten är inte i UNASSIGNED- eller REVOKED-status
 **Lösning**:
 1. Återkalla befintlig tilldelning
-2. Vänta på återkallelsefördröjning (720 blocks mainnet/testnet))
+2. Vänta på återkallelsefördröjning (720 block mainnet/testnet, 8 block regtest)
 3. Skapa ny tilldelning
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -423,14 +423,14 @@ server=1
 - Öka avgiftsgradsparameter
 - Vänta på mempoolrensning
 
-#### "ASSIGNING - Tilldelning väntar på aktivering"
+#### "ASSIGNING - Assignment pending activation"
 
 **Orsak**: Aktiveringsfördröjning har inte löpt ut ännu
 **Lösning**:
 - Kontrollera status: block kvar till aktivering
 - Vänta på att fördröjningsperiod slutförs
 
-#### "Inga coins tillgängliga på plotadressen"
+#### "No coins available at the plot address"
 
 **Orsak**: Plotadress har inga bekräftade UTXO:er
 **Lösning**:
@@ -475,7 +475,7 @@ server=1
 
 **Nyckelhantering**:
 - Lagra plotadressens privata nycklar säkert
-- Tilldelningsstransaktioner bevisar ägarskap via signatur
+- Tilldelningstransaktioner bevisar ägarskap via signatur
 - Endast plotägare kan skapa/återkalla tilldelningar
 
 **Säkerhetskopiering**:
@@ -509,12 +509,12 @@ server=1
 
 ### Tilldelningsfördröjningar
 
-**Aktiveringsfördröjning** (30 blocks mainnet/testnet)):
+**Aktiveringsfördröjning** (30 block mainnet/testnet):
 - Förhindrar snabb omtilldelning under kedjeforks
 - Tillåter nätverk att nå konsensus
 - Kan inte förbigås
 
-**Återkallelsefördröjning** (720 blocks mainnet/testnet)):
+**Återkallelsefördröjning** (720 block mainnet/testnet):
 - Ger stabilitet för miningpooler
 - Förhindrar tilldelnings-"griefing"-attacker
 - Forgingsadress förblir aktiv under fördröjning
@@ -523,12 +523,12 @@ server=1
 
 **Aktivera kryptering**:
 ```bash
-bitcoin-cli encryptwallet "ditt_lösenord"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Lås upp för transaktioner**:
 ```bash
-bitcoin-cli walletpassphrase "ditt_lösenord" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Bästa praxis**:
@@ -559,4 +559,4 @@ Relaterade kapitel:
 
 ---
 
-[<- Föregående: RPC-referens](7-rpc-reference.md) | [Innehållsförteckning](index.md)
+[← Föregående: RPC-referens](7-rpc-reference.md) | [📘 Innehållsförteckning](index.md)

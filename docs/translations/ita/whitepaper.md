@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Consenso a efficienza energetica per Bitcoin Core
 
-**Versione**: 2.0 Bozza
-**Data**: Dicembre 2025
+**Versione**: 2.1
+**Data**: Dicembre 2026
 **Organizzazione**: Proof of Capacity Consortium
 
 ---
@@ -213,7 +213,7 @@ La generation signature fornisce l'imprevedibilità richiesta per il mining Proo
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Dove `account_id` è l'account del plot registrato nella prova del blocco precedente: l'HASH160 da 20 byte della chiave pubblica del proprietario del plot, indipendente da qualsiasi assegnazione di forging. Questo produce una sequenza di valori di entropia crittograficamente forti e dipendenti dal miner. Poiché la account ID di un miner è sconosciuta fino alla pubblicazione del blocco precedente, nessun partecipante può prevedere le future selezioni di scoop. Questo previene la pre-computazione selettiva o il plotting strategico e assicura che ogni blocco introduca lavoro di mining genuinamente fresco.
+Dove `account_id` è l'account del plot registrato nella prova del blocco precedente: l'HASH160 da 20 byte della chiave pubblica del proprietario del plot, indipendente da qualsiasi assegnazione di forging. Questo produce una sequenza di valori di entropia crittograficamente forti e dipendenti dal miner. Poiché l'account ID di un miner è sconosciuto fino alla pubblicazione del blocco precedente, nessun partecipante può prevedere le future selezioni di scoop. Questo previene la pre-computazione selettiva o il plotting strategico e assicura che ogni blocco introduca lavoro di mining genuinamente fresco.
 
 ### 4.3 Processo di forging
 
@@ -231,11 +231,11 @@ Il Proof of Capacity produce deadline distribuite esponenzialmente. Dopo un brev
 
 Il Time Bending rimodella la distribuzione applicando una trasformazione a radice cubica:
 
-`deadline_piegata = scala × (quality / base_target)^(1/3)`
+`deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Il fattore di scala preserva il tempo di blocco atteso (120 secondi) riducendo drasticamente la varianza. Le deadline brevi vengono espanse, migliorando la propagazione dei blocchi e la sicurezza della rete. Le deadline lunghe vengono compresse, impedendo agli outlier di ritardare la catena.
+Dove `scale = block_time / (block_time^(1/3) × Γ(4/3))` e `Γ(4/3) ≈ 0.893`. La normalizzazione tramite la funzione Gamma assicura che il tempo di blocco atteso (120 secondi) sia preservato, riducendo al contempo drasticamente la varianza. Le deadline brevi vengono espanse, migliorando la propagazione dei blocchi e la sicurezza della rete. Le deadline lunghe vengono compresse, impedendo agli outlier di ritardare la catena.
 
-![Distribuzioni dei tempi di blocco](blocktime_distributions.svg)
+![Distribuzioni dei tempi di blocco](../../blocktime_distributions.svg)
 
 Il Time Bending mantiene il contenuto informativo della prova sottostante. Non modifica la competitività tra i miner; riallocca solo il tempo di attesa per produrre intervalli di blocco più fluidi e prevedibili. L'implementazione usa aritmetica a virgola fissa (formato Q42) e interi a 256 bit per assicurare risultati deterministici su tutte le piattaforme.
 
@@ -243,7 +243,7 @@ Il Time Bending mantiene il contenuto informativo della prova sottostante. Non m
 
 PoCX regola la produzione dei blocchi usando il base target, una misura inversa della difficoltà. Il tempo di blocco atteso è proporzionale al rapporto `quality / base_target`, quindi aumentare il base target accelera la creazione dei blocchi mentre diminuirlo rallenta la catena.
 
-Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
+La difficoltà viene regolata ad ogni blocco usando una finestra mobile di 24 blocchi. Il timespan effettivo è calcolato come correzione ibrida: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensando l'effetto del Time Bending sui tempi di blocco osservati. Questa regolazione frequente è necessaria perché la capacità di storage può essere aggiunta o rimossa rapidamente, a differenza dell'hashpower di Bitcoin, che cambia più lentamente.
 
 La regolazione segue due vincoli guida: **Gradualità**, il timespan misurato è limitato tra la metà e il doppio del suo target, e le modifiche per blocco sono limitate (±20% massimo) per evitare oscillazioni o manipolazioni; **Rafforzamento**, il base target non può superare il suo valore genesis, impedendo alla rete di abbassare mai la difficoltà sotto le assunzioni di sicurezza originali.
 
@@ -483,6 +483,28 @@ Spacemesh. *Documentazione del protocollo Spacemesh.* 2021.
 PoC Consortium. *Framework PoCX.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Integrazione Bitcoin-PoCX.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Cronologia delle modifiche
+
+### Versione 2.1 (dicembre 2026)
+
+**Vincolo allentato: destinazione del coinbase.** La versione 2.0 affermava che un blocco valido deve pagare il proprio coinbase all'indirizzo del firmatario effettivo. Questo vincolo è stato allentato e non è più una regola di consenso. Il firmatario effettivo deve comunque firmare il blocco, ma può decidere dove va la ricompensa: per impostazione predefinita il nodo che forgia paga un singolo output al firmatario effettivo, e un pool può specificare una ripartizione dei pagamenti il cui resto va al firmatario effettivo. Questo permette a un pool di pagare i propri partecipanti direttamente nel coinbase. Le Sezioni 4.6 e 5.3 sono state modificate di conseguenza.
+
+**Correzioni.** Le seguenti affermazioni sono state rese più precise per corrispondere all'implementazione; il protocollo in sé è invariato:
+
+- Sezioni 4.2 e 4.3: la generation signature è derivata dalla generation signature e dall'account del plot del blocco precedente, indipendentemente da qualsiasi assegnazione di forging.
+- Sezione 4.5: il timespan misurato usato per la regolazione della difficoltà è limitato tra la metà e il doppio del suo target.
+- Sezioni 4.6 e 6: il livello di scaling accettato è il minimo della rete o un livello sopra di esso.
+- Sezione 5.1: una revoca pone fine all'autorità della chiave di forging una volta trascorso il ritardo di revoca, non immediatamente; un'assegnazione può essere revocata una volta che è attiva.
+- Sezione 7.1: `get_mining_info` riporta la qualità target e l'hash del tip corrente della catena; `submit_nonce` restituisce la qualità calcolata e la deadline con Time Bending.
+- Sezione 7.2: lo scheduler mantiene la migliore soluzione per il tip corrente della catena.
+- Sezione 8.3: l'avviso sull'orologio confronta l'orologio locale con la mediana degli orologi dei peer ed è puramente indicativo.
+
+### Versione 2.0 (dicembre 2025)
+
+Pubblicazione iniziale, come bozza. Lo stato della mainnet è stato aggiunto dopo il lancio del 3 maggio 2026.
 
 ---
 

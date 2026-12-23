@@ -1,4 +1,4 @@
-[<- Föregående: Forging Assignments](4-forging-assignments.md) | [Innehållsförteckning](index.md) | [Nästa: Nätverksparametrar ->](6-network-parameters.md)
+[← Föregående: Forging Assignments](4-forging-assignments.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Nätverksparametrar →](6-network-parameters.md)
 
 ---
 
@@ -20,7 +20,7 @@ PoCX-konsensus kräver exakt tidssynkronisering över nätverket. Detta kapitel 
 
 1. [Krav på tidssynkronisering](#krav-på-tidssynkronisering)
 2. [Klockdriftsdetektering och varningar](#klockdriftsdetektering-och-varningar)
-3. [Defensiv forgningssmekanism](#defensiv-forgningsmekanism)
+3. [Defensiv forgningsmekanism](#defensiv-forgningsmekanism)
 4. [Säkerhetshotanalys](#säkerhetshotanalys)
 5. [Bästa praxis för nodoperatörer](#bästa-praxis-för-nodoperatörer)
 
@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Klockavvikelse | Kan synka? | Kan mina? | Valideringsstatus | Konkurrenseffekt |
 |----------------|------------|-----------|-------------------|------------------|
-| -30s långsam | NEJ - Framtidskontroll misslyckas | N/A | **DÖD NOD** | Kan inte delta |
-| -14s långsam | Ja | Ja | Sen forgning, passerar validering | Förlorar races |
-| 0s perfekt | Ja | Ja | Optimal | Optimal |
-| +14s snabb | Ja | Ja | Tidig forgning, passerar validering | Vinner races |
-| +16s snabb | Ja | NEJ - Framtidskontroll misslyckas | Kan inte propagera block | Kan synka, kan inte mina |
+| -30s långsam | ❌ NEJ - Framtidskontroll misslyckas | N/A | **DÖD NOD** 💀 | Kan inte delta |
+| -14s långsam | ✅ Ja | ✅ Ja | Sen forgning, passerar validering | Förlorar races |
+| 0s perfekt | ✅ Ja | ✅ Ja | Optimal | Optimal |
+| +14s snabb | ✅ Ja | ✅ Ja | Tidig forgning, passerar validering | Vinner races ⚠️ |
+| +16s snabb | ✅ Ja | ❌ Framtidskontroll misslyckas | Kan inte propagera block | Kan synka, kan inte mina |
 
-**Viktig insikt**: 15-sekunders fönstret är symmetriskt för deltagande (±14.9s), men snabba klockor ger orättvis konkurrensförd inom toleransen.
+**Viktig insikt**: 15-sekunders fönstret är symmetriskt för deltagande (±14.9s), men snabba klockor ger orättvis konkurrensfördel inom toleransen.
 
 ### Time Bending-integration
 
-Time Bending-algoritmen (detaljerad i [Kapitel 3](3-consensus-and-mining.md#time-bending-beräkning)) omvandlar råa deadlines med kubikrot:
+Time Bending-algoritmen (detaljerad i [Kapitel 3](3-consensus-and-mining.md#steg-7-time-bending-beräkning)) omvandlar råa deadlines med kubikrot:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX övervakar tidsavvikelse mellan lokal nod och nätverkspeers.
 
 **Varningsmeddelande** (när drift överstiger 10 sekunder):
-> "Din dators datum och tid verkar vara mer än 10 sekunder ur synk med nätverket, detta kan leda till PoCX-konsensusfel. Vänligen kontrollera din systemklocka."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Din dators datum och tid verkar vara mer än 10 sekunder ur synk med nätverket, detta kan leda till PoCX-konsensusfel. Kontrollera din systemklocka.)
 
 **Implementation**: `src/node/timeoffsets.cpp`
 
@@ -152,28 +154,28 @@ När en annan miner publicerar ett block på samma höjd du minar:
 
 ```
 Tid 150s: Miner B (klocka +10s) forgar med kvalitet 1000
-           -> Blocktidsstämpel visar 160s (10s i framtiden)
+           → Blocktidsstämpel visar 160s (10s i framtiden)
 
 Tid 150s: Din nod tar emot Miner B:s block
-           -> Detekterar: samma höjd, kvalitet 1000
-           -> Du har: kvalitet 800 (bättre!)
-           -> Åtgärd: Avvisa Miner B:s block lokalt, forga omedelbart
-           -> Blockets tidsstämpel flyttas fram med återstående deadline så att
+           → Detekterar: samma höjd, kvalitet 1000
+           → Du har: kvalitet 800 (bättre!)
+           → Åtgärd: Avvisa Miner B:s block lokalt, forga omedelbart
+           → Blockets tidsstämpel flyttas fram med återstående deadline så att
              deadline-kontrollen godkänns (måste hålla sig inom 15s-toleransen)
 
 Tid 152s: Övriga noder validerar båda blocken
-           -> Båda giltiga (inom 15s tolerans)
-           -> Kvalitet 800 vinner (lägre = bättre)
-           -> Ditt block blir kedjetipp
+           → Båda giltiga (inom 15s tolerans)
+           → Kvalitet 800 vinner (lägre = bättre)
+           → Ditt block blir kedjetipp
 ```
 
 #### Scenario: Genuin reorg
 
 ```
 Din mininghöjd 100, konkurrent publicerar block 99
--> Inte samma-höjd-konkurrens
--> Defensiv forgning triggas INTE
--> Normal reorg-hantering fortsätter
+→ Inte samma-höjd-konkurrens
+→ Defensiv forgning triggas INTE
+→ Normal reorg-hantering fortsätter
 ```
 
 ### Fördelar
@@ -215,7 +217,7 @@ Din mininghöjd 100, konkurrent publicerar block 99
 - Validering slutförs på millisekunder
 
 **Resursanvändning:** Minimal
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Kompakt implementation i `scheduler.cpp` och `defensive_forge.cpp`
 - Återanvänder befintlig valideringsinfrastruktur
 - Två korta mutex-förvärv
 
@@ -310,7 +312,7 @@ En nod **>15s efter** är katastrofalt:
 
 ### Felsökning
 
-**Varning: "10 sekunder ur synk"**
+**Varning: "10 seconds out of sync"**
 - Åtgärd: Kontrollera och fixa systemklocksynkronisering
 - Påverkan: 5-sekunders buffert före kritiskt fel
 - Verktyg: NTP, chrony, systemd-timesyncd
@@ -381,7 +383,7 @@ En nod **>15s efter** är katastrofalt:
 - Defensiv forgning: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Relaterad dokumentation**:
-- Time Bending-algoritm: [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md#time-bending-beräkning)
+- Time Bending-algoritm: [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md#steg-7-time-bending-beräkning)
 - Blockvalidering: [Kapitel 3: Blockvalidering](3-consensus-and-mining.md#blockvalidering)
 
 ---
@@ -392,4 +394,4 @@ En nod **>15s efter** är katastrofalt:
 
 ---
 
-[<- Föregående: Forging Assignments](4-forging-assignments.md) | [Innehållsförteckning](index.md) | [Nästa: Nätverksparametrar ->](6-network-parameters.md)
+[← Föregående: Forging Assignments](4-forging-assignments.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Nätverksparametrar →](6-network-parameters.md)

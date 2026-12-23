@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energooszczędny konsensus dla Bitcoin Core
 
-**Wersja**: 2.0 Wersja robocza
-**Data**: Grudzień 2025
+**Wersja**: 2.1
+**Data**: Grudzień 2026
 **Organizacja**: Proof of Capacity Consortium
 
 ---
@@ -213,7 +213,7 @@ Sygnatura generacji zapewnia nieprzewidywalność wymaganą dla bezpiecznego wyd
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Gdzie `account_id` to konto plotu zapisane w dowodzie poprzedniego bloku — 20-bajtowy HASH160 klucza publicznego właściciela plotu, niezależny od jakiegokolwiek przydziału kucia. To produkuje sekwencję kryptograficznie silnych, zależnych od górnika wartości entropii. Ponieważ klucz publiczny górnika jest nieznany aż poprzedni blok zostanie opublikowany, żaden uczestnik nie może przewidzieć przyszłych wyborów scoopów. To zapobiega selektywnemu wstępnemu obliczaniu lub strategicznemu plottingowi i zapewnia że każdy blok wprowadza prawdziwie świeżą pracę wydobywczą.
+Gdzie `account_id` to konto plotu zapisane w dowodzie poprzedniego bloku — 20-bajtowy HASH160 klucza publicznego właściciela plotu, niezależny od jakiegokolwiek przydziału kucia. To produkuje sekwencję kryptograficznie silnych, zależnych od górnika wartości entropii. Ponieważ ID konta górnika jest nieznane aż poprzedni blok zostanie opublikowany, żaden uczestnik nie może przewidzieć przyszłych wyborów scoopów. To zapobiega selektywnemu wstępnemu obliczaniu lub strategicznemu plottingowi i zapewnia że każdy blok wprowadza prawdziwie świeżą pracę wydobywczą.
 
 ### 4.3 Proces kucia
 
@@ -231,11 +231,11 @@ Proof of Capacity produkuje wykładniczo rozłożone deadline'y. Po krótkim okr
 
 Time Bending przekształca rozkład poprzez zastosowanie transformacji pierwiastka sześciennego:
 
-`deadline_bended = skala × (quality / base_target)^(1/3)`
+`deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Współczynnik skali zachowuje oczekiwany czas bloku (120 sekund) przy jednoczesnej dramatycznej redukcji wariancji. Krótkie deadline'y są rozszerzane, poprawiając propagację bloków i bezpieczeństwo sieci. Długie deadline'y są kompresowane, zapobiegając wartościom odstającym od opóźniania łańcucha.
+Gdzie `scale = block_time / (block_time^(1/3) × Γ(4/3))` oraz `Γ(4/3) ≈ 0.893`. Normalizacja funkcją Gamma zapewnia zachowanie oczekiwanego czasu bloku (120 sekund) przy jednoczesnej dramatycznej redukcji wariancji. Krótkie deadline'y są rozszerzane, poprawiając propagację bloków i bezpieczeństwo sieci. Długie deadline'y są kompresowane, zapobiegając wartościom odstającym od opóźniania łańcucha.
 
-![Rozkłady czasów bloków](blocktime_distributions.svg)
+![Rozkłady czasów bloków](../../blocktime_distributions.svg)
 
 Time Bending zachowuje zawartość informacyjną podstawowego dowodu. Nie modyfikuje konkurencyjności między górnikami; tylko realokuje czas oczekiwania, aby produkować gładsze, bardziej przewidywalne interwały bloków. Implementacja używa arytmetyki stałoprzecinkowej (format Q42) i liczb całkowitych 256-bitowych, aby zapewnić deterministyczne wyniki na wszystkich platformach.
 
@@ -243,7 +243,7 @@ Time Bending zachowuje zawartość informacyjną podstawowego dowodu. Nie modyfi
 
 PoCX reguluje produkcję bloków używając base target, odwrotnej miary trudności. Oczekiwany czas bloku jest proporcjonalny do stosunku `quality / base_target`, więc zwiększenie base target przyspiesza tworzenie bloków, podczas gdy zmniejszenie go spowalnia łańcuch.
 
-Trudność dostosowuje się przy każdym bloku używając zmierzonego czasu między ostatnimi blokami w porównaniu z docelowym interwałem. To częste dostosowanie jest konieczne ponieważ pojemność pamięci może być szybko dodawana lub usuwana — w przeciwieństwie do mocy haszującej Bitcoina, która zmienia się wolniej.
+Trudność dostosowuje się przy każdym bloku używając 24-blokowego okna kroczącego. Faktyczny przedział czasu jest obliczany jako korekta hybrydowa: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, co kompensuje wpływ Time Bending na obserwowane czasy bloków. To częste dostosowanie jest konieczne ponieważ pojemność pamięci może być szybko dodawana lub usuwana — w przeciwieństwie do mocy haszującej Bitcoina, która zmienia się wolniej.
 
 Dostosowanie podlega dwóm ograniczającym warunkom: **Stopniowość** — zmierzony przedział czasu jest ograniczony do zakresu od połowy do dwukrotności wartości docelowej, a zmiany na blok są ograniczone (maksymalnie ±20%), aby uniknąć oscylacji lub manipulacji; **Hartowanie** — base target nie może przekroczyć swojej wartości genesis, uniemożliwiając sieci obniżenie trudności poniżej oryginalnych założeń bezpieczeństwa.
 
@@ -404,7 +404,7 @@ Izolując funkcjonalność PoCX w ten sposób, implementacja pozostaje audytowal
 
 ## 10. Parametry sieci
 
-PoCX buduje na infrastrukturze sieciowej Bitcoina i wykorzystuje jego framework parametrów łańcucha. Aby wspierać wydobycie oparte na pojemności, obsługę przydziałów i skalowanie plotów, kilka parametrów zostało rozszerzonych lub nadpisanych. Obejmuje to docelowy czas bloku, początkową dotację, harmonogram halvingu, opóźnienia aktywacji i cofnięcia przydziałów, a także identyfikatory sieci takie jak bajty magiczne, porty i prefiksy Bech32. Środowiska testnet i regtest dalej dostosowują te parametry, aby umożliwić szybką iterację i testowanie niskiej pojemności.
+PoCX buduje na infrastrukturze sieciowej Bitcoina i wykorzystuje jego framework parametrów łańcucha. Aby wspierać wydobycie oparte na pojemności, interwały bloków, obsługę przydziałów i skalowanie plotów, kilka parametrów zostało rozszerzonych lub nadpisanych. Obejmuje to docelowy czas bloku, początkową dotację, harmonogram halvingu, opóźnienia aktywacji i cofnięcia przydziałów, a także identyfikatory sieci takie jak bajty magiczne, porty i prefiksy Bech32. Środowiska testnet i regtest dalej dostosowują te parametry, aby umożliwić szybką iterację i testowanie niskiej pojemności.
 
 Poniższe tabele podsumowują wynikowe ustawienia mainnet, testnet i regtest, podkreślając jak PoCX adaptuje podstawowe parametry Bitcoina do modelu konsensusu związanego z pamięcią.
 
@@ -483,6 +483,28 @@ Spacemesh. *Dokumentacja protokołu Spacemesh.* 2021.
 PoC Consortium. *Framework PoCX.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Integracja Bitcoin-PoCX.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Historia zmian
+
+### Wersja 2.1 (grudzień 2026)
+
+**Złagodzone ograniczenie: miejsce docelowe coinbase.** Wersja 2.0 stwierdzała, że ważny blok musi wypłacać swój coinbase na adres efektywnego podpisującego. To ograniczenie zostało złagodzone i nie jest już regułą konsensusu. Efektywny podpisujący nadal musi podpisać blok, ale może zdecydować, dokąd trafia nagroda: domyślnie kujący węzeł wypłaca jedno wyjście efektywnemu podpisującemu, a pula może określić podział wypłaty, którego reszta trafia do efektywnego podpisującego. Pozwala to puli wypłacać środki uczestnikom bezpośrednio w coinbase. Sekcje 4.6 i 5.3 zostały odpowiednio zmienione.
+
+**Poprawki.** Następujące stwierdzenia zostały doprecyzowane, aby odpowiadały implementacji; sam protokół pozostaje bez zmian:
+
+- Sekcje 4.2 i 4.3: sygnatura generacji jest wywodzona z sygnatury generacji i konta plotu poprzedniego bloku, niezależnie od jakiegokolwiek przydziału kucia.
+- Sekcja 4.5: zmierzony przedział czasu używany do dostosowania trudności jest ograniczony do zakresu od połowy do dwukrotności wartości docelowej.
+- Sekcje 4.6 i 6: akceptowany poziom skalowania to minimum sieciowe lub jeden poziom powyżej niego.
+- Sekcja 5.1: cofnięcie kończy uprawnienia klucza kucia po upływie opóźnienia cofnięcia, a nie natychmiast; przydział można cofnąć, gdy tylko stanie się aktywny.
+- Sekcja 7.1: `get_mining_info` podaje docelową jakość i hash aktualnej końcówki łańcucha; `submit_nonce` zwraca obliczoną jakość i zgięty czasowo deadline.
+- Sekcja 7.2: harmonogram zachowuje najlepsze rozwiązanie dla aktualnej końcówki łańcucha.
+- Sekcja 8.3: ostrzeżenie o zegarze porównuje zegar lokalny z medianą zegarów peerów i ma charakter wyłącznie doradczy.
+
+### Wersja 2.0 (grudzień 2025)
+
+Pierwsza publikacja, jako wersja robocza. Status mainnetu został dodany po uruchomieniu 3 maja 2026.
 
 ---
 

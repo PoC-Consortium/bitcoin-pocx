@@ -9,7 +9,7 @@
 PoCX konsensusas reikalauja tikslios laiko sinchronizacijos visame tinkle. Šis skyrius dokumentuoja su laiku susijusius saugumo mechanizmus, laikrodžio nuokrypio toleranciją ir gynybinio kalimo elgesį.
 
 **Pagrindiniai mechanizmai**:
-- 15 sekundžių ateities tolerancija blokų laikų žymėms
+- 15 sekundžių ateities tolerancija blokų laiko žymėms
 - 10 sekundžių laikrodžio nuokrypio įspėjimo sistema
 - Gynybinis kalimas (apsauga nuo laikrodžio manipuliavimo)
 - Laiko lenkimo algoritmo integracija
@@ -64,7 +64,7 @@ if (poc_time > elapsed_time) {
 
 | Laikrodžio poslinkis | Gali sinchronizuoti? | Gali kasti? | Validacijos būsena | Konkurencinis poveikis |
 |---------------------|---------------------|-------------|-------------------|----------------------|
-| -30s lėtai | ❌ NE - Ateities patikra nepavyksta | N/A | **NEGYVAS MAZGAS** | Negali dalyvauti |
+| -30s lėtai | ❌ NE - Ateities patikra nepavyksta | N/A | **NEGYVAS MAZGAS** 💀 | Negali dalyvauti |
 | -14s lėtai | ✅ Taip | ✅ Taip | Vėlyvas kalimas, praeina validaciją | Pralaimi lenktynes |
 | 0s tobulas | ✅ Taip | ✅ Taip | Optimalus | Optimalus |
 | +14s greitai | ✅ Taip | ✅ Taip | Ankstyvas kalimas, praeina validaciją | Laimi lenktynes ⚠️ |
@@ -74,10 +74,10 @@ if (poc_time > elapsed_time) {
 
 ### Laiko lenkimo integracija
 
-Laiko lenkimo algoritmas (detaliai aprašytas [3 skyriuje](3-consensus-and-mining.md#laiko-lenkimo-skaičiavimas)) transformuoja neapdorotus terminus naudojant kubinę šaknį:
+Laiko lenkimo algoritmas (detaliai aprašytas [3 skyriuje](3-consensus-and-mining.md#7-žingsnis-laiko-lenkimo-skaičiavimas)) transformuoja neapdorotus terminus naudojant kubinę šaknį:
 
 ```
-laiko_lenktas_terminas = skalė × (termino_sekundės)^(1/3)
+time_bended_deadline = scale × (deadline_seconds)^(1/3)
 ```
 
 **Sąveika su laikrodžio nuokrypiu**:
@@ -94,7 +94,9 @@ laiko_lenktas_terminas = skalė × (termino_sekundės)^(1/3)
 Bitcoin-PoCX stebi laiko poslinkį tarp lokalaus mazgo ir tinklo kolegų.
 
 **Įspėjimo pranešimas** (kai nuokrypis viršija 10 sekundžių):
-> "Jūsų kompiuterio data ir laikas atrodo daugiau nei 10 sekundžių nesinchronizuoti su tinklu, tai gali sukelti PoCX konsensuso nesėkmę. Prašome patikrinti sistemos laikrodį."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+
+(Vertimas: jūsų kompiuterio data ir laikas, atrodo, daugiau nei 10 sekundžių nesutampa su tinklo laiku; tai gali sukelti PoCX konsensuso nesėkmę. Patikrinkite sistemos laikrodį.)
 
 **Įgyvendinimas**: `src/node/timeoffsets.cpp`
 
@@ -152,19 +154,19 @@ Kai kitas kasėjas publikuoja bloką tame pačiame aukštyje, kurį jūs kasite:
 
 ```
 Laikas 150s: Kasėjas B (laikrodis +10s) nukala su kokybe 1000
-           → Bloko laiko žymė rodo 160s (10s ateityje)
+             → Bloko laiko žymė rodo 160s (10s ateityje)
 
 Laikas 150s: Jūsų mazgas gauna kasėjo B bloką
-           → Aptinka: tas pats aukštis, kokybė 1000
-           → Jūs turite: kokybę 800 (geresnė!)
-           → Veiksmas: Lokaliai atmeta kasėjo B bloką, nukala iš karto
-           → Bloko laiko žymė pastumiama į priekį likusiu terminu, kad
-             termino tikrinimas būtų įvykdytas (turi likti 15s tolerancijos ribose)
+             → Aptinka: tas pats aukštis, kokybė 1000
+             → Jūs turite: kokybę 800 (geresnė!)
+             → Veiksmas: Lokaliai atmeta kasėjo B bloką, nukala iš karto
+             → Bloko laiko žymė pastumiama į priekį likusiu terminu, kad
+               termino tikrinimas būtų įvykdytas (turi likti 15s tolerancijos ribose)
 
 Laikas 152s: Kiti mazgai validuoja abu blokus
-           → Abu galioja (15s tolerancijos ribose)
-           → Kokybė 800 laimi (mažesnė = geresnė)
-           → Jūsų blokas tampa grandinės viršūne
+             → Abu galioja (15s tolerancijos ribose)
+             → Kokybė 800 laimi (mažesnė = geresnė)
+             → Jūsų blokas tampa grandinės viršūne
 ```
 
 #### Scenarijus: Tikra reorganizacija
@@ -215,7 +217,7 @@ Jūsų kasimo aukštis 100, konkurentas publikuoja bloką 99
 - Validacija baigiasi per milisekundes
 
 **Išteklių naudojimas:** Minimalus
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Kompaktiškas įgyvendinimas failuose `scheduler.cpp` ir `defensive_forge.cpp`
 - Pakartotinai naudoja esamą validacijos infrastruktūrą
 - Du trumpi mutex paėmimai
 
@@ -310,7 +312,7 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 
 ### Trikčių šalinimas
 
-**Įspėjimas: "10 sekundžių nesinchronizuota"**
+**Įspėjimas: "10 seconds out of sync"**
 - Veiksmas: Patikrinti ir ištaisyti sistemos laikrodžio sinchronizaciją
 - Poveikis: 5 sekundžių buferis prieš kritinę nesėkmę
 - Įrankiai: NTP, chrony, systemd-timesyncd
@@ -381,7 +383,7 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 - Gynybinis kalimas: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Susijusi dokumentacija**:
-- Laiko lenkimo algoritmas: [3 skyrius: Konsensusas ir kasimas](3-consensus-and-mining.md#laiko-lenkimo-skaičiavimas)
+- Laiko lenkimo algoritmas: [3 skyrius: Konsensusas ir kasimas](3-consensus-and-mining.md#7-žingsnis-laiko-lenkimo-skaičiavimas)
 - Bloko validacija: [3 skyrius: Bloko validacija](3-consensus-and-mining.md#bloko-validacija)
 
 ---

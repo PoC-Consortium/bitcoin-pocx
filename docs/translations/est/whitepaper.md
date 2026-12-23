@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energiatõhus konsensus Bitcoin Core'ile
 
-**Versioon**: 2.0 mustand
-**Kuupäev**: Detsember 2025
+**Versioon**: 2.1
+**Kuupäev**: Detsember 2026
 **Organisatsioon**: Proof of Capacity Consortium
 
 ---
@@ -14,9 +14,9 @@ Meie implementatsioon tutvustab mitmeid põhilisi uuendusi:
 (1) Karastatud graafikuvorming, mis elimineerib kõik teadaolevad aja-mälu kompromissrünnakud olemasolevates PoC süsteemides, tagades, et efektiivne kaevandusvõimsus jääb rangelt proportsionaalseks pühendatud hoiustusmahtuvusega;
 (2) Ajapainde algoritm, mis teisendab tähtaegade jaotused eksponentsiaalsest Weibull (kuju k=3) jaotuseks, vähendades plokkide aja varieeruvust keskmist muutmata;
 (3) OP_RETURN-põhine sepistamisülesannete mehhanism, mis võimaldab mitte-hoiustavat basseinikaevandamist; ja
-(4) Dünaamiline kompressiooni skaleerimine, mis suurendab graafikugenereerimise raskust vastavalt poolnemise graafikutele, et säilitada pikaajalisi ohutuspiire riistvara paranedes.
+(4) Dünaamiline kompressiooni skaleerimine, mis suurendab graafikugenereerimise raskust vastavalt poolnemise ajakavadele, et säilitada pikaajalisi ohutuspiire riistvara paranedes.
 
-Bitcoin-PoCX säilitab Bitcoin Core'i arhitektuuri minimaalsete, funktsiooni lipuga modifikatsioonide kaudu, isoleerides PoC loogika olemasolevast konsensuse koodist. Süsteem säilitab Bitcoin'i rahapoliitika, sihtides 120-sekundilist plokiintervalli ja kohandades ploki subsiidiumi 10 BTCX-le. Vähendatud subsiidium kompenseerib viiekordset plokkide sageduse kasvu, hoides pikaajalise emissiooni määra joondatuna Bitcoin'i algse graafikuga ja säilitades ~21 miljoni maksimaalse pakkumise.
+Bitcoin-PoCX säilitab Bitcoin Core'i arhitektuuri minimaalsete, funktsiooni lipuga modifikatsioonide kaudu, isoleerides PoC loogika olemasolevast konsensuse koodist. Süsteem säilitab Bitcoin'i rahapoliitika, sihtides 120-sekundilist plokiintervalli ja kohandades ploki subsiidiumi 10 BTCX-le. Vähendatud subsiidium kompenseerib viiekordset plokkide sageduse kasvu, hoides pikaajalise emissiooni määra joondatuna Bitcoin'i algse ajakavaga ja säilitades ~21 miljoni maksimaalse pakkumise.
 
 ---
 
@@ -189,13 +189,13 @@ Seemne parameeter võimaldab mitut mittekattuvat graafikut aadressi kohta ilma k
 
 **Probleem (POC2)**: Kaevandajad pidid käsitsi jälgima nonce vahemikke graafikufailide vahel kattumise vältimiseks. Kattuvad nonce'd raiskavad hoiustust ilma kaevandusvõimsust suurendamata.
 
-**Lahendus**: Iga `(aadress, seeme)` paar defineerib sõltumatu võtmeruumi. Erinevate seemnetega graafikud ei kattu kunagi, olenemata nonce vahemikest. Kaevandajad saavad graafikuid vabalt luua ilma koordineerimiseta.
+**Lahendus**: Iga `(address, seed)` paar defineerib sõltumatu võtmeruumi. Erinevate seemnetega graafikud ei kattu kunagi, olenemata nonce vahemikest. Kaevandajad saavad graafikuid vabalt luua ilma koordineerimiseta.
 
 ---
 
 ## 4. Mahtutõestuse konsensus
 
-PoCX laiendab Bitcoin'i Nakamoto konsensust hoiustusega seotud tõestusmehhanismiga. Energia kulutamise asemel korduvale räsimisele pühendavad kaevandajad suured kogused eelarvutatud andmeid - graafikuid - kettale. Ploki genereerimise ajal peavad nad leidma väikese, ettearvamatatu osa neist andmetest ja teisendama selle tõestuseks. Kaevandaja, kes esitab parima tõestuse oodatava ajaakna jooksul, teenib õiguse sepistada järgmine plokk.
+PoCX laiendab Bitcoin'i Nakamoto konsensust hoiustusega seotud tõestusmehhanismiga. Energia kulutamise asemel korduvale räsimisele pühendavad kaevandajad suured kogused eelarvutatud andmeid - graafikuid - kettale. Ploki genereerimise ajal peavad nad leidma väikese, ettearvamatu osa neist andmetest ja teisendama selle tõestuseks. Kaevandaja, kes esitab parima tõestuse oodatava ajaakna jooksul, teenib õiguse sepistada järgmine plokk.
 
 See peatükk kirjeldab, kuidas PoCX struktureerib ploki metaandmeid, tuletab ettearvamatust ja teisendab staatilise hoiustuse turvaliseks, madala varieeruvusega konsensusmehhanismiks.
 
@@ -203,7 +203,7 @@ See peatükk kirjeldab, kuidas PoCX struktureerib ploki metaandmeid, tuletab ett
 
 PoCX säilitab tuttava Bitcoin-stiilis ploki päise, kuid tutvustab täiendavaid konsensuse välju, mis on vajalikud mahtupõhiseks kaevandamiseks. Need väljad seovad kollektiivselt ploki kaevandaja hoiustatud graafikuga, võrgu raskusega ja krüptograafilise entroopiaga, mis defineerib iga kaevandamisväljakutse.
 
-Kõrgel tasemel sisaldab PoCX plokk: ploki kõrgust, mis on selgesõnaliselt salvestatud kontekstivaba valideerimise lihtsustamiseks; genereerimisallkirja, värske entroopia allikat, mis seob iga ploki eelkäijaga; baassihtmärki, mis esindab võrgu raskust pöördvormis (kõrgemad väärtused vastavad kergemale kaevandamisele); PoCX tõestust, mis identifitseerib kaevandaja graafiku, graafikukoostamisel kasutatud kompressiooni taseme, valitud nonce'i ja sellest tuletatud kvaliteedi; ning allkirjastamisvõtit ja allkirja, mis tõestavad kontrolli ploki sepistamiseks kasutatud mahtuvuse üle (või määratud sepistamisvõtme üle).
+Kõrgel tasemel sisaldab PoCX plokk: ploki kõrgust, mis on selgesõnaliselt salvestatud kontekstuaalse valideerimise lihtsustamiseks; genereerimisallkirja, värske entroopia allikat, mis seob iga ploki eelkäijaga; baassihtmärki, mis esindab võrgu raskust pöördvormis (kõrgemad väärtused vastavad kergemale kaevandamisele); PoCX tõestust, mis identifitseerib kaevandaja graafiku, graafikukoostamisel kasutatud kompressiooni taseme, valitud nonce'i ja sellest tuletatud kvaliteedi; ning allkirjastamisvõtit ja allkirja, mis tõestavad kontrolli ploki sepistamiseks kasutatud mahtuvuse üle (või määratud sepistamisvõtme üle).
 
 Tõestus manustab kogu konsensuse jaoks vajaliku informatsiooni, mida valideerijad vajavad väljakutse ümberarvutamiseks, valitud scoop'i verifitseerimiseks ja tuleneva kvaliteedi kinnitamiseks. Laiendades, mitte ümber disainides ploki struktuuri, jääb PoCX kontseptuaalselt Bitcoin'iga joondatuks, võimaldades samal ajal põhimõtteliselt erinevat kaevandamistöö allikat.
 
@@ -213,11 +213,11 @@ Genereerimisallkiri pakub turvaliseks mahtutõestuse kaevandamiseks vajalikku et
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Kus `account_id` on eelmise ploki tõestuses salvestatud graafikukonto - graafikuomaniku avaliku võtme 20-baidine HASH160, mis ei sõltu ühestki sepistamisülesandest. See toodab krüptograafiliselt tugevate, kaevandajast sõltuvate entroopia väärtuste jada. Kuna kaevandaja account ID on teadmata kuni eelmise ploki avaldamiseni, ei saa ükski osaleja ennustada tulevasi scoop'i valikuid. See takistab selektiivset eelarvutust või strateegilist graafikukoostamist ja tagab, et iga plokk tutvustab genuiinselt värsket kaevandamistööd.
+Kus `account_id` on eelmise ploki tõestuses salvestatud graafikukonto - graafikuomaniku avaliku võtme 20-baidine HASH160, mis ei sõltu ühestki sepistamisülesandest. See toodab krüptograafiliselt tugevate, kaevandajast sõltuvate entroopia väärtuste jada. Kuna kaevandaja account ID on teadmata kuni eelmise ploki avaldamiseni, ei saa ükski osaleja ennustada tulevasi scoop'i valikuid. See takistab selektiivset eelarvutust või strateegilist graafikukoostamist ja tagab, et iga plokk tutvustab tõeliselt värsket kaevandamistööd.
 
 ### 4.3 Sepistamisprotsess
 
-Kaevandamine PoCX-is seisneb hoiustatud andmete teisendamises tõestuseks, mida juhib täielikult genereerimisallkiri. Kuigi protsess on deterministlik, tagab allkirja ettearvamatatus, et kaevandajad ei saa ette valmistada ja peavad korduvalt oma hoiustatud graafikutele juurde pääsema.
+Kaevandamine PoCX-is seisneb hoiustatud andmete teisendamises tõestuseks, mida juhib täielikult genereerimisallkiri. Kuigi protsess on deterministlik, tagab allkirja ettearvamatus, et kaevandajad ei saa ette valmistada ja peavad korduvalt oma hoiustatud graafikutele juurde pääsema.
 
 **Väljakutse tuletus (scoop'i valik):** Kaevandaja räsib praeguse genereerimisallkirja ploki kõrgusega, et saada scoop indeks vahemikus 0-4095. See indeks määrab, milline 64-baidine segment igast hoiustatud nonce'ist osaleb tõestuses. Kuna genereerimisallkiri sõltub eelmise ploki graafikukontost, saab scoop'i valik teatavaks alles ploki avaldamise hetkel.
 
@@ -233,9 +233,9 @@ Ajapainde kujundab jaotuse ümber, rakendades kuupjuure teisendust:
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Skaala tegur säilitab oodatava plokkide aja (120 sekundit), vähendades samal ajal dramaatiliselt varieeruvust. Lühikesi tähtaegu pikendatakse, parandades ploki levikut ja võrgu turvalisust. Pikki tähtaegu kompresseeritakse, takistades äärmusi ahelat viivitamast.
+Kus `scale = block_time / (block_time^(1/3) × Γ(4/3))` ja `Γ(4/3) ≈ 0.893`. Gamma-normaliseerimine tagab, et oodatav plokkide aeg (120 sekundit) säilib, vähendades samal ajal dramaatiliselt varieeruvust. Lühikesi tähtaegu pikendatakse, parandades ploki levikut ja võrgu turvalisust. Pikki tähtaegu kompresseeritakse, takistades äärmusi ahelat viivitamast.
 
-![Plokkide aja jaotused](blocktime_distributions.svg)
+![Plokkide aja jaotused](../../blocktime_distributions.svg)
 
 Ajapainde säilitab aluseks oleva tõestuse informatsioonilise sisu. See ei muuda kaevandajate vahelist konkurentsivõimet; see ainult jaotab ooteaja ümber, et toota sujuvamaid, etteaimatavamaid plokiintervalle. Implementatsioon kasutab püsipunktaritmeetikat (Q42 vorming) ja 256-bitiseid täisarve, et tagada deterministlikud tulemused kõigil platvormidel.
 
@@ -243,15 +243,15 @@ Ajapainde säilitab aluseks oleva tõestuse informatsioonilise sisu. See ei muud
 
 PoCX reguleerib plokitootmist kasutades baassihtmärki, pöördraskuse mõõtu. Oodatav plokkide aeg on proportsionaalne suhtega `quality / base_target`, seega baassihtmärgi suurendamine kiirendab ploki loomist, samas kui selle vähendamine aeglustab ahelat.
 
-Raskus kohandub igal plokil, kasutades hiljutiste plokkide vahel mõõdetud aega võrreldes sihtintervalliga. See sage kohandamine on vajalik, sest hoiustusmahtu saab kiiresti lisada või eemaldada - erinevalt Bitcoin'i räsivõimsusest, mis muutub aeglasemalt.
+Raskus kohandub igal plokil, kasutades 24-plokilist libisevat akent. Tegelik ajavahemik arvutatakse hübriidkorrektsioonina: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, mis kompenseerib ajapainde mõju vaadeldud plokiaegadele. See sage kohandamine on vajalik, sest hoiustusmahtu saab kiiresti lisada või eemaldada - erinevalt Bitcoin'i räsivõimsusest, mis muutub aeglasemalt.
 
-Kohandamine järgib kahte juhtivat piirangut: **Järkjärgulisus** - mõõdetud ajavahemik on piiratud vahemikku pool kuni kahekordne sihtväärtus ning iga-ploki muudatused on piiratud (maksimaalselt ±20%), et vältida võnkumisi või manipuleerimist; **Karastamine** - baassihtmärk ei saa ületada oma genesise väärtust, takistades võrgul kunagi alandada raskust alla algsete turvaeelduste.
+Kohandamine järgib kahte juhtivat piirangut: **Järkjärgulisus** - mõõdetud ajavahemik on piiratud vahemikku pool kuni kahekordne sihtväärtus ning iga-ploki muudatused on piiratud (maksimaalselt ±20%), et vältida võnkumisi või manipuleerimist; **Karastamine** - baassihtmärk ei saa ületada oma geneesise väärtust, takistades võrgul kunagi alandada raskust alla algsete turvaeelduste.
 
 ### 4.6 Ploki kehtivus
 
 Plokk PoCX-is on kehtiv, kui see esitab verifitseeritava hoiustusest tuletatud tõestuse, mis on kooskõlas konsensuse olekuga. Valideerijad arvutavad sõltumatult ümber scoop'i valiku, tuletavad oodatava kvaliteedi esitatud nonce'ist ja graafiku metaandmetest, rakendavad ajapainde teisendust ja kinnitavad, et kaevandajal oli õigus sepistada plokk deklareeritud ajal.
 
-Konkreetselt nõuab kehtiv plokk: tähtaeg on möödunud alates emaploklist; esitatud kvaliteet vastab tõestuse jaoks arvutatud kvaliteedile; skaleerimistase jääb aktsepteeritud vahemikku (võrgu miinimum või üks tase kõrgem); genereerimisallkiri vastab oodatavale väärtusele; baassihtmärk vastab oodatavale väärtusele; ja ploki allkiri tuleb efektiivselt allkirjastajalt. Coinbase'i sihtkoht ei kuulu nende reeglite hulka: vaikimisi maksab sepistav sõlm ühe väljundi efektiivsele allkirjastajale, kuid bassein võib selle asemel määrata väljamaksete jaotuse, mille ülejääk läheb efektiivsele allkirjastajale.
+Konkreetselt nõuab kehtiv plokk: tähtaeg on möödunud alates emaplokist; esitatud kvaliteet vastab tõestuse jaoks arvutatud kvaliteedile; skaleerimistase jääb aktsepteeritud vahemikku (võrgu miinimum või üks tase kõrgem); genereerimisallkiri vastab oodatavale väärtusele; baassihtmärk vastab oodatavale väärtusele; ja ploki allkiri tuleb efektiivselt allkirjastajalt. Coinbase'i sihtkoht ei kuulu nende reeglite hulka: vaikimisi maksab sepistav sõlm ühe väljundi efektiivsele allkirjastajale, kuid bassein võib selle asemel määrata väljamaksete jaotuse, mille ülejääk läheb efektiivsele allkirjastajale.
 
 ---
 
@@ -293,9 +293,9 @@ Sepistamisülesanded tutvustavad seega paindlikku delegeerimist ilma usaldust tu
 
 Riistvara arenedes väheneb graafikute arvutamise kulu võrreldes eelarvutatud töö kettalt lugemisega. Ilma vastumeetmeteta võiksid ründajad lõpuks genereerida tõestusi lennult kiiremini kui kaevandajad hoiustatud tööd lugemas, õõnestades mahtutõestuse turvamudelit.
 
-Kavandatud ohutuspiiri säilitamiseks implementeerib PoCX skaleerimisgraafiku: graafikute minimaalne nõutav skaleerimistase suureneb aja jooksul. Iga skaleerimistase Xn, nagu kirjeldatud jaotises 3.5, manustab eksponentsiaalselt rohkem tööst tuletatud tõestust graafikustruktuuri, tagades, et kaevandajad jätkavad märkimisväärsete hoiustusressursside pühendamist isegi arvutuse odavnedes.
+Kavandatud ohutuspiiri säilitamiseks implementeerib PoCX skaleerimise ajakava: graafikute minimaalne nõutav skaleerimistase suureneb aja jooksul. Iga skaleerimistase Xn, nagu kirjeldatud jaotises 3.5, manustab eksponentsiaalselt rohkem tööst tuletatud tõestust graafikustruktuuri, tagades, et kaevandajad jätkavad märkimisväärsete hoiustusressursside pühendamist isegi arvutuse odavnedes.
 
-Graafik joondub võrgu majanduslike stiimulitega, eriti ploki tasu poolnemistega. Kui tasu ploki kohta väheneb, minimaalne tase järk-järgult suureneb, säilitades tasakaalu graafikukoostamise pingutuse ja kaevandamise potentsiaali vahel:
+Ajakava joondub võrgu majanduslike stiimulitega, eriti ploki tasu poolnemistega. Kui tasu ploki kohta väheneb, minimaalne tase järk-järgult suureneb, säilitades tasakaalu graafikukoostamise pingutuse ja kaevandamise potentsiaali vahel:
 
 | Periood | Aastad | Poolnemised | Min skaleerimine | Graafiku töö (vs POC2 baastase) |
 |---------|--------|-------------|------------------|----------------------|
@@ -310,7 +310,7 @@ Kordaja veerg on väljendatud karastamata **POC2** baastaseme suhtes. Kuna karas
 
 Kaevandajad võivad valikuliselt valmistada graafikuid, mis ületavad praegust miinimumi ühe taseme võrra, võimaldades neil planeerida ette ja vältida koheseid uuendusi, kui võrk läheb üle järgmisesse epohhi. See valikuline samm ei anna täiendavat eelist ploki tõenäosuse osas - see lihtsalt võimaldab sujuvamat operatiivset üleminekut.
 
-Plokke, mis sisaldavad tõestusi alla minimaalse skaleerimistaseme oma kõrguse jaoks või rohkem kui ühe taseme võrra üle selle, peetakse kehtetuteks. Valideerijad kontrollivad tõestuses deklareeritud skaleerimistase praeguse võrgu nõude vastu konsensuse valideerimise ajal, tagades, et kõik osalevad kaevandajad vastavad arenevatele turvaootustele.
+Plokke, mis sisaldavad tõestusi alla minimaalse skaleerimistaseme oma kõrguse jaoks või rohkem kui ühe taseme võrra üle selle, peetakse kehtetuteks. Valideerijad kontrollivad tõestuses deklareeritud skaleerimistaset praeguse võrgu nõude vastu konsensuse valideerimise ajal, tagades, et kõik osalevad kaevandajad vastavad arenevatele turvaootustele.
 
 ---
 
@@ -320,7 +320,7 @@ PoCX eraldab konsensuse jaoks kriitilised operatsioonid kaevandamise ressursimah
 
 ### 7.1 Kaevandamise RPC liides
 
-Kaevandajad suhtlevad sõlmega minimaalse RPC kutsete komplekti kaudu. get_mining_info RPC pakub praegust ploki kõrgust, genereerimisallkirja, baassihtmärki, sihtkvaliteeti, praeguse ahelatipu räsi ja aktsepteeritavat graafikute skaleerimistasemete vahemikku. Seda informatsiooni kasutades arvutavad kaevandajad kandidaat-nonce'e. submit_nonce RPC võimaldab kaevandajatel esitada pakutud lahendust, sealhulgas graafiku identifikaatorit, nonce indeksit, skaleerimistase ja kaevandaja kontot. Sõlm hindab esitust ja vastab arvutatud kvaliteedi ja ajapaindega tähtajaga, kui tõestus on kehtiv.
+Kaevandajad suhtlevad sõlmega minimaalse RPC kutsete komplekti kaudu. get_mining_info RPC pakub praegust ploki kõrgust, genereerimisallkirja, baassihtmärki, sihtkvaliteeti, praeguse ahelatipu räsi ja aktsepteeritavat graafikute skaleerimistasemete vahemikku. Seda informatsiooni kasutades arvutavad kaevandajad kandidaat-nonce'e. submit_nonce RPC võimaldab kaevandajatel esitada pakutud lahendust, sealhulgas graafiku identifikaatorit, nonce indeksit, skaleerimistaset ja kaevandaja kontot. Sõlm hindab esitust ja vastab arvutatud kvaliteedi ja ajapaindega tähtajaga, kui tõestus on kehtiv.
 
 ### 7.2 Sepistamise planeerija
 
@@ -338,7 +338,7 @@ Ajastusrünnakute või kellamanipuleerimise stiimulite vältimiseks implementeer
 
 PoCX modelleerib vastaseid märkimisväärsete, kuid piiratud võimetega. Ründajad võivad üritada koormata võrku kehtetute tehingute, valesti moodustatud plokkide või võltsitud tõestustega, et testida valideerimisteid. Nad saavad vabalt manipuleerida oma kohalikke kellasid ja võivad üritada kasutada ära äärjuhte konsensuse käitumises nagu ajatempli käsitlemine, raskuse kohandamise dünaamika või ümberkorraldusreeglid. Vastastelt oodatakse ka ajaloo ümberkirjutamise võimaluste otsimist läbi sihitud ahela hargnede.
 
-Mudel eeldab, et ükski üksik osapool ei kontrolli enamust kogu võrgu hoiustusmahust. Nagu iga ressursipõhise konsensusmehhanismi puhul, saab 51% mahtuvuse ründaja ühepoolselt ahelat ümber korraldada; see fundamentaalne piirang pole PoCX-ile omane. PoCX eeldab samuti, et ründajad ei saa arvutada graafikuandmeid kiiremini kui ausad kaevandajad saavad neid kettalt lugeda. Skaleerimisgraafik (jaotis 6) tagab, et turvalisuseks vajalik arvutuslik vahe kasvab aja jooksul riistvara paranedes.
+Mudel eeldab, et ükski üksik osapool ei kontrolli enamust kogu võrgu hoiustusmahust. Nagu iga ressursipõhise konsensusmehhanismi puhul, saab 51% mahtuvuse ründaja ühepoolselt ahelat ümber korraldada; see fundamentaalne piirang pole PoCX-ile omane. PoCX eeldab samuti, et ründajad ei saa arvutada graafikuandmeid kiiremini kui ausad kaevandajad saavad neid kettalt lugeda. Skaleerimise ajakava (jaotis 6) tagab, et turvalisuseks vajalik arvutuslik vahe kasvab aja jooksul riistvara paranedes.
 
 Järgnevad jaotised uurivad iga peamist rünnakuklassi detailselt ja kirjeldavad PoCX-i sisseehitatud vastumeetmeid.
 
@@ -354,9 +354,9 @@ Lõpuks on mahtuvuse rünnakuid palju raskem rentida kui räsivõimsuse rünnaku
 
 ### 8.3 Ajastusrünnakud
 
-Ajastus mängib mahtutõestuses kriitilisemat rolli kui tööst tuletatud tõestuses. PoW-s mõjutavad ajatemplid peamiselt raskuse kohandamist; PoC-s määravad need, kas kaevandaja tähtaeg on möödunud ja seega kas plokk on sepistamiseks kõlblik. Tähtaegu mõõdetakse suhtes emaoploki ajatempliga, kuid sõlme kohalikku kella kasutatakse hindamaks, kas sissetulev plokk on liiga kaugel tulevikus. Sel põhjusel jõustab PoCX ranget ajatempli tolerantsi: plokid ei tohi erineda rohkem kui 15 sekundit sõlme kohalikust kellast (võrreldes Bitcoin'i 2-tunnise aknaga). See piir töötab mõlemas suunas - liiga kaugel tulevikus olevad plokid lükatakse tagasi ja aeglaste kelladega sõlmed võivad valesti kehtivaid sissetulevaid plokke tagasi lükata.
+Ajastus mängib mahtutõestuses kriitilisemat rolli kui tööst tuletatud tõestuses. PoW-s mõjutavad ajatemplid peamiselt raskuse kohandamist; PoC-s määravad need, kas kaevandaja tähtaeg on möödunud ja seega kas plokk on sepistamiseks kõlblik. Tähtaegu mõõdetakse emaploki ajatempli suhtes, kuid sõlme kohalikku kella kasutatakse hindamaks, kas sissetulev plokk on liiga kaugel tulevikus. Sel põhjusel jõustab PoCX ranget ajatempli tolerantsi: plokid ei tohi erineda rohkem kui 15 sekundit sõlme kohalikust kellast (võrreldes Bitcoin'i 2-tunnise aknaga). See piir töötab mõlemas suunas - liiga kaugel tulevikus olevad plokid lükatakse tagasi ja aeglaste kelladega sõlmed võivad valesti kehtivaid sissetulevaid plokke tagasi lükata.
 
-Sõlmed peaksid seega sünkroniseerima oma kellasid NTP või samaväärse ajaallika abil. PoCX väldib teadlikult võrgusisestele ajaallika te toetumist, et takistada ründajaid tajutavat võrguaega manipuleerimast. Sõlmed jälgivad oma nihet ja väljutavad hoiatuse, kui kohalik kell erineb rohkem kui 10 sekundit oma partnerite kellade mediaanist; see võrdlus on ainult informatiivne ega kohanda kunagi valideerimisel kasutatavat aega.
+Sõlmed peaksid seega sünkroniseerima oma kellasid NTP või samaväärse ajaallika abil. PoCX väldib teadlikult võrgusisestele ajaallikatele toetumist, et takistada ründajaid tajutavat võrguaega manipuleerimast. Sõlmed jälgivad oma nihet ja väljutavad hoiatuse, kui kohalik kell erineb rohkem kui 10 sekundit oma partnerite kellade mediaanist; see võrdlus on ainult informatiivne ega kohanda kunagi valideerimisel kasutatavat aega.
 
 Kella kiirendamine - kiire kohaliku kella käitamine veidi varem sepistamiseks - annab ainult marginaalset kasu. Lubatud tolerantsi piires tagab kaitsev sepistamine (jaotis 7.3), et parema lahendusega kaevandaja avaldab kohe, nähes kehvemat varast plokki. Kiire kell aitab kaevandajal ainult avaldada juba-võitvat lahendust mõne sekundi võrra varem; see ei saa teisendada kehvemat tõestust võitvaks.
 
@@ -364,7 +364,7 @@ Katseid raskust ajatemplite kaudu manipuleerida piirab ±20% iga-ploki kohandami
 
 ### 8.4 Aja-mälu kompromissrünnakud
 
-Aja-mälu kompromissid üritavad vähendada hoiustusnõudeid, arvutades osa graafikust nõudmisel ümber. Varasemad mahtutõestuse süsteemid olid sellistele rünnakutele haavatavad, eriti POC1 scoop-tasakaalustamatus viga ja POC2 XOR-transponeeri kompressiooni rünnak (jaotis 2.4). Mõlemad kasutasid ära asümmeetriaid selles, kui kulukas oli graafikuandmete teatud osi regenereerida, võimaldades vastastel hoiustust vähendada, makstes samal ajal ainult väikest arvutuslikku trahvi. Samuti kannatavad alternatiivsed graafikuvormingud PoC2-le sarnaste TMTO nõrkuste all; silmapaistev näide on Chia, mille graafikuvormingut saab suvafiliselt vähendada teguriga suurem kui 4.
+Aja-mälu kompromissid üritavad vähendada hoiustusnõudeid, arvutades osa graafikust nõudmisel ümber. Varasemad mahtutõestuse süsteemid olid sellistele rünnakutele haavatavad, eriti POC1 scoop-tasakaalustamatus viga ja POC2 XOR-transponeeri kompressiooni rünnak (jaotis 2.4). Mõlemad kasutasid ära asümmeetriaid selles, kui kulukas oli graafikuandmete teatud osi regenereerida, võimaldades vastastel hoiustust vähendada, makstes samal ajal ainult väikest arvutuslikku trahvi. Samuti kannatavad alternatiivsed graafikuvormingud PoC2-le sarnaste TMTO nõrkuste all; silmapaistev näide on Chia, mille graafikuvormingut saab suvaliselt vähendada teguriga suurem kui 4.
 
 PoCX eemaldab need rünnakupinnad täielikult oma nonce konstrueerimise ja warp vormingu kaudu. Iga nonce sees räsib lõplik difusioonietapp täielikult arvutatud puhvri ja XOR-ib tulemuse üle kõigi baitide, tagades, et iga puhvri osa sõltub igast teisest osast ja seda ei saa lühendada. Seejärel vahetab PoC2 segamine iga scoop'i alumise ja ülemise poole, ühtlustades mis tahes scoop'i taastamise arvutuslikku kulu.
 
@@ -374,11 +374,11 @@ Selle tulemusena on täieliku graafiku hoiustamine ainus arvutuslikult elujõuli
 
 ### 8.5 Ülesannete rünnakud
 
-PoCX kasutab deterministlikku olekumasinat kõigi graafik-sepistaja ülesannete reguleerimiseks. Iga ülesanne progresseerub läbi hästi defineeritud olekute - UNASSIGNED -> ASSIGNING -> ASSIGNED -> REVOKING -> REVOKED - jõustatud aktiveerimise ja tühistamise viivitustega. See tagab, et kaevandaja ei saa kohe ülesandeid muuta, et süsteemi petta, ega kiiresti sepistamisvolitust vahetada.
+PoCX kasutab deterministlikku olekumasinat kõigi graafik-sepistaja ülesannete reguleerimiseks. Iga ülesanne progresseerub läbi hästi defineeritud olekute - UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED - jõustatud aktiveerimise ja tühistamise viivitustega. See tagab, et kaevandaja ei saa kohe ülesandeid muuta, et süsteemi petta, ega kiiresti sepistamisvolitust vahetada.
 
 Kuna kõik üleminekud nõuavad krüptograafilisi tõestusi - konkreetselt graafikuomaniku allkirju, mis on verifitseeritav sisendi UTXO vastu - saab võrk usaldada iga ülesande legitiimsust. Katseid olekumasinast mööda hiilida või ülesandeid võltsida lükatakse konsensuse valideerimise ajal automaatselt tagasi. Taasesitusrünnakuid takistavad samuti standardsed Bitcoin-stiilis tehingu taasesituse kaitsemeetmed, tagades, et iga ülesande tegevus on unikaalselt seotud kehtiva, kulutamata sisendiga.
 
-Olekumasina reguleerimise, jõustatud viivituste ja krüptograafilise tõestuse kombinatsioon muudab ülesandepõhise petmise praktiliselt võimatuks: kaevandajad ei saa ülesandeid kaaperdada, teha kiiret ümberseadistamist plokkide võidujooksude ajal ega tühistamise graafikutest mööda minna.
+Olekumasina reguleerimise, jõustatud viivituste ja krüptograafilise tõestuse kombinatsioon muudab ülesandepõhise petmise praktiliselt võimatuks: kaevandajad ei saa ülesandeid kaaperdada, teha kiiret ümberseadistamist plokkide võidujooksude ajal ega tühistamise ajakavadest mööda minna.
 
 ### 8.6 Allkirja turvalisus
 
@@ -404,7 +404,7 @@ PoCX funktsionaalsuse sellisel viisil isoleerides jääb implementatsioon audite
 
 ## 10. Võrguparameetrid
 
-PoCX ehitab Bitcoin'i võrgu infrastruktuurile ja taaskasutab selle ahela parameetrite raamistikku. Mahtupõhise kaevandamise, plokkide intervallide, ülesannete käsitlemise ja graafikute skaleerimise toetamiseks on mitmeid parameetreid laiendatud või tühistatud. See hõlmab plokkide aja sihtmärki, algset subsiidiumi, poolnemise graafikut, ülesande aktiveerimise ja tühistamise viivitusi ning võrgu identifikaatoreid nagu maagilised baidid, pordid ja Bech32 prefiksid. Testivõrgu ja regtest'i keskkonnad kohandavad neid parameetreid veelgi, et võimaldada kiiret iteratsiooni ja madala mahtuvusega testimist.
+PoCX ehitab Bitcoin'i võrgu infrastruktuurile ja taaskasutab selle ahela parameetrite raamistikku. Mahtupõhise kaevandamise, plokkide intervallide, ülesannete käsitlemise ja graafikute skaleerimise toetamiseks on mitmeid parameetreid laiendatud või üle kirjutatud. See hõlmab plokkide aja sihtmärki, algset subsiidiumi, poolnemise ajakava, ülesande aktiveerimise ja tühistamise viivitusi ning võrgu identifikaatoreid nagu maagilised baidid, pordid ja Bech32 prefiksid. Testivõrgu ja regtest'i keskkonnad kohandavad neid parameetreid veelgi, et võimaldada kiiret iteratsiooni ja madala mahtuvusega testimist.
 
 Allolevad tabelid võtavad kokku tuleneva mainnet'i, testivõrgu ja regtest'i seaded, tõstes esile, kuidas PoCX kohandab Bitcoin'i põhiparameetreid hoiustusega seotud konsensusmudelile.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh protokolli dokumentatsioon.* 2021.
 PoC Consortium. *PoCX raamistik.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX integratsioon.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Muudatuste ajalugu
+
+### Versioon 2.1 (detsember 2026)
+
+**Leevendatud piirang: coinbase'i sihtkoht.** Versioon 2.0 väitis, et kehtiv plokk peab maksma oma coinbase'i efektiivse allkirjastaja aadressile. Seda piirangut on leevendatud ja see ei ole enam konsensusreegel. Efektiivne allkirjastaja peab plokki endiselt allkirjastama, kuid võib otsustada, kuhu tasu läheb: vaikimisi maksab sepistav sõlm ühe väljundi efektiivsele allkirjastajale ning bassein võib määrata väljamaksete jaotuse, mille ülejääk läheb efektiivsele allkirjastajale. See võimaldab basseinil maksta oma osalejatele otse coinbase'is. Jaotisi 4.6 ja 5.3 on vastavalt muudetud.
+
+**Parandused.** Järgmised väited muudeti täpsemaks, et need vastaksid implementatsioonile; protokoll ise ei ole muutunud:
+
+- Jaotised 4.2 ja 4.3: genereerimisallkiri tuletatakse eelmise ploki genereerimisallkirjast ja graafikukontost, sõltumata ühestki sepistamisülesandest.
+- Jaotis 4.5: raskuse kohandamisel kasutatav mõõdetud ajavahemik on piiratud vahemikku pool kuni kahekordne sihtväärtus.
+- Jaotised 4.6 ja 6: aktsepteeritud skaleerimistase on võrgu miinimum või üks tase sellest kõrgem.
+- Jaotis 5.1: tühistamine lõpetab sepistamisvõtme volituse pärast tühistamise viivituse möödumist, mitte kohe; ülesande saab tühistada, kui see on aktiivne.
+- Jaotis 7.1: `get_mining_info` teatab sihtkvaliteedi ja praeguse ahelatipu räsi; `submit_nonce` tagastab arvutatud kvaliteedi ja ajapaindega tähtaja.
+- Jaotis 7.2: planeerija säilitab parima lahenduse praeguse ahelatipu jaoks.
+- Jaotis 8.3: kellahoiatus võrdleb kohalikku kella partnerite kellade mediaaniga ja on ainult informatiivne.
+
+### Versioon 2.0 (detsember 2025)
+
+Esmane avaldamine mustandina. Põhivõrgu staatus lisati pärast käivitamist 3. mail 2026.
 
 ---
 

@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Kiwango cha chini cha upanuzi kinaongezeka kwa 1
 - Kiwango cha lengo la upanuzi kinaongezeka kwa 1
 - Inadumisha ukingo wa usalama kati ya gharama za kuunda plot na kutafuta
-- Kiwango cha juu cha upanuzi: 255
+- Kiwango cha juu cha upanuzi: 7 (lengo = cha chini + 1, huku cha chini kikikomea 6)
 
 **Utekelezaji:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Inarudisha: height, generation_signature, base_target, block_hash
 ```
 
-**Kufunga:** `cs_main` inashughulikiwa ndani, hakuna kufuli zilizoshikiliwa katika thread ya RPC
+**Kufunga:** `cs_main` inachukuliwa kwa muda mfupi wakati wa kupata muktadha na uthibitishaji wa pochi
 
 #### Hatua ya 3: Uthibitishaji wa Muktadha
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Ukaguzi wa sahihi ya uzalishaji
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Ukaguzi wa lengo la msingi
+if (base_target != context.base_target) reject;
 ```
 
 #### Hatua ya 4: Uthibitishaji wa Pochi
@@ -237,7 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Msaada wa Ugawaji:** Mmiliki wa plot anaweza kukabidhi haki za kuunda kwa anwani nyingine. Pochi lazima iwe na ufunguo wa msaini anayefanya kazi, sio lazima mmiliki wa plot. Pochi moja yenye ufunguo unaopatikana inatosha; pochi iliyofungwa inaripotiwa kando ili mwendeshaji aweze kuifungua.
 
-#### Hatua ya 5: Uthibitishaji wa Uthibitisho
+#### Hatua ya 5: Uthibitishaji wa Ukandamizaji
+```cpp
+auto bounds = GetPoCXCompressionBounds(height, halving_interval);
+if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
+    reject;
+```
+
+#### Hatua ya 6: Uthibitishaji wa Uthibitisho
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -245,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // byte 20
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // byte 32
     compression,
-    &result             // Output: quality
+    &result             // Matokeo: quality
 );
 ```
 
 **Algorithm:**
 1. Decode sahihi ya uzalishaji kutoka hex
-2. Hesabu ubora bora katika anuwai ya ukandamizaji kwa kutumia algorithm zilizoimarishwa kwa SIMD
+2. Hesabu ubora katika kiwango cha ukandamizaji kilichotajwa
 3. Hesabu tarehe ya mwisho isiyo na mabadiliko = quality / base_target (hakuna ukaguzi wa kizingiti)
 4. Rudisha thamani ya ubora isiyo na mabadiliko
 
 **Utekelezaji:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Hatua ya 6: Hesabu ya Kupinda Muda
+#### Hatua ya 7: Hesabu ya Kupinda Muda
 ```cpp
 // Tarehe ya mwisho iliyorekebishwa na ugumu (sekunde)
 uint64_t deadline_seconds = quality / base_target;
@@ -283,7 +293,7 @@ ambapo:
 
 **Utekelezaji:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Hatua ya 7: Uwasilishaji kwa Kuunda
+#### Hatua ya 8: Uwasilishaji kwa Kuunda
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -291,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // kiashiria pekee cha uchakavu
     coinbase_outputs  // mgawanyo wa hiari wa malipo ya dimbwi (tupu = tokeo moja)
 );
 ```
@@ -343,9 +353,7 @@ while (!shutdown) {
 1. Pata muktadha mpya: GetNewBlockContext(*chainman)
 
 2. Ukaguzi wa uchakavu (kutupa kimya):
-   - Kutofautiana kwa urefu → tupa
-   - Kutofautiana kwa sahihi ya uzalishaji → tupa
-   - Hash ya bloku ya ncha imebadilika (reorg) → weka upya hali ya kuunda
+   - block_hash hailingani → tupa (inajumuisha urefu, gen_sig, na reorg)
 
 3. Hesabu tarehe ya mwisho iliyopindwa muda:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -491,26 +499,18 @@ bool CheckBlockHeader(
 
 Hatua 3 na 4 zinarukwa wakati `skip_pocx_proof` imewekwa, yaani uthibitisho wa kichwa ulikwisha thibitishwa (uthibitishaji wa kundi wakati wa usawazishaji wa vichwa, `src/pocx/consensus/batch_validation.cpp`). Kwenye regtest uthibitisho bandia unaoamuliwa kabla (deterministic) unakubaliwa badala yake (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
-**Uthibitishaji wa Msingi wa Sahihi:**
-1. Angalia uwepo wa sehemu za pubkey na sahihi
-2. Thibitisha ukubwa wa pubkey (byte 33 zilizokandamizwa)
-3. Thibitisha ukubwa wa sahihi (byte 65 iliyoshikana)
-4. Rejesha pubkey kutoka sahihi: `pubkey.RecoverCompact(hash, signature)`
-5. Thibitisha pubkey iliyorejeshwa inalingana na pubkey iliyohifadhiwa
-
-**Utekelezaji:** `src/validation.cpp:CheckBlockHeader()`
-**Mantiki ya Sahihi:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+**Utekelezaji:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
 ### Hatua ya 2: Uthibitishaji wa Bloku (CheckBlock)
 
-**Inathiditisha:**
+**Inathibitisha:**
 - Usahihi wa mzizi wa merkle
 - Uhalali wa miamala
 - Mahitaji ya coinbase
 - Vikomo vya ukubwa wa bloku
 - Sheria za kawaida za makubaliano ya Bitcoin
 
-**Utekelezaji:** `src/consensus/validation.cpp:CheckBlock()`
+**Utekelezaji:** `src/validation.cpp:CheckBlock()`
 
 ### Hatua ya 3: Uthibitishaji wa Kichwa kwa Muktadha (ContextualCheckBlockHeader)
 
@@ -518,50 +518,50 @@ Hatua 3 na 4 zinarukwa wakati `skip_pocx_proof` imewekwa, yaani uthibitisho wa k
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Hatua ya 1: Thibitisha urefu wa bloku
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Hatua ya 2: Thibitisha sahihi ya uzalishaji
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Hatua ya 3: Thibitisha lengo la msingi
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // Hatua ya 4: Timestamp haiko mbele mno katika wakati ujao (MAX_FUTURE_BLOCK_TIME = sekunde 15)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // Hatua ya 5: Timestamp hairudi nyuma
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // Hatua ya 6: Thibitisha muda wa tarehe ya mwisho (tarehe ya mwisho iliyopindwa muda <= muda uliopita)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // Hatua ya 7: Kuunda kwa kujilinda (si sheria ya uhalali, mwenzi haadhibiwi)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Hatua za Uthibitishaji:**
+1. **Urefu:** Lazima uwe urefu uliotangulia + 1
+2. **Sahihi ya Uzalishaji:** Lazima ilingane na thamani iliyohesabiwa kutoka bloku iliyotangulia
+3. **Lengo la Msingi:** Lazima lilingane na thamani iliyohesabiwa mapema kutoka bloku iliyotangulia
 4. **Kikomo cha Wakati Ujao:** Timestamp isizidi sekunde 15 mbele ya saa ya ndani
 5. **Muda Usiorudi Nyuma:** Timestamp isiwe mapema kuliko ya bloku iliyotangulia
 6. **Muda wa Tarehe ya Mwisho:** Tarehe ya mwisho iliyopindwa muda lazima iwe ≤ muda uliopita
@@ -636,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Pokea Bloku
     ↓
-CheckBlockHeader (signature, compression, PoC proof, quality match)
+CheckBlockHeader (sahihi, ukandamizaji, uthibitisho wa PoC, ulinganifu wa ubora)
     ↓
 CheckBlock (miamala, merkle)
     ↓
-ContextualCheckBlockHeader (gen sig, base target, uthibitisho wa PoC, tarehe ya mwisho)
+ContextualCheckBlockHeader (urefu, gen sig, lengo la msingi, tarehe ya mwisho)
     ↓
 ConnectBlock (sahihi iliyoongezwa na ugawaji, mabadiliko ya hali)
     ↓
@@ -668,7 +668,7 @@ Ugawaji unaruhusu wamiliki wa plot kukabidhi haki za kuunda kwa anwani nyingine 
 - Ugawaji umehifadhiwa katika matokeo ya OP_RETURN (hakuna UTXO)
 - Hakuna mahitaji ya matumizi (hakuna vumbi, hakuna ada za kushikilia)
 - Inafuatiliwa katika hali iliyoongezwa ya CCoinsViewCache
-- Inawezeshwa baada ya kipindi cha ucheleweshaji (default: bloku 30; 4 kwenye regtest)
+- Inawezeshwa baada ya kipindi cha ucheleweshaji (chaguo-msingi: bloku 30; 4 kwenye regtest)
 
 **Hali za Ugawaji:**
 ```cpp
@@ -725,8 +725,9 @@ Transaction {
 3. Kubatilisha kusikozidi kumoja kwa kila plot katika bloku, na si katika bloku ileile yenye ugawaji wa plot hiyo
 
 **Athari:**
-- Mabadiliko ya hali ya haraka kuwa REVOKED
-- Mmiliki wa plot anaweza kuunda mara moja
+- Hali inabadilika kuwa REVOKING
+- Baada ya bloku `nForgingRevocationDelay` (720 mainnet, 8 regtest), inabadilika kuwa REVOKED
+- Mmiliki wa plot anaweza kuunda tena baada ya kubatilisha kuanza kutumika
 - Anaweza kuunda ugawaji mpya baadaye
 
 ### Uthibitishaji wa Ugawaji Wakati wa Uchimbaji
@@ -766,7 +767,7 @@ if (pubkey_account != effective_signer) reject;
 
 **Itifaki ya Kawaida ya P2P ya Bitcoin:**
 1. Bloku iliyoundwa inawasilishwa kupitia `ProcessNewBlock()`
-2. Bloku inathiditishwa na kuongezwa kwenye mtandao
+2. Bloku inathibitishwa na kuongezwa kwenye mtandao
 3. Arifa ya mtandao: `m_options.signals->BlockConnected()`
 4. Tabaka la P2P linatangaza bloku kwa wenzake
 
@@ -819,7 +820,7 @@ Thread B: cs_wallet → cs_main
    - Uthibitishaji wote kabla ya uwasilishaji wa kuunda
 
 2. **Kuunda:** Muundo wa msingi wa foleni
-   - Thread moja ya mfanyakazi (hakuna kujiunga kwa thread)
+   - Thread moja ya mfanyakazi (inaunganishwa kwa join wakati wa kuzima)
    - Muktadha mpya kwa kila ufikiaji
    - `cs_main` inachukuliwa tu kwa utafutaji mfupi wa ncha, kamwe si wakati `cs_wallet` imeshikiliwa
 
@@ -873,7 +874,7 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **Hash ya Sahihi ya Bloku:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Inatumia HashWriter (double-SHA256) na usanidishaji wa Bitcoin (mifuatano ya herufi yenye kiambishi cha urefu)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -908,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Utekelezaji wa Msingi:**
 - Kiolesura cha RPC: `src/pocx/rpc/mining.cpp`
 - Foleni ya Kuunda: `src/pocx/mining/scheduler.cpp`
-- Uthibitishaji wa Makubaliano: `src/pocx/consensus/proof.cpp`
-- Uthibitishaji wa Uthibitisho: `src/pocx/consensus/signature.cpp`
+- Uthibitishaji wa Uthibitisho: `src/pocx/consensus/proof.cpp`
+- Uthibitishaji wa Sahihi: `src/pocx/consensus/signature.cpp`
 - Kupinda Muda: `src/pocx/algorithms/time_bending.cpp`
 - Uthibitishaji wa Bloku: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Mantiki ya Ugawaji: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -968,6 +969,9 @@ ambapo:
 **Fomula:**
 ```
 avg_base_target = moving_average(lengo la msingi la hivi karibuni)
+
+// Marekebisho mseto: muda wa saa halisi unaorekebishwa kwa tarehe za mwisho zilizopindwa
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan

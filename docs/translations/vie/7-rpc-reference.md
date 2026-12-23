@@ -21,15 +21,20 @@ Tham chiếu đầy đủ cho các lệnh RPC Bitcoin-PoCX, bao gồm các RPC �
 
 ## Cấu hình
 
-### Mining RPCs
+### RPC Đào
 
 `get_mining_info` luôn khả dụng khi được biên dịch với `ENABLE_POCX=ON`; `submit_nonce` còn yêu cầu bản build có hỗ trợ ví (`ENABLE_WALLET`). Yêu cầu xác thực RPC tiêu chuẩn. Các RPC đào bị giới hạn tốc độ bởi dung lượng hàng đợi.
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**Triển khai**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## RPC Đào PoCX
 
 ### get_mining_info
 
 **Danh mục**: mining
+
 **Yêu cầu Ví**: Không
 
 **Mục đích**: Trả về các tham số đào hiện tại cần thiết cho thợ đào bên ngoài quét tệp plot và tính deadline.
@@ -86,22 +91,22 @@ bitcoin-cli get_mining_info
 
 **Mục đích**: Gửi lời giải đào PoCX. Xác thực bằng chứng, xếp hàng cho forging time-bended, và tự động tạo khối tại thời gian đã lên lịch.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (chính xác 40 ký tự hex = 20 byte; không chấp nhận địa chỉ)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Tham số**:
+1. `block_hash` (chuỗi hex, bắt buộc) - Hash khối trước
+2. `height` (số, bắt buộc) - Chiều cao khối
+3. `generation_signature` (chuỗi hex, bắt buộc) - Chữ ký sinh (64 ký tự)
+4. `base_target` (số, bắt buộc) - Base target cho khối này
+5. `account_id` (chuỗi hex, bắt buộc) - Account ID (chính xác 40 ký tự hex = 20 byte; không chấp nhận địa chỉ)
+6. `seed` (chuỗi hex, bắt buộc) - Seed plot (64 ký tự hex = 32 byte)
+7. `nonce` (số, bắt buộc) - Mining nonce
+8. `compression` (số, bắt buộc) - Cấp độ nén được sử dụng (1-6)
+9. `raw_quality` (số, bắt buộc) - Chất lượng thô từ xác thực bằng chứng
 10. `coinbase_outputs` (mảng, tùy chọn) - Phần chia thanh toán pool `[{"address": "...", "amount_sat": n}, ...]`; phần còn lại (phần thưởng chưa phân bổ cộng toàn bộ phí) thuộc về người ký hiệu quả. Bỏ qua = một đầu ra duy nhất cho người ký hiệu quả
 
 **Giá trị Trả về** (thành công):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // chất lượng thô từ xác thực bằng chứng
   "poc_time": 45            // thời gian forge time-bended tính bằng giây
 }
 ```
@@ -113,8 +118,10 @@ Không có trường `accepted`. Khi bị từ chối, RPC **không** trả về
    - Account ID: chính xác 40 ký tự hex
    - Seed: chính xác 64 ký tự hex
 2. **Xác thực Ngữ cảnh**:
+   - Hash khối phải khớp tip hiện tại
    - Chiều cao phải khớp tip hiện tại + 1
    - Chữ ký sinh phải khớp hiện tại
+   - Base target phải khớp hiện tại
 3. **Xác minh Ví**:
    - Xác định người ký hiệu quả (kiểm tra ủy quyền hoạt động)
    - Xác minh ví có khóa riêng cho người ký hiệu quả
@@ -173,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Danh mục**: mining
+
 **Yêu cầu Ví**: Không
 
 **Mục đích**: Truy vấn trạng thái ủy quyền forging cho một địa chỉ plot. Chỉ đọc, không yêu cầu ví.
@@ -266,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Danh mục**: wallet
+
 **Yêu cầu Ví**: Có (phải được tải và mở khóa)
 
 **Mục đích**: Tạo giao dịch ủy quyền forging để ủy thác quyền forging cho địa chỉ khác (ví dụ, pool đào).
@@ -299,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Kích hoạt**:
 - Ủy quyền trở thành ASSIGNING khi xác nhận
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Trở thành ASSIGNED sau `nForgingAssignmentDelay` khối
 - Độ trễ ngăn tái ủy quyền nhanh trong fork chuỗi
 
 **Mã Lỗi**:
@@ -323,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Danh mục**: wallet
+
 **Yêu cầu Ví**: Có (phải được tải và mở khóa)
 
 **Mục đích**: Thu hồi ủy quyền forging hiện có, trả quyền forging về chủ sở hữu plot.
@@ -410,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (số) - Base target độ khó PoCX
 - `generation_signature` (chuỗi hex) - Chữ ký sinh
 - `pocx_proof` (đối tượng):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (chuỗi) - Tài khoản plot dưới dạng địa chỉ bech32
   - `seed` (chuỗi hex) - Seed plot (32 byte)
   - `nonce` (số) - Mining nonce
   - `compression` (số) - Cấp độ mở rộng sử dụng
@@ -495,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (số) - Cho đào pool
 
 **Trường PoCX Bị loại bỏ**:
-- `target` - Bị loại bỏ (đặc thù PoW)
+- `target` - Bị loại bỏ (được thay bằng `base_target`)
 - `noncerange` - Bị loại bỏ (đặc thù PoW)
 - `bits` - Bị loại bỏ (đặc thù PoW)
 
@@ -525,11 +535,11 @@ Các RPC đặc thù PoW sau đây bị **vô hiệu hóa** trong chế độ Po
 - **Thay thế**: Sử dụng `get_mining_info` (đặc thù PoCX)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Khả dụng dưới dạng lệnh ẩn (`generatetoaddress`, `generatetodescriptor`, `generateblock` hoạt động trong regtest để testing; `generate` là một stub luôn trả về `RPC_METHOD_NOT_FOUND`, như trong Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Trạng thái**: Khả dụng dưới dạng lệnh ẩn (`generatetoaddress`, `generatetodescriptor`, `generateblock` hoạt động trong regtest để testing; `generate` là một stub luôn trả về `RPC_METHOD_NOT_FOUND`, như trong Bitcoin Core)
+- **Lưu ý**: Trong chế độ PoCX regtest, các lệnh này quét tìm bằng chứng PoCX hợp lệ ngay khi chạy (on-the-fly)
+- **Production**: Sử dụng plotter + miner bên ngoài + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Triển khai**: `src/rpc/mining.cpp`
 
 ---
 
@@ -562,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Quét tệp plot (triển khai bên ngoài)
@@ -581,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Lời giải được chấp nhận! Chất lượng: {result['raw_quality']}, "
-              f"Thời gian forge: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Bị từ chối: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Chờ khối tiếp theo
     time.sleep(10)  # Khoảng poll
@@ -696,9 +706,9 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Tham chiếu Mã
 
-**Mining RPC**: `src/pocx/rpc/mining.cpp`
-**Assignment RPC**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**Blockchain RPC**: `src/rpc/blockchain.cpp`
+**RPC Đào**: `src/pocx/rpc/mining.cpp`
+**RPC Ủy quyền**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+**RPC Blockchain**: `src/rpc/blockchain.cpp`
 **Xác thực Bằng chứng**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
 **Trạng thái Ủy quyền**: `src/pocx/assignments/assignment_state.cpp`
 **Tạo Giao dịch**: `src/pocx/assignments/transactions.cpp`

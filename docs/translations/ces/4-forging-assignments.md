@@ -1,4 +1,4 @@
-[← Předchozí: Konsenzus a těžba](3-consensus-and-mining.md) | [Obsah](index.md) | [Další: Časová synchronizace →](5-timing-security.md)
+[← Předchozí: Konsenzus a těžba](3-consensus-and-mining.md) | [📘 Obsah](index.md) | [Další: Časová synchronizace →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Tento dokument popisuje **implementovaný** systém forging přiřazení PoCX používající architekturu pouze s OP_RETURN. Systém umožňuje vlastníkům plotů delegovat práva na forging na oddělené adresy prostřednictvím on-chain transakcí, s plnou bezpečností vůči reorgům a atomickými databázovými operacemi.
 
-**Stav:** Plně implementováno a funkční
+**Stav:** ✅ Plně implementováno a funkční
 
 ## Základní filozofie návrhu
 
@@ -72,7 +72,7 @@ Výstupy:
 - Standardní Bitcoin transakce (žádné změny protokolu)
 - Výstupy OP_RETURN jsou prokazatelně neutratitelné (nikdy nepřidány do UTXO setu)
 - Vlastnictví plotu prokázáno podpisem SIGHASH_ALL na kterémkoliv vstupu utrácejícím z adresy plotu
-- Nízké náklady (~200 bajtů, typicky <0,0001 BTC poplatek)
+- Nízké náklady (~200 bajtů, typicky <0.0001 BTC poplatek)
 - Peněženka automaticky vybírá největší UTXO z adresy plotu pro prokázání vlastnictví
 
 ## Architektura databáze
@@ -679,11 +679,11 @@ Proces vytváření transakcí v peněžence:
 
 ```
 src/
-├── coins.h                        # Struktura ForgingAssignment, metody CCoinsViewCache [710 řádků]
-├── coins.cpp                      # Správa cache, dávkové zápisy [603 řádků]
+├── coins.h                        # Struktura ForgingAssignment, metody CCoinsViewCache
+├── coins.cpp                      # Správa cache, dávkové zápisy
 │
-├── txdb.h                         # Metody CCoinsViewDB pro přiřazení [90 řádků]
-├── txdb.cpp                       # Čtení/zápis do databáze [349 řádků]
+├── txdb.h                         # Metody CCoinsViewDB pro přiřazení
+├── txdb.cpp                       # Čtení/zápis do databáze
 │
 ├── undo.h                         # Struktura ForgingUndo pro reorgy
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Formát OP_RETURN, parsování, ověření
-    │   ├── opcodes.cpp            # [259 řádků] Definice markerů, operace OP_RETURN, kontrola vlastnictví
+    │   ├── opcodes.cpp            #Definice markerů, operace OP_RETURN, kontrola vlastnictví
     │   ├── assignment_state.h     # Helpery GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Funkce pro dotazování stavu přiřazení
     │   ├── replay.h               # Reorg/přehrání efektů přiřazení
@@ -702,12 +702,12 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # RPC příkazy uzlu (bez peněženky)
-    │   ├── assignments.cpp        # RPC get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # RPC příkazy peněženky
     │   └── assignments_wallet.cpp # RPC create_assignment, revoke_assignment
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, základní cíl genesis, plán komprese
+        └── params.h               # PoCXCompressionBounds, base target genesis, harmonogram komprese
 ```
 
 > **Poznámka:** Konstanty zpoždění přiřazení `nForgingAssignmentDelay` / `nForgingRevocationDelay` se nacházejí v `Consensus::Params` Bitcoin Core (`src/consensus/params.h`) a nastavují se pro každou síť v `src/kernel/chainparams.cpp` — nikoli v `pocx/consensus/params.h`.
@@ -734,7 +734,7 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 - **Na přiřazení:** ~200 bajtů na disku (s overhead LevelDB)
 - **10000 přiřazení:** ~2 MB diskového prostoru
-- **Zanedbatelné ve srovnání s UTXO setem:** <0,001% typického chainstate
+- **Zanedbatelné ve srovnání s UTXO setem:** <0.001% typického chainstate
 
 ## Aktuální omezení a budoucí práce
 
@@ -752,15 +752,15 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 ### Implementované testy
 
-- Parsování a validace OP_RETURN
-- Ověření vlastnictví
-- Vytvoření přiřazení v ConnectBlock
-- Revokace v ConnectBlock
-- Zpracování reorgu v DisconnectBlock
-- Operace čtení/zápisu databáze
-- Přechody stavů (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-- RPC příkazy (get_assignment, create_assignment, revoke_assignment)
-- Vytváření transakcí v peněžence
+✅ Parsování a validace OP_RETURN
+✅ Ověření vlastnictví
+✅ Vytvoření přiřazení v ConnectBlock
+✅ Revokace v ConnectBlock
+✅ Zpracování reorgu v DisconnectBlock
+✅ Operace čtení/zápisu databáze
+✅ Přechody stavů (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ RPC příkazy (get_assignment, create_assignment, revoke_assignment)
+✅ Vytváření transakcí v peněžence
 
 ### Oblasti pokrytí testy
 
@@ -799,13 +799,13 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 Systém forging přiřazení PoCX v implementované podobě poskytuje:
 
-- **Jednoduchost:** Standardní Bitcoin transakce, žádná speciální UTXO
-- **Nákladová efektivita:** Žádný požadavek na dust, pouze transakční poplatky
-- **Bezpečnost vůči reorgům:** Komplexní undo data obnovují správný stav
-- **Atomické aktualizace:** Konzistence databáze prostřednictvím dávek LevelDB
-- **Kompletní historie:** Úplný audit trail všech přiřazení v čase
-- **Čistá architektura:** Minimální modifikace Bitcoin Core, izolovaný PoCX kód
-- **Připravenost na produkci:** Plně implementováno, testováno a funkční
+✅ **Jednoduchost:** Standardní Bitcoin transakce, žádná speciální UTXO
+✅ **Nákladová efektivita:** Žádný požadavek na dust, pouze transakční poplatky
+✅ **Bezpečnost vůči reorgům:** Komplexní undo data obnovují správný stav
+✅ **Atomické aktualizace:** Konzistence databáze prostřednictvím dávek LevelDB
+✅ **Kompletní historie:** Úplný audit trail všech přiřazení v čase
+✅ **Čistá architektura:** Minimální modifikace Bitcoin Core, izolovaný PoCX kód
+✅ **Připravenost na produkci:** Plně implementováno, testováno a funkční
 
 ### Kvalita implementace
 
@@ -816,14 +816,14 @@ Systém forging přiřazení PoCX v implementované podobě poskytuje:
 
 ### Validovaná klíčová designová rozhodnutí
 
-1. Přístup pouze s OP_RETURN (vs založeno na UTXO)
-2. Oddělené databázové úložiště (vs Coin extraData)
-3. Kompletní sledování historie (vs pouze aktuální)
-4. Vlastnictví podpisem (vs utrácením UTXO)
-5. Aktivační zpoždění (zabraňuje útokům pomocí reorgů)
+1. ✅ Přístup pouze s OP_RETURN (vs založeno na UTXO)
+2. ✅ Oddělené databázové úložiště (vs Coin extraData)
+3. ✅ Kompletní sledování historie (vs pouze aktuální)
+4. ✅ Vlastnictví podpisem (vs utrácením UTXO)
+5. ✅ Aktivační zpoždění (zabraňuje útokům pomocí reorgů)
 
 Systém úspěšně dosahuje všech architektonických cílů s čistou, udržovatelnou implementací.
 
 ---
 
-[← Předchozí: Konsenzus a těžba](3-consensus-and-mining.md) | [Obsah](index.md) | [Další: Časová synchronizace →](5-timing-security.md)
+[← Předchozí: Konsenzus a těžba](3-consensus-and-mining.md) | [📘 Obsah](index.md) | [Další: Časová synchronizace →](5-timing-security.md)

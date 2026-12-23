@@ -80,7 +80,7 @@ XOR-transpose блокує кожен scoop з цілим рядком та ці
    - Приклад: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 шістнадцяткових символи)
-   - 32-байтове значення seed як шістнадцяткове в нижньому регістрі
+   - 32-байтове значення seed як шістнадцяткове у верхньому регістрі
    - **Нове в PoCX**: Випадковий 32-байтовий seed в імені файлу замінює послідовну нумерацію nonce — запобігає перекриттю плотів
    - Приклад: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ XOR-transpose блокує кожен scoop з цілим рядком та ці
 
 ### Приклади імен файлів
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 

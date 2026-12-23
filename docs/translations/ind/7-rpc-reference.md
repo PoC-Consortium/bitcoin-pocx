@@ -1,4 +1,4 @@
-[Sebelumnya: Parameter Jaringan](6-network-parameters.md) | [Daftar Isi](index.md) | [Berikutnya: Panduan Dompet](8-wallet-guide.md)
+[← Sebelumnya: Parameter Jaringan](6-network-parameters.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Panduan Dompet →](8-wallet-guide.md)
 
 ---
 
@@ -21,15 +21,20 @@ Referensi lengkap untuk perintah RPC Bitcoin-PoCX, termasuk RPC penambangan, man
 
 ## Konfigurasi
 
-### Mining RPCs
+### RPC Penambangan
 
 `get_mining_info` selalu tersedia ketika dikompilasi dengan `ENABLE_POCX=ON`; `submit_nonce` juga memerlukan build dengan dukungan dompet (`ENABLE_WALLET`). Autentikasi RPC standar diperlukan. RPC penambangan dibatasi lajunya oleh kapasitas antrian.
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**Implementasi**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## RPC Penambangan PoCX
 
 ### get_mining_info
 
 **Kategori**: mining
+
 **Memerlukan Dompet**: Tidak
 
 **Tujuan**: Mengembalikan parameter penambangan saat ini yang diperlukan untuk miner eksternal untuk memindai file plot dan menghitung deadline.
@@ -86,16 +91,16 @@ bitcoin-cli get_mining_info
 
 **Tujuan**: Mengirim solusi penambangan PoCX. Memvalidasi bukti, mengantri untuk forging time-bended, dan secara otomatis membuat blok pada waktu yang dijadwalkan.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (tepat 40 karakter hex = 20 byte; alamat tidak diterima)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parameter**:
+1. `block_hash` (string hex, wajib) - Hash blok sebelumnya
+2. `height` (numerik, wajib) - Tinggi blok
+3. `generation_signature` (string hex, wajib) - Tanda tangan generasi (64 karakter)
+4. `base_target` (numerik, wajib) - Base target untuk blok ini
+5. `account_id` (string hex, wajib) - Account ID (tepat 40 karakter hex = 20 byte; alamat tidak diterima)
+6. `seed` (string hex, wajib) - Seed plot (64 karakter hex = 32 byte)
+7. `nonce` (numerik, wajib) - Nonce penambangan
+8. `compression` (numerik, wajib) - Tingkat kompresi yang digunakan (1-6)
+9. `raw_quality` (numerik, wajib) - Kualitas mentah dari validasi bukti
 10. `coinbase_outputs` (array, opsional) - Pembagian pembayaran pool `[{"address": "...", "amount_sat": n}, ...]`; sisanya (hadiah yang tidak dialokasikan ditambah semua biaya) masuk ke penanda tangan efektif. Jika dihilangkan = satu output ke penanda tangan efektif
 
 **Nilai Kembalian** (sukses):
@@ -113,10 +118,10 @@ Tidak ada field `accepted`. Saat ditolak, RPC **tidak** mengembalikan objek JSON
    - Account ID: tepat 40 karakter hex
    - Seed: tepat 64 karakter hex
 2. **Validasi Konteks**:
-   - Block hash must match current tip
+   - Hash blok harus cocok dengan tip saat ini
    - Tinggi harus cocok dengan tip saat ini + 1
    - Tanda tangan generasi harus cocok dengan yang saat ini
-   - Base target must match current
+   - Base target harus cocok dengan yang saat ini
 3. **Verifikasi Dompet**:
    - Tentukan penanda tangan efektif (periksa penugasan aktif)
    - Verifikasi dompet memiliki kunci privat untuk penanda tangan efektif
@@ -175,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategori**: mining
+
 **Memerlukan Dompet**: Tidak
 
 **Tujuan**: Kueri status penugasan forging untuk alamat plot. Hanya-baca, tidak memerlukan dompet.
@@ -268,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategori**: wallet
+
 **Memerlukan Dompet**: Ya (harus dimuat dan tidak terkunci)
 
 **Tujuan**: Membuat transaksi penugasan forging untuk mendelegasikan hak forging ke alamat lain (contoh, pool penambangan).
@@ -275,7 +282,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Parameter**:
 1. `plot_address` (string, wajib) - Alamat pemilik plot (harus memiliki kunci privat, P2WPKH bech32)
 2. `forging_address` (string, wajib) - Alamat untuk menugaskan hak forging (P2WPKH bech32)
-3. `fee_rate` (numerik, opsional) - Tingkat biaya dalam BTCX/kvB (default: `0` → estimasi biaya minimum standar dompet; default 10x minRelayFee hanya berlaku untuk dialog GUI Qt, bukan RPC ini)
+3. `fee_rate` (numerik, opsional) - Tingkat biaya dalam BTCX/kvB (default: `0` → estimasi biaya minimum standar dompet; default 10× minRelayFee hanya berlaku untuk dialog GUI Qt, bukan RPC ini)
 
 **Nilai Kembalian**:
 ```json
@@ -301,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktivasi**:
 - Penugasan menjadi ASSIGNING pada konfirmasi
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Menjadi ASSIGNED setelah `nForgingAssignmentDelay` blok
 - Penundaan mencegah penugasan ulang cepat selama fork rantai
 
 **Kode Kesalahan**:
@@ -325,13 +332,14 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategori**: wallet
+
 **Memerlukan Dompet**: Ya (harus dimuat dan tidak terkunci)
 
 **Tujuan**: Mencabut penugasan forging yang ada, mengembalikan hak forging ke pemilik plot.
 
 **Parameter**:
 1. `plot_address` (string, wajib) - Alamat plot (harus memiliki kunci privat, P2WPKH bech32)
-2. `fee_rate` (numerik, opsional) - Tingkat biaya dalam BTCX/kvB (default: `0` → estimasi biaya minimum standar dompet; default 10x minRelayFee hanya berlaku untuk dialog GUI Qt, bukan RPC ini)
+2. `fee_rate` (numerik, opsional) - Tingkat biaya dalam BTCX/kvB (default: `0` → estimasi biaya minimum standar dompet; default 10× minRelayFee hanya berlaku untuk dialog GUI Qt, bukan RPC ini)
 
 **Nilai Kembalian**:
 ```json
@@ -412,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numerik) - Base target kesulitan PoCX
 - `generation_signature` (string hex) - Tanda tangan generasi
 - `pocx_proof` (objek):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (string) - Akun plot sebagai alamat bech32
   - `seed` (string hex) - Seed plot (32 byte)
   - `nonce` (numerik) - Nonce penambangan
   - `compression` (numerik) - Tingkat penskalaan yang digunakan
@@ -497,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numerik) - Untuk penambangan pool
 
 **Field yang Dihapus PoCX**:
-- `target` - Dihapus (khusus PoW)
+- `target` - Dihapus (digantikan oleh `base_target`)
 - `noncerange` - Dihapus (khusus PoW)
 - `bits` - Dihapus (khusus PoW)
 
@@ -528,10 +536,10 @@ RPC khusus PoW berikut **dinonaktifkan** dalam mode PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Tersedia sebagai perintah tersembunyi (`generatetoaddress`, `generatetodescriptor`, `generateblock` berfungsi di regtest untuk pengujian; `generate` adalah stub yang selalu mengembalikan `RPC_METHOD_NOT_FOUND`, seperti di Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Catatan**: Dalam mode PoCX regtest, perintah-perintah ini memindai bukti PoCX yang valid secara langsung (on-the-fly)
+- **Produksi**: Gunakan plotter eksternal + miner + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementasi**: `src/rpc/mining.cpp`
 
 ---
 
@@ -564,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Pindai file plot (implementasi eksternal)
@@ -583,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Solusi diterima! Kualitas: {result['raw_quality']}, "
-              f"Waktu forge: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Ditolak: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Tunggu blok berikutnya
     time.sleep(10)  # Interval polling
@@ -679,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Tidak ada kunci privat tersedia untuk penanda tangan efektif"
+  "message": "No private key available for effective signer"
 }
 ```
 **Solusi**: Impor kunci untuk alamat plot atau forging
@@ -717,4 +725,4 @@ Bab terkait:
 
 ---
 
-[Sebelumnya: Parameter Jaringan](6-network-parameters.md) | [Daftar Isi](index.md) | [Berikutnya: Panduan Dompet](8-wallet-guide.md)
+[← Sebelumnya: Parameter Jaringan](6-network-parameters.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Panduan Dompet →](8-wallet-guide.md)

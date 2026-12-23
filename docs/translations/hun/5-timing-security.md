@@ -64,7 +64,7 @@ if (poc_time > elapsed_time) {
 
 | Óra Eltolás | Szinkronizálhat? | Bányászhat? | Validációs Állapot | Versenyképességi Hatás |
 |-------------|------------------|-------------|---------------------|------------------------|
-| -30mp lassú | ❌ NEM - Jövő ellenőrzés sikertelen | N/A | **HALOTT CSOMÓPONT** | Nem tud részt venni |
+| -30mp lassú | ❌ NEM - Jövő ellenőrzés sikertelen | N/A | **HALOTT CSOMÓPONT** 💀 | Nem tud részt venni |
 | -14mp lassú | ✅ Igen | ✅ Igen | Késői kovácsolás, validáción átmegy | Versenyeket veszít |
 | 0mp tökéletes | ✅ Igen | ✅ Igen | Optimális | Optimális |
 | +14mp gyors | ✅ Igen | ✅ Igen | Korai kovácsolás, validáción átmegy | Versenyeket nyer ⚠️ |
@@ -74,10 +74,10 @@ if (poc_time > elapsed_time) {
 
 ### Time Bending Integráció
 
-A Time Bending algoritmus (részletesen a [3. Fejezet](3-consensus-and-mining.md#time-bending-számítás)) köbgyökkel transzformálja a nyers határidőket:
+A Time Bending algoritmus (részletesen a [3. Fejezet](3-consensus-and-mining.md#7-lépés-time-bending-számítás)) köbgyökkel transzformálja a nyers határidőket:
 
 ```
-time_bended_deadline = skála × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (deadline_seconds)^(1/3)
 ```
 
 **Kölcsönhatás az Óraeltéréssel**:
@@ -94,7 +94,7 @@ time_bended_deadline = skála × (deadline_seconds)^(1/3)
 A Bitcoin-PoCX figyeli az időeltolást a helyi csomópont és a hálózati társak között.
 
 **Figyelmeztető Üzenet** (amikor az eltérés meghaladja a 10 másodpercet):
-> "A számítógép dátuma és ideje több mint 10 másodperccel eltérni látszik a hálózattól, ez PoCX konszenzus hibához vezethet. Kérjük, ellenőrizze a rendszeróráját."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock." (A számítógép dátuma és ideje több mint 10 másodperccel eltérni látszik a hálózattól, ez PoCX konszenzus hibához vezethet. Kérjük, ellenőrizze a rendszeróráját.)
 
 **Implementáció**: `src/node/timeoffsets.cpp`
 
@@ -215,7 +215,7 @@ Az Ön bányászati magassága 100, versenyző 99-es blokkot publikál
 - Validáció milliszekundumok alatt befejeződik
 
 **Erőforrás Használat:** Minimális
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Kompakt implementáció a `scheduler.cpp` és a `defensive_forge.cpp` fájlban
 - Újrafelhasználja a meglévő validációs infrastruktúrát
 - Két rövid mutex beszerzés
 
@@ -310,7 +310,7 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 
 ### Hibaelhárítás
 
-**Figyelmeztetés: "10 másodperces eltérés a szinkronból"**
+**Figyelmeztetés: "10 seconds out of sync"**
 - Akció: Ellenőrizze és javítsa a rendszeróra szinkronizációt
 - Hatás: 5 másodperces puffer a kritikus hiba előtt
 - Eszközök: NTP, chrony, systemd-timesyncd
@@ -381,7 +381,7 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 - Védelmi kovácsolás: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Kapcsolódó Dokumentáció**:
-- Time Bending algoritmus: [3. Fejezet: Konszenzus és Bányászat](3-consensus-and-mining.md#time-bending-számítás)
+- Time Bending algoritmus: [3. Fejezet: Konszenzus és Bányászat](3-consensus-and-mining.md#7-lépés-time-bending-számítás)
 - Blokk validáció: [3. Fejezet: Blokk Validáció](3-consensus-and-mining.md#blokk-validáció)
 
 ---

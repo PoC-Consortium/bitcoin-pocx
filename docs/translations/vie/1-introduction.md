@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Tương thích Upstream**: Đồng bộ thường xuyên với các bản cập nhật Bitcoin Core được duy trì thông qua các điểm tích hợp cô lập.
 
-**Triển khai C++ Native**: Các thuật toán mật mã vô hướng (Shabal256, tính toán scoop, nén) được tích hợp trực tiếp vào Bitcoin Core để xác thực đồng thuận.
+**Triển khai C++ Native**: Các thuật toán mật mã tối ưu SIMD (Shabal256 với AVX2/SSE2, tính toán scoop, nén) được tích hợp trực tiếp vào Bitcoin Core để xác thực đồng thuận.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Cấu trúc Khối**: Các trường đặc thù PoCX thay thế nonce PoW và bit độ khó
   - Chữ ký sinh (entropy đào xác định)
   - Mục tiêu cơ sở (nghịch đảo của độ khó)
-  - Bằng chứng PoCX (ID tài khoản, seed, nonce)
+  - Bằng chứng PoCX (ID tài khoản, seed, nonce, nén, chất lượng)
   - Chữ ký khối (chứng minh quyền sở hữu plot)
 
 - **Xác thực**: Pipeline xác thực 5 giai đoạn từ kiểm tra header đến kết nối khối
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Vấn đề**: Thời gian khối PoC truyền thống tuân theo phân phối mũ, dẫn đến các khối dài khi không có thợ đào tìm được lời giải tốt.
 
-**Giải pháp**: Biến đổi phân phối từ mũ sang Weibull (hình dạng k=3) sử dụng căn bậc ba: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**Giải pháp**: Biến đổi phân phối từ mũ sang Weibull (hình dạng k=3) sử dụng căn bậc ba: `Y = scale × (X^(1/3))` trong đó `X = raw_quality / base_target`.
 
-**Hiệu quả**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Hiệu quả**: Các khối cực nhanh bị làm chậm lại và các khối cực chậm được rút ngắn, giảm variance trong khi vẫn giữ thời gian khối trung bình ở 120 giây.
 
 **Chi tiết**: [Chương 3: Đồng thuận và Đào](3-consensus-and-mining.md)
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Chi tiết**: Xem `bitcoin/doc/build-*.md` để biết hướng dẫn build cho từng nền tảng
 
 ### 2. Chạy Node
 
@@ -256,7 +256,7 @@ Dựa trên định dạng POC2 (Burstcoin) với các cải tiến:
 - **Thời gian Khối**: 120 giây (tất cả các mạng: mainnet, testnet, regtest)
 - **Trợ cấp Khối**: 10 BTC ban đầu, halving mỗi 1050000 khối (~4 năm)
 - **Tổng Cung**: ~21 triệu BTC (giống như Bitcoin)
-- **Dung sai Tương lai**: 15 giây (khối tối đa 15 giây trong tương lai được chấp nhận)
+- **Dung sai Tương lai**: 15 giây (khối đi trước tối đa 15s được chấp nhận)
 - **Cảnh báo Đồng hồ**: 10 giây (cảnh báo người vận hành về lệch thời gian)
 - **Độ trễ Ủy quyền**: 30 khối (~1 giờ)
 - **Độ trễ Thu hồi**: 720 khối (~24 giờ)

@@ -1,4 +1,4 @@
-[← Předchozí: Formát plotů](2-plot-format.md) | [Obsah](index.md) | [Další: Forging přiřazení →](4-forging-assignments.md)
+[← Předchozí: Formát plotů](2-plot-format.md) | [📘 Obsah](index.md) | [Další: Forging přiřazení →](4-forging-assignments.md)
 
 ---
 
@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Minimální úroveň škálování se zvyšuje o 1
 - Cílová úroveň škálování se zvyšuje o 1
 - Udržuje bezpečnostní marži mezi náklady na vytvoření plotu a vyhledávání
-- Maximální úroveň škálování: 255
+- Maximální úroveň škálování: 7 (cíl = min + 1, přičemž min končí na 6)
 
 **Implementace:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Vrací: height, generation_signature, base_target, block_hash
 ```
 
-**Zamykání:** `cs_main` zpracováno interně, žádné zámky držené ve vláknu RPC
+**Zamykání:** `cs_main` se zamyká krátce během získání kontextu a ověření peněženky
 
 #### Krok 3: Validace kontextu
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Kontrola generačního podpisu
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Kontrola base target
+if (base_target != context.base_target) reject;
 ```
 
 #### Krok 4: Ověření peněženky
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Podpora přiřazení:** Vlastník plotu může přiřadit práva na forging jiné adrese. Peněženka musí mít klíč pro efektivního podpisujícího, ne nutně vlastníka plotu. Stačí jedna peněženka s dostupným klíčem; zamčená peněženka se hlásí zvlášť, aby ji provozovatel mohl odemknout.
 
-#### Step 5: Compression Validation
+#### Krok 5: Validace komprese
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### Krok 6: Validace důkazu
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 bajtů
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 bajtů
     compression,
-    &result             // Output: quality
+    &result             // Výstup: kvalita
 );
 ```
 
 **Algoritmus:**
 1. Dekódovat generační podpis z hex
-2. Vypočítat nejlepší kvalitu v rozsahu komprese pomocí algoritmů optimalizovaných pro SIMD
+2. Vypočítat kvalitu na zadané úrovni komprese
 3. Vypočítat surový deadline = quality / base_target (bez kontroly prahu)
 4. Vrátit surovou hodnotu kvality
 
 **Implementace:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Krok 6: Výpočet Time Bending
+#### Krok 7: Výpočet Time Bending
 ```cpp
 // Surový deadline upravený na obtížnost (sekundy)
 uint64_t deadline_seconds = quality / base_target;
@@ -290,7 +293,7 @@ kde:
 
 **Implementace:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: Odeslání do forgeru
+#### Krok 8: Odeslání do forgeru
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // jediný indikátor zastarání
     coinbase_outputs  // volitelné rozdělení výplaty poolu (prázdné = jediný výstup)
 );
 ```
@@ -349,10 +352,8 @@ while (!shutdown) {
 ```cpp
 1. Získat čerstvý kontext: GetNewBlockContext(*chainman)
 
-2. Kontroly zastarání (tiché zahození):
-   - Nesoulad výšky → zahodit
-   - Nesoulad generačního podpisu → zahodit
-   - Změna hashe tip bloku (reorg) → reset stavu forgingu
+2. Kontrola zastarání (tiché zahození):
+   - Nesoulad block_hash → zahodit (pokrývá výšku, gen_sig i reorgy)
 
 3. Vypočítat Time Bended deadline:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -509,7 +510,7 @@ Kroky 3 a 4 se přeskočí, když je nastaveno `skip_pocx_proof`, tj. důkaz hla
 - Limity velikosti bloku
 - Standardní konsensuální pravidla Bitcoinu
 
-**Implementace:** `src/consensus/validation.cpp:CheckBlock()`
+**Implementace:** `src/validation.cpp:CheckBlock()`
 
 ### Fáze 3: Kontextová validace hlavičky (ContextualCheckBlockHeader)
 
@@ -517,18 +518,18 @@ Kroky 3 a 4 se přeskočí, když je nastaveno `skip_pocx_proof`, tj. důkaz hla
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Krok 1: Validovat výšku bloku
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Krok 2: Validovat generační podpis
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Krok 3: Validovat base target
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
@@ -557,10 +558,10 @@ Kroky 3 a 4 se přeskočí, když je nastaveno `skip_pocx_proof`, tj. důkaz hla
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Kroky validace:**
+1. **Výška:** Musí být předchozí výška + 1
+2. **Generační podpis:** Musí odpovídat hodnotě vypočítané z předchozího bloku
+3. **Base target:** Musí odpovídat předpočítané hodnotě z předchozího bloku
 4. **Limit budoucnosti:** Časové razítko nejvýše 15 sekund před lokálními hodinami
 5. **Monotónní čas:** Časové razítko není dřívější než u předchozího bloku
 6. **Časování deadline:** Time-bended deadline musí být ≤ uplynulý čas
@@ -635,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Přijetí bloku
     ↓
-CheckBlockHeader (základní podpis)
+CheckBlockHeader (podpis, komprese, PoC důkaz, shoda kvality)
     ↓
 CheckBlock (transakce, merkle)
     ↓
-ContextualCheckBlockHeader (gen sig, base target, PoC důkaz, deadline)
+ContextualCheckBlockHeader (výška, gen sig, base target, deadline)
     ↓
 ConnectBlock (rozšířený podpis s přiřazeními, přechody stavů)
     ↓
@@ -724,8 +725,9 @@ Transaction {
 3. Nejvýše jedna revokace na plot v bloku, a to ne ve stejném bloku jako přiřazení pro tento plot
 
 **Efekt:**
-- Okamžitý přechod stavu na REVOKED
-- Vlastník plotu může okamžitě provádět forging
+- Stav přechází na REVOKING
+- Po `nForgingRevocationDelay` blocích (720 mainnet, 8 regtest) přechází na REVOKED
+- Vlastník plotu může znovu provádět forging poté, co revokace nabude účinnosti
 - Poté může vytvořit nové přiřazení
 
 ### Validace přiřazení během těžby
@@ -775,7 +777,7 @@ if (pubkey_account != effective_signer) reject;
 
 **Kompaktní bloky (BIP 152):**
 - Použity pro efektivní šíření bloků
-- Odesílají se pouze ID transakcí
+- Zpočátku se odesílají pouze ID transakcí
 - Peeři požadují chybějící transakce
 
 **Přenos plných bloků:**
@@ -790,7 +792,7 @@ if (pubkey_account != effective_signer) reject;
 if (current_tip_hash != stored_tip_hash) {
     // Detekována reorganizace řetězce
     reset_forging_state();
-    log("Tip řetězce se změnil, resetuji forging");
+    log("Chain tip changed, resetting forging");
 }
 ```
 
@@ -818,7 +820,7 @@ Vlákno B: cs_wallet → cs_main
    - Veškerá validace před odesláním do forgeru
 
 2. **Forger:** Architektura založená na frontě
-   - Jedno pracovní vlákno (žádná spojení vláken)
+   - Jedno pracovní vlákno (při ukončení se čeká na jeho doběhnutí, join)
    - Čerstvý kontext při každém přístupu
    - `cs_main` se zamyká jen pro krátká vyhledání tipu, nikdy při držení `cs_wallet`
 
@@ -872,7 +874,7 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **Hash podpisu bloku:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Používá HashWriter (double-SHA256) se serializací Bitcoinu (řetězce s prefixem délky)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -907,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Hlavní implementace:**
 - RPC rozhraní: `src/pocx/rpc/mining.cpp`
 - Fronta forgeru: `src/pocx/mining/scheduler.cpp`
-- Validace konsenzu: `src/pocx/consensus/proof.cpp`
-- Validace důkazu: `src/pocx/consensus/signature.cpp`
+- Validace důkazu: `src/pocx/consensus/proof.cpp`
+- Validace podpisu: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Validace bloků: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Logika přiřazení: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -967,6 +969,9 @@ kde:
 **Vzorec:**
 ```
 avg_base_target = moving_average(nedávné base targets)
+
+// Hybridní korekce: reálný čas upravený o bended deadliny
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -984,4 +989,4 @@ Blok následující po genesis používá base target genesis beze změny.
 
 ---
 
-[← Předchozí: Formát plotů](2-plot-format.md) | [Obsah](index.md) | [Další: Forging přiřazení →](4-forging-assignments.md)
+[← Předchozí: Formát plotů](2-plot-format.md) | [📘 Obsah](index.md) | [Další: Forging přiřazení →](4-forging-assignments.md)

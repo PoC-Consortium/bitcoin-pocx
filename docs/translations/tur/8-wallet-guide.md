@@ -1,4 +1,4 @@
-[← Önceki: RPC Referansı](7-rpc-reference.md) | [İçindekiler](index.md)
+[← Önceki: RPC Referansı](7-rpc-reference.md) | [📘 İçindekiler](index.md)
 
 ---
 
@@ -13,7 +13,7 @@ Bitcoin-PoCX Qt cüzdanı ve dövme atama yönetimi için eksiksiz kılavuz.
 1. [Genel Bakış](#genel-bakış)
 2. [Para Birimi Birimleri](#para-birimi-birimleri)
 3. [Dövme Atama Penceresi](#dövme-atama-penceresi)
-4. [İşlem Geçmişi](#işlem-geçmişi)
+4. [İşlem Geçmişi](#i̇şlem-geçmişi)
 5. [Adres Gereksinimleri](#adres-gereksinimleri)
 6. [Madencilik Entegrasyonu](#madencilik-entegrasyonu)
 7. [Sorun Giderme](#sorun-giderme)
@@ -28,12 +28,17 @@ Bitcoin-PoCX Qt cüzdanı ve dövme atama yönetimi için eksiksiz kılavuz.
 Bitcoin-PoCX Qt cüzdanı (`bitcoin-qt`) şunları sağlar:
 - Standart Bitcoin Core cüzdan işlevselliği (gönderme, alma, işlem yönetimi)
 - **Dövme Atama Yöneticisi**: Plot atamalarını oluşturma/iptal etme için GUI
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **Madencilik Özellikleri**: Madencilik RPC'leri ve dövme atamaları, `ENABLE_POCX=ON` ile derlendiğinde her zaman kullanılabilir
 - **İşlem Geçmişi**: Atama ve iptal işlemi görüntüleme
 
 ### Cüzdanı Başlatma
 
-**Yalnızca Düğüm**With RPC** (for external miners):
+**Yalnızca Düğüm** (madencilik yok):
+```bash
+./build/bin/bitcoin-qt
+```
+
+**RPC ile** (harici madenciler için):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -46,7 +51,6 @@ Bitcoin-PoCX Qt cüzdanı (`bitcoin-qt`) şunları sağlar:
 ### Madencilik Gereksinimleri
 
 **Madencilik İşlemleri İçin**:
-- `` bayrağı gerekli
 - P2WPKH adresleri ve özel anahtarlara sahip cüzdan
 - Plot üretimi için harici plotter (`pocx_plotter`)
 - Madencilik için harici madenci (`pocx_miner`)
@@ -70,7 +74,7 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI Ayarları**: Ayarlar → Seçenekler… → Görüntüleme → Tutarların gösterileceği birim (macOS: Tercihler)
+**GUI Ayarları**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -78,7 +82,7 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 
 ### Pencereye Erişim
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**Araç Çubuğu Sekmesi**: Ana araç çubuğundaki madencilik simgesi (`ENABLE_POCX=ON` ile derlendiğinde görünür)
 **Pencere Boyutu**: 600×450 piksel
 
 ### Pencere Modları
@@ -99,10 +103,10 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 - Plot adresinin onaylanmış UTXO'ları var
 
 **Adımlar**:
-1. "Atama Oluştur" modunu seç
+1. "Create Assignment" (Atama Oluştur) modunu seç
 2. Açılır listeden plot adresini seç veya manuel gir
 3. Dövme adresini gir (havuz veya temsilci)
-4. "Atama Gönder"e tıkla (girişler geçerli olduğunda düğme etkin)
+4. "Send Assignment" (Atama Gönder) düğmesine tıkla (girişler geçerli olduğunda düğme etkin)
 5. İşlem hemen yayınlanır
 6. `nForgingAssignmentDelay` bloktan sonra atama aktif olur:
    - Mainnet/Testnet: 30 blok (~1 saat)
@@ -112,7 +116,7 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 
 **İşlem Yapısı**:
 - Giriş: Plot adresinden UTXO (sahipliği kanıtlar)
-- OP_RETURN çıktısı: `POCX` işareti + plot_address + forging_address (46 baytlık betik, 44 baytlık veri yükü)
+- OP_RETURN çıktısı (46 baytlık betik, 44 baytlık veri yükü): `POCX` işareti + plot_address + forging_address
 - Para üstü çıktısı: Cüzdana döner
 
 #### Mod 2: Atama İptali
@@ -125,9 +129,9 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 - Plot adresinin onaylanmış UTXO'ları var
 
 **Adımlar**:
-1. "Atama İptali" modunu seç
+1. "Revoke Assignment" (Atamayı İptal Et) modunu seç
 2. Plot adresini seç
-3. "İptal Gönder"e tıkla
+3. "Send Revocation" (İptal Gönder) düğmesine tıkla
 4. İşlem hemen yayınlanır
 5. `nForgingRevocationDelay` bloktan sonra iptal geçerli olur:
    - Mainnet/Testnet: 720 blok (~24 saat)
@@ -140,7 +144,7 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 
 **İşlem Yapısı**:
 - Giriş: Plot adresinden UTXO (sahipliği kanıtlar)
-- OP_RETURN çıktısı: `XCOP` işareti + plot_address (26 baytlık betik, 24 baytlık veri yükü)
+- OP_RETURN çıktısı (26 baytlık betik, 24 baytlık veri yükü): `XCOP` işareti + plot_address
 - Para üstü çıktısı: Cüzdana döner
 
 #### Mod 3: Atama Durumunu Kontrol Et
@@ -150,50 +154,50 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 **Gereksinimler**: Yüklü bir cüzdan (salt okunur, özel anahtar veya kilit açma gerekmez). Cüzdan olmadan `bitcoin-cli get_assignment` kullanın.
 
 **Adımlar**:
-1. "Atama Durumunu Kontrol Et" modunu seç
+1. "Check Assignment Status" (Atama Durumunu Kontrol Et) modunu seç
 2. Plot adresini gir
-3. "Durumu Kontrol Et"e tıkla
+3. "Check Status" (Durumu Kontrol Et) düğmesine tıkla
 4. Durum kutusu detaylarla mevcut durumu görüntüler
 
 **Durum Göstergeleri** (renk kodlu):
 
-**Gri - UNASSIGNED (ATANMAMIŞ)**
+**Gri - UNASSIGNED**
 ```
-ATANMAMIŞ - Atama yok
-```
-
-**Turuncu - ASSIGNING (ATANIYOR)**
-```
-ATANIYOR - Atama aktivasyonu bekleniyor
-Dövme Adresi: pocx1qforger...
-Oluşturma yüksekliği: 12000
-Aktivasyon yüksekliği: 12030 (5 blok kaldı)
+UNASSIGNED - No assignment exists
 ```
 
-**Yeşil - ASSIGNED (ATANMIŞ)**
+**Turuncu - ASSIGNING**
 ```
-ATANMIŞ - Aktif atama
-Dövme Adresi: pocx1qforger...
-Oluşturma yüksekliği: 12000
-Aktivasyon yüksekliği: 12030
-```
-
-**Kırmızı-Turuncu - REVOKING (İPTAL EDİLİYOR)**
-```
-İPTAL EDİLİYOR - İptal bekleniyor
-Dövme Adresi: pocx1qforger... (hala aktif)
-Atama oluşturma: 12000, aktivasyon: 12030
-İptal yüksekliği: 12300
-İptalin geçerli olacağı yükseklik: 13020 (50 blok kaldı)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
-**Kırmızı - REVOKED (İPTAL EDİLMİŞ)**
+**Yeşil - ASSIGNED**
 ```
-İPTAL EDİLMİŞ - Atama iptal edildi
-Daha önce atanmış: pocx1qforger...
-Atama oluşturma: 12000, aktivasyon: 12030
-İptal yüksekliği: 12300
-İptal geçerliliği: 13020
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
+```
+
+**Kırmızı-Turuncu - REVOKING**
+```
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
+```
+
+**Kırmızı - REVOKED**
+```
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -202,7 +206,7 @@ Atama oluşturma: 12000, aktivasyon: 12030
 
 ### Atama İşlemi Görüntüleme
 
-**Tür**: "Atama"
+**Tür**: "Assignment" (Atama)
 **Simge**: Madencilik simgesi (madencilik yapılmış bloklarla aynı)
 
 **Adres Sütunu**: Plot adresi (dövme hakları atanan adres)
@@ -219,7 +223,7 @@ Atama oluşturma: 12000, aktivasyon: 12030
 
 ### İptal İşlemi Görüntüleme
 
-**Tür**: "İptal"
+**Tür**: "Revocation" (İptal)
 **Simge**: Madencilik simgesi
 
 **Adres Sütunu**: Plot adresi
@@ -236,23 +240,23 @@ Atama oluşturma: 12000, aktivasyon: 12030
 ### İşlem Filtreleme
 
 **Mevcut Filtreler**:
-- "Tümü" (varsayılan, atamaları/iptalleri içerir)
+- "All" (Tümü; varsayılan, atamaları/iptalleri içerir)
 - Tarih aralığı
 - Minimum miktar
 - Adrese göre ara
 - İşlem kimliğine göre ara
 - Etikete göre ara (adres etiketliyse)
 
-**Not**: Atama/İptal işlemleri şu anda "Tümü" filtresi altında görünür. Özel tür filtresi henüz uygulanmadı.
+**Not**: Atama/İptal işlemleri şu anda "All" filtresi altında görünür. Özel tür filtresi henüz uygulanmadı.
 
 ### İşlem Sıralaması
 
-**Sıralama Düzeni** (türe göre):
-- Oluşturulan (tür 0)
-- Alınan (tür 1-3)
-- Atama (tür 4)
-- İptal (tür 5)
-- Gönderilen (tür 6+)
+**Sıralama Düzeni** (arayüz sıralama anahtarına göre):
+- Gönderilen (SendToAddress, SendToOther)
+- Alınan (RecvWithAddress, RecvFromOther)
+- Atama (PoCXAssignment)
+- İptal (PoCXRevocation)
+- Diğer / Üretilen
 
 ---
 
@@ -277,8 +281,8 @@ Atama oluşturma: 12000, aktivasyon: 12030
 **Plot Adresi ComboBox**:
 - Cüzdanın alıcı adresleriyle otomatik doldurulur
 - P2WPKH olmayan adresleri filtreler
-- Format gösterir: etiketliyse "Etiket (adres)", değilse sadece adres
-- İlk öğe: "-- Özel adres girin --" manuel giriş için
+- Gösterim biçimi: etiketliyse "Label (address)", değilse sadece adres
+- İlk öğe: manuel giriş için "-- Enter custom address --"
 
 **Manuel Giriş**:
 - Girildiğinde formatı doğrular
@@ -289,11 +293,11 @@ Atama oluşturma: 12000, aktivasyon: 12030
 
 **Pencere Hataları**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "Geçersiz adres formatı"
-- "Plot adresinde coin yok. Sahiplik kanıtlanamıyor."
-- "Salt izleme cüzdanıyla işlem oluşturulamaz"
-- "Cüzdan mevcut değil"
+- Geçersiz bir dövme adresi, Send düğmesini sessizce devre dışı bırakır
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC'den)
 
 ---
@@ -323,10 +327,10 @@ server=1
 
 1. **Plot Dosyaları Oluştur**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bayt> --nonces <sayı>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Düğümü Başlat** madencilik sunucusu ile:
+2. **Düğümü Başlat** (RPC etkin olarak):
    ```bash
    bitcoin-qt -server
    ```
@@ -338,7 +342,7 @@ server=1
 
 4. **Madenciliği Başlat**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /plot/yolu
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **İzle**:
@@ -355,8 +359,8 @@ server=1
    - Dövme Atama Penceresini aç
    - Plot adresini seç
    - Havuzun dövme adresini gir
-   - "Atama Gönder"e tıkla
-   - Aktivasyon gecikmesini bekle (testnet'te 30 blok)
+   - "Send Assignment" düğmesine tıkla
+   - Aktivasyon gecikmesini bekle (mainnet/testnet'te 30 blok)
 
 3. **Madenciyi Yapılandır**:
    - **Havuz** uç noktasına yönlendir (yerel düğüm değil)
@@ -390,19 +394,19 @@ server=1
 
 ### Yaygın Sorunlar
 
-#### "Cüzdan plot adresi için özel anahtara sahip değil"
+#### "Cannot create transactions with watch-only wallet"
 
-**Neden**: Cüzdan adresin sahibi değil
+**Neden**: Cüzdan, adresi özel anahtar olmadan içe aktarmış
 **Çözüm**:
 - `importdescriptors` RPC ile özel anahtarı içe aktar (örn. bir `wpkh(<WIF>)` tanımlayıcısı)
 - Veya cüzdana ait farklı plot adresi kullan
 
-#### "Bu plot için zaten atama mevcut"
+#### "Cannot create assignment: plot is in ... state"
 
-**Neden**: Plot zaten başka bir adrese atanmış
+**Neden**: Plot, UNASSIGNED veya REVOKED durumunda değil
 **Çözüm**:
 1. Mevcut atamayı iptal et
-2. İptal gecikmesini bekle (testnet'te 720 blok)
+2. İptal gecikmesini bekle (mainnet/testnet'te 720 blok, regtest'te 8 blok)
 3. Yeni atama oluştur
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -419,30 +423,20 @@ server=1
 - Ücret oranı parametresini artır
 - Mempool temizlenmesini bekle
 
-#### "ATANIYOR - Atama aktivasyonu bekleniyor"
+#### "ASSIGNING - Assignment pending activation"
 
 **Neden**: Aktivasyon gecikmesi henüz geçmedi
 **Çözüm**:
 - Durumu kontrol et: aktivasyona kaç blok kaldı
 - Gecikme süresinin tamamlanmasını bekle
 
-#### "Plot adresinde coin yok"
+#### "No coins available at the plot address"
 
 **Neden**: Plot adresinin onaylanmış UTXO'su yok
 **Çözüm**:
 1. Plot adresine fon gönder
 2. 1 onay bekle
 3. Atama oluşturmayı tekrar dene
-
-#### "Salt izleme cüzdanıyla işlem oluşturulamaz"
-
-**Neden**: Cüzdan özel anahtar olmadan adres içe aktarmış
-**Çözüm**: Sadece adres değil, tam özel anahtarı içe aktar
-
-#### "Dövme Atama sekmesi görünmüyor"
-
-**Neden**: Düğüm `` bayrağı olmadan başlatılmış
-**Çözüm**: `bitcoin-qt -server` ile yeniden başlat
 
 ### Hata Ayıklama Adımları
 
@@ -515,12 +509,12 @@ server=1
 
 ### Atama Gecikmeleri
 
-**Aktivasyon Gecikmesi** (testnet'te 30 blok):
+**Aktivasyon Gecikmesi** (mainnet/testnet'te 30 blok):
 - Zincir çatalları sırasında hızlı yeniden atamayı önler
 - Ağın konsensüse ulaşmasını sağlar
 - Atlanamaz
 
-**İptal Gecikmesi** (testnet'te 720 blok):
+**İptal Gecikmesi** (mainnet/testnet'te 720 blok):
 - Madencilik havuzları için kararlılık sağlar
 - Atama "griefing" saldırılarını önler
 - Gecikme sırasında dövme adresi aktif kalır
@@ -529,18 +523,18 @@ server=1
 
 **Şifrelemeyi Etkinleştir**:
 ```bash
-bitcoin-cli encryptwallet "şifreniz"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **İşlemler İçin Kilidi Aç**:
 ```bash
-bitcoin-cli walletpassphrase "şifreniz" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **En İyi Uygulamalar**:
-- Güçlü şifre kullan (20+ karakter)
-- Şifreyi düz metin olarak saklamayın
-- Atama oluşturduktan sonra cüzdanı kilitle
+- Güçlü parola kullanın (20+ karakter)
+- Parolayı düz metin olarak saklamayın
+- Atama oluşturduktan sonra cüzdanı kilitleyin
 
 ---
 
@@ -565,4 +559,4 @@ bitcoin-cli walletpassphrase "şifreniz" 300
 
 ---
 
-[← Önceki: RPC Referansı](7-rpc-reference.md) | [İçindekiler](index.md)
+[← Önceki: RPC Referansı](7-rpc-reference.md) | [📘 İçindekiler](index.md)

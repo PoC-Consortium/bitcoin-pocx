@@ -8,7 +8,7 @@
 
 Dette dokumentet beskriver det **implementerte** PoCX forging assignment-systemet ved bruk av en OP_RETURN-basert arkitektur. Systemet lar ploteiere delegere forging-rettigheter til separate adresser gjennom on-chain-transaksjoner, med full reorganiseringssikkerhet og atomiske databaseoperasjoner.
 
-**Status:** Fullstendig implementert og operativt
+**Status:** ✅ Fullstendig implementert og operativt
 
 ## Kjernedesignfilosofi
 
@@ -72,7 +72,7 @@ Outputs:
 - Standard Bitcoin-transaksjoner (ingen protokollendringer)
 - OP_RETURN-utdata er bevismessig ubrukbare (legges aldri til i UTXO-sett)
 - Ploteierskap bevises ved en SIGHASH_ALL-signatur på en hvilken som helst input som bruker fra plotadressen
-- Lav kostnad (~200 bytes, typisk <0,0001 BTC gebyr)
+- Lav kostnad (~200 bytes, typisk <0.0001 BTC gebyr)
 - Lommebok velger automatisk største UTXO fra plotadresse for å bevise eierskap
 
 ## Databasearkitektur
@@ -110,9 +110,9 @@ struct ForgingAssignment {
     bool revoked;                              // Er denne opphevet?
     uint256 revocation_txid;                   // Transaksjon som opphevet den
     int revocation_height;                     // Blokkhøyde opphevet
-    int revocation_effective_height;           // Når opphevelse er effektiv (høyde + forsinkelse)
+    int revocation_effective_height;           // Når oppheving er effektiv (høyde + forsinkelse)
 
-    // Tilstandsforespørslingsmetoder
+    // Tilstandsforespørselsmetoder
     ForgingState GetStateAtHeight(int height) const;
     bool IsActiveAtHeight(int height) const;
 };
@@ -160,7 +160,7 @@ struct AssignmentHistoryKey {
 
 ### ConnectBlock-integrasjon
 
-Tildelings- og opphevelses-OP_RETURN-er prosesseres under blokkforbindelse i `validation.cpp`:
+Tildelings- og opphevings-OP_RETURN-er prosesseres under blokkforbindelse i `validation.cpp`:
 
 ```cpp
 // Plassering: Etter skriptvalidering, før UpdateCoins
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Sjekk om P2WPKH-vitneprogrammet samsvarer med plotadressen
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -273,11 +273,11 @@ Kun ren `SIGHASH_ALL` autoriserer markøren: `NONE` og `SINGLE` forplikter seg i
 
 ### Aktiveringsforsinkelser
 
-Tildelinger og opphevelser har konfigurerbare aktiveringsforsinkelser for å forhindre reorg-angrep:
+Tildelinger og opphevinger har konfigurerbare aktiveringsforsinkelser for å forhindre reorg-angrep:
 
 ```cpp
 // Konsensusparametere (konfigurerbare per nettverk)
-// Mainnet/testnet-verdier (2-minutters blokktid); regtest bruker 4 og 8
+// Mainnet/testnett-verdier (2-minutters blokktid); regtest bruker 4 og 8
 consensus.nForgingAssignmentDelay = 30;    // Tildelingsaktiveringsforsinkelse (~1 time)
 consensus.nForgingRevocationDelay = 720;   // Opphevingsaktiveringsforsinkelse (~1 dag)
 ```
@@ -694,7 +694,7 @@ src/
     │   ├── opcodes.h              # OP_RETURN-format, parsing, verifisering
     │   ├── opcodes.cpp            # Markørdefinisjoner, OP_RETURN-ops, eierskapssjekk
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState-hjelpere
-    │   ├── assignment_state.cpp   # Tilstandsforespørslsfunksjoner
+    │   ├── assignment_state.cpp   # Forespørselsfunksjoner for tildelingstilstand
     │   ├── replay.h               # Reorg/replay av tildelingseffekter
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg-sti)
     │   ├── transactions.h         # Lommeboktransaksjonsopprettings-API
@@ -734,7 +734,7 @@ Der n = antall tildelinger for et plot (typisk lite, < 10)
 
 - **Per tildeling:** ~200 bytes på disk (med LevelDB-overhead)
 - **10000 tildelinger:** ~2 MB diskplass
-- **Ubetydelig sammenlignet med UTXO-sett:** <0,001% av typisk chainstate
+- **Ubetydelig sammenlignet med UTXO-sett:** <0.001% av typisk chainstate
 
 ## Nåværende begrensninger og fremtidig arbeid
 
@@ -752,15 +752,15 @@ Der n = antall tildelinger for et plot (typisk lite, < 10)
 
 ### Implementerte tester
 
-- OP_RETURN-parsing og validering
-- Eierskapsverifisering
-- ConnectBlock tildelingsoppretting
-- ConnectBlock oppheving
-- DisconnectBlock reorg-håndtering
-- Databaselese/skriveoperasjoner
-- Tilstandsoverganger (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-- RPC-kommandoer (get_assignment, create_assignment, revoke_assignment)
-- Lommeboktransaksjonsoppretting
+- ✅ OP_RETURN-parsing og validering
+- ✅ Eierskapsverifisering
+- ✅ ConnectBlock tildelingsoppretting
+- ✅ ConnectBlock oppheving
+- ✅ DisconnectBlock reorg-håndtering
+- ✅ Databaselese/skriveoperasjoner
+- ✅ Tilstandsoverganger (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC-kommandoer (get_assignment, create_assignment, revoke_assignment)
+- ✅ Lommeboktransaksjonsoppretting
 
 ### Testdekningsområder
 
@@ -787,7 +787,7 @@ Der n = antall tildelinger for et plot (typisk lite, < 10)
 
 - **Tildelingsaktivering:** `assignment_height + nForgingAssignmentDelay`
 - **Opphevingsaktivering:** `revocation_height + nForgingRevocationDelay`
-- **Forsinkelser:** Konfigurerbare per nettverk (mainnet/testnet: 30 blokker ≈ 1 time for tildelinger, 720 blokker ≈ 1 dag for opphevinger; regtest: 4 og 8)
+- **Forsinkelser:** Konfigurerbare per nettverk (mainnet/testnett: 30 blokker ≈ 1 time for tildelinger, 720 blokker ≈ 1 dag for opphevinger; regtest: 4 og 8)
 
 ### Blokkvalidering
 
@@ -799,13 +799,13 @@ Der n = antall tildelinger for et plot (typisk lite, < 10)
 
 PoCX forging assignment-systemet som implementert gir:
 
-- **Enkelhet:** Standard Bitcoin-transaksjoner, ingen spesielle UTXO-er
-- **Kostnadseffektivt:** Ingen støvkrav, kun transaksjonsgebyrer
-- **Reorg-sikkerhet:** Omfattende undo-data gjenoppretter korrekt tilstand
-- **Atomiske oppdateringer:** Databasekonsistens gjennom LevelDB-batcher
-- **Full historikk:** Komplett revisjonssti av alle tildelinger over tid
-- **Ren arkitektur:** Minimale Bitcoin Core-modifikasjoner, isolert PoCX-kode
-- **Produksjonsklar:** Fullstendig implementert, testet og operativ
+- ✅ **Enkelhet:** Standard Bitcoin-transaksjoner, ingen spesielle UTXO-er
+- ✅ **Kostnadseffektivt:** Ingen støvkrav, kun transaksjonsgebyrer
+- ✅ **Reorg-sikkerhet:** Omfattende undo-data gjenoppretter korrekt tilstand
+- ✅ **Atomiske oppdateringer:** Databasekonsistens gjennom LevelDB-batcher
+- ✅ **Full historikk:** Komplett revisjonssti av alle tildelinger over tid
+- ✅ **Ren arkitektur:** Minimale Bitcoin Core-modifikasjoner, isolert PoCX-kode
+- ✅ **Produksjonsklar:** Fullstendig implementert, testet og operativ
 
 ### Implementasjonskvalitet
 
@@ -816,11 +816,11 @@ PoCX forging assignment-systemet som implementert gir:
 
 ### Validerte nøkkeldesignbeslutninger
 
-1. OP_RETURN-kun tilnærming (vs UTXO-basert)
-2. Separat databaselagring (vs Coin extraData)
-3. Full historikksporing (vs kun-gjeldende)
-4. Eierskap ved signatur (vs UTXO-forbruk)
-5. Aktiveringsforsinkelser (forhindrer reorg-angrep)
+1. ✅ OP_RETURN-kun tilnærming (vs UTXO-basert)
+2. ✅ Separat databaselagring (vs Coin extraData)
+3. ✅ Full historikksporing (vs kun-gjeldende)
+4. ✅ Eierskap ved signatur (vs UTXO-forbruk)
+5. ✅ Aktiveringsforsinkelser (forhindrer reorg-angrep)
 
 Systemet oppnår med hell alle arkitektoniske mål med en ren, vedlikeholdbar implementasjon.
 

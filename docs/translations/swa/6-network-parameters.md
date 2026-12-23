@@ -39,7 +39,7 @@ Marejeleo kamili ya usanidi wa mtandao wa Bitcoin-PoCX kwa aina zote za mtandao.
 
 ### Ujumbe wa Mwanzo
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Kila mtandao una ujumbe wake wa mwanzo. Tazama `src/kernel/chainparams.cpp` kwa maelezo.
 
 ---
 
@@ -165,7 +165,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - Bloku zaidi ya sekunde 15 katika siku zijazo zinakataliwa
 
 **Onyo la Mkengeuko wa Muda**: sekunde `10`
-- Waendeshaji wanaoonywa saa ya nodi inapopotoka >10s kutoka muda wa mtandao
+- Waendeshaji wanaonywa saa ya nodi inapopotoka >10s kutoka muda wa mtandao
 - Hakuna utekelezaji, habari pekee
 
 **Malengo ya Muda wa Bloku**:
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# Seva ya uchimbaji wa PoCX (inahitajika kwa wachimbaji wa nje)
-
 # Mipangilio ya RPC
 server=1
-rpcuser=jinalako
-rpcpassword=nywilayako
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 

@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Verifică dacă programul witness P2WPKH corespunde adresei plot-ului
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -679,11 +679,11 @@ Procesul de creare a tranzacției de portofel:
 
 ```
 src/
-├── coins.h                        # Structura ForgingAssignment, metode CCoinsViewCache [710 linii]
-├── coins.cpp                      # Gestionare cache, scrieri batch [603 linii]
+├── coins.h                        # Structura ForgingAssignment, metode CCoinsViewCache
+├── coins.cpp                      # Gestionare cache, scrieri batch
 │
-├── txdb.h                         # Metode atribuiri CCoinsViewDB [90 linii]
-├── txdb.cpp                       # Citire/scriere bază de date [349 linii]
+├── txdb.h                         # Metode atribuiri CCoinsViewDB
+├── txdb.cpp                       # Citire/scriere bază de date
 │
 ├── undo.h                         # Structura ForgingUndo pentru reorganizări
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Format OP_RETURN, parsare, verificare
-    │   ├── opcodes.cpp            # [259 linii] Definiții markere, operații OP_RETURN, verificare proprietate
+    │   ├── opcodes.cpp            # Definiții markere, operații OP_RETURN, verificare proprietate
     │   ├── assignment_state.h     # Helpere GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Funcții de interogare a stării atribuirii
     │   ├── replay.h               # Reorg/replay al efectelor atribuirilor
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Comenzi RPC nod (fără portofel)
-    │   ├── assignments.cpp        # RPC-uri get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Comenzi RPC portofel
     │   └── assignments_wallet.cpp # RPC-uri create_assignment, revoke_assignment
     │

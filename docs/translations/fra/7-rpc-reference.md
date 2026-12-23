@@ -21,30 +21,9 @@ Référence complète des commandes RPC Bitcoin-PoCX, incluant les RPCs de minag
 
 ## Configuration
 
-### Mode serveur de minage
+### RPCs de minage
 
-**Option** : ``
-
-**Objectif** : Active l'accès RPC pour que les mineurs externes puissent appeler les RPCs spécifiques au minage
-
-**Exigences** :
-- Requis pour que `submit_nonce` fonctionne
-- Requis pour la visibilité du dialogue d'assignation de forge dans le portefeuille Qt
-
-**Utilisation** :
-```bash
-# Ligne de commande
-./bitcoind
-
-# bitcoin.conf
-```
-
-**Considérations de sécurité** :
-- Pas d'authentification supplémentaire au-delà des identifiants RPC standard
-- Les RPCs de minage sont limités en débit par la capacité de la file d'attente
-- L'authentification RPC standard reste requise
-
-`get_mining_info` est toujours disponible lorsque la compilation est faite avec `ENABLE_POCX=ON` ; `submit_nonce` nécessite en plus une compilation avec support du portefeuille (`ENABLE_WALLET`).
+`get_mining_info` est toujours disponible lorsque la compilation est faite avec `ENABLE_POCX=ON` ; `submit_nonce` nécessite en plus une compilation avec support du portefeuille (`ENABLE_WALLET`). L'authentification RPC standard est requise. Les RPCs de minage sont limités en débit par la capacité de la file d'attente.
 
 **Implémentation** : `src/pocx/rpc/mining.cpp`
 
@@ -55,7 +34,7 @@ Référence complète des commandes RPC Bitcoin-PoCX, incluant les RPCs de minag
 ### get_mining_info
 
 **Catégorie** : mining
-**Requiert le serveur de minage** : Non
+
 **Requiert un portefeuille** : Non
 
 **Objectif** : Retourne les paramètres de minage actuels nécessaires aux mineurs externes pour scanner les fichiers plot et calculer les deadlines.
@@ -108,25 +87,26 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Catégorie** : mining
-**Requiert le serveur de minage** : Oui
 **Requiert un portefeuille** : Oui (pour les clés privées)
 
 **Objectif** : Soumettre une solution de minage PoCX. Valide la preuve, met en file d'attente pour la forge time-bendée et crée automatiquement le bloc à l'heure planifiée.
 
 **Paramètres** :
-1. `height` (numérique, requis) - Hauteur de bloc
-2. `generation_signature` (chaîne hex, requis) - Signature de génération (64 caractères)
-3. `account_id` (chaîne hex, requis) - ID de compte du plot (exactement 40 caractères hex = 20 octets ; une adresse n'est pas acceptée)
-4. `seed` (chaîne hex, requis) - Seed du plot (64 caractères hex = 32 octets)
-5. `nonce` (numérique, requis) - Nonce de minage
-6. `compression` (numérique, requis) - Niveau de mise à l'échelle/compression utilisé (1-255)
-7. `quality` (numérique, optionnel) - Valeur de qualité (recalculée si omise)
-8. `coinbase_outputs` (tableau, optionnel) - Répartition des paiements de pool `[{"address": "...", "amount_sat": n}, ...]` ; le reste (récompense non allouée plus tous les frais) va au signataire effectif. Omis = sortie unique vers le signataire effectif
+1. `block_hash` (chaîne hex, requis) - Hachage du bloc précédent
+2. `height` (numérique, requis) - Hauteur de bloc
+3. `generation_signature` (chaîne hex, requis) - Signature de génération (64 caractères)
+4. `base_target` (numérique, requis) - Cible de base pour ce bloc
+5. `account_id` (chaîne hex, requis) - ID de compte (exactement 40 caractères hex = 20 octets ; une adresse n'est pas acceptée)
+6. `seed` (chaîne hex, requis) - Seed du plot (64 caractères hex = 32 octets)
+7. `nonce` (numérique, requis) - Nonce de minage
+8. `compression` (numérique, requis) - Niveau de compression utilisé (1-6)
+9. `raw_quality` (numérique, requis) - Qualité brute issue de la validation de preuve
+10. `coinbase_outputs` (tableau, optionnel) - Répartition des paiements de pool `[{"address": "...", "amount_sat": n}, ...]` ; le reste (récompense non allouée plus tous les frais) va au signataire effectif. Omis = sortie unique vers le signataire effectif
 
 **Valeurs de retour** (succès) :
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // qualité brute issue de la validation de preuve
   "poc_time": 45            // temps de forge time-bendé en secondes
 }
 ```
@@ -138,8 +118,10 @@ Il n'y a pas de champ `accepted`. En cas de rejet, le RPC ne renvoie **pas** d'o
    - ID de compte : exactement 40 caractères hex
    - Seed : exactement 64 caractères hex
 2. **Validation de contexte** :
+   - Le hachage de bloc doit correspondre à la pointe actuelle
    - La hauteur doit correspondre à la pointe actuelle + 1
    - La signature de génération doit correspondre à l'actuelle
+   - La cible de base doit correspondre à l'actuelle
 3. **Vérification du portefeuille** :
    - Déterminer le signataire effectif (vérifier les assignations actives)
    - Vérifier que le portefeuille a la clé privée pour le signataire effectif
@@ -198,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Catégorie** : mining
-**Requiert le serveur de minage** : Non
+
 **Requiert un portefeuille** : Non
 
 **Objectif** : Interroger le statut d'assignation de forge pour une adresse de plot. Lecture seule, pas de portefeuille requis.
@@ -292,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Catégorie** : wallet
-**Requiert le serveur de minage** : Non
+
 **Requiert un portefeuille** : Oui (doit être chargé et déverrouillé)
 
 **Objectif** : Créer une transaction d'assignation de forge pour déléguer les droits de forge à une autre adresse (par ex., pool de minage).
@@ -326,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Activation** :
 - L'assignation devient ASSIGNING à la confirmation
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Devient ASSIGNED après `nForgingAssignmentDelay` blocs
 - Le délai empêche la réassignation rapide lors des forks de chaîne
 
 **Codes d'erreur** :
@@ -350,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Catégorie** : wallet
-**Requiert le serveur de minage** : Non
+
 **Requiert un portefeuille** : Oui (doit être chargé et déverrouillé)
 
 **Objectif** : Révoquer l'assignation de forge existante, retournant les droits de forge au propriétaire du plot.
@@ -414,16 +396,16 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 
 **Modifications PoCX** :
 - **Calcul** : `reference_base_target / current_base_target`
-- **Référence** : Capacité réseau de 1 Tio (base_target = 36650387592)
-- **Interprétation** : Capacité de stockage réseau estimée en Tio
-  - Exemple : `1.0` = ~1 Tio
-  - Exemple : `1024.0` = ~1 Pio
+- **Référence** : Capacité réseau de 1 TiB (base_target = 36650387592)
+- **Interprétation** : Capacité de stockage réseau estimée en TiB
+  - Exemple : `1.0` = ~1 TiB
+  - Exemple : `1024.0` = ~1 PiB
 - **Différence avec PoW** : Représente la capacité, pas la puissance de hachage
 
 **Exemple** :
 ```bash
 bitcoin-cli getdifficulty
-# Retourne : 2048.5 (réseau ~2 Pio)
+# Retourne : 2048.5 (réseau ~2 PiB)
 ```
 
 **Implémentation** : `src/rpc/blockchain.cpp`
@@ -438,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numérique) - Cible de base de difficulté PoCX
 - `generation_signature` (chaîne hex) - Signature de génération
 - `pocx_proof` (objet) :
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (chaîne) - Compte du plot sous forme d'adresse bech32
   - `seed` (chaîne hex) - Seed du plot (32 octets)
   - `nonce` (numérique) - Nonce de minage
   - `compression` (numérique) - Niveau de mise à l'échelle utilisé
@@ -523,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numérique) - Pour le minage en pool
 
 **Champs supprimés PoCX** :
-- `target` - Supprimé (spécifique PoW)
+- `target` - Supprimé (remplacé par `base_target`)
 - `noncerange` - Supprimé (spécifique PoW)
 - `bits` - Supprimé (spécifique PoW)
 
@@ -554,10 +536,10 @@ Les RPCs spécifiques PoW suivants sont **désactivés** en mode PoCX :
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Statut** : Disponibles en tant que commandes cachées (`generatetoaddress`, `generatetodescriptor`, `generateblock` fonctionnelles en regtest pour les tests ; `generate` est un stub qui retourne toujours `RPC_METHOD_NOT_FOUND`, comme dans Bitcoin Core)
-- **Raison** : Le minage CPU n'est pas applicable à PoCX (nécessite des plots pré-générés)
-- **Alternative** : Utilisez un plotter externe + mineur + `submit_nonce`
+- **Note** : En mode PoCX regtest, ces commandes recherchent à la volée des preuves PoCX valides
+- **Production** : Utilisez un plotter externe + mineur + `submit_nonce`
 
-**Implémentation** : `src/rpc/mining.cpp` (les RPCs retournent une erreur quand ENABLE_POCX est défini)
+**Implémentation** : `src/rpc/mining.cpp`
 
 ---
 
@@ -590,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Scanner les fichiers plot (implémentation externe)
@@ -609,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Solution acceptée ! Qualité : {result['raw_quality']}, "
-              f"Temps de forge : {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Rejeté : {e}")
+        print(f"Rejected: {e}")
 
     # 4. Attendre le prochain bloc
     time.sleep(10)  # Intervalle de polling
@@ -705,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Pas de clé privée disponible pour le signataire effectif"
+  "message": "No private key available for effective signer"
 }
 ```
 **Solution** : Importer la clé pour l'adresse de plot ou de forge

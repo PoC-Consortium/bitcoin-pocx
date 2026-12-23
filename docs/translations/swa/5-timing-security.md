@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Mkengeuko wa Saa | Inaweza Kusawazisha? | Inaweza Kuchimba? | Hali ya Uthibitishaji | Athari ya Ushindani |
 |--------------|-----------|-----------|-------------------|-------------------|
-| -30s polepole | HAPANA - Ukaguzi wa baadaye unashindwa | N/A | **NODI ILIYOKUFA** | Haiwezi kushiriki |
-| -14s polepole | Ndiyo | Ndiyo | Kuunda kuchelewa, linapita uthibitishaji | Inapoteza mashindano |
-| 0s kamili | Ndiyo | Ndiyo | Bora | Bora |
-| +14s haraka | Ndiyo | Ndiyo | Kuunda mapema, linapita uthibitishaji | Inashinda mashindano |
-| +16s haraka | Ndiyo | HAPANA - Ukaguzi wa baadaye unashindwa | Haiwezi kusambaza bloku | Inaweza kusawazisha, haiwezi kuchimba |
+| -30s polepole | ❌ HAPANA - Ukaguzi wa baadaye unashindwa | N/A | **NODI ILIYOKUFA** 💀 | Haiwezi kushiriki |
+| -14s polepole | ✅ Ndiyo | ✅ Ndiyo | Kuunda kuchelewa, kunapita uthibitishaji | Inapoteza mashindano |
+| 0s kamili | ✅ Ndiyo | ✅ Ndiyo | Bora | Bora |
+| +14s haraka | ✅ Ndiyo | ✅ Ndiyo | Kuunda mapema, kunapita uthibitishaji | Inashinda mashindano ⚠️ |
+| +16s haraka | ✅ Ndiyo | ❌ Ukaguzi wa baadaye unashindwa | Haiwezi kusambaza bloku | Inaweza kusawazisha, haiwezi kuchimba |
 
 **Ufahamu Muhimu**: Dirisha la sekunde 15 ni sawa kwa ushiriki (±14.9s), lakini saa za haraka zinatoa faida isiyofaa ya ushindani ndani ya uvumilivu.
 
 ### Muungano wa Kupinda Muda
 
-Algorithm ya Kupinda Muda (iliyoelezwa kwa undani katika [Sura ya 3](3-consensus-and-mining.md#hesabu-ya-kupinda-muda)) inabadilisha tarehe za mwisho zisizo na mabadiliko kwa kutumia mzizi wa tatu:
+Algorithm ya Kupinda Muda (iliyoelezwa kwa undani katika [Sura ya 3](3-consensus-and-mining.md#hatua-ya-7-hesabu-ya-kupinda-muda)) inabadilisha tarehe za mwisho zisizo na mabadiliko kwa kutumia mzizi wa tatu:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX inafuatilia mkengeuko wa muda kati ya nodi ya ndani na wenzake wa mtandao.
 
 **Ujumbe wa Onyo** (mkengeuko unapozidi sekunde 10):
-> "Tarehe na muda wa kompyuta yako zinaonekana kuwa zaidi ya sekunde 10 nje ya usawazishaji na mtandao, hii inaweza kusababisha kushindwa kwa makubaliano ya PoCX. Tafadhali angalia saa ya mfumo wako."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Tarehe na muda wa kompyuta yako vinaonekana kutofautiana na mtandao kwa zaidi ya sekunde 10, jambo linaloweza kusababisha kushindwa kwa makubaliano ya PoCX. Tafadhali angalia saa ya mfumo wako.)
 
 **Utekelezaji**: `src/node/timeoffsets.cpp`
 
@@ -204,7 +206,7 @@ Urefu wako wa uchimbaji 100, mshindani anachapisha bloku 99
 
 **Ushindani Mfupi wa Mtandao**
 - Mtandao unaona kwa muda mfupi bloku mbili zinazoshindana
-- Unahuliwa kwa sekunde kupitia uthibitishaji wa kawaida
+- Unatatuliwa kwa sekunde kupitia uthibitishaji wa kawaida
 - Tabia sawa na uchimbaji wa wakati mmoja katika Bitcoin
 
 ### Maelezo ya Kiufundi
@@ -215,7 +217,7 @@ Urefu wako wa uchimbaji 100, mshindani anachapisha bloku 99
 - Uthibitishaji unakamilika kwa millisekunde
 
 **Matumizi ya Rasilimali:** Ndogo
-- ~mistari 20 ya mantiki ya msingi
+- Utekelezaji mfupi katika `scheduler.cpp` na `defensive_forge.cpp`
 - Inatumia tena miundombinu iliyopo ya uthibitishaji
 - Upataji miwili mifupi ya mutex
 
@@ -381,7 +383,7 @@ Nodi **>15s nyuma** ni maafa:
 - Kuunda kwa kujilinda: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Nyaraka Zinazohusiana**:
-- Algorithm ya Kupinda Muda: [Sura ya 3: Makubaliano na Uchimbaji](3-consensus-and-mining.md#hesabu-ya-kupinda-muda)
+- Algorithm ya Kupinda Muda: [Sura ya 3: Makubaliano na Uchimbaji](3-consensus-and-mining.md#hatua-ya-7-hesabu-ya-kupinda-muda)
 - Uthibitishaji wa bloku: [Sura ya 3: Uthibitishaji wa Bloku](3-consensus-and-mining.md#uthibitishaji-wa-bloku)
 
 ---

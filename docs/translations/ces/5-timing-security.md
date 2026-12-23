@@ -1,4 +1,4 @@
-[← Předchozí: Forging přiřazení](4-forging-assignments.md) | [Obsah](index.md) | [Další: Síťové parametry →](6-network-parameters.md)
+[← Předchozí: Forging přiřazení](4-forging-assignments.md) | [📘 Obsah](index.md) | [Další: Síťové parametry →](6-network-parameters.md)
 
 ---
 
@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Offset hodin | Může synchronizovat? | Může těžit? | Stav validace | Konkurenční efekt |
 |--------------|---------------------|-------------|---------------|-------------------|
-| -30s pomalé | NE - Kontrola budoucnosti selže | N/A | **MRTVÝ UZEL** | Nemůže participovat |
-| -14s pomalé | Ano | Ano | Pozdní forging, projde validací | Prohrává závody |
-| 0s perfektní | Ano | Ano | Optimální | Optimální |
-| +14s rychlé | Ano | Ano | Brzký forging, projde validací | Vyhrává závody |
-| +16s rychlé | Ano | NE - Kontrola budoucnosti selže | Nemůže šířit bloky | Může synchronizovat, nemůže těžit |
+| -30s pomalé | ❌ NE - Kontrola budoucnosti selže | N/A | **MRTVÝ UZEL** 💀 | Nemůže participovat |
+| -14s pomalé | ✅ Ano | ✅ Ano | Pozdní forging, projde validací | Prohrává závody |
+| 0s perfektní | ✅ Ano | ✅ Ano | Optimální | Optimální |
+| +14s rychlé | ✅ Ano | ✅ Ano | Brzký forging, projde validací | Vyhrává závody ⚠️ |
+| +16s rychlé | ✅ Ano | ❌ Kontrola budoucnosti selže | Nemůže šířit bloky | Může synchronizovat, nemůže těžit |
 
-**Klíčový poznatek**: 15sekundové okno je symetrické pro participaci (±14,9s), ale rychlé hodiny poskytují neférovou konkurenční výhodu v rámci tolerance.
+**Klíčový poznatek**: 15sekundové okno je symetrické pro participaci (±14.9s), ale rychlé hodiny poskytují neférovou konkurenční výhodu v rámci tolerance.
 
 ### Integrace Time Bending
 
-Algoritmus Time Bending (podrobně v [Kapitole 3](3-consensus-and-mining.md#výpočet-time-bending)) transformuje surové deadliny pomocí třetí odmocniny:
+Algoritmus Time Bending (podrobně v [Kapitole 3](3-consensus-and-mining.md#krok-7-výpočet-time-bending)) transformuje surové deadliny pomocí třetí odmocniny:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX monitoruje časový offset mezi lokálním uzlem a síťovými peery.
 
 **Varovná zpráva** (když drift překročí 10 sekund):
-> "Datum a čas vašeho počítače se zdá být více než 10 sekund mimo synchronizaci se sítí, což může vést k selhání konsenzu PoCX. Prosím zkontrolujte systémové hodiny."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Datum a čas vašeho počítače se zdají být o více než 10 sekund mimo synchronizaci se sítí, což může vést k selhání konsenzu PoCX. Zkontrolujte prosím systémové hodiny.)
 
 **Implementace**: `src/node/timeoffsets.cpp`
 
@@ -187,7 +189,7 @@ Vaše těžební výška 100, konkurent publikuje blok 99
 - Zachovává integritu konsenzu PoCX
 
 **Bezpečnost sítě**
-- Odolná vůči strategiím herního časování
+- Odolná vůči strategiím zneužívajícím časování
 - Nevyžaduje žádné změny konsenzu - čistě chování těžaře
 
 **Plně automatické**
@@ -215,7 +217,7 @@ Vaše těžební výška 100, konkurent publikuje blok 99
 - Validace se dokončí v milisekundách
 
 **Využití zdrojů:** Minimální
-- ~20 řádků základní logiky
+- Kompaktní implementace v `scheduler.cpp` a `defensive_forge.cpp`
 - Znovu používá existující validační infrastrukturu
 - Dvě krátká získání mutexu
 
@@ -242,7 +244,7 @@ Těžař s hodinami **+14s dopředu** může:
 5. **Vyhrává závody** proti poctivým těžařům
 
 **Dopad bez obranného forgingu**:
-Výhoda je omezena na 14,9 sekundy (nestačí k přeskočení významné práce PoC), ale poskytuje konzistentní výhodu v závodech o bloky.
+Výhoda je omezena na 14.9 sekundy (nestačí k přeskočení významné práce PoC), ale poskytuje konzistentní výhodu v závodech o bloky.
 
 **Zmírnění (obranný forging)**:
 - Poctiví těžaři detekují soutěž ve stejné výšce
@@ -310,7 +312,7 @@ Uzel **>15s pozadu** je katastrofální:
 
 ### Řešení problémů
 
-**Varování: "10 sekund mimo synchronizaci"**
+**Varování: "10 seconds out of sync"** (10 sekund mimo synchronizaci)
 - Akce: Zkontrolujte a opravte synchronizaci systémových hodin
 - Dopad: 5sekundový buffer před kritickým selháním
 - Nástroje: NTP, chrony, systemd-timesyncd
@@ -364,7 +366,7 @@ Uzel **>15s pozadu** je katastrofální:
 **Bezpečnostní zdůvodnění**:
 - Moderní Bitcoin Core odstranil úpravu času založenou na peerech
 - Zranitelná vůči Sybil útokům na vnímaný síťový čas
-- PoCX záměrně se vyhýbá spoléhání na vnitrosíťové zdroje času
+- PoCX se záměrně vyhýbá spoléhání na vnitrosíťové zdroje času
 - Systémové hodiny jsou důvěryhodnější než peerový konsenzus
 - Operátoři by měli synchronizovat pomocí NTP nebo ekvivalentního externího zdroje času
 - Uzly monitorují svůj vlastní drift a vydávají varování, pokud se lokální hodiny odchylují o více než 10 sekund od mediánu časového offsetu hlášeného odchozími peery (pouze varování, hodiny se nikdy neupravují)
@@ -381,7 +383,7 @@ Uzel **>15s pozadu** je katastrofální:
 - Obranný forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Související dokumentace**:
-- Algoritmus Time Bending: [Kapitola 3: Konsenzus a těžba](3-consensus-and-mining.md#výpočet-time-bending)
+- Algoritmus Time Bending: [Kapitola 3: Konsenzus a těžba](3-consensus-and-mining.md#krok-7-výpočet-time-bending)
 - Validace bloků: [Kapitola 3: Validace bloků](3-consensus-and-mining.md#validace-bloků)
 
 ---
@@ -392,4 +394,4 @@ Uzel **>15s pozadu** je katastrofální:
 
 ---
 
-[← Předchozí: Forging přiřazení](4-forging-assignments.md) | [Obsah](index.md) | [Další: Síťové parametry →](6-network-parameters.md)
+[← Předchozí: Forging přiřazení](4-forging-assignments.md) | [📘 Obsah](index.md) | [Další: Síťové parametry →](6-network-parameters.md)

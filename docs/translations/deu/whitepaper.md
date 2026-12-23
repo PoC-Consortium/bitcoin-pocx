@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energieeffizienter Konsens für Bitcoin Core
 
-**Version**: 2.0 Entwurf
-**Datum**: Dezember 2025
+**Version**: 2.1
+**Datum**: Dezember 2026
 **Organisation**: Proof of Capacity Consortium
 
 ---
@@ -97,7 +97,7 @@ Anders als bei PoW findet praktisch alle Berechnung während des Plottens statt;
 Das ursprüngliche Burstcoin POC1-Format wies eine strukturelle Verzerrung auf: Scoops mit niedrigem Index waren deutlich günstiger spontan nachzuberechnen als Scoops mit hohem Index. Dies führte zu einem ungleichmäßigen Zeit-Speicher-Kompromiss, der Angreifern ermöglichte, den erforderlichen Speicher für diese Scoops zu reduzieren und die Annahme zu brechen, dass alle vorberechneten Daten gleich teuer waren.
 
 **XOR-Kompressionsangriff (POC2):**
-Bei POC2 kann ein Angreifer beliebige 8192 Nonces nehmen und in zwei Blöcke von je 4096 Nonces (A und B) aufteilen. Anstatt beide Blöcke zu speichern, speichert der Angreifer nur eine abgeleitete Struktur: `A XOR transpose(B)`, wobei die Transponierung Scoop- und Nonce-Indizes vertauscht – Scoop S von Nonce N in Block B wird zu Scoop N von Nonce S.
+Bei POC2 kann ein Angreifer beliebige 8192 Nonces nehmen und in zwei Blöcke von je 4096 Nonces (A und B) aufteilen. Anstatt beide Blöcke zu speichern, speichert der Angreifer nur eine abgeleitete Struktur: `A ⊕ transpose(B)`, wobei die Transponierung Scoop- und Nonce-Indizes vertauscht – Scoop S von Nonce N in Block B wird zu Scoop N von Nonce S.
 
 Beim Mining, wenn Scoop S von Nonce N benötigt wird, rekonstruiert der Angreifer ihn durch:
 1. Lesen des gespeicherten XOR-Werts an Position (S, N)
@@ -213,7 +213,7 @@ Die Generierungssignatur liefert die für sicheres Proof of Capacity Mining erfo
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Dabei ist `account_id` das im Beweis des vorherigen Blocks verzeichnete Plot-Konto – der 20-Byte-HASH160 des öffentlichen Schlüssels des Plotbesitzers, unabhängig von einer etwaigen Forging-Zuweisung. Dies erzeugt eine Sequenz kryptografisch starker, minerabhängiger Entropiewerte. Da der öffentliche Schlüssel eines Miners erst bei Veröffentlichung des vorherigen Blocks bekannt wird, kann kein Teilnehmer zukünftige Scoop-Auswahlen vorhersagen. Dies verhindert selektive Vorberechnung oder strategisches Plotten und stellt sicher, dass jeder Block wirklich frische Mining-Arbeit einführt.
+Dabei ist `account_id` das im Beweis des vorherigen Blocks verzeichnete Plot-Konto – der 20-Byte-HASH160 des öffentlichen Schlüssels des Plotbesitzers, unabhängig von einer etwaigen Forging-Zuweisung. Dies erzeugt eine Sequenz kryptografisch starker, minerabhängiger Entropiewerte. Da die Konto-ID eines Miners erst bei Veröffentlichung des vorherigen Blocks bekannt wird, kann kein Teilnehmer zukünftige Scoop-Auswahlen vorhersagen. Dies verhindert selektive Vorberechnung oder strategisches Plotten und stellt sicher, dass jeder Block wirklich frische Mining-Arbeit einführt.
 
 ### 4.3 Forging-Prozess
 
@@ -233,9 +233,9 @@ Time Bending formt die Verteilung um, indem es eine Kubikwurzel-Transformation a
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Der Skalierungsfaktor bewahrt die erwartete Blockzeit (120 Sekunden) bei dramatischer Varianzreduzierung. Kurze Deadlines werden erweitert, was die Blockpropagation und Netzwerksicherheit verbessert. Lange Deadlines werden komprimiert, um zu verhindern, dass Ausreißer die Chain verzögern.
+Dabei gilt `scale = block_time / (block_time^(1/3) × Γ(4/3))` und `Γ(4/3) ≈ 0.893`. Die Gamma-Normalisierung stellt sicher, dass die erwartete Blockzeit (120 Sekunden) erhalten bleibt, während die Varianz drastisch reduziert wird. Kurze Deadlines werden erweitert, was die Blockpropagation und Netzwerksicherheit verbessert. Lange Deadlines werden komprimiert, um zu verhindern, dass Ausreißer die Chain verzögern.
 
-![Blockzeit-Verteilungen](blocktime_distributions.svg)
+![Blockzeit-Verteilungen](../../blocktime_distributions.svg)
 
 Time Bending erhält den Informationsgehalt des zugrundeliegenden Beweises. Es modifiziert nicht die Wettbewerbsfähigkeit zwischen Minern; es verteilt nur Wartezeit um, um glattere, vorhersagbarere Blockintervalle zu erzeugen. Die Implementierung verwendet Festkomma-Arithmetik (Q42-Format) und 256-Bit-Integer, um deterministische Ergebnisse auf allen Plattformen sicherzustellen.
 
@@ -243,7 +243,7 @@ Time Bending erhält den Informationsgehalt des zugrundeliegenden Beweises. Es m
 
 PoCX reguliert die Blockproduktion mittels des Basisziels, einem inversen Schwierigkeitsmaß. Die erwartete Blockzeit ist proportional zum Verhältnis `quality / base_target`, sodass eine Erhöhung des Basisziels die Blockerstellung beschleunigt, während eine Verringerung die Chain verlangsamt.
 
-Die Schwierigkeit wird bei jedem Block angepasst, basierend auf der gemessenen Zeit zwischen den letzten Blöcken im Vergleich zum Zielintervall. Diese häufige Anpassung ist notwendig, weil Speicherkapazität schnell hinzugefügt oder entfernt werden kann – anders als Bitcoins Hashpower, die sich langsamer ändert.
+Die Schwierigkeit wird bei jedem Block anhand eines rollierenden Fensters von 24 Blöcken angepasst. Die tatsächliche Zeitspanne wird als hybride Korrektur berechnet: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, was den Effekt von Time Bending auf die beobachteten Blockzeiten ausgleicht. Diese häufige Anpassung ist notwendig, weil Speicherkapazität schnell hinzugefügt oder entfernt werden kann – anders als Bitcoins Hashpower, die sich langsamer ändert.
 
 Die Anpassung folgt zwei leitenden Beschränkungen: **Gradualität** – die gemessene Zeitspanne wird auf die Hälfte bis das Doppelte ihres Zielwerts begrenzt, und Änderungen pro Block sind begrenzt (maximal ±20%), um Oszillationen oder Manipulation zu vermeiden; **Härtung** – das Basisziel kann seinen Genesis-Wert nicht überschreiten, was verhindert, dass das Netzwerk die Schwierigkeit jemals unter die ursprünglichen Sicherheitsannahmen senkt.
 
@@ -346,7 +346,7 @@ Die folgenden Abschnitte untersuchen jede Hauptangriffsklasse im Detail und besc
 
 Wie bei PoW kann ein Angreifer mit Mehrheitskapazität die Historie umschreiben (ein 51%-Angriff). Dies zu erreichen erfordert den Erwerb eines physischen Speicherplatzes, der größer ist als das ehrliche Netzwerk – ein teures und logistisch anspruchsvolles Unterfangen. Sobald die Hardware beschafft ist, sind die Betriebskosten niedrig, aber die Anfangsinvestition schafft einen starken wirtschaftlichen Anreiz, sich ehrlich zu verhalten: Die Untergrabung der Chain würde den Wert der eigenen Vermögensbasis des Angreifers beschädigen.
 
-PoC vermeidet auch das Nothing-at-Stake-Problem, das mit PoS verbunden ist. Obwohl Miner Plots gegen mehrere konkurrierende Forks scannen können, verbraucht jeder Scan echte Zeit – typischerweise in der Größenordnung von Zehn Sekunden pro Chain. Mit einem 120-Sekunden-Blockintervall begrenzt dies inhärent Multi-Fork-Mining, und der Versuch, viele Forks gleichzeitig zu minen, verschlechtert die Leistung bei allen. Fork-Mining ist daher nicht kostenlos; es ist fundamental durch I/O-Durchsatz begrenzt.
+PoC vermeidet auch das Nothing-at-Stake-Problem, das mit PoS verbunden ist. Obwohl Miner Plots gegen mehrere konkurrierende Forks scannen können, verbraucht jeder Scan echte Zeit – typischerweise in der Größenordnung von einigen zehn Sekunden pro Chain. Mit einem 120-Sekunden-Blockintervall begrenzt dies inhärent Multi-Fork-Mining, und der Versuch, viele Forks gleichzeitig zu minen, verschlechtert die Leistung bei allen. Fork-Mining ist daher nicht kostenlos; es ist fundamental durch I/O-Durchsatz begrenzt.
 
 Selbst wenn zukünftige Hardware nahezu instantanes Plot-Scanning ermöglichen würde (z.B. Hochgeschwindigkeits-SSDs), würde ein Angreifer immer noch eine erhebliche physische Ressourcenanforderung haben, um eine Mehrheit der Netzwerkkapazität zu kontrollieren, was einen 51%-artigen Angriff teuer und logistisch herausfordernd macht.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Änderungshistorie
+
+### Version 2.1 (Dezember 2026)
+
+**Gelockerte Beschränkung: Coinbase-Ziel.** Version 2.0 legte fest, dass ein gültiger Block seine Coinbase an die Adresse des effektiven Unterzeichners zahlen muss. Diese Beschränkung wurde gelockert und ist keine Konsensregel mehr. Der effektive Unterzeichner muss den Block weiterhin signieren, kann aber entscheiden, wohin die Belohnung geht: Standardmäßig zahlt der schmiedende Node eine einzelne Ausgabe an den effektiven Unterzeichner, und ein Pool kann eine Auszahlungsaufteilung angeben, deren Rest an den effektiven Unterzeichner geht. Dies erlaubt einem Pool, seine Teilnehmer direkt in der Coinbase auszuzahlen. Die Abschnitte 4.6 und 5.3 wurden entsprechend geändert.
+
+**Korrekturen.** Die folgenden Aussagen wurden präzisiert, um der Implementierung zu entsprechen; das Protokoll selbst ist unverändert:
+
+- Abschnitte 4.2 und 4.3: Die Generierungssignatur wird von der Generierungssignatur und dem Plot-Konto des vorherigen Blocks abgeleitet, unabhängig von einer etwaigen Forging-Zuweisung.
+- Abschnitt 4.5: Die für die Schwierigkeitsanpassung verwendete gemessene Zeitspanne wird auf die Hälfte bis das Doppelte ihres Zielwerts begrenzt.
+- Abschnitte 4.6 und 6: Die akzeptierte Skalierungsstufe ist das Netzwerk-Minimum oder eine Stufe darüber.
+- Abschnitt 5.1: Ein Widerruf beendet die Autorität des Forging-Schlüssels, sobald die Widerrufsverzögerung abgelaufen ist, nicht sofort; eine Zuweisung kann widerrufen werden, sobald sie aktiv ist.
+- Abschnitt 7.1: `get_mining_info` meldet die Zielqualität und den Hash des aktuellen Chain-Tips; `submit_nonce` gibt die berechnete Qualität und die Time-Bended Deadline zurück.
+- Abschnitt 7.2: Der Scheduler behält die beste Lösung für den aktuellen Chain-Tip.
+- Abschnitt 8.3: Die Uhrenwarnung vergleicht die lokale Uhr mit dem Median der Uhren der Peers und ist rein informativ.
+
+### Version 2.0 (Dezember 2025)
+
+Erstveröffentlichung, als Entwurf. Der Mainnet-Status wurde nach dem Start am 3. Mai 2026 ergänzt.
 
 ---
 

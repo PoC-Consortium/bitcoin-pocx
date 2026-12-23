@@ -28,7 +28,7 @@ Fullstendig veiledning for Bitcoin-PoCX Qt-lommeboken og forging assignment-admi
 Bitcoin-PoCX Qt-lommeboken (`bitcoin-qt`) gir:
 - Standard Bitcoin Core-lommebokfunksjonalitet (send, motta, transaksjonsadministrasjon)
 - **Forging assignment manager**: GUI for å opprette/oppheve plottildelinger
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **Mining-funksjoner**: Mining-RPC-er og forging-tildelinger er alltid tilgjengelige når det er kompilert med `ENABLE_POCX=ON`
 - **Transaksjonshistorikk**: Visning av tildelings- og opphevingstransaksjoner
 
 ### Starte lommeboken
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qt-lommeboken (`bitcoin-qt`) gir:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**Med RPC** (for eksterne minere):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Bitcoin-PoCX Qt-lommeboken (`bitcoin-qt`) gir:
 ### Mining-krav
 
 **For miningoperasjoner**:
-- ``-flagg påkrevd
 - Lommebok med P2WPKH-adresser og private nøkler
 - Ekstern plotter (`pocx_plotter`) for plotgenerering
 - Ekstern miner (`pocx_miner`) for mining
@@ -75,7 +74,7 @@ Bitcoin-PoCX bruker **BTCX**-valutaenhet (ikke BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI-innstillinger**: Innstillinger → Alternativer… → Visning → Enhet for visning av beløp (macOS: Preferanser)
+**GUI-innstillinger**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,8 +82,7 @@ Bitcoin-PoCX bruker **BTCX**-valutaenhet (ikke BTC):
 
 ### Åpne dialogen
 
-**Meny**: `Lommebok → Forging-tildelinger`
-**Verktøylinje**: Mining-ikon (synlig kun med ``-flagg)
+**Verktøylinjefane**: Mining-ikon i hovedverktøylinjen (synlig når det er kompilert med `ENABLE_POCX=ON`)
 **Vindusstørrelse**: 600×450 piksler
 
 ### Dialogmoduser
@@ -105,10 +103,10 @@ Bitcoin-PoCX bruker **BTCX**-valutaenhet (ikke BTC):
 - Plotadresse har bekreftede UTXO-er
 
 **Trinn**:
-1. Velg «Opprett tildeling»-modus
+1. Velg modusen "Create Assignment" (opprett tildeling)
 2. Velg plotadresse fra rullegardinmeny eller skriv inn manuelt
 3. Skriv inn forging-adresse (pool eller delegat)
-4. Klikk «Send tildeling» (knapp aktiveres når inputs er gyldige)
+4. Klikk "Send Assignment" (knappen aktiveres når inndataene er gyldige)
 5. Transaksjon kringkastes umiddelbart
 6. Tildeling aktiv etter `nForgingAssignmentDelay` blokker:
    - Mainnet/Testnett: 30 blokker (~1 time)
@@ -131,9 +129,9 @@ Bitcoin-PoCX bruker **BTCX**-valutaenhet (ikke BTC):
 - Plotadresse har bekreftede UTXO-er
 
 **Trinn**:
-1. Velg «Opphev tildeling»-modus
+1. Velg modusen "Revoke Assignment" (opphev tildeling)
 2. Velg plotadresse
-3. Klikk «Send oppheving»
+3. Klikk "Send Revocation"
 4. Transaksjon kringkastes umiddelbart
 5. Oppheving effektiv etter `nForgingRevocationDelay` blokker:
    - Mainnet/Testnett: 720 blokker (~24 timer)
@@ -156,50 +154,50 @@ Bitcoin-PoCX bruker **BTCX**-valutaenhet (ikke BTC):
 **Krav**: Lastet lommebok (skrivebeskyttet, ingen private nøkler eller opplåsing nødvendig). Uten lommebok brukes `bitcoin-cli get_assignment`.
 
 **Trinn**:
-1. Velg «Sjekk tildelingsstatus»-modus
+1. Velg modusen "Check Assignment Status" (sjekk tildelingsstatus)
 2. Skriv inn plotadresse
-3. Klikk «Sjekk status»
+3. Klikk "Check Status"
 4. Statusboks viser gjeldende tilstand med detaljer
 
 **Tilstandsindikatorer** (fargekodede):
 
 **Grå - UNASSIGNED**
 ```
-UNASSIGNED - Ingen tildeling eksisterer
+UNASSIGNED - No assignment exists
 ```
 
 **Oransje - ASSIGNING**
 ```
-ASSIGNING - Tildeling venter på aktivering
-Forging-adresse: pocx1qforger...
-Opprettet ved høyde: 12000
-Aktiveres ved høyde: 12030 (5 blokker gjenstår)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Grønn - ASSIGNED**
 ```
-ASSIGNED - Aktiv tildeling
-Forging-adresse: pocx1qforger...
-Opprettet ved høyde: 12000
-Aktivert ved høyde: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Rød-oransje - REVOKING**
 ```
-REVOKING - Oppheving ventende
-Forging-adresse: pocx1qforger... (fortsatt aktiv)
-Tildeling opprettet: 12000, aktivert: 12030
-Opphevet ved høyde: 12300
-Oppheving blir effektiv ved: 13020 (50 blokker gjenstår)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Rød - REVOKED**
 ```
-REVOKED - Tildeling opphevet
-Tidligere tildelt til: pocx1qforger...
-Tildeling opprettet: 12000, aktivert: 12030
-Opphevet ved høyde: 12300
-Oppheving effektiv: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -208,8 +206,8 @@ Oppheving effektiv: 13020
 
 ### Visning av tildelingstransaksjon
 
-**Type**: «Tildeling»
-**Ikon**: Mining-ikon (samme som minde blokker)
+**Type**: "Assignment" (tildeling)
+**Ikon**: Mining-ikon (samme som for minede blokker)
 
 **Adressekolonne**: Plotadresse (adresse hvis forging-rettigheter tildeles)
 **Beløpskolonne**: Transaksjonsgebyr (negativt, utgående transaksjon)
@@ -219,13 +217,13 @@ Oppheving effektiv: 13020
 - Transaksjons-ID
 - Plotadresse for tildelingen
 - Forging-adresse for tildelingen (parset fra OP_RETURN)
-- Aktiveringshøyde for tildelingen («Venter på bekreftelse» inntil bekreftet)
+- Aktiveringshøyde for tildelingen ("Pending confirmation" inntil bekreftet)
 - Transaksjonsgebyr
 - Tidsstempel
 
 ### Visning av opphevingstransaksjon
 
-**Type**: «Oppheving»
+**Type**: "Revocation" (oppheving)
 **Ikon**: Mining-ikon
 
 **Adressekolonne**: Plotadresse
@@ -235,30 +233,30 @@ Oppheving effektiv: 13020
 **Detaljer** (når klikket):
 - Transaksjons-ID
 - Plotadresse for opphevingen
-- Oppheving effektiv høyde
+- Høyden der opphevingen trer i kraft
 - Transaksjonsgebyr
 - Tidsstempel
 
 ### Transaksjonsfiltrering
 
 **Tilgjengelige filtre**:
-- «Alle» (standard, inkluderer tildelinger/opphevinger)
+- "All" (standard, inkluderer tildelinger/opphevinger)
 - Datoområde
 - Minimumsbeløp
 - Søk etter adresse
 - Søk etter transaksjons-ID
 - Søk etter etikett (hvis adresse er merket)
 
-**Merk**: Tildelings-/opphevingstransaksjoner vises for øyeblikket under «Alle»-filter. Dedikert typefilter ikke ennå implementert.
+**Merk**: Tildelings-/opphevingstransaksjoner vises for øyeblikket under filteret "All". Dedikert typefilter er ennå ikke implementert.
 
 ### Transaksjonssortering
 
-**Sorteringsrekkefølge** (etter type):
-- Generert (type 0)
-- Mottatt (type 1-3)
-- Tildeling (type 4)
-- Oppheving (type 5)
-- Sendt (type 6+)
+**Sorteringsrekkefølge** (etter UI-sorteringsnøkkel):
+- Sendt (SendToAddress, SendToOther)
+- Mottatt (RecvWithAddress, RecvFromOther)
+- Tildeling (PoCXAssignment)
+- Oppheving (PoCXRevocation)
+- Annet / Generert
 
 ---
 
@@ -267,14 +265,14 @@ Oppheving effektiv: 13020
 ### Kun P2WPKH (SegWit v0)
 
 **Forging-operasjoner krever**:
-- Bech32-kodede adresser (starter med «pocx1q» mainnet, «tpocx1q» testnett, «rpocx1q» regtest)
+- Bech32-kodede adresser (starter med "pocx1q" mainnet, "tpocx1q" testnett, "rpocx1q" regtest)
 - P2WPKH (Pay-to-Witness-Public-Key-Hash)-format
 - 20-byte nøkkelhash
 
 **IKKE støttet**:
-- P2PKH (legacy, starter med «b» på mainnet)
-- P2SH (wrapped SegWit, starter med «d» på mainnet)
-- P2TR (Taproot, starter med «pocx1p»)
+- P2PKH (legacy, starter med "b" på mainnet)
+- P2SH (wrapped SegWit, starter med "d" på mainnet)
+- P2TR (Taproot, starter med "pocx1p")
 
 **Begrunnelse**: PoCX-blokksignaturer krever spesifikt witness v0-format for bevisvalidering.
 
@@ -283,8 +281,8 @@ Oppheving effektiv: 13020
 **Plot-adresse ComboBox**:
 - Fylles automatisk med lommebokens mottaksadresser
 - Filtrerer ut ikke-P2WPKH-adresser
-- Viser format: «Etikett (adresse)» hvis merket, ellers bare adresse
-- Første element: «-- Skriv inn egendefinert adresse --» for manuell innføring
+- Viser format: "Label (address)" hvis merket, ellers bare adresse
+- Første element: "-- Enter custom address --" for manuell innføring
 
 **Manuell innføring**:
 - Validerer format når skrevet inn
@@ -294,13 +292,13 @@ Oppheving effektiv: 13020
 ### Valideringsfeilmeldinger
 
 **Dialogfeil**:
-- «Plotadresse må være P2WPKH (bech32)»
-- «Forging-adresse må være P2WPKH (bech32)»
-- «Ugyldig adresseformat»
-- «Ingen mynter tilgjengelig på plotadressen. Kan ikke bevise eierskap.»
-- «Kan ikke opprette transaksjoner med watch-only lommebok»
-- «Lommebok ikke tilgjengelig»
-- «Error: Please enter the wallet passphrase with walletpassphrase first.» (fra RPC)
+- "Plot address must be segwit v0 (bech32)"
+- Ugyldig forging-adresse deaktiverer Send-knappen uten melding
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
+- "Error: Please enter the wallet passphrase with walletpassphrase first." (fra RPC)
 
 ---
 
@@ -329,10 +327,10 @@ server=1
 
 1. **Generer plotfiler**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <antall>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Start node** med mining-server:
+2. **Start node** med RPC aktivert:
    ```bash
    bitcoin-qt -server
    ```
@@ -344,7 +342,7 @@ server=1
 
 4. **Start mining**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /sti/til/plotter
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Overvåk**:
@@ -361,8 +359,8 @@ server=1
    - Åpne forging assignment-dialogen
    - Velg plotadresse
    - Skriv inn pools forging-adresse
-   - Klikk «Send tildeling»
-   - Vent på aktiveringsforsinkelse (30 blokker testnett)
+   - Klikk "Send Assignment"
+   - Vent på aktiveringsforsinkelse (30 blokker mainnet/testnett)
 
 3. **Konfigurer miner**:
    - Pek til **pool**-endepunkt (ikke lokal node)
@@ -387,7 +385,7 @@ server=1
 
 **Belønningsplan**:
 - Initial: 10 BTCX per blokk
-- Halvering: Hver 1050000. blokk (~4 år)
+- Halvering: Hver 1050000 blokk (~4 år)
 - Plan: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
@@ -396,59 +394,49 @@ server=1
 
 ### Vanlige problemer
 
-#### «Lommebok har ikke privat nøkkel for plotadresse»
+#### "Cannot create transactions with watch-only wallet"
 
-**Årsak**: Lommebok eier ikke adressen
+**Årsak**: Lommeboken importerte adressen uten privat nøkkel
 **Løsning**:
 - Importer privat nøkkel via `importdescriptors` RPC (f.eks. en `wpkh(<WIF>)`-deskriptor)
 - Eller bruk annen plotadresse eid av lommebok
 
-#### «Tildeling eksisterer allerede for dette plottet»
+#### "Cannot create assignment: plot is in ... state"
 
-**Årsak**: Plot allerede tildelt til en annen adresse
+**Årsak**: Plottet er ikke i tilstanden UNASSIGNED eller REVOKED
 **Løsning**:
 1. Opphev eksisterende tildeling
-2. Vent på opphevingsforsinkelse (720 blokker testnett)
+2. Vent på opphevingsforsinkelse (720 blokker mainnet/testnett, 8 blokker regtest)
 3. Opprett ny tildeling
 
-#### «Plotadresse må være P2WPKH (bech32)» / «Forging-adresse må være P2WPKH (bech32)»
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **Årsak**: Adresse ikke P2WPKH bech32
 **Løsning**:
-- Bruk adresser som starter med «pocx1q» (mainnet) eller «tpocx1q» (testnett)
+- Bruk adresser som starter med "pocx1q" (mainnet) eller "tpocx1q" (testnett)
 - Generer ny adresse om nødvendig: `getnewaddress "" "bech32"`
 
-#### «min relay fee not met»
+#### "min relay fee not met"
 
 **Årsak**: Nettverks mempool-overbelastning eller gebyr for lavt for relé
 **Løsning**:
 - Øk gebyrrate-parameter
 - Vent på mempool-tømming
 
-#### «ASSIGNING - Tildeling venter på aktivering»
+#### "ASSIGNING - Assignment pending activation"
 
 **Årsak**: Aktiveringsforsinkelse ikke ennå utløpt
 **Løsning**:
 - Sjekk status: blokker gjenstår til aktivering
 - Vent til forsinkelsesperioden er fullført
 
-#### «Ingen mynter tilgjengelig på plotadressen»
+#### "No coins available at the plot address"
 
 **Årsak**: Plotadresse har ingen bekreftede UTXO-er
 **Løsning**:
 1. Send midler til plotadresse
 2. Vent på 1 bekreftelse
 3. Prøv tildelingsoppretting på nytt
-
-#### «Kan ikke opprette transaksjoner med watch-only lommebok»
-
-**Årsak**: Lommebok importerte adresse uten privat nøkkel
-**Løsning**: Importer full privat nøkkel, ikke bare adresse
-
-#### «Forging assignment-fane ikke synlig»
-
-**Årsak**: Node startet uten ``-flagg
-**Løsning**: Start på nytt med `bitcoin-qt -server`
 
 ### Feilsøkingstrinn
 
@@ -521,12 +509,12 @@ server=1
 
 ### Tildelingsforsinkelser
 
-**Aktiveringsforsinkelse** (30 blokker testnett):
+**Aktiveringsforsinkelse** (30 blokker mainnet/testnett):
 - Forhindrer rask omtildeling under kjedegafler
 - Lar nettverk oppnå konsensus
 - Kan ikke omgås
 
-**Opphevingsforsinkelse** (720 blokker testnett):
+**Opphevingsforsinkelse** (720 blokker mainnet/testnett):
 - Gir stabilitet for mining-pooler
 - Forhindrer tildelings-«griefing»-angrep
 - Forging-adresse forblir aktiv under forsinkelse
@@ -535,12 +523,12 @@ server=1
 
 **Aktiver kryptering**:
 ```bash
-bitcoin-cli encryptwallet "din_passfrase"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Lås opp for transaksjoner**:
 ```bash
-bitcoin-cli walletpassphrase "din_passfrase" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Beste praksis**:

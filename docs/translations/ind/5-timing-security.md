@@ -1,4 +1,4 @@
-[Sebelumnya: Penugasan Forging](4-forging-assignments.md) | [Daftar Isi](index.md) | [Berikutnya: Parameter Jaringan](6-network-parameters.md)
+[← Sebelumnya: Penugasan Forging](4-forging-assignments.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Parameter Jaringan →](6-network-parameters.md)
 
 ---
 
@@ -64,20 +64,20 @@ if (poc_time > elapsed_time) {
 
 | Offset Jam | Bisa Sinkron? | Bisa Menambang? | Status Validasi | Efek Kompetitif |
 |------------|---------------|-----------------|-----------------|-----------------|
-| -30 detik lambat | TIDAK - Pemeriksaan masa depan gagal | N/A | **NODE MATI** | Tidak dapat berpartisipasi |
-| -14 detik lambat | Ya | Ya | Forging terlambat, lolos validasi | Kalah perlombaan |
-| 0 detik sempurna | Ya | Ya | Optimal | Optimal |
-| +14 detik cepat | Ya | Ya | Forging awal, lolos validasi | Menang perlombaan |
-| +16 detik cepat | Ya | TIDAK - Pemeriksaan masa depan gagal | Tidak dapat mempropagasi blok | Bisa sinkron, tidak bisa menambang |
+| -30s lambat | ❌ TIDAK - Pemeriksaan masa depan gagal | N/A | **NODE MATI** 💀 | Tidak dapat berpartisipasi |
+| -14s lambat | ✅ Ya | ✅ Ya | Forging terlambat, lolos validasi | Kalah perlombaan |
+| 0s sempurna | ✅ Ya | ✅ Ya | Optimal | Optimal |
+| +14s cepat | ✅ Ya | ✅ Ya | Forging awal, lolos validasi | Menang perlombaan ⚠️ |
+| +16s cepat | ✅ Ya | ❌ Pemeriksaan masa depan gagal | Tidak dapat mempropagasi blok | Bisa sinkron, tidak bisa menambang |
 
-**Wawasan Utama**: Jendela 15 detik simetris untuk partisipasi (+-14.9 detik), tetapi jam cepat memberikan keuntungan kompetitif yang tidak adil dalam toleransi.
+**Wawasan Utama**: Jendela 15 detik simetris untuk partisipasi (±14.9s), tetapi jam cepat memberikan keuntungan kompetitif yang tidak adil dalam toleransi.
 
 ### Integrasi Time Bending
 
-Algoritma Time Bending (detail di [Bab 3](3-consensus-and-mining.md#kalkulasi-time-bending)) mengubah deadline mentah menggunakan akar pangkat tiga:
+Algoritma Time Bending (detail di [Bab 3](3-consensus-and-mining.md#langkah-7-kalkulasi-time-bending)) mengubah deadline mentah menggunakan akar pangkat tiga:
 
 ```
-time_bended_deadline = scale x (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (deadline_seconds)^(1/3)
 ```
 
 **Interaksi dengan Penyimpangan Jam**:
@@ -94,7 +94,9 @@ time_bended_deadline = scale x (deadline_seconds)^(1/3)
 Bitcoin-PoCX memantau offset waktu antara node lokal dan peer jaringan.
 
 **Pesan Peringatan** (ketika penyimpangan melebihi 10 detik):
-> "Tanggal dan waktu komputer Anda tampaknya tidak sinkron lebih dari 10 detik dengan jaringan, ini dapat menyebabkan kegagalan konsensus PoCX. Silakan periksa jam sistem Anda."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Tanggal dan waktu komputer Anda tampaknya tidak sinkron lebih dari 10 detik dengan jaringan, ini dapat menyebabkan kegagalan konsensus PoCX. Silakan periksa jam sistem Anda.)
 
 **Implementasi**: `src/node/timeoffsets.cpp`
 
@@ -124,8 +126,8 @@ Konsensus PoCX mengizinkan blok dengan timestamp hingga 15 detik di masa depan. 
 
 **Tanpa Defensive Forging:**
 - Penambang A: Waktu benar, kualitas 800 (lebih baik), menunggu deadline yang tepat
-- Penambang B: Jam cepat (+14 detik), kualitas 1000 (lebih buruk), mem-forge 14 detik lebih awal
-- Hasil: Penambang B memenangkan perlombaan meskipun proof-of-capacity work inferior
+- Penambang B: Jam cepat (+14s), kualitas 1000 (lebih buruk), mem-forge 14 detik lebih awal
+- Hasil: Penambang B memenangkan perlombaan meskipun pekerjaan proof-of-capacity-nya lebih rendah
 
 **Masalahnya:** Manipulasi jam memberikan keuntungan bahkan dengan kualitas lebih buruk, merusak prinsip proof-of-capacity.
 
@@ -151,29 +153,29 @@ Ketika penambang lain menerbitkan blok pada ketinggian yang sama dengan yang And
 #### Skenario: Kompetisi Ketinggian yang Sama
 
 ```
-Waktu 150 detik: Penambang B (jam +10 detik) mem-forge dengan kualitas 1000
-           -> Timestamp blok menunjukkan 160 detik (10 detik di masa depan)
+Waktu 150s: Penambang B (jam +10s) mem-forge dengan kualitas 1000
+            → Timestamp blok menunjukkan 160s (10s di masa depan)
 
-Waktu 150 detik: Node Anda menerima blok Penambang B
-           -> Mendeteksi: ketinggian sama, kualitas 1000
-           -> Anda memiliki: kualitas 800 (lebih baik!)
-           -> Aksi: Tolak blok Penambang B secara lokal, forge segera
-           -> Timestamp blok dimajukan sebesar sisa deadline agar
-             pemeriksaan deadline lolos (harus tetap dalam toleransi 15 detik)
+Waktu 150s: Node Anda menerima blok Penambang B
+            → Mendeteksi: ketinggian sama, kualitas 1000
+            → Anda memiliki: kualitas 800 (lebih baik!)
+            → Aksi: Tolak blok Penambang B secara lokal, forge segera
+            → Timestamp blok dimajukan sebesar sisa deadline agar
+              pemeriksaan deadline lolos (harus tetap dalam toleransi 15s)
 
-Waktu 152 detik: Node lain memvalidasi kedua blok
-           -> Keduanya valid (dalam toleransi 15 detik)
-           -> Kualitas 800 menang (lebih rendah = lebih baik)
-           -> Blok Anda menjadi chain tip
+Waktu 152s: Node lain memvalidasi kedua blok
+            → Keduanya valid (dalam toleransi 15s)
+            → Kualitas 800 menang (lebih rendah = lebih baik)
+            → Blok Anda menjadi chain tip
 ```
 
 #### Skenario: Reorg Asli
 
 ```
 Tinggi penambangan Anda 100, pesaing menerbitkan blok 99
--> Bukan kompetisi ketinggian yang sama
--> Defensive forging TIDAK terpicu
--> Penanganan reorg normal berjalan
+→ Bukan kompetisi ketinggian yang sama
+→ Defensive forging TIDAK terpicu
+→ Penanganan reorg normal berjalan
 ```
 
 ### Manfaat
@@ -215,7 +217,7 @@ Tinggi penambangan Anda 100, pesaing menerbitkan blok 99
 - Validasi selesai dalam milidetik
 
 **Penggunaan Sumber Daya:** Minimal
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Implementasi ringkas di `scheduler.cpp` dan `defensive_forge.cpp`
 - Menggunakan kembali infrastruktur validasi yang ada
 - Dua akuisisi mutex singkat
 
@@ -234,11 +236,11 @@ Tinggi penambangan Anda 100, pesaing menerbitkan blok 99
 ### Serangan Jam Cepat (Dimitigasi oleh Defensive Forging)
 
 **Vektor Serangan**:
-Penambang dengan jam **+14 detik ke depan** dapat:
+Penambang dengan jam **+14s ke depan** dapat:
 1. Menerima blok secara normal (tampak lama bagi mereka)
 2. Mem-forge blok segera ketika deadline berlalu
-3. Menyiarkan blok yang tampak 14 detik "awal" ke jaringan
-4. **Blok diterima** (dalam toleransi 15 detik)
+3. Menyiarkan blok yang tampak 14s "awal" ke jaringan
+4. **Blok diterima** (dalam toleransi 15s)
 5. **Memenangkan perlombaan** melawan penambang jujur
 
 **Dampak Tanpa Defensive Forging**:
@@ -254,13 +256,13 @@ Keuntungan dibatasi hingga 14.9 detik (tidak cukup untuk melewati pekerjaan PoC 
 ### Kegagalan Jam Lambat (Kritis)
 
 **Mode Kegagalan**:
-Node **>15 detik terlambat** adalah bencana:
+Node **>15s terlambat** adalah bencana:
 - Tidak dapat memvalidasi blok masuk (pemeriksaan masa depan gagal)
 - Menjadi terisolasi dari jaringan
 - Tidak dapat menambang atau sinkron
 
 **Mitigasi**:
-- Peringatan kuat pada penyimpangan 10 detik memberikan buffer 5 detik sebelum kegagalan kritis
+- Peringatan kuat pada penyimpangan 10s memberikan buffer 5 detik sebelum kegagalan kritis
 - Operator dapat memperbaiki masalah jam secara proaktif
 - Pesan kesalahan yang jelas memandu pemecahan masalah
 
@@ -310,7 +312,7 @@ Node **>15 detik terlambat** adalah bencana:
 
 ### Pemecahan Masalah
 
-**Peringatan: "10 detik tidak sinkron"**
+**Peringatan: "10 seconds out of sync"**
 - Aksi: Periksa dan perbaiki sinkronisasi jam sistem
 - Dampak: Buffer 5 detik sebelum kegagalan kritis
 - Alat: NTP, chrony, systemd-timesyncd
@@ -333,12 +335,12 @@ Node **>15 detik terlambat** adalah bencana:
 
 **Alasan**:
 - Waktu deadline variabel Bitcoin-PoCX kurang kritis waktu dibandingkan konsensus waktu-tetap
-- 15 detik memberikan perlindungan yang memadai sambil mencegah fragmentasi jaringan
+- 15s memberikan perlindungan yang memadai sambil mencegah fragmentasi jaringan
 
 **Trade-off**:
 - Toleransi lebih ketat = lebih banyak fragmentasi jaringan dari penyimpangan minor
 - Toleransi lebih longgar = lebih banyak peluang untuk serangan waktu
-- 15 detik menyeimbangkan keamanan dan kekokohan
+- 15s menyeimbangkan keamanan dan kekokohan
 
 ### Mengapa Peringatan 10 Detik?
 
@@ -381,7 +383,7 @@ Node **>15 detik terlambat** adalah bencana:
 - Defensive forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Dokumentasi Terkait**:
-- Algoritma Time Bending: [Bab 3: Konsensus dan Penambangan](3-consensus-and-mining.md#kalkulasi-time-bending)
+- Algoritma Time Bending: [Bab 3: Konsensus dan Penambangan](3-consensus-and-mining.md#langkah-7-kalkulasi-time-bending)
 - Validasi blok: [Bab 3: Validasi Blok](3-consensus-and-mining.md#validasi-blok)
 
 ---
@@ -392,4 +394,4 @@ Node **>15 detik terlambat** adalah bencana:
 
 ---
 
-[Sebelumnya: Penugasan Forging](4-forging-assignments.md) | [Daftar Isi](index.md) | [Berikutnya: Parameter Jaringan](6-network-parameters.md)
+[← Sebelumnya: Penugasan Forging](4-forging-assignments.md) | [📘 Daftar Isi](index.md) | [Berikutnya: Parameter Jaringan →](6-network-parameters.md)

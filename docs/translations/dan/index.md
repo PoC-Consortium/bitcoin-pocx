@@ -3,16 +3,16 @@
 **Version**: 1.0
 **Bitcoin Core-base**: v31.3
 **Status**: Mainnet aktivt (siden 3. maj 2026)
-**Senest opdateret**: 2025-12-25
+**Senest opdateret**: 2026-06-08
 
 ---
 
 ## Om denne dokumentation
 
-Dette er den komplette tekniske dokumentation for Bitcoin-PoCX, en Bitcoin Core-integration der tilfojer understottelse af Proof of Capacity neXt generation (PoCX) konsensus. Dokumentationen er organiseret som en gennemsoelig guide med sammenkoblede kapitler, der daekker alle aspekter af systemet.
+Dette er den komplette tekniske dokumentation for Bitcoin-PoCX, en Bitcoin Core-integration der tilføjer understøttelse af Proof of Capacity neXt generation (PoCX) konsensus. Dokumentationen er organiseret som en gennemsøgelig guide med sammenkoblede kapitler, der dækker alle aspekter af systemet.
 
-**Malgrupper**:
-- **Node-operatorer**: Kapitel 1, 5, 6, 8
+**Målgrupper**:
+- **Node-operatører**: Kapitel 1, 5, 6, 8
 - **Minere**: Kapitel 2, 3, 7
 - **Udviklere**: Alle kapitler
 - **Forskere**: Kapitel 3, 4, 5
@@ -36,10 +36,10 @@ Dette er den komplette tekniske dokumentation for Bitcoin-PoCX, en Bitcoin Core-
 
 ## Indholdsfortegnelse
 
-### Del I: Grundlaeggende
+### Del I: Grundlæggende
 
 **[Kapitel 1: Introduktion og overblik](1-introduction.md)**
-Projektoversigt, arkitektur, designfilosofi, noglefunktioner og hvordan PoCX adskiller sig fra Proof of Work.
+Projektoversigt, arkitektur, designfilosofi, nøglefunktioner og hvordan PoCX adskiller sig fra Proof of Work.
 
 **[Kapitel 2: Plotfilformat](2-plot-format.md)**
 Komplet specifikation af PoCX-plotformatet inklusive SIMD-optimering, proof-of-work-skalering og formatudvikling fra POC1/POC2.
@@ -52,48 +52,48 @@ Komplet teknisk specifikation af PoCX-konsensusmekanismen: blokstruktur, generat
 ### Del II: Avancerede funktioner
 
 **[Kapitel 4: Forging Assignment-system](4-forging-assignments.md)**
-OP_RETURN-baseret arkitektur til delegering af forging-rettigheder: transaktionsstruktur, databasedesign, tilstandsmaskine, reorg-handtering og RPC-graenseflade.
+Ren OP_RETURN-arkitektur til delegering af forging-rettigheder: transaktionsstruktur, databasedesign, tilstandsmaskine, reorg-håndtering og RPC-grænseflade.
 
 **[Kapitel 5: Tidssynkronisering og sikkerhed](5-timing-security.md)**
 Urdriftstolerance, defensiv forging-mekanisme, anti-urmanipulation og timing-relaterede sikkerhedsovervejelser.
 
-**[Kapitel 6: Netvaerksparametre](6-network-parameters.md)**
-Chainparams-konfiguration, genesis-blok, konsensusparametre, coinbase-regler, dynamisk skalering og okonomisk model.
+**[Kapitel 6: Netværksparametre](6-network-parameters.md)**
+Chainparams-konfiguration, genesis-blok, konsensusparametre, coinbase-regler, dynamisk skalering og økonomisk model.
 
 ---
 
 ### Del III: Brug og integration
 
-**[Kapitel 7: RPC-graensefladereference](7-rpc-reference.md)**
-Komplet RPC-kommandoreference til mining, assignments og blockchain-foresprgsler. Essentiel for miner- og pool-integration.
+**[Kapitel 7: RPC-grænsefladereference](7-rpc-reference.md)**
+Komplet RPC-kommandoreference til mining, assignments og blockchain-forespørgsler. Essentiel for miner- og pool-integration.
 
 **[Kapitel 8: Wallet- og GUI-guide](8-wallet-guide.md)**
-Brugervejledning til Bitcoin-PoCX Qt-wallet: forging assignment-dialog, transaktionshistorik, mining-opsaetning og fejlfinding.
+Brugervejledning til Bitcoin-PoCX Qt-wallet: forging assignment-dialog, transaktionshistorik, mining-opsætning og fejlfinding.
 
 ---
 
 ## Hurtig navigation
 
-### For node-operatorer
--> Start med [Kapitel 1: Introduktion](1-introduction.md)
--> Gennemga derefter [Kapitel 6: Netvaerksparametre](6-network-parameters.md)
--> Konfigurer mining med [Kapitel 8: Wallet-guide](8-wallet-guide.md)
+### For node-operatører
+→ Start med [Kapitel 1: Introduktion](1-introduction.md)
+→ Gennemgå derefter [Kapitel 6: Netværksparametre](6-network-parameters.md)
+→ Konfigurer mining med [Kapitel 8: Wallet-guide](8-wallet-guide.md)
 
 ### For minere
--> Forsta [Kapitel 2: Plotformat](2-plot-format.md)
--> Laer processen i [Kapitel 3: Konsensus og mining](3-consensus-and-mining.md)
--> Integrer ved hjaelp af [Kapitel 7: RPC-reference](7-rpc-reference.md)
+→ Forstå [Kapitel 2: Plotformat](2-plot-format.md)
+→ Lær processen i [Kapitel 3: Konsensus og mining](3-consensus-and-mining.md)
+→ Integrer ved hjælp af [Kapitel 7: RPC-reference](7-rpc-reference.md)
 
-### For pool-operatorer
--> Gennemga [Kapitel 4: Forging Assignments](4-forging-assignments.md)
--> Studer [Kapitel 7: RPC-reference](7-rpc-reference.md)
--> Implementer ved hjaelp af assignment-RPC'er og submit_nonce
+### For pool-operatører
+→ Gennemgå [Kapitel 4: Forging Assignments](4-forging-assignments.md)
+→ Studer [Kapitel 7: RPC-reference](7-rpc-reference.md)
+→ Implementer ved hjælp af assignment-RPC'er og submit_nonce
 
 ### For udviklere
--> Laes alle kapitler sekventielt
--> Krydshenvis implementeringsfiler noteret hele vejen igennem
--> Undersg `src/pocx/`-mappestrukturen
--> Byg releases med [GUIX](../bitcoin/contrib/guix/README.md)
+→ Læs alle kapitler sekventielt
+→ Krydshenvis implementeringsfiler noteret hele vejen igennem
+→ Undersøg `src/pocx/`-mappestrukturen
+→ Byg releases med [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -101,11 +101,11 @@ Brugervejledning til Bitcoin-PoCX Qt-wallet: forging assignment-dialog, transakt
 
 **Filreferencer**: Implementeringsdetaljer refererer til kildefiler som `sti/til/fil.cpp:linje`
 
-**Kodeintegration**: Alle aendringer er feature-flagget med `#ifdef ENABLE_POCX`
+**Kodeintegration**: Alle ændringer er feature-flagget med `#ifdef ENABLE_POCX`
 
-**Krydsreferencer**: Kapitler linker til relaterede sektioner ved hjaelp af relative markdown-links
+**Krydsreferencer**: Kapitler linker til relaterede sektioner ved hjælp af relative markdown-links
 
-**Teknisk niveau**: Dokumentationen forudsaetter kendskab til Bitcoin Core og C++-udvikling
+**Teknisk niveau**: Dokumentationen forudsætter kendskab til Bitcoin Core og C++-udvikling
 
 ---
 
@@ -118,7 +118,7 @@ Brugervejledning til Bitcoin-PoCX Qt-wallet: forging assignment-dialog, transakt
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfigurer
 cmake -B build
 
 # Byg
@@ -134,11 +134,11 @@ cmake -B build -DBUILD_GUI=ON
 cmake -B build -DCMAKE_BUILD_TYPE=Debug
 ```
 
-**Afhaengigheder**: Standard Bitcoin Core-byggeafhaengigheder. Se [Bitcoin Core-byggedokumentation](https://github.com/bitcoin/bitcoin/tree/master/doc#building) for platformsspecifikke krav.
+**Afhængigheder**: Standard Bitcoin Core-byggeafhængigheder. Se [Bitcoin Core-byggedokumentation](https://github.com/bitcoin/bitcoin/tree/master/doc#building) for platformsspecifikke krav.
 
 ### Release-bygninger
 
-For reproducerbare release-binarfiler, brug GUIX-byggesystemet: Se [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+For reproducerbare release-binærfiler, brug GUIX-byggesystemet: Se [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -149,38 +149,38 @@ For reproducerbare release-binarfiler, brug GUIX-byggesystemet: Se [bitcoin/cont
 **PoCX Core Framework**: [https://github.com/PoC-Consortium/pocx](https://github.com/PoC-Consortium/pocx)
 
 **Relaterede projekter**:
-- Plotter: Baseret pa [engraver](https://github.com/PoC-Consortium/engraver)
-- Miner: Baseret pa [scavenger](https://github.com/PoC-Consortium/scavenger)
+- Plotter: Baseret på [engraver](https://github.com/PoC-Consortium/engraver)
+- Miner: Baseret på [scavenger](https://github.com/PoC-Consortium/scavenger)
 
 ---
 
-## Sadan laeser du denne dokumentation
+## Sådan læser du denne dokumentation
 
-**Sekventiel laesning**: Kapitlerne er designet til at blive laest i raekkefolge, hvor hvert kapitel bygger pa tidligere begreber.
+**Sekventiel læsning**: Kapitlerne er designet til at blive læst i rækkefølge, hvor hvert kapitel bygger på tidligere begreber.
 
-**Referencelaesning**: Brug indholdsfortegnelsen til at springe direkte til specifikke emner. Hvert kapitel er selvstaendigt med krydsreferencer til relateret materiale.
+**Referencelæsning**: Brug indholdsfortegnelsen til at springe direkte til specifikke emner. Hvert kapitel er selvstændigt med krydsreferencer til relateret materiale.
 
-**Browsernavigation**: Abn `index.md` i en markdown-fremviser eller browser. Alle interne links er relative og fungerer offline.
+**Browsernavigation**: Åbn `index.md` i en markdown-fremviser eller browser. Alle interne links er relative og fungerer offline.
 
-**PDF-eksport**: Denne dokumentation kan sammenkaedes til en enkelt PDF til offline-laesning.
+**PDF-eksport**: Denne dokumentation kan sammenkædes til en enkelt PDF til offline-læsning.
 
 ---
 
 ## Projektstatus
 
-**Fuldt implementeret**: Alle konsensusregler, mining, assignments og wallet-funktioner implementeret.
+**✅ Fuldt implementeret**: Alle konsensusregler, mining, assignments og wallet-funktioner implementeret.
 
-**Dokumentation faerdig**: Alle 8 kapitler faerdige og verificeret mod kodebasen.
+**✅ Dokumentation færdig**: Alle 8 kapitler færdige og verificeret mod kodebasen.
 
-**🚀 Mainnet aktivt**: Mainnet har vaeret aktivt siden 3. maj 2026.
+**🚀 Mainnet aktivt**: Mainnet har været aktivt siden 3. maj 2026.
 
 ---
 
 ## Bidrag
 
-Bidrag til dokumentationen modtages gerne. Overhold venligst folgende:
-- Teknisk njagtighed frem for ordrigdom
-- Korte, praecise forklaringer
+Bidrag til dokumentationen modtages gerne. Overhold venligst følgende:
+- Teknisk nøjagtighed frem for ordrigdom
+- Korte, præcise forklaringer
 - Ingen kode eller pseudokode i dokumentationen (referer til kildefiler i stedet)
 - Kun som-implementeret (ingen spekulative funktioner)
 
@@ -194,4 +194,4 @@ PoCX core framework-tilskrivning dokumenteret i [Kapitel 2: Plotformat](2-plot-f
 
 ---
 
-**Begynd at laese**: [Kapitel 1: Introduktion og overblik ->](1-introduction.md)
+**Begynd at læse**: [Kapitel 1: Introduktion og overblik →](1-introduction.md)

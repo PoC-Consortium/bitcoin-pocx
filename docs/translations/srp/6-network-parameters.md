@@ -39,7 +39,7 @@
 
 ### Генезис порука
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Свака мрежа има сопствену генезис поруку. Погледајте `src/kernel/chainparams.cpp` за детаље.
 
 ---
 
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # Селекција мреже
 #testnet=1
 #regtest=1
-
-# PoCX сервер за рударење (потребан за спољне рударе)
 
 # RPC подешавања
 server=1

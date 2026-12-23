@@ -1,10 +1,10 @@
-[<- Forrige: Tidssynkronisering](5-timing-security.md) | [Indholdsfortegnelse](index.md) | [Naeste: RPC-reference ->](7-rpc-reference.md)
+[← Forrige: Tidssynkronisering](5-timing-security.md) | [📘 Indholdsfortegnelse](index.md) | [Næste: RPC-reference →](7-rpc-reference.md)
 
 ---
 
-# Kapitel 6: Netvaerksparametre og konfiguration
+# Kapitel 6: Netværksparametre og konfiguration
 
-Komplet reference til Bitcoin-PoCX-netvaerkskonfiguration pa tvaers af alle netvaerkstyper.
+Komplet reference til Bitcoin-PoCX-netværkskonfiguration på tværs af alle netværkstyper.
 
 ---
 
@@ -13,9 +13,9 @@ Komplet reference til Bitcoin-PoCX-netvaerkskonfiguration pa tvaers af alle netv
 1. [Genesis-blokparametre](#genesis-blokparametre)
 2. [Chainparams-konfiguration](#chainparams-konfiguration)
 3. [Konsensusparametre](#konsensusparametre)
-4. [Coinbase og blokbeloninger](#coinbase-og-blokbeloninger)
+4. [Coinbase og blokbelønninger](#coinbase-og-blokbelønninger)
 5. [Dynamisk skalering](#dynamisk-skalering)
-6. [Netvaerkskonfiguration](#netvaerkskonfiguration)
+6. [Netværkskonfiguration](#netværkskonfiguration)
 7. [Datamappestruktur](#datamappestruktur)
 
 ---
@@ -27,19 +27,19 @@ Komplet reference til Bitcoin-PoCX-netvaerkskonfiguration pa tvaers af alle netv
 **Formel**: `genesis_base_target = 2^42 / block_time_seconds`
 
 **Rationale**:
-- Hver nonce repraesenterer 256 KiB (64 bytes x 4096 scoops)
-- 1 TiB = 2^22 nonces (startnetvaerkskapacitetsantagelse)
-- Forventet minimumskvalitet for n nonces ca. 2^64 / n
+- Hver nonce repræsenterer 256 KiB (64 bytes × 4096 scoops)
+- 1 TiB = 2^22 nonces (startnetværkskapacitetsantagelse)
+- Forventet minimumskvalitet for n nonces ≈ 2^64 / n
 - For 1 TiB: E(quality) = 2^64 / 2^22 = 2^42
-- Derfor: base_target = 2^42 / bloktid
+- Derfor: base_target = 2^42 / block_time
 
-**Beregnede vaerdier**:
+**Beregnede værdier**:
 - Mainnet/Testnet/Signet (120s): `36650387592`
-- Regtest (120s): Bruger lavkapacitetskalibreringtilstand (base_power 2^58)
+- Regtest (120s): Bruger lavkapacitetskalibreringstilstand (base_power 2^58)
 
 ### Genesis-meddelelse
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Hvert netværk har sin egen genesis-meddelelse. Se `src/kernel/chainparams.cpp` for detaljer.
 
 ---
 
@@ -47,30 +47,30 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ### Mainnet-parametre
 
-**Netvaerksidentitet**:
+**Netværksidentitet**:
 - **Magic bytes**: `0xa7 0x3c 0x91 0x5e`
 - **Standardport**: `8338`
 - **Bech32 HRP**: `pocx`
 
-**Adressepraefixer** (Base58):
+**Adressepræfikser** (Base58):
 - PUBKEY_ADDRESS: `85` (adresser starter med 'b')
 - SCRIPT_ADDRESS: `90` (adresser starter med 'd')
 - SECRET_KEY: `128`
 
 **Bloktiming**:
-- **Bloktidsmal**: `120` sekunder (2 minutter)
-- **Maltidsrum**: `1209600` sekunder (14 dage)
+- **Bloktidsmål**: `120` sekunder (2 minutter)
+- **Måltidsrum**: `1209600` sekunder (14 dage)
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
 
-**Blokbeloninger**:
+**Blokbelønninger**:
 - **Indledende subsidie**: `10 BTC`
-- **Halveringsinterval**: `1050000` blokke (~4 ar)
+- **Halveringsinterval**: `1050000` blokke (~4 år)
 - **Halveringsantal**: 64 halveringer maksimalt
 
-**Svaerhedsjustering**:
+**Sværhedsjustering**:
 - **Rullende vindue**: `24` blokke
 - **Justering**: Hver blok
-- **Algoritme**: Vaegtet glidende gennemsnit (Burstcoin-stil, ±20% loft per blok)
+- **Algoritme**: Vægtet glidende gennemsnit (Burstcoin-stil, ±20% loft pr. blok)
 
 **Assignment-forsinkelser**:
 - **Aktivering**: `30` blokke (~1 time)
@@ -78,26 +78,26 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ### Testnet-parametre
 
-**Netvaerksidentitet**:
+**Netværksidentitet**:
 - **Magic bytes**: `0x6d 0xf2 0x48 0xb4`
 - **Standardport**: `18338`
 - **Bech32 HRP**: `tpocx`
 
-**Adressepraefixer** (Base58):
+**Adressepræfikser** (Base58):
 - PUBKEY_ADDRESS: `127`
 - SCRIPT_ADDRESS: `132`
 - SECRET_KEY: `239`
 
 **Bloktiming**:
-- **Bloktidsmal**: `120` sekunder
+- **Bloktidsmål**: `120` sekunder
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
-- **Tillad min. svaerhed**: `true`
+- **Tillad min. sværhed**: `true`
 
-**Blokbeloninger**:
+**Blokbelønninger**:
 - **Indledende subsidie**: `10 BTC`
 - **Halveringsinterval**: `1050000` blokke
 
-**Svaerhedsjustering**:
+**Sværhedsjustering**:
 - **Rullende vindue**: `24` blokke
 
 **Assignment-forsinkelser**:
@@ -106,28 +106,28 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ### Regtest-parametre
 
-**Netvaerksidentitet**:
+**Netværksidentitet**:
 - **Magic bytes**: `0xfa 0xbf 0xb5 0xda`
 - **Standardport**: `18444`
 - **Bech32 HRP**: `rpocx`
 
-**Adressepraefixer** (Bitcoin-kompatible):
+**Adressepræfikser** (Bitcoin-kompatible):
 - PUBKEY_ADDRESS: `111`
 - SCRIPT_ADDRESS: `196`
 - SECRET_KEY: `239`
 
 **Bloktiming**:
-- **Bloktidsmal**: `120` sekunder (mines on demand via `generatetoaddress` i regtest)
-- **Maltidsrum**: `86400` sekunder (1 dag)
+- **Bloktidsmål**: `120` sekunder (mines on demand via `generatetoaddress` i regtest)
+- **Måltidsrum**: `86400` sekunder (1 dag)
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
 
-**Blokbeloninger**:
+**Blokbelønninger**:
 - **Indledende subsidie**: `10 BTC`
 - **Halveringsinterval**: `500` blokke
 
-**Svaerhedsjustering**:
+**Sværhedsjustering**:
 - **Rullende vindue**: `24` blokke
-- **Tillad min. svaerhed**: `true`
+- **Tillad min. sværhed**: `true`
 - **Ingen retargeting**: `true`
 - **Lavkapacitetskalibrering**: `true` (bruger 64-nonce kalibrering ≈ 16 MiB i stedet for 1 TiB)
 
@@ -137,20 +137,20 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ### Signet-parametre
 
-**Netvaerksidentitet**:
-- **Magic bytes**: Forste 4 bytes af SHA256d(signet_challenge)
+**Netværksidentitet**:
+- **Magic bytes**: Første 4 bytes af SHA256d(signet_challenge)
 - **Standardport**: `38333`
 - **Bech32 HRP**: `tpocx`
 
 **Bloktiming**:
-- **Bloktidsmal**: `120` sekunder
+- **Bloktidsmål**: `120` sekunder
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
 
-**Blokbeloninger**:
+**Blokbelønninger**:
 - **Indledende subsidie**: `10 BTC`
 - **Halveringsinterval**: `1050000` blokke
 
-**Svaerhedsjustering**:
+**Sværhedsjustering**:
 - **Rullende vindue**: `24` blokke
 
 ---
@@ -161,14 +161,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
 - PoCX-specifik (Bitcoin bruger 2 timer)
-- Rationale: PoC-timing kraever naer-realtidsvalidering
+- Rationale: PoC-timing kræver nær-realtidsvalidering
 - Blokke mere end 15s i fremtiden afvises
 
 **Tidsforskydningsadvarsel**: `10` sekunder
-- Operatorer advares, nar nodeens ur drifter >10s fra netvaerkstid
-- Ingen haandhaevelse, kun informativ
+- Operatører advares, når nodeens ur drifter >10s fra netværkstid
+- Ingen håndhævelse, kun informativ
 
-**Bloktidsmal**:
+**Bloktidsmål**:
 - Mainnet/Testnet/Signet: `120` sekunder
 - Regtest: `120` sekunder
 
@@ -176,14 +176,14 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Implementering**: `src/chain.h`, `src/validation.cpp`
 
-### Svaerhedsjusteringsparametre
+### Sværhedsjusteringsparametre
 
-**Rullende vinduesstorrelse**: `24` blokke (alle netvaerk)
-- Vaegtet glidende gennemsnit af nylige bloktider (Burstcoin-stil)
+**Rullende vinduesstørrelse**: `24` blokke (alle netværk)
+- Vægtet glidende gennemsnit af nylige bloktider (Burstcoin-stil)
 - Justering ved hver blok
-- Responsiv over for kapacitetsaendringer
+- Responsiv over for kapacitetsændringer
 
-**Implementering**: `src/consensus/params.h`, svaerhedslogik i blokoprettelse
+**Implementering**: `src/consensus/params.h`, sværhedslogik i blokoprettelse
 
 ### Assignment-systemparametre
 
@@ -198,30 +198,30 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - Regtest: `8` blokke (~16 minutter ved 120s-afstand)
 
 **Rationale**:
-- Aktiveringsforsinkelse forebygger hurtig omtildeling under blokveddelob
+- Aktiveringsforsinkelse forebygger hurtig omtildeling under blokvæddeløb
 - Tilbagekaldelsesforsinkelse giver stabilitet og forebygger misbrug
 
 **Implementering**: `src/consensus/params.h`
 
 ---
 
-## Coinbase og blokbeloninger
+## Coinbase og blokbelønninger
 
 ### Bloksubsidietidsplan
 
-**Indledende subsidie**: `10 BTC` (alle netvaerk)
+**Indledende subsidie**: `10 BTC` (alle netværk)
 
 **Halveringstidsplan**:
 - Hver `1050000` blok (mainnet/testnet)
 - Hver `500` blok (regtest)
-- Fortsaetter i 64 halveringer maksimalt
+- Fortsætter i 64 halveringer maksimalt
 
 **Halveringsprogression**:
 ```
-Halvering 0: 10,00000000 BTC  (blokke 0 - 1049999)
-Halvering 1:  5,00000000 BTC  (blokke 1050000 - 2099999)
-Halvering 2:  2,50000000 BTC  (blokke 2100000 - 3149999)
-Halvering 3:  1,25000000 BTC  (blokke 3150000 - 4199999)
+Halvering 0: 10.00000000 BTC  (blokke 0 - 1049999)
+Halvering 1:  5.00000000 BTC  (blokke 1050000 - 2099999)
+Halvering 2:  2.50000000 BTC  (blokke 2100000 - 3149999)
+Halvering 3:  1.25000000 BTC  (blokke 3150000 - 4199999)
 ...
 ```
 
@@ -235,10 +235,10 @@ Halvering 3:  1,25000000 BTC  (blokke 3150000 - 4199999)
 
 **Outputformat**: P2WPKH som standard
 - Standard: et enkelt P2WPKH-output (bech32 SegWit v0) til den effektive underskriver
-- Valgfri `coinbase_outputs`-fordeling (se `submit_nonce`): de angivne outputs betales forst, resten gar til den effektive underskriver
-- Handhaeves ikke af konsensus: blokvalideringen kontrollerer ikke coinbase-destinationen
+- Valgfri `coinbase_outputs`-fordeling (se `submit_nonce`): de angivne outputs betales først, resten går til den effektive underskriver
+- Håndhæves ikke af konsensus: blokvalideringen kontrollerer ikke coinbase-destinationen
 
-**Assignment-oplosning**:
+**Assignment-opløsning**:
 ```cpp
 effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
@@ -250,9 +250,9 @@ coinbase_script = P2WPKH(effective_signer);
 
 ## Dynamisk skalering
 
-### Skaleringsgraenser
+### Skaleringsgrænser
 
-**Formal**: Forg plotgenereringssvaerhedsgrad, efterhanden som netvaerket modnes, for at forebygge kapacitetsinflation
+**Formål**: Øge sværhedsgraden for plotgenerering, efterhånden som netværket modnes, for at forebygge kapacitetsinflation
 
 **Struktur**:
 ```cpp
@@ -264,47 +264,47 @@ struct PoCXCompressionBounds {
 
 **Forhold**: `target = min + 1` (altid et niveau over minimum)
 
-### Tidsplan for skaleringsforogelse
+### Tidsplan for skaleringsforøgelse
 
-Skaleringsniveauer stiger efter **eksponentiel tidsplan** baseret pa halveringsintervaller:
+Skaleringsniveauer stiger efter **eksponentiel tidsplan** baseret på halveringsintervaller:
 
-| Tidsperiode | Blokhojde | Halveringer | Min | Mal |
+| Tidsperiode | Blokhøjde | Halveringer | Min | Mål |
 |-------------|-----------|-------------|-----|-----|
-| Ar 0-4 | 0 til 1049999 | 0 | X1 | X2 |
-| Ar 4-12 | 1050000 til 3149999 | 1-2 | X2 | X3 |
-| Ar 12-28 | 3150000 til 7349999 | 3-6 | X3 | X4 |
-| Ar 28-60 | 7350000 til 15749999 | 7-14 | X4 | X5 |
-| Ar 60-124 | 15750000 til 32549999 | 15-30 | X5 | X6 |
-| Ar 124+ | 32550000+ | 31+ | X6 | X7 |
+| År 0-4 | 0 til 1049999 | 0 | X1 | X2 |
+| År 4-12 | 1050000 til 3149999 | 1-2 | X2 | X3 |
+| År 12-28 | 3150000 til 7349999 | 3-6 | X3 | X4 |
+| År 28-60 | 7350000 til 15749999 | 7-14 | X4 | X5 |
+| År 60-124 | 15750000 til 32549999 | 15-30 | X5 | X6 |
+| År 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**Noglehojder** (ar -> halveringer -> blokke):
-- Ar 4: Halvering 1 ved blok 1050000
-- Ar 12: Halvering 3 ved blok 3150000
-- Ar 28: Halvering 7 ved blok 7350000
-- Ar 60: Halvering 15 ved blok 15750000
-- Ar 124: Halvering 31 ved blok 32550000
+**Nøglehøjder** (år → halveringer → blokke):
+- År 4: Halvering 1 ved blok 1050000
+- År 12: Halvering 3 ved blok 3150000
+- År 28: Halvering 7 ved blok 7350000
+- År 60: Halvering 15 ved blok 15750000
+- År 124: Halvering 31 ved blok 32550000
 
-### Skaleringsniveausvaerhedsgrad
+### Skaleringsniveausværhedsgrad
 
 **PoW-skalering**:
 - Skaleringsniveau X0: POC2-baseline (teoretisk)
 - Skaleringsniveau X1: XOR-transpose-baseline
-- Skaleringsniveau Xn: 2^(n-1) x X1-arbejde indlejret
+- Skaleringsniveau Xn: 2^(n-1) × X1-arbejde indlejret
 - Hvert niveau fordobler plotgenereringsarbejde
 
-**Okonomisk tilpasning**:
-- Blokbeloninger halveres -> plotgenereringssvaerhedsgrad stiger
+**Økonomisk tilpasning**:
+- Blokbelønninger halveres → plotgenereringssværhedsgrad stiger
 - Opretholder sikkerhedsmargin: plotoprettelsesomkostning > opslagsomkostning
 - Forebygger kapacitetsinflation fra hardwareforbedringer
 
 ### Plotvalidering
 
 **Valideringsregler**:
-- Indsendte beviser skal have skaleringsniveau >= minimum
-- Beviser med skalering > mal: afvises (`bad-pocx-compression`); det accepterede interval er [minimum, mal]
-- Beviser under minimum: afvises (utilstraekkelig PoW)
+- Indsendte beviser skal have skaleringsniveau ≥ minimum
+- Beviser med skalering > mål: afvises (`bad-pocx-compression`); det accepterede interval er [minimum, mål]
+- Beviser under minimum: afvises (utilstrækkelig PoW)
 
-**Graensehentning**:
+**Grænsehentning**:
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 ```
@@ -313,7 +313,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ---
 
-## Netvaerkskonfiguration
+## Netværkskonfiguration
 
 ### Seed-noder og DNS-seeds
 
@@ -328,7 +328,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Konfiguration**:
 - Faste seeds leveret i `src/pocx/pocx_seeds.h` (BIP155-format)
-- Manuelle peer-forbindelser understottet ogsaa via `-addnode`
+- Manuelle peer-forbindelser understøttes også via `-addnode`
 
 **Implementering**: `src/kernel/chainparams.cpp`
 
@@ -336,7 +336,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Checkpoints**: Ingen (Bitcoin Core v31-basen har ingen checkpoint-mekanisme)
 
-**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` og `defaultAssumeValid` er i ojeblikket ikke sat (nul) pa mainnet og testnet
+**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` og `defaultAssumeValid` er i øjeblikket ikke sat (nul) på mainnet og testnet
 
 ---
 
@@ -352,7 +352,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 **PoCX-udvidelser**:
 - Blokheadere inkluderer PoCX-specifikke felter
 - Blokmeddelelser inkluderer PoCX-bevisdata
-- Valideringsregler haandhaever PoCX-konsensus
+- Valideringsregler håndhæver PoCX-konsensus
 
 **Kompatibilitet**: PoCX-noder inkompatible med Bitcoin PoW-noder (forskellig konsensus)
 
@@ -373,44 +373,44 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ```
 .bitcoin-pocx/
--- blocks/              # Blokdata
-|   -- blk*.dat        # Blokfiler
-|   -- rev*.dat        # Undo-data
-|   -- index/          # Blokindeks (LevelDB)
--- chainstate/         # UTXO-saet + forging assignments (LevelDB)
--- wallets/            # Wallet-filer
-|   -- wallet.dat      # Standard-wallet
--- bitcoin.conf        # Konfigurationsfil
--- debug.log           # Debug-log
--- peers.dat           # Peer-adresser
--- mempool.dat         # Mempool-persistens
--- banlist.dat         # Bannede peers
+├── blocks/              # Blokdata
+│   ├── blk*.dat        # Blokfiler
+│   ├── rev*.dat        # Undo-data
+│   └── index/          # Blokindeks (LevelDB)
+├── chainstate/         # UTXO-sæt + forging assignments (LevelDB)
+├── wallets/            # Wallet-filer
+│   └── wallet.dat      # Standard-wallet
+├── bitcoin.conf        # Konfigurationsfil
+├── debug.log           # Debug log
+├── peers.dat           # Peer-adresser
+├── mempool.dat         # Mempool-persistens
+└── banlist.dat         # Bannede peers
 ```
 
 ### Vigtige forskelle fra Bitcoin
 
 **Chainstate-database**:
-- Standard: UTXO-saet
-- **PoCX-tilojelse**: Forging assignment-tilstand
+- Standard: UTXO-sæt
+- **PoCX-tilføjelse**: Forging assignment-tilstand
 - Atomare opdateringer: UTXO + assignments opdateres sammen
 - Reorg-sikre undo-data til assignments
 
 **Blokfiler**:
 - Standard Bitcoin-blokformat
-- **PoCX-tilojelse**: Udvidet med PoCX-bevisfelter (account_id, seed, nonce, signatur, pubkey)
+- **PoCX-tilføjelse**: Udvidet med PoCX-bevisfelter (account_id, seed, nonce, signature, pubkey)
 
 ### Konfigurationsfileksempel
 
 **bitcoin.conf**:
 ```ini
-# Netvaerksvalg
+# Netværksvalg
 #testnet=1
 #regtest=1
 
 # RPC-indstillinger
 server=1
-rpcuser=ditbrugernavn
-rpcpassword=ditpassword
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -419,7 +419,7 @@ listen=1
 port=8338
 maxconnections=125
 
-# Bloktidsmal (informativ, konsensushaandhaevet)
+# Bloktidsmål (informativ, konsensushåndhævet)
 # 120 sekunder for mainnet/testnet
 ```
 
@@ -429,7 +429,7 @@ maxconnections=125
 
 **Chainparams**: `src/kernel/chainparams.cpp`
 **Konsensusparametre**: `src/consensus/params.h`
-**Kompressionsgraenser**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+**Kompressionsgrænser**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
 **Genesis base target-beregning**: `src/pocx/consensus/params.cpp`
 **Coinbase-betalingslogik**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
 **Assignment-tilstandslagring**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-udvidelser)
@@ -446,4 +446,4 @@ Relaterede kapitler:
 
 ---
 
-[<- Forrige: Tidssynkronisering](5-timing-security.md) | [Indholdsfortegnelse](index.md) | [Naeste: RPC-reference ->](7-rpc-reference.md)
+[← Forrige: Tidssynkronisering](5-timing-security.md) | [📘 Indholdsfortegnelse](index.md) | [Næste: RPC-reference →](7-rpc-reference.md)

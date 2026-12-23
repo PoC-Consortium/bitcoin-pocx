@@ -1,8 +1,8 @@
-[<- Forrige: Netvaerksparametre](6-network-parameters.md) | [Indholdsfortegnelse](index.md) | [Naeste: Wallet-guide ->](8-wallet-guide.md)
+[← Forrige: Netværksparametre](6-network-parameters.md) | [📘 Indholdsfortegnelse](index.md) | [Næste: Wallet-guide →](8-wallet-guide.md)
 
 ---
 
-# Kapitel 7: RPC-graensefladereference
+# Kapitel 7: RPC-grænsefladereference
 
 Komplet reference til Bitcoin-PoCX RPC-kommandoer, inklusive mining-RPC'er, assignment-styring og modificerede blockchain-RPC'er.
 
@@ -23,7 +23,7 @@ Komplet reference til Bitcoin-PoCX RPC-kommandoer, inklusive mining-RPC'er, assi
 
 ### Mining-RPC'er
 
-`get_mining_info` er altid tilgaengelig, nar der er kompileret med `ENABLE_POCX=ON`; `submit_nonce` kraever desuden et build med wallet-understottelse (`ENABLE_WALLET`). Standard RPC-godkendelse kraeves. Mining-RPC'er er rate-begraenset af kokapacitet.
+`get_mining_info` er altid tilgængelig, når der er kompileret med `ENABLE_POCX=ON`; `submit_nonce` kræver desuden et build med wallet-understøttelse (`ENABLE_WALLET`). Standard RPC-godkendelse kræves. Mining-RPC'er er rate-begrænset af køkapacitet.
 
 **Implementering**: `src/pocx/rpc/mining.cpp`
 
@@ -34,45 +34,46 @@ Komplet reference til Bitcoin-PoCX RPC-kommandoer, inklusive mining-RPC'er, assi
 ### get_mining_info
 
 **Kategori**: mining
-**Kraever wallet**: Nej
 
-**Formal**: Returnerer nuvaerende miningparametre, der er nodvendige for, at eksterne minere kan scanne plotfiler og beregne deadlines.
+**Kræver wallet**: Nej
+
+**Formål**: Returnerer nuværende miningparametre, der er nødvendige for, at eksterne minere kan scanne plotfiler og beregne deadlines.
 
 **Parametre**: Ingen
 
-**Returvaerdier**:
+**Returværdier**:
 ```json
 {
-  "blocks": 12344,                           // numerisk, nuvaerende blokhojde
+  "blocks": 12344,                           // numerisk, nuværende blokhøjde
   "currentblockweight": 4000,                // numerisk, valgfrit (senest samlede blok)
   "currentblocktx": 0,                       // numerisk, valgfrit (senest samlede blok)
   "pooledtx": 3,                             // numerisk, mempool-transaktioner
   "blockmintxfee": 0.00000001,               // BTCX/kvB
-  "chain": "main",                           // netvaerksnavn
+  "chain": "main",                           // netværksnavn
   "signet_challenge": "5121...",             // hex, kun signet
   "generation_signature": "abc123...",       // hex, 64 tegn
   "base_target": 36650387592,                // numerisk
-  "height": 12345,                           // numerisk, naeste blokhojde
+  "height": 12345,                           // numerisk, næste blokhøjde
   "block_hash": "def456...",                 // hex, forrige blok
-  "target_quality": 18446744073709551615,    // uint64_max (alle losninger accepteres)
+  "target_quality": 18446744073709551615,    // uint64_max (alle løsninger accepteres)
   "minimum_compression_level": 1,            // numerisk
   "target_compression_level": 2,             // numerisk
-  "warnings": []                             // array af strenge (netvaerks- og blockchain-advarsler)
+  "warnings": []                             // array af strenge (netværks- og blockchain-advarsler)
 }
 ```
 
 **Feltbeskrivelser**:
 - `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Generelle node-felter, som i Bitcoin Cores `getmininginfo`
-- `generation_signature`: Deterministisk miningentropy for denne blokhojde
-- `base_target`: Nuvaerende svaerhed (hojere = lettere)
-- `height`: Blokhojde minere bor sigte efter
+- `generation_signature`: Deterministisk mining-entropi for denne blokhøjde
+- `base_target`: Nuværende sværhed (højere = lettere)
+- `height`: Blokhøjde minere bør sigte efter
 - `block_hash`: Forrige blokhash (informativ)
-- `target_quality`: Kvalitetsgraensevaerdi (i oejeblikket uint64_max, ingen filtrering)
-- `minimum_compression_level`: Minimumkompression kraevet til validering
+- `target_quality`: Kvalitetsgrænseværdi (i øjeblikket uint64_max, ingen filtrering)
+- `minimum_compression_level`: Minimumskompression krævet til validering
 - `target_compression_level`: Anbefalet kompression til optimal mining
 
 **Fejlkoder**:
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Noden importerer eller genindekserer blokke (udloses ikke under normal netvaerkssynkronisering)
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Noden importerer eller genindekserer blokke (udløses ikke under normal netværkssynkronisering)
 
 **Eksempel**:
 ```bash
@@ -86,56 +87,58 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategori**: mining
-**Kraever wallet**: Ja (til private nogler)
+**Kræver wallet**: Ja (til private nøgler)
 
-**Formal**: Indsend en PoCX-mininglosning. Validerer bevis, saetter i ko til time-bendet forging og opretter automatisk blok pa planlagt tidspunkt.
+**Formål**: Indsend en PoCX-miningløsning. Validerer bevis, sætter i kø til time-bendet forging og opretter automatisk blok på planlagt tidspunkt.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (praecis 40 hex-tegn = 20 bytes; en adresse accepteres ikke)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, valgfrit) - Pool-udbetalingsfordeling `[{"address": "...", "amount_sat": n}, ...]`; resten (ikke-fordelt belonning plus alle gebyrer) gar til den effektive underskriver. Udeladt = et enkelt output til den effektive underskriver
+**Parametre**:
+1. `block_hash` (streng hex, krævet) - Forrige blokhash
+2. `height` (numerisk, krævet) - Blokhøjde
+3. `generation_signature` (streng hex, krævet) - Generationssignatur (64 tegn)
+4. `base_target` (numerisk, krævet) - Base target for denne blok
+5. `account_id` (streng hex, krævet) - Konto-ID (præcis 40 hex-tegn = 20 bytes; en adresse accepteres ikke)
+6. `seed` (streng hex, krævet) - Plot-seed (64 hex-tegn = 32 bytes)
+7. `nonce` (numerisk, krævet) - Mining-nonce
+8. `compression` (numerisk, krævet) - Anvendt kompressionsniveau (1-6)
+9. `raw_quality` (numerisk, krævet) - Rå kvalitet fra bevisvalidering
+10. `coinbase_outputs` (array, valgfrit) - Pool-udbetalingsfordeling `[{"address": "...", "amount_sat": n}, ...]`; resten (ikke-fordelt belønning plus alle gebyrer) går til den effektive underskriver. Udeladt = et enkelt output til den effektive underskriver
 
-**Returvaerdier** (succes):
+**Returværdier** (succes):
 ```json
 {
-  "raw_quality": 120,       // ra kvalitet fra bevisvalidering
+  "raw_quality": 120,       // rå kvalitet fra bevisvalidering
   "poc_time": 45            // time-bendet forgetid i sekunder
 }
 ```
 
-Der er intet `accepted`-felt. Ved afvisning returnerer RPC'en **ikke** et JSON-objekt — den kaster en `JSONRPCError` (se Fejlkoder nedenfor).
+Der er intet `accepted`-felt. Ved afvisning returnerer RPC'en **ikke** et JSON-objekt – den kaster en `JSONRPCError` (se Fejlkoder nedenfor).
 
 **Valideringstrin**:
 1. **Formatvalidering** (hurtig-fejl):
-   - Konto-ID: praecis 40 hex-tegn
-   - Seed: praecis 64 hex-tegn
+   - Konto-ID: præcis 40 hex-tegn
+   - Seed: præcis 64 hex-tegn
 2. **Kontekstvalidering**:
-   - Hojde skal matche nuvaerende tip + 1
-   - Generationssignatur skal matche nuvaerende
+   - Blokhash skal matche nuværende tip
+   - Højde skal matche nuværende tip + 1
+   - Generationssignatur skal matche nuværende
+   - Base target skal matche nuværende
 3. **Wallet-verifikation**:
    - Bestem effektiv underskriver (kontroller for aktive assignments)
-   - Bekraeft wallet har privat nogle til effektiv underskriver
+   - Bekræft wallet har privat nøgle til effektiv underskriver
 4. **Bevisvalidering** (dyr):
-   - Valider PoCX-bevis med kompressionsgraenser
-   - Beregn ra kvalitet
+   - Valider PoCX-bevis med kompressionsgrænser
+   - Beregn rå kvalitet
 5. **Scheduler-indsendelse**:
-   - Saet nonce i ko til time-bendet forging
+   - Sæt nonce i kø til time-bendet forging
    - Blok vil blive oprettet automatisk ved forge_time
 
 **Fejlkoder** (kastet som `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Ugyldigt format (account_id, seed), hojdemismatch (`"Invalid height: expected X, got Y"`), kompressionsniveau uden for [minimum, mal] eller fejlformateret `coinbase_outputs`-post
+- `RPC_INVALID_PARAMETER`: Ugyldigt format (account_id, seed), højdemismatch (`"Invalid height: expected X, got Y"`), kompressionsniveau uden for [minimum, mål] eller fejlformateret `coinbase_outputs`-post
 - `RPC_VERIFY_REJECTED`: Blokhash-mismatch, generationssignaturmismatch, base target-mismatch eller bevisvalidering fejlede
-- `RPC_INVALID_ADDRESS_OR_KEY`: Ingen privat nogle til effektiv underskriver eller ugyldig adresse i `coinbase_outputs`
+- `RPC_INVALID_ADDRESS_OR_KEY`: Ingen privat nøgle til effektiv underskriver eller ugyldig adresse i `coinbase_outputs`
 - `RPC_TYPE_ERROR`: `amount_sat` uden for gyldigt interval i `coinbase_outputs`
-- `RPC_WALLET_UNLOCK_NEEDED`: Wallet'en, der holder den effektive underskrivers nogle, er last (las op med `walletpassphrase`)
-- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Indsendelsesenko fuld
+- `RPC_WALLET_UNLOCK_NEEDED`: Wallet'en, der holder den effektive underskrivers nøgle, er låst (lås op med `walletpassphrase`)
+- `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Indsendelseskø fuld
 - `RPC_INTERNAL_ERROR`: Kunne ikke initialisere PoCX-scheduler
 
 **Bevisvalideringsfejlkoder**:
@@ -162,11 +165,11 @@ bitcoin-cli submit_nonce \
   123456789
 ```
 
-**Bemaaerkninger**:
+**Bemærkninger**:
 - Indsendelse er asynkron - RPC returnerer med det samme, blok forges senere
-- Time Bending forsinker gode losninger for at tillade netvaerksdaekkende plotscanning
-- Assignment-system: hvis plot tildelt, skal wallet have forging-adressenogle
-- Kompressionsgraenser justeres dynamisk baseret pa blokhojde
+- Time Bending forsinker gode løsninger for at tillade netværksdækkende plotscanning
+- Assignment-system: hvis plot tildelt, skal wallet have forging-adressenøgle
+- Kompressionsgrænser justeres dynamisk baseret på blokhøjde
 
 **Implementering**: `src/pocx/rpc/mining.cpp:submit_nonce()`
 
@@ -177,15 +180,16 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategori**: mining
-**Kraever wallet**: Nej
 
-**Formal**: Foresporsel om forging assignment-status for en plotadresse. Skrivebeskyttet, ingen wallet kraevet.
+**Kræver wallet**: Nej
+
+**Formål**: Forespørgsel om forging assignment-status for en plotadresse. Skrivebeskyttet, ingen wallet krævet.
 
 **Parametre**:
-1. `plot_address` (streng, kraevet) - Plotadresse (bech32 P2WPKH-format)
-2. `height` (numerisk, valgfrit) - Blokhojde at foresporge (standard: nuvaerende tip)
+1. `plot_address` (streng, krævet) - Plotadresse (bech32 P2WPKH-format)
+2. `height` (numerisk, valgfrit) - Blokhøjde at forespørge (standard: nuværende tip)
 
-**Returvaerdier** (ingen assignment):
+**Returværdier** (ingen assignment):
 ```json
 {
   "plot_address": "pocx1qplot...",
@@ -196,7 +200,7 @@ bitcoin-cli submit_nonce \
 }
 ```
 
-**Returvaerdier** (aktiv assignment):
+**Returværdier** (aktiv assignment):
 ```json
 {
   "plot_address": "pocx1qplot...",
@@ -211,7 +215,7 @@ bitcoin-cli submit_nonce \
 }
 ```
 
-**Returvaerdier** (tilbagekalder):
+**Returværdier** (under tilbagekaldelse):
 ```json
 {
   "plot_address": "pocx1qplot...",
@@ -229,7 +233,7 @@ bitcoin-cli submit_nonce \
 }
 ```
 
-**Returvaerdier** (afventende operation i mempoolen, tilfojes til en hvilken som helst af ovenstaende):
+**Returværdier** (afventende operation i mempoolen, tilføjes til en hvilken som helst af ovenstående):
 ```json
 {
   "plot_address": "pocx1qplot...",
@@ -245,14 +249,14 @@ bitcoin-cli submit_nonce \
 }
 ```
 
-`pending` vises kun, nar der ikke er angivet nogen `height`, og mempoolen indeholder en ubekraeftet assignment eller tilbagekaldelse for plottet. `type` er `"assignment"` eller `"revocation"`; `forging_address` er kun til stede for en assignment. Alle ovrige felter forbliver den bekraeftede visning.
+`pending` vises kun, når der ikke er angivet nogen `height`, og mempoolen indeholder en ubekræftet assignment eller tilbagekaldelse for plottet. `type` er `"assignment"` eller `"revocation"`; `forging_address` er kun til stede for en assignment. Alle øvrige felter forbliver den bekræftede visning.
 
 **Assignment-tilstande**:
 - `UNASSIGNED`: Ingen assignment eksisterer
-- `ASSIGNING`: Assignment-tx bekraeftet, aktiveringsforsinkelse i gang
+- `ASSIGNING`: Assignment-tx bekræftet, aktiveringsforsinkelse i gang
 - `ASSIGNED`: Assignment aktiv, forging-rettigheder delegeret
-- `REVOKING`: Tilbagekaldelses-tx bekraeftet, stadig aktiv indtil forsinkelse udlober
-- `REVOKED`: Tilbagekaldelse faerdig, forging-rettigheder returneret til plotejer
+- `REVOKING`: Tilbagekaldelses-tx bekræftet, stadig aktiv indtil forsinkelse udløber
+- `REVOKED`: Tilbagekaldelse færdig, forging-rettigheder returneret til plotejer
 
 **Fejlkoder**:
 - `RPC_INVALID_ADDRESS_OR_KEY`: Ugyldig adresse eller ikke P2WPKH (bech32)
@@ -270,16 +274,17 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategori**: wallet
-**Kraever wallet**: Ja (skal vaere indlaest og oplast)
 
-**Formal**: Opret forging assignment-transaktion for at delegere forging-rettigheder til en anden adresse (f.eks. miningpool).
+**Kræver wallet**: Ja (skal være indlæst og oplåst)
+
+**Formål**: Opret forging assignment-transaktion for at delegere forging-rettigheder til en anden adresse (f.eks. miningpool).
 
 **Parametre**:
-1. `plot_address` (streng, kraevet) - Plotejeradresse (skal eje privat nogle, P2WPKH bech32)
-2. `forging_address` (streng, kraevet) - Adresse at tildele forging-rettigheder til (P2WPKH bech32)
-3. `fee_rate` (numerisk, valgfrit) - Gebyrsats i BTCX/kvB (standard: `0` → wallettens standard minimumsgebyr-estimat; standarden 10x minRelayFee gaelder kun for Qt GUI-dialogen, ikke for denne RPC)
+1. `plot_address` (streng, krævet) - Plotejeradresse (skal eje privat nøgle, P2WPKH bech32)
+2. `forging_address` (streng, krævet) - Adresse at tildele forging-rettigheder til (P2WPKH bech32)
+3. `fee_rate` (numerisk, valgfrit) - Gebyrsats i BTCX/kvB (standard: `0` → wallettens standard minimumsgebyr-estimat; standarden 10× minRelayFee gælder kun for Qt GUI-dialogen, ikke for denne RPC)
 
-**Returvaerdier**:
+**Returværdier**:
 ```json
 {
   "txid": "abc123...",
@@ -290,27 +295,27 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ```
 
 **Krav**:
-- Wallet indlaest og oplast
-- Privat nogle til plot_address i wallet
-- Begge adresser skal vaere P2WPKH (bech32-format: pocx1q... mainnet, tpocx1q... testnet)
-- Plotadresse skal have bekraeftede UTXO'er (beviser ejerskab)
-- Plot ma ikke have aktiv assignment (brug tilbagekald forst)
+- Wallet indlæst og oplåst
+- Privat nøgle til plot_address i wallet
+- Begge adresser skal være P2WPKH (bech32-format: pocx1q... mainnet, tpocx1q... testnet)
+- Plotadresse skal have bekræftede UTXO'er (beviser ejerskab)
+- Plot må ikke have aktiv assignment (tilbagekald først)
 
 **Transaktionsstruktur**:
 - Input: UTXO fra plotadresse (beviser ejerskab)
-- Output: OP_RETURN-script (46 bytes) = `OP_RETURN`-opcode + 1-byte push-laengde + 44-byte datapayload (`POCX`-markor 4 + plot_address 20 + forging_address 20)
+- Output: OP_RETURN-script (46 bytes) = `OP_RETURN`-opcode + 1-byte push-længde + 44-byte datapayload (`POCX`-markør 4 + plot_address 20 + forging_address 20)
 - Output: Byttepenge returneret til wallet
 
 **Aktivering**:
-- Assignment bliver ASSIGNING ved bekraeftelse
-- Bliver AKTIV efter `nForgingAssignmentDelay` blokke
-- Forsinkelse forebygger hurtig omtildeling under kaedegafler
+- Assignment bliver ASSIGNING ved bekræftelse
+- Bliver ASSIGNED efter `nForgingAssignmentDelay` blokke
+- Forsinkelse forebygger hurtig omtildeling under kædegafler
 
 **Fejlkoder**:
-- `RPC_WALLET_NOT_FOUND`: Ingen wallet tilgaengelig
-- `RPC_WALLET_UNLOCK_NEEDED`: Wallet krypteret og last
-- `RPC_WALLET_ERROR`: Transaktionsoprettelse fejlede (ikke-P2WPKH-adresse, ingen coins pa plotadressen, utilstraekkelige midler, gebyrestimering, signering)
-- `RPC_TRANSACTION_REJECTED`: Den lokale mempool afviste transaktionen (f.eks. `plot-not-available-for-assignment`, `assignment-conflict`); walleten opgiver den, sa plottets coin igen kan forbruges
+- `RPC_WALLET_NOT_FOUND`: Ingen wallet tilgængelig
+- `RPC_WALLET_UNLOCK_NEEDED`: Wallet krypteret og låst
+- `RPC_WALLET_ERROR`: Transaktionsoprettelse fejlede (ikke-P2WPKH-adresse, ingen coins på plotadressen, utilstrækkelige midler, gebyrestimering, signering)
+- `RPC_TRANSACTION_REJECTED`: Den lokale mempool afviste transaktionen (f.eks. `plot-not-available-for-assignment`, `assignment-conflict`); walleten opgiver den, så plottets coin igen kan forbruges
 
 Med `-walletbroadcast=0` registreres transaktionen kun i walleten, den indsendes ikke, og der foretages ingen mempool-kontrol.
 
@@ -327,15 +332,16 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategori**: wallet
-**Kraever wallet**: Ja (skal vaere indlaest og oplast)
 
-**Formal**: Tilbagekald eksisterende forging assignment, returnerer forging-rettigheder til plotejer.
+**Kræver wallet**: Ja (skal være indlæst og oplåst)
+
+**Formål**: Tilbagekald eksisterende forging assignment, returnerer forging-rettigheder til plotejer.
 
 **Parametre**:
-1. `plot_address` (streng, kraevet) - Plotadresse (skal eje privat nogle, P2WPKH bech32)
-2. `fee_rate` (numerisk, valgfrit) - Gebyrsats i BTCX/kvB (standard: `0` → wallettens standard minimumsgebyr-estimat; standarden 10x minRelayFee gaelder kun for Qt GUI-dialogen, ikke for denne RPC)
+1. `plot_address` (streng, krævet) - Plotadresse (skal eje privat nøgle, P2WPKH bech32)
+2. `fee_rate` (numerisk, valgfrit) - Gebyrsats i BTCX/kvB (standard: `0` → wallettens standard minimumsgebyr-estimat; standarden 10× minRelayFee gælder kun for Qt GUI-dialogen, ikke for denne RPC)
 
-**Returvaerdier**:
+**Returværdier**:
 ```json
 {
   "txid": "def456...",
@@ -345,28 +351,28 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ```
 
 **Krav**:
-- Wallet indlaest og oplast
-- Privat nogle til plot_address i wallet
-- Plotadresse skal vaere P2WPKH (bech32-format)
-- Plotadresse skal have bekraeftede UTXO'er
+- Wallet indlæst og oplåst
+- Privat nøgle til plot_address i wallet
+- Plotadresse skal være P2WPKH (bech32-format)
+- Plotadresse skal have bekræftede UTXO'er
 
 **Transaktionsstruktur**:
 - Input: UTXO fra plotadresse (beviser ejerskab)
-- Output: OP_RETURN-script (26 bytes) = `OP_RETURN`-opcode + 1-byte push-laengde + 24-byte datapayload (`XCOP`-markor 4 + plot_address 20)
+- Output: OP_RETURN-script (26 bytes) = `OP_RETURN`-opcode + 1-byte push-længde + 24-byte datapayload (`XCOP`-markør 4 + plot_address 20)
 - Output: Byttepenge returneret til wallet
 
 **Effekt**:
-- Tilstand overgår til REVOKING, nar tilbagekaldelsen er bekraeftet (indtil da rapporterer `get_assignment` den som `pending`)
+- Tilstand overgår til REVOKING, når tilbagekaldelsen er bekræftet (indtil da rapporterer `get_assignment` den som `pending`)
 - Forging-adresse kan stadig forge i forsinkelsesperiode
 - Bliver REVOKED efter `nForgingRevocationDelay` blokke
-- Plotejer kan forge efter tilbagekaldelse traeder i kraft
-- Kan oprette ny assignment efter tilbagekaldelse er faerdig
+- Plotejer kan forge, når tilbagekaldelsen er trådt i kraft
+- Kan oprette ny assignment, når tilbagekaldelsen er færdig
 
 **Fejlkoder**:
-- `RPC_WALLET_NOT_FOUND`: Ingen wallet tilgaengelig
-- `RPC_WALLET_UNLOCK_NEEDED`: Wallet krypteret og last
-- `RPC_WALLET_ERROR`: Transaktionsoprettelse fejlede (ikke-P2WPKH-adresse, ingen coins pa plotadressen, utilstraekkelige midler, gebyrestimering, signering)
-- `RPC_TRANSACTION_REJECTED`: Den lokale mempool afviste transaktionen (f.eks. `cannot-revoke-inactive`, `revocation-conflict`); walleten opgiver den, sa plottets coin igen kan forbruges
+- `RPC_WALLET_NOT_FOUND`: Ingen wallet tilgængelig
+- `RPC_WALLET_UNLOCK_NEEDED`: Wallet krypteret og låst
+- `RPC_WALLET_ERROR`: Transaktionsoprettelse fejlede (ikke-P2WPKH-adresse, ingen coins på plotadressen, utilstrækkelige midler, gebyrestimering, signering)
+- `RPC_TRANSACTION_REJECTED`: Den lokale mempool afviste transaktionen (f.eks. `cannot-revoke-inactive`, `revocation-conflict`); walleten opgiver den, så plottets coin igen kan forbruges
 
 Med `-walletbroadcast=0` registreres transaktionen kun i walleten, den indsendes ikke, og der foretages ingen mempool-kontrol.
 
@@ -376,9 +382,9 @@ bitcoin-cli revoke_assignment "pocx1qplot..."
 bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
-**Bemaaerkninger**:
+**Bemærkninger**:
 - Kun et ASSIGNED-plot kan tilbagekaldes; i enhver anden tilstand fejler kaldet med `RPC_TRANSACTION_REJECTED`, og transaktionen opgives
-- Kan ikke annullere tilbagekaldelse, nar den er indsendt
+- Kan ikke annullere tilbagekaldelse, når den er indsendt
 
 **Implementering**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
 
@@ -390,16 +396,16 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 
 **PoCX-modifikationer**:
 - **Beregning**: `reference_base_target / current_base_target`
-- **Reference**: 1 TiB netvaerkskapacitet (base_target = 36650387592)
-- **Fortolkning**: Estimeret netvaerkslagringskapacitet i TiB
+- **Reference**: 1 TiB netværkskapacitet (base_target = 36650387592)
+- **Fortolkning**: Estimeret netværkslagringskapacitet i TiB
   - Eksempel: `1.0` = ~1 TiB
   - Eksempel: `1024.0` = ~1 PiB
-- **Forskel fra PoW**: Repraesenterer kapacitet, ikke hashkraft
+- **Forskel fra PoW**: Repræsenterer kapacitet, ikke hashkraft
 
 **Eksempel**:
 ```bash
 bitcoin-cli getdifficulty
-# Returnerer: 2048.5 (netvaerk ~2 PiB)
+# Returnerer: 2048.5 (netværk ~2 PiB)
 ```
 
 **Implementering**: `src/rpc/blockchain.cpp`
@@ -408,18 +414,18 @@ bitcoin-cli getdifficulty
 
 ### getblockheader
 
-**PoCX-tilojede felter**:
-- `time_since_last_block` (numerisk) - Sekunder siden forrige blok (tilfojet ved siden af mediantime)
+**PoCX-tilføjede felter**:
+- `time_since_last_block` (numerisk) - Sekunder siden forrige blok (tilføjet ved siden af mediantime)
 - `poc_time` (numerisk) - Time-bendet forgetid i sekunder
-- `base_target` (numerisk) - PoCX-svaerhed base target
+- `base_target` (numerisk) - PoCX-sværhed base target
 - `generation_signature` (streng hex) - Generationssignatur
 - `pocx_proof` (objekt):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (streng) - Plotkonto som bech32-adresse
   - `seed` (streng hex) - Plotseed (32 bytes)
   - `nonce` (numerisk) - Miningnonce
   - `compression` (numerisk) - Skaleringsniveau brugt
-  - `quality` (numerisk) - Pastaet kvalitetsvaerdi
-- `pubkey` (streng hex) - Blokunderskrivers offentlige nogle (33 bytes)
+  - `quality` (numerisk) - Påstået kvalitetsværdi
+- `pubkey` (streng hex) - Blokunderskrivers offentlige nøgle (33 bytes)
 - `signer_address` (streng, valgfrit) - Blokunderskrivers adresse (kun til stede, hvis pubkey er gyldig)
 - `signature` (streng hex) - Bloksignatur (65 bytes)
 
@@ -451,9 +457,9 @@ bitcoin-cli getblock <blockhash> 2  # verbose med tx-detaljer
 
 ### getblockchaininfo
 
-**PoCX-tilojede felter**:
-- `base_target` (numerisk) - Nuvaerende base target
-- `generation_signature` (streng hex) - Nuvaerende generationssignatur
+**PoCX-tilføjede felter**:
+- `base_target` (numerisk) - Nuværende base target
+- `generation_signature` (streng hex) - Nuværende generationssignatur
 
 **PoCX-modificerede felter**:
 - `difficulty` - Bruger PoCX-beregning (kapacitetsbaseret)
@@ -472,8 +478,8 @@ bitcoin-cli getblockchaininfo
 
 ### getchainstates
 
-**PoCX-tilojede felter** (pr. chainstate):
-- `base_target` (numerisk) - PoCX-svaerhed base target
+**PoCX-tilføjede felter** (pr. chainstate):
+- `base_target` (numerisk) - PoCX-sværhed base target
 - `generation_signature` (streng hex) - PoCX-generationssignatur
 
 **PoCX-fjernede felter**:
@@ -485,8 +491,8 @@ bitcoin-cli getblockchaininfo
 
 ### gettransaction, listtransactions, listsinceblock
 
-**PoCX-tilojede felter**:
-- `pocx_type` (streng, valgfrit) - `assignment` eller `revocation`, hvis transaktionen baerer en PoCX OP_RETURN-markor; ellers fravaerende
+**PoCX-tilføjede felter**:
+- `pocx_type` (streng, valgfrit) - `assignment` eller `revocation`, hvis transaktionen bærer en PoCX OP_RETURN-markør; ellers fraværende
 
 **Implementering**: `src/wallet/rpc/transactions.cpp`
 
@@ -494,7 +500,7 @@ bitcoin-cli getblockchaininfo
 
 ### getblocktemplate
 
-**PoCX-tilojede felter**:
+**PoCX-tilføjede felter**:
 - `generation_signature` (streng hex) - Til pool-mining
 - `base_target` (numerisk) - Til pool-mining
 
@@ -503,7 +509,7 @@ bitcoin-cli getblockchaininfo
 - `noncerange` - Fjernet (PoW-specifik)
 - `bits` - Fjernet (PoW-specifik)
 
-**Bemaaerkninger**:
+**Bemærkninger**:
 - Inkluderer stadig fulde transaktionsdata til blokkonstruktion
 - Brugt af pool-servere til koordineret mining
 
@@ -518,22 +524,22 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ## Deaktiverede RPC'er
 
-Folgende PoW-specifikke RPC'er er **deaktiveret** i PoCX-tilstand:
+Følgende PoW-specifikke RPC'er er **deaktiveret** i PoCX-tilstand:
 
 ### getnetworkhashps
-- **Arsag**: Hashrate ikke relevant for Proof of Capacity
-- **Alternativ**: Brug `getdifficulty` til netvaerkskapacitetsestimat
+- **Årsag**: Hashrate ikke relevant for Proof of Capacity
+- **Alternativ**: Brug `getdifficulty` til netværkskapacitetsestimat
 
 ### getmininginfo
-- **Arsag**: Returnerer PoW-specifik information
+- **Årsag**: Returnerer PoW-specifik information
 - **Alternativ**: Brug `get_mining_info` (PoCX-specifik)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Tilgaengelige som skjulte kommandoer (`generatetoaddress`, `generatetodescriptor`, `generateblock` fungerer i regtest til test; `generate` er en stub, der altid returnerer `RPC_METHOD_NOT_FOUND`, som i Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Status**: Tilgængelige som skjulte kommandoer (`generatetoaddress`, `generatetodescriptor`, `generateblock` fungerer i regtest til test; `generate` er en stub, der altid returnerer `RPC_METHOD_NOT_FOUND`, som i Bitcoin Core)
+- **Bemærkning**: I regtest PoCX-tilstand scanner disse kommandoer efter gyldige PoCX-beviser on-the-fly
+- **Produktion**: Brug ekstern plotter + miner + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementering**: `src/rpc/mining.cpp`
 
 ---
 
@@ -541,7 +547,7 @@ Folgende PoW-specifikke RPC'er er **deaktiveret** i PoCX-tilstand:
 
 ### Ekstern minerintegration
 
-**Grundlaeggende miningsloeje**:
+**Grundlæggende miningsløjfe**:
 ```python
 import requests
 import time
@@ -558,7 +564,7 @@ def rpc_call(method, params=[]):
     response = requests.post(RPC_URL, json=payload)
     return response.json()["result"]
 
-# Miningsloeje
+# Miningsløjfe
 while True:
     # 1. Hent miningparametre
     info = rpc_call("get_mining_info")
@@ -566,13 +572,13 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Scan plotfiler (ekstern implementering)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Indsend bedste losning (kaster JSONRPCError ved afvisning)
+    # 3. Indsend bedste løsning (kaster JSONRPCError ved afvisning)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -585,46 +591,46 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Losning accepteret! Kvalitet: {result['raw_quality']}, "
-              f"Forgetid: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Afvist: {e}")
+        print(f"Rejected: {e}")
 
-    # 4. Vent pa naeste blok
+    # 4. Vent på næste blok
     time.sleep(10)  # Pollinginterval
 ```
 
 ---
 
-### Pool-integrationsmoenster
+### Pool-integrationsmønster
 
 **Pool-serverworkflow**:
 1. Minere opretter forging assignments til pooladresse
-2. Pool korer wallet med forging-adressenogler
+2. Pool kører wallet med forging-adressenøgler
 3. Pool kalder `get_mining_info` og distribuerer til minere
-4. Minere indsender losninger via pool (ikke direkte til kaede)
-5. Pool validerer og kalder `submit_nonce` med pools nogler
-6. Pool distribuerer beloninger ifolge poolpolitik
+4. Minere indsender løsninger via pool (ikke direkte til kæde)
+5. Pool validerer og kalder `submit_nonce` med pools nøgler
+6. Pool distribuerer belønninger ifølge poolpolitik
 
 **Assignment-styring**:
 ```bash
 # Miner opretter assignment (fra miners wallet)
 bitcoin-cli create_assignment "pocx1qminer_plot..." "pocx1qpool..."
 
-# Vent pa aktivering (30 blokke mainnet)
+# Vent på aktivering (30 blokke mainnet)
 
 # Pool kontrollerer assignment-status
 bitcoin-cli get_assignment "pocx1qminer_plot..."
 
 # Pool kan nu indsende nonces for dette plot
-# (pool-wallet skal have pocx1qpool... privat nogle)
+# (pool-wallet skal have pocx1qpool... privat nøgle)
 ```
 
 ---
 
-### Blokudforskerforesporgsler
+### Blokudforskerforespørgsler
 
-**Foresporsel om PoCX-blokdata**:
+**Forespørgsel om PoCX-blokdata**:
 ```bash
 # Hent seneste blok
 BLOCK_HASH=$(bitcoin-cli getbestblockhash)
@@ -649,24 +655,24 @@ echo $BLOCK | jq '{
 # Scan transaktion for OP_RETURN
 TX=$(bitcoin-cli getrawtransaction <txid> 1)
 
-# Kontroller for assignment-markor (POCX = 0x504f4358)
+# Kontroller for assignment-markør (POCX = 0x504f4358)
 echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f4358"))'
 ```
 
 ---
 
-## Fejlhandtering
+## Fejlhåndtering
 
-### Almindelige fejlmonstre
+### Almindelige fejlmønstre
 
-**Hojdemismatch** (kastet `RPC_INVALID_PARAMETER`, kode -8):
+**Højdemismatch** (kastet `RPC_INVALID_PARAMETER`, kode -8):
 ```json
 {
   "code": -8,
   "message": "Invalid height: expected 12346, got 12345"
 }
 ```
-**Losning**: Hent mininginfo igen, kaede rykkede frem
+**Løsning**: Hent mininginfo igen, kæde rykkede frem
 
 **Generationssignaturmismatch** (kastet `RPC_VERIFY_REJECTED`, kode -26):
 ```json
@@ -675,16 +681,16 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
   "message": "Generation signature mismatch"
 }
 ```
-**Losning**: Hent mininginfo igen, ny blok ankom
+**Løsning**: Hent mininginfo igen, ny blok ankom
 
-**Ingen privat nogle**:
+**Ingen privat nøgle**:
 ```json
 {
   "code": -5,
-  "message": "Ingen privat nogle tilgaengelig for effektiv underskriver"
+  "message": "No private key available for effective signer"
 }
 ```
-**Losning**: Importer nogle til plot- eller forging-adresse
+**Løsning**: Importer nøgle til plot- eller forging-adresse
 
 **Assignment-aktivering afventer**:
 ```json
@@ -694,7 +700,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
   "activation_height": 12030
 }
 ```
-**Losning**: Vent pa at aktiveringsforsinkelse udlober
+**Løsning**: Vent på at aktiveringsforsinkelse udløber
 
 ---
 
@@ -714,9 +720,9 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 Relaterede kapitler:
 - [Kapitel 3: Konsensus og mining](3-consensus-and-mining.md) - Miningprocesdetaljer
 - [Kapitel 4: Forging Assignments](4-forging-assignments.md) - Assignment-systemarkitektur
-- [Kapitel 6: Netvaerksparametre](6-network-parameters.md) - Assignment-forsinkelsesvaerdier
+- [Kapitel 6: Netværksparametre](6-network-parameters.md) - Assignment-forsinkelsesværdier
 - [Kapitel 8: Wallet-guide](8-wallet-guide.md) - GUI til assignment-styring
 
 ---
 
-[<- Forrige: Netvaerksparametre](6-network-parameters.md) | [Indholdsfortegnelse](index.md) | [Naeste: Wallet-guide ->](8-wallet-guide.md)
+[← Forrige: Netværksparametre](6-network-parameters.md) | [📘 Indholdsfortegnelse](index.md) | [Næste: Wallet-guide →](8-wallet-guide.md)

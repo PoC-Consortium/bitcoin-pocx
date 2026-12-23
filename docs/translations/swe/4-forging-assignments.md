@@ -1,4 +1,4 @@
-[<- Föregående: Konsensus och mining](3-consensus-and-mining.md) | [Innehållsförteckning](index.md) | [Nästa: Tidssynkronisering ->](5-timing-security.md)
+[← Föregående: Konsensus och mining](3-consensus-and-mining.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Tidssynkronisering →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Detta dokument beskriver det **implementerade** PoCX forging assignment-systemet med en OP_RETURN-baserad arkitektur. Systemet möjliggör för plotägare att delegera forgingrättigheter till separata adresser genom on-chain-transaktioner, med fullständig reorg-säkerhet och atomära databasoperationer.
 
-**Status:** Fullt implementerat och operativt
+**Status:** ✅ Fullt implementerat och operativt
 
 ## Kärndesignfilosofi
 
@@ -22,7 +22,7 @@ Detta dokument beskriver det **implementerade** PoCX forging assignment-systemet
 
 ## Transaktionsstruktur
 
-### Format för tilldelningsstransaktion
+### Format för tilldelningstransaktion
 
 ```
 Inputs:
@@ -84,10 +84,10 @@ All tilldelningsdata lagras i samma LevelDB-databas som UTXO-setet (`chainstate/
 ```
 chainstate/ LevelDB:
 ├─ UTXO-set (Bitcoin Core standard)
-│  └─ 'C' prefix: COutPoint -> Coin
+│  └─ 'C' prefix: COutPoint → Coin
 │
 └─ Tilldelningsstatus (PoCX-tillägg)
-   └─ 'A' prefix: (plot_address, assignment_height, assignment_txid) -> ForgingAssignment
+   └─ 'A' prefix: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Fullständig historik: alla tilldelningar per plot över tid
 ```
 
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Kontrollera om P2WPKH-witnessprogrammet matchar plotadressen
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -283,8 +283,8 @@ consensus.nForgingRevocationDelay = 720;   // Återkallelseaktiveringsfördröjn
 ```
 
 **Tillståndsövergångar:**
-- Tilldelning: `UNASSIGNED -> ASSIGNING (fördröjning) -> ASSIGNED`
-- Återkallelse: `ASSIGNED -> REVOKING (fördröjning) -> REVOKED`
+- Tilldelning: `UNASSIGNED → ASSIGNING (fördröjning) → ASSIGNED`
+- Återkallelse: `ASSIGNED → REVOKING (fördröjning) → REVOKED`
 
 **Implementation:** `src/consensus/params.h`, `src/kernel/chainparams.cpp`
 
@@ -330,24 +330,24 @@ Efter att ett block har anslutits eller en reorg har slutförts rensar `Chainsta
 
 ```
 Transaktionssändning
-       |
+       ↓
 CheckTransaction() [tx_check.cpp]
-  + Max en POCX OP_RETURN
-       |
+  ✓ Max en POCX OP_RETURN
+       ↓
 MemPoolAccept::PreChecks() [validation.cpp]
-  + Verifiera plotägarskap
-  + Kontrollera tilldelningsstatus
-  + Kontrollera mempoolkonflikter
-       |
-   Giltig -> Acceptera till mempool
-   Ogiltig -> Avvisa (propagera inte)
-       |
-Block Mining
-       |
+  ✓ Verifiera plotägarskap
+  ✓ Kontrollera tilldelningsstatus
+  ✓ Kontrollera mempoolkonflikter
+       ↓
+   Giltig → Acceptera till mempool
+   Ogiltig → Avvisa (propagera inte)
+       ↓
+Blockmining
+       ↓
 ConnectBlock() [validation.cpp]
-  + Omvalidera alla kontroller (djupförsvar)
-  + Tillämpa tillståndsändringar
-  + Registrera undo-info
+  ✓ Omvalidera alla kontroller (djupförsvar)
+  ✓ Tillämpa tillståndsändringar
+  ✓ Registrera undo-info
 ```
 
 ### Djupförsvar
@@ -364,24 +364,24 @@ Blockvalidering förblir auktoritativ för konsensus.
 ### Treskiktsarkitektur
 
 ```
-+---------------------------------------------+
-|   CCoinsViewCache (Minnescache)             |  <- Tilldelningsändringar spåras i minnet
-|   - Coins: cacheCoins                       |
-|   - Assignments: pendingAssignments         |
-|   - Dirty-spårning: dirtyPlots              |
-|   - Borttagningar: deletedAssignments       |
-|   - Minnesspårning: cachedAssignmentsUsage  |
-+---------------------------------------------+
-                    | Flush()
-+---------------------------------------------+
-|   CCoinsViewDB (Databaslager)               |  <- Enskild atomär skrivning
-|   - BatchWrite(): UTXOs + Assignments       |
-+---------------------------------------------+
-                    | WriteBatch()
-+---------------------------------------------+
-|   LevelDB (Disklagring)                     |  <- ACID-garantier
-|   - Atomär transaktion                      |
-+---------------------------------------------+
+┌─────────────────────────────────────────────┐
+│   CCoinsViewCache (Minnescache)             │  ← Tilldelningsändringar spåras i minnet
+│   - Coins: cacheCoins                       │
+│   - Assignments: pendingAssignments         │
+│   - Dirty-spårning: dirtyPlots              │
+│   - Borttagningar: deletedAssignments       │
+│   - Minnesspårning: cachedAssignmentsUsage  │
+└─────────────────────────────────────────────┘
+                    ↓ Flush()
+┌─────────────────────────────────────────────┐
+│   CCoinsViewDB (Databaslager)               │  ← Enskild atomär skrivning
+│   - BatchWrite(): UTXOs + Assignments       │
+└─────────────────────────────────────────────┘
+                    ↓ WriteBatch()
+┌─────────────────────────────────────────────┐
+│   LevelDB (Disklagring)                     │  ← ACID-garantier
+│   - Atomär transaktion                      │
+└─────────────────────────────────────────────┘
 ```
 
 ### Flush-process
@@ -550,7 +550,7 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Tilldelningscacher
-    mutable PendingAssignmentsMap pendingAssignments;      // plot -> väntande tilldelningsrader
+    mutable PendingAssignmentsMap pendingAssignments;      // plot → väntande tilldelningsrader
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Spåra modifierade plottar
     mutable DeletedAssignmentsSet deletedAssignments;      // Gravstenar: rader (plot, height, txid) som raderas vid flush
     mutable size_t cachedAssignmentsUsage{0};              // Minnesspårning
@@ -625,7 +625,7 @@ Returnerar den bekräftade tilldelningsstatusen för en plotadress, vid aktuell 
 bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
-Skapar en tilldelningsstransaktion:
+Skapar en tilldelningstransaktion:
 - Väljer automatiskt största UTXO från plotadress för att bevisa ägarskap
 - Bygger transaktion med OP_RETURN + växelutdata (växeln utelämnas om den skulle vara dust)
 - Signerar med plotägarens nyckel
@@ -752,15 +752,15 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 ### Implementerade tester
 
-- OP_RETURN-tolkning och validering
-- Ägarskapsverifiering
-- ConnectBlock-tilldelningsskapande
-- ConnectBlock-återkallelse
-- DisconnectBlock reorg-hantering
-- Databasläs-/skrivoperationer
-- Tillståndsövergångar (UNASSIGNED -> ASSIGNING -> ASSIGNED -> REVOKING -> REVOKED)
-- RPC-kommandon (get_assignment, create_assignment, revoke_assignment)
-- Plånbokstransaktionsskapande
+✅ OP_RETURN-tolkning och validering
+✅ Ägarskapsverifiering
+✅ ConnectBlock-tilldelningsskapande
+✅ ConnectBlock-återkallelse
+✅ DisconnectBlock reorg-hantering
+✅ Databasläs-/skrivoperationer
+✅ Tillståndsövergångar (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ RPC-kommandon (get_assignment, create_assignment, revoke_assignment)
+✅ Plånbokstransaktionsskapande
 
 ### Testtäckningsområden
 
@@ -791,7 +791,7 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 ### Blockvalidering
 
-- Ogiltig tilldelning/återkallelse -> block avvisas (konsensusfel)
+- Ogiltig tilldelning/återkallelse → block avvisas (konsensusfel)
 - OP_RETURN-utdata exkluderas automatiskt från UTXO-set (standard Bitcoin-beteende)
 - Tilldelningsbearbetning sker före UTXO-uppdateringar i ConnectBlock
 
@@ -799,13 +799,13 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 PoCX forging assignment-systemet som implementerat tillhandahåller:
 
-**Enkelhet:** Standard Bitcoin-transaktioner, inga speciella UTXO:er
-**Kostnadseffektivt:** Inget dust-krav, endast transaktionsavgifter
-**Reorg-säkerhet:** Omfattande undo-data återställer korrekt tillstånd
-**Atomära uppdateringar:** Databaskonsistens genom LevelDB-batchar
-**Fullständig historik:** Komplett revisionslogg över alla tilldelningar över tid
-**Ren arkitektur:** Minimala Bitcoin Core-modifikationer, isolerad PoCX-kod
-**Produktionsredo:** Fullt implementerat, testat och operativt
+✅ **Enkelhet:** Standard Bitcoin-transaktioner, inga speciella UTXO:er
+✅ **Kostnadseffektivt:** Inget dust-krav, endast transaktionsavgifter
+✅ **Reorg-säkerhet:** Omfattande undo-data återställer korrekt tillstånd
+✅ **Atomära uppdateringar:** Databaskonsistens genom LevelDB-batchar
+✅ **Fullständig historik:** Komplett revisionslogg över alla tilldelningar över tid
+✅ **Ren arkitektur:** Minimala Bitcoin Core-modifikationer, isolerad PoCX-kod
+✅ **Produktionsredo:** Fullt implementerat, testat och operativt
 
 ### Implementationskvalitet
 
@@ -816,14 +816,14 @@ PoCX forging assignment-systemet som implementerat tillhandahåller:
 
 ### Validerade nyckeldesignbeslut
 
-1. OP_RETURN-baserad approach (vs UTXO-baserad)
-2. Separat databaslagring (vs Coin extraData)
-3. Fullständig historikspårning (vs endast-nuvarande)
-4. Ägarskap genom signatur (vs UTXO-spenderande)
-5. Aktiveringsfördröjningar (förhindrar reorg-attacker)
+1. ✅ OP_RETURN-baserad approach (vs UTXO-baserad)
+2. ✅ Separat databaslagring (vs Coin extraData)
+3. ✅ Fullständig historikspårning (vs endast-nuvarande)
+4. ✅ Ägarskap genom signatur (vs UTXO-spenderande)
+5. ✅ Aktiveringsfördröjningar (förhindrar reorg-attacker)
 
 Systemet uppnår framgångsrikt alla arkitektoniska mål med en ren, underhållbar implementation.
 
 ---
 
-[<- Föregående: Konsensus och mining](3-consensus-and-mining.md) | [Innehållsförteckning](index.md) | [Nästa: Tidssynkronisering ->](5-timing-security.md)
+[← Föregående: Konsensus och mining](3-consensus-and-mining.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Tidssynkronisering →](5-timing-security.md)

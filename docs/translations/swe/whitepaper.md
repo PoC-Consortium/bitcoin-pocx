@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energieffektiv konsensus för Bitcoin Core
 
-**Version**: 2.0 Utkast
-**Datum**: December 2025
+**Version**: 2.1
+**Datum**: December 2026
 **Organisation**: Proof of Capacity Consortium
 
 ---
@@ -65,7 +65,7 @@ Den grundläggande enheten av plotdata. Varje nonce innehåller 4096 scoops (256
 Ett 64-byte-segment inuti en nonce. För varje block väljer nätverket deterministiskt ett scoop-index (0-4095) baserat på föregående blocks generationssignatur. Endast denna scoop per nonce måste läsas.
 
 **Generationssignatur:**
-Ett 256-bitars värde härlett från föregående block. Det ger enttropi för scoop-urval och förhindrar miners från att förutse framtida scoop-index.
+Ett 256-bitars värde härlett från föregående block. Det ger entropi för scoop-urval och förhindrar miners från att förutse framtida scoop-index.
 
 **Warp:**
 En strukturell grupp om 4096 nonces (1 GiB). Warpar är den relevanta enheten för kompressionsresistenta plotformat.
@@ -213,7 +213,7 @@ Generationssignaturen tillhandahåller den oförutsägbarhet som krävs för sä
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Där `account_id` är plotkontot som registrerats i föregående blocks bevis - 20-byte HASH160 av plotägarens publika nyckel, oberoende av eventuell forging-tilldelning. Detta producerar en sekvens av kryptografiskt starka, minerberoende entropi-värden. Eftersom en miners publika nyckel är okänd tills föregående block publiceras kan ingen deltagare förutse framtida scoop-urval. Detta förhindrar selektiv förberäkning eller strategisk plottning och säkerställer att varje block introducerar genuint färskt miningarbete.
+Där `account_id` är plotkontot som registrerats i föregående blocks bevis - 20-byte HASH160 av plotägarens publika nyckel, oberoende av eventuell forging-tilldelning. Detta producerar en sekvens av kryptografiskt starka, minerberoende entropi-värden. Eftersom en miners konto-ID är okänt tills föregående block publiceras kan ingen deltagare förutse framtida scoop-urval. Detta förhindrar selektiv förberäkning eller strategisk plottning och säkerställer att varje block introducerar genuint färskt miningarbete.
 
 ### 4.3 Forgningsprocess
 
@@ -223,7 +223,7 @@ Mining i PoCX består av att omvandla lagrad data till ett bevis drivet helt av 
 
 **Bevisutvärdering (kvalitetsberäkning):** För varje nonce i en plot hämtar minern den valda scoopen och hashar den tillsammans med generationssignaturen för att erhålla en kvalitet - ett 64-bitars värde vars magnitud bestämmer miners konkurrenskraft. Lägre kvalitet motsvarar ett bättre bevis.
 
-**Deadline-formning (Time Bending):** Den råa deadlinen är proportionell mot kvaliteten och omvänt proportionell mot basmålet. I äldre PoC-designer följde dessa deadlines en mycket skev exponentiell fördelning, producerande långa svansförseningar som inte gav ytterligare säkerhet. PoCX omvandlar den råa deadlinen med Time Bending (avsnitt 4.4), minskar varians och säkerställer förutsägbara blockintervall. När den böjda deadlinen löper ut forgar minern ett block genom att bädda in beviset och signera det med den effektiva forgingnnyckeln.
+**Deadline-formning (Time Bending):** Den råa deadlinen är proportionell mot kvaliteten och omvänt proportionell mot basmålet. I äldre PoC-designer följde dessa deadlines en mycket skev exponentiell fördelning, producerande långa svansförseningar som inte gav ytterligare säkerhet. PoCX omvandlar den råa deadlinen med Time Bending (avsnitt 4.4), minskar varians och säkerställer förutsägbara blockintervall. När den böjda deadlinen löper ut forgar minern ett block genom att bädda in beviset och signera det med den effektiva forgingnyckeln.
 
 ### 4.4 Time Bending
 
@@ -233,9 +233,9 @@ Time Bending omformar fördelningen genom att applicera en kubikrot-transformati
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Skalfaktorn bevarar den förväntade blocktiden (120 sekunder) samtidigt som variansen minskas dramatiskt. Korta deadlines utökas, vilket förbättrar blockpropagering och nätverkssäkerhet. Långa deadlines komprimeras, vilket förhindrar utliggare från att försena kedjan.
+Där `scale = block_time / (block_time^(1/3) × Γ(4/3))` och `Γ(4/3) ≈ 0.893`. Gamma-normaliseringen säkerställer att den förväntade blocktiden (120 sekunder) bevaras samtidigt som variansen minskas dramatiskt. Korta deadlines utökas, vilket förbättrar blockpropagering och nätverkssäkerhet. Långa deadlines komprimeras, vilket förhindrar utliggare från att försena kedjan.
 
-![Blocktidsfördelningar](blocktime_distributions.svg)
+![Blocktidsfördelningar](../../blocktime_distributions.svg)
 
 Time Bending bibehåller det informationsinnehåll som finns i det underliggande beviset. Det modifierar inte konkurrenskraft bland miners; det omfördelar endast väntetid för att producera jämnare, mer förutsägbara blockintervall. Implementationen använder fastpunktsaritmetik (Q42-format) och 256-bitars heltal för att säkerställa deterministiska resultat över alla plattformar.
 
@@ -243,7 +243,7 @@ Time Bending bibehåller det informationsinnehåll som finns i det underliggande
 
 PoCX reglerar blockproduktion med basmålet, ett inverterat svårighetsmått. Den förväntade blocktiden är proportionell mot kvoten `quality / base_target`, så att öka basmålet accelererar blockskapande medan minskning saktar ner kedjan.
 
-Svårighet justeras varje block med den uppmätta tiden mellan senaste block jämfört med målintervallet. Denna frekventa justering är nödvändig eftersom lagringskapacitet kan läggas till eller tas bort snabbt - till skillnad från Bitcoins hashkraft, som ändras långsammare.
+Svårighet justeras varje block med ett rullande fönster på 24 block. Den faktiska tidsrymden beräknas som en hybridkorrigering: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, vilket kompenserar för Time Bendings effekt på observerade blocktider. Denna frekventa justering är nödvändig eftersom lagringskapacitet kan läggas till eller tas bort snabbt - till skillnad från Bitcoins hashkraft, som ändras långsammare.
 
 Justeringen följer två vägledande begränsningar: **Gradualitet** - den uppmätta tidsrymden begränsas till mellan hälften och det dubbla av sitt målvärde, och per-block-ändringar är begränsade (±20% maximum) för att undvika oscillationer eller manipulation; **Härdning** - basmålet kan inte överstiga sitt genesisvärde, vilket förhindrar nätverket från att någonsin sänka svårigheten under de ursprungliga säkerhetsantagandena.
 
@@ -251,7 +251,7 @@ Justeringen följer två vägledande begränsningar: **Gradualitet** - den uppm�
 
 Ett block i PoCX är giltigt när det presenterar ett verifierbart lagringshärlett bevis konsistent med konsensustillståndet. Validerare omberäknar oberoende scoop-urvalet, härleder den förväntade kvaliteten från den inlämnade noncen och plotmetadata, applicerar Time Bending-transformationen och bekräftar att minern var berättigad att forga blocket vid den deklarerade tiden.
 
-Specifikt kräver ett giltigt block: deadlinen har förflutit sedan föräldrarrblocket; den inlämnade kvaliteten matchar den beräknade kvaliteten för beviset; skalningsnivån ligger inom det accepterade intervallet (nätverkets minimum eller en nivå däröver); generationssignaturen matchar det förväntade värdet; basmålet matchar det förväntade värdet; och blocksignaturen kommer från den effektiva signeraren. Coinbase-destinationen ingår inte i dessa regler: som standard betalar den forgande noden en enda utdata till den effektiva signeraren, och en pool kan i stället ange en utbetalningsuppdelning vars återstod går till den effektiva signeraren.
+Specifikt kräver ett giltigt block: deadlinen har förflutit sedan föräldrablocket; den inlämnade kvaliteten matchar den beräknade kvaliteten för beviset; skalningsnivån ligger inom det accepterade intervallet (nätverkets minimum eller en nivå däröver); generationssignaturen matchar det förväntade värdet; basmålet matchar det förväntade värdet; och blocksignaturen kommer från den effektiva signeraren. Coinbase-destinationen ingår inte i dessa regler: som standard betalar den forgande noden en enda utdata till den effektiva signeraren, och en pool kan i stället ange en utbetalningsuppdelning vars återstod går till den effektiva signeraren.
 
 ---
 
@@ -269,9 +269,9 @@ Forging assignments ger därför operativ flexibilitet samtidigt som principen b
 
 ### 5.2 Tilldelningsprotokoll
 
-Tilldelningar deklareras genom OP_RETURN-transaktioner för att undvika onödig tillväxt av UTXO-setet. En tilldelningsstransaktion specificerar plotadressen och forgingsadressen som är auktoriserad att producera block med den plottens kapacitet. En återkallelsetransaktion innehåller endast plotadressen. I båda fallen bevisar plotägaren kontroll genom att signera spenderingsinputen för transaktionen.
+Tilldelningar deklareras genom OP_RETURN-transaktioner för att undvika onödig tillväxt av UTXO-setet. En tilldelningstransaktion specificerar plotadressen och forgingsadressen som är auktoriserad att producera block med den plottens kapacitet. En återkallelsetransaktion innehåller endast plotadressen. I båda fallen bevisar plotägaren kontroll genom att signera spenderingsinputen för transaktionen.
 
-Varje tilldelning fortskrider genom en sekvens av väldefinierade tillstånd (UNASSIGNED, ASSIGNING, ASSIGNED, REVOKING, REVOKED). Efter att en tilldelningsstransaktion bekräftas går systemet in i en kort aktiveringsfas. Denna fördröjning - 30 block, ungefär en timme - säkerställer stabilitet under blockraces och förhindrar antagonistiskt snabbt byte av forgingsidentiteter. När denna aktiveringsperiod löper ut blir tilldelningen aktiv och förblir så tills plotägaren utfärdar en återkallelse.
+Varje tilldelning fortskrider genom en sekvens av väldefinierade tillstånd (UNASSIGNED, ASSIGNING, ASSIGNED, REVOKING, REVOKED). Efter att en tilldelningstransaktion bekräftas går systemet in i en kort aktiveringsfas. Denna fördröjning - 30 block, ungefär en timme - säkerställer stabilitet under blockraces och förhindrar antagonistiskt snabbt byte av forgingsidentiteter. När denna aktiveringsperiod löper ut blir tilldelningen aktiv och förblir så tills plotägaren utfärdar en återkallelse.
 
 Återkallelser övergår till en längre fördröjningsperiod på 720 block, ungefär en dag. Under denna tid förblir den tidigare forgingsadressen aktiv. Denna längre fördröjning ger operativ stabilitet för pooler, förhindrar strategiskt "tilldelningshoppande" och ger infrastrukturleverantörer tillräcklig säkerhet för att arbeta effektivt. Efter att återkallelsefördröjningen löper ut slutförs återkallelsen, och plotägaren är fri att utse en ny forgingnyckel.
 
@@ -306,7 +306,7 @@ Schemat anpassas till nätverkets ekonomiska incitament, särskilt blockbelönin
 | Epok 4 | 60-124 | 15-30 | X5 | 32× POC2 |
 | Epok 5 | 124+ | 31+ | X6 | 64× POC2 |
 
-Multiplikatorkolumnen uttrycks relativt den ohärdade **POC2**-baslinjen. Eftersom det härdade X1-formatet redan bäddar in 2× POC2:s arbete, är nivå Xn lika med 2ⁿ × POC2 — likvärdigt med 2^(n-1) × X1, vilket matchar definitionen per nivå i Avsnitt 3.5.
+Multiplikatorkolumnen uttrycks relativt den ohärdade **POC2**-baslinjen. Eftersom det härdade X1-formatet redan bäddar in 2× POC2:s arbete, är nivå Xn lika med 2ⁿ × POC2 — likvärdigt med 2^(n-1) × X1, vilket matchar definitionen per nivå i avsnitt 3.5.
 
 Miners kan valfritt förbereda plottar som överskrider den nuvarande minimalnivån med en nivå, vilket tillåter dem att planera framåt och undvika omedelbara uppgraderingar när nätverket övergår till nästa epok. Detta valfria steg ger inte ytterligare fördel i termer av blocksannolikhet - det möjliggör bara en smidigare operativ övergång.
 
@@ -374,7 +374,7 @@ Som ett resultat är lagring av det fullständiga plottet den enda beräkningsm�
 
 ### 8.5 Tilldelningsattacker
 
-PoCX använder en deterministisk tillståndsmaskin för att styra alla plot-till-forger-tilldelningar. Varje tilldelning fortskrider genom väldefinierade tillstånd - UNASSIGNED -> ASSIGNING -> ASSIGNED -> REVOKING -> REVOKED - med upprätthållna aktiverings- och återkallelsefördröjningar. Detta säkerställer att en miner inte kan ögonblickligen ändra tilldelningar för att fuska i systemet eller snabbt byta forgingsauktoritet.
+PoCX använder en deterministisk tillståndsmaskin för att styra alla plot-till-forger-tilldelningar. Varje tilldelning fortskrider genom väldefinierade tillstånd - UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED - med upprätthållna aktiverings- och återkallelsefördröjningar. Detta säkerställer att en miner inte kan ögonblickligen ändra tilldelningar för att fuska i systemet eller snabbt byta forgingsauktoritet.
 
 Eftersom alla övergångar kräver kryptografiska bevis - specifikt signaturer av plotägaren som är verifierbara mot input-UTXO:n - kan nätverket lita på legitimiteten hos varje tilldelning. Försök att förbigå tillståndsmaskinen eller förfalska tilldelningar avvisas automatiskt under konsensusvalidering. Replay-attacker förhindras likaså av standard Bitcoin-stil transaktionsreplay-skydd, vilket säkerställer att varje tilldelningsåtgärd är unikt knuten till en giltig, ospenderad input.
 
@@ -384,7 +384,7 @@ Kombinationen av tillståndsmaskin-styrning, upprätthållna fördröjningar och
 
 Blocksignaturer i PoCX fungerar som en kritisk länk mellan ett bevis och den effektiva forgingnyckeln, vilket säkerställer att endast auktoriserade miners kan producera giltiga block.
 
-För att förhindra formbarhetssattacker exkluderas signaturer från blockhashberäkningen. Detta eliminerar risker för formbara signaturer som kunde underminera validering eller tillåta blockersättningsattacker.
+För att förhindra formbarhetsattacker exkluderas signaturer från blockhashberäkningen. Detta eliminerar risker för formbara signaturer som kunde underminera validering eller tillåta blockersättningsattacker.
 
 För att mildra denial-of-service-vektorer är signatur- och publika nyckel-storlekar fasta - 65 bytes för kompakta signaturer och 33 bytes för komprimerade publika nycklar - vilket förhindrar angripare från att blåsa upp block för att utlösa resursutmattning eller sakta ner nätverkspropagering.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Ändringshistorik
+
+### Version 2.1 (december 2026)
+
+**Lättad begränsning: coinbase-destination.** Version 2.0 angav att ett giltigt block måste betala sin coinbase till den effektiva signerarens adress. Denna begränsning har lättats och är inte längre en konsensusregel. Den effektiva signeraren måste fortfarande signera blocket, men får bestämma vart belöningen går: som standard betalar den forgande noden en enda utdata till den effektiva signeraren, och en pool kan ange en utbetalningsuppdelning vars återstod går till den effektiva signeraren. Detta gör det möjligt för en pool att betala sina deltagare direkt i coinbase. Avsnitt 4.6 och 5.3 har ändrats i enlighet med detta.
+
+**Rättelser.** Följande påståenden har preciserats för att stämma med implementationen; själva protokollet är oförändrat:
+
+- Avsnitt 4.2 och 4.3: generationssignaturen härleds från föregående blocks generationssignatur och plotkonto, oberoende av eventuell forging-tilldelning.
+- Avsnitt 4.5: den uppmätta tidsrymd som används för svårighetsjusteringen begränsas till mellan hälften och det dubbla av sitt målvärde.
+- Avsnitt 4.6 och 6: den accepterade skalningsnivån är nätverkets minimum eller en nivå däröver.
+- Avsnitt 5.1: en återkallelse avslutar forgingnyckelns auktoritet när återkallelsefördröjningen har löpt ut, inte omedelbart; en tilldelning kan återkallas så snart den är aktiv.
+- Avsnitt 7.1: `get_mining_info` rapporterar målkvaliteten och hashen för den aktuella kedjetippen; `submit_nonce` returnerar den beräknade kvaliteten och den tidsböjda deadlinen.
+- Avsnitt 7.2: schemaläggaren behåller den bästa lösningen för den aktuella kedjetippen.
+- Avsnitt 8.3: klockvarningen jämför den lokala klockan med medianen av peers klockor och är endast rådgivande.
+
+### Version 2.0 (december 2025)
+
+Första publicering, som utkast. Mainnet-statusen lades till efter lanseringen den 3 maj 2026.
 
 ---
 

@@ -1,4 +1,4 @@
-[← Önceki: Zaman Senkronizasyonu](5-timing-security.md) | [İçindekiler](index.md) | [Sonraki: RPC Referansı →](7-rpc-reference.md)
+[← Önceki: Zaman Senkronizasyonu](5-timing-security.md) | [📘 İçindekiler](index.md) | [Sonraki: RPC Referansı →](7-rpc-reference.md)
 
 ---
 
@@ -39,7 +39,7 @@ Tüm ağ türlerinde Bitcoin-PoCX ağ yapılandırması için eksiksiz referans.
 
 ### Genesis Mesajı
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Her ağın kendi genesis mesajı vardır. Ayrıntılar için `src/kernel/chainparams.cpp` dosyasına bakın.
 
 ---
 
@@ -162,7 +162,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **MAX_FUTURE_BLOCK_TIME**: `15` saniye
 - PoCX'e özgü (Bitcoin 2 saat kullanır)
 - Gerekçe: PoC zamanlaması neredeyse gerçek zamanlı doğrulama gerektirir
-- 15 saniyeden fazla gelecekteki bloklar reddedilir
+- 15s'den fazla gelecekteki bloklar reddedilir
 
 **Zaman Ofseti Uyarısı**: `10` saniye
 - Düğüm saati ağ zamanından >10s saptığında operatörler uyarılır
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX madencilik sunucusu (harici madenciler için gerekli)
-
 # RPC ayarları
 server=1
-rpcuser=kullanici_adiniz
-rpcpassword=sifreniz
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -448,4 +446,4 @@ maxconnections=125
 
 ---
 
-[← Önceki: Zaman Senkronizasyonu](5-timing-security.md) | [İçindekiler](index.md) | [Sonraki: RPC Referansı →](7-rpc-reference.md)
+[← Önceki: Zaman Senkronizasyonu](5-timing-security.md) | [📘 İçindekiler](index.md) | [Sonraki: RPC Referansı →](7-rpc-reference.md)

@@ -3,7 +3,7 @@
 **Bersyon**: 1.0
 **Base ng Bitcoin Core**: v31.3
 **Katayuan**: Live na ang Mainnet (mula 3 Mayo 2026)
-**Huling Pagbabago**: 2025-12-25
+**Huling Pagbabago**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@ Gabay para sa gumagamit ng Bitcoin-PoCX Qt wallet: forging assignment dialog, ka
 → Basahin ang lahat ng kabanata nang sunud-sunod
 → I-cross-reference ang mga implementation file na nabanggit sa buong dokumentasyon
 → Suriin ang istruktura ng direktoryo ng `src/pocx/`
-→ Bumuo ng mga release gamit ang [GUIX](../bitcoin/contrib/guix/README.md)
+→ Bumuo ng mga release gamit ang [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -111,7 +111,7 @@ Gabay para sa gumagamit ng Bitcoin-PoCX Qt wallet: forging assignment dialog, ka
 
 ## Pagbuo
 
-### Development Build
+### Development Build (Build para sa Development)
 
 ```bash
 # I-clone kasama ang mga submodule
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Mga Release Build
 
-Para sa mga reproducible release binary, gamitin ang GUIX build system: Tingnan ang [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Para sa mga reproducible release binary, gamitin ang GUIX build system: Tingnan ang [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

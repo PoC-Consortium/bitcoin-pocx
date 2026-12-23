@@ -1,4 +1,4 @@
-[← Anterior: Consenso y minería](3-consensus-and-mining.md) | [Tabla de contenidos](index.md) | [Siguiente: Sincronización temporal →](5-timing-security.md)
+[← Anterior: Consenso y minería](3-consensus-and-mining.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Sincronización temporal →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Este documento describe el sistema de asignación de forjado PoCX **implementado** utilizando una arquitectura exclusiva OP_RETURN. El sistema permite a los propietarios de parcelas delegar derechos de forjado a direcciones separadas a través de transacciones en cadena, con seguridad completa ante reorganizaciones y operaciones atómicas de base de datos.
 
-**Estado:** Completamente implementado y operativo
+**Estado:** ✅ Completamente implementado y operativo
 
 ## Filosofía de diseño central
 
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Comprobar si el programa testigo P2WPKH coincide con la dirección de parcela
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -752,15 +752,15 @@ Donde n = número de asignaciones para una parcela (típicamente pequeño, < 10)
 
 ### Pruebas implementadas
 
-- Parseo y validación de OP_RETURN
-- Verificación de propiedad
-- Creación de asignación en ConnectBlock
-- Revocación en ConnectBlock
-- Manejo de reorganización en DisconnectBlock
-- Operaciones de lectura/escritura de base de datos
-- Transiciones de estado (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-- Comandos RPC (get_assignment, create_assignment, revoke_assignment)
-- Creación de transacción de cartera
+- ✅ Parseo y validación de OP_RETURN
+- ✅ Verificación de propiedad
+- ✅ Creación de asignación en ConnectBlock
+- ✅ Revocación en ConnectBlock
+- ✅ Manejo de reorganización en DisconnectBlock
+- ✅ Operaciones de lectura/escritura de base de datos
+- ✅ Transiciones de estado (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Comandos RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Creación de transacción de cartera
 
 ### Áreas de cobertura de pruebas
 
@@ -799,13 +799,13 @@ Donde n = número de asignaciones para una parcela (típicamente pequeño, < 10)
 
 El sistema de asignación de forjado PoCX tal como está implementado proporciona:
 
-- **Simplicidad:** Transacciones estándar de Bitcoin, sin UTXOs especiales
-- **Economía:** Sin requisito de polvo, solo comisiones de transacción
-- **Seguridad ante reorganizaciones:** Datos de deshacer completos restauran el estado correcto
-- **Actualizaciones atómicas:** Consistencia de base de datos a través de lotes LevelDB
-- **Historial completo:** Auditoría completa de todas las asignaciones a lo largo del tiempo
-- **Arquitectura limpia:** Modificaciones mínimas a Bitcoin Core, código PoCX aislado
-- **Listo para producción:** Completamente implementado, probado y operativo
+- ✅ **Simplicidad:** Transacciones estándar de Bitcoin, sin UTXOs especiales
+- ✅ **Economía:** Sin requisito de polvo, solo comisiones de transacción
+- ✅ **Seguridad ante reorganizaciones:** Datos de deshacer completos restauran el estado correcto
+- ✅ **Actualizaciones atómicas:** Consistencia de base de datos a través de lotes LevelDB
+- ✅ **Historial completo:** Auditoría completa de todas las asignaciones a lo largo del tiempo
+- ✅ **Arquitectura limpia:** Modificaciones mínimas a Bitcoin Core, código PoCX aislado
+- ✅ **Listo para producción:** Completamente implementado, probado y operativo
 
 ### Calidad de implementación
 
@@ -816,14 +816,14 @@ El sistema de asignación de forjado PoCX tal como está implementado proporcion
 
 ### Decisiones de diseño clave validadas
 
-1. Enfoque exclusivo OP_RETURN (vs basado en UTXO)
-2. Almacenamiento separado en base de datos (vs extraData de Coin)
-3. Rastreo de historial completo (vs solo actual)
-4. Propiedad por firma (vs gasto de UTXO)
-5. Retardos de activación (previene ataques de reorganización)
+1. ✅ Enfoque exclusivo OP_RETURN (vs basado en UTXO)
+2. ✅ Almacenamiento separado en base de datos (vs extraData de Coin)
+3. ✅ Rastreo de historial completo (vs solo actual)
+4. ✅ Propiedad por firma (vs gasto de UTXO)
+5. ✅ Retardos de activación (previene ataques de reorganización)
 
 El sistema logra exitosamente todos los objetivos arquitectónicos con una implementación limpia y mantenible.
 
 ---
 
-[← Anterior: Consenso y minería](3-consensus-and-mining.md) | [Tabla de contenidos](index.md) | [Siguiente: Sincronización temporal →](5-timing-security.md)
+[← Anterior: Consenso y minería](3-consensus-and-mining.md) | [📘 Tabla de contenidos](index.md) | [Siguiente: Sincronización temporal →](5-timing-security.md)

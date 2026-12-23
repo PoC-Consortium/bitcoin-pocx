@@ -26,7 +26,7 @@ Bitcoin-PoCX имплементира чист Proof of Capacity консенс�
 
 **Ключови свойства:**
 - **Енергийно ефективен:** Копаенето използва предварително генерирани plot файлове вместо изчислително хеширане
-- **Time Bended крайни срокове:** Трансформация на разпределението (експоненциално→Weibull (shape k=3)) намалява дългите блокове, подобрява средните времена на блокове
+- **Time Bended крайни срокове:** Трансформация на разпределението (експоненциално→Weibull, shape k=3) намалява дългите блокове, подобрява средните времена на блокове
 - **Поддръжка на делегиране:** Собствениците на plot файлове могат да делегират права за подписване на други адреси
 - **Нативна C++ интеграция:** Криптографски алгоритми, имплементирани в C++ за консенсусна валидация
 
@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Минималното ниво на мащабиране се увеличава с 1
 - Целевото ниво на мащабиране се увеличава с 1
 - Поддържа предпазен марж между разходите за създаване и търсене на plot файлове
-- Максимално ниво на мащабиране: 7 (target = min + 1, with min capping at 6)
+- Максимално ниво на мащабиране: 7 (целево = минимално + 1, като минималното спира на 6)
 
 **Имплементация:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Връща: height, generation_signature, base_target, block_hash
 ```
 
-**Заключване:** `cs_main` се обработва вътрешно, не се държат заключвания в RPC нишка
+**Заключване:** `cs_main` се взема за кратко при придобиването на контекста и при верификацията на портфейла
 
 #### Стъпка 3: Валидация на контекст
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Проверка на генерационен подпис
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Проверка на базова цел
+if (base_target != context.base_target) reject;
 ```
 
 #### Стъпка 4: Верификация на портфейл
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Поддръжка на делегиране:** Собственикът на plot може да делегира права за подписване на друг адрес. Портфейлът трябва да има ключ за ефективния подписващ, не непременно за собственика на plot. Достатъчен е един портфейл с наличен ключ; заключен портфейл се докладва отделно, за да може операторът да го отключи.
 
-#### Step 5: Compression Validation
+#### Стъпка 5: Валидация на компресия
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### Стъпка 6: Валидация на доказателство
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 байта
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 байта
     compression,
-    &result             // Output: quality
+    &result             // Изход: quality
 );
 ```
 
 **Алгоритъм:**
 1. Декодиране на генерационен подпис от hex
-2. Изчисляване на най-добро качество в диапазона на компресия с SIMD-оптимизирани алгоритми
+2. Изчисляване на качеството на зададеното ниво на компресия
 3. Изчисляване на суров краен срок = quality / base_target (без проверка на праг)
 4. Връщане на сурова стойност на качество
 
 **Имплементация:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Стъпка 6: Изчисляване на Time Bending
+#### Стъпка 7: Изчисляване на Time Bending
 ```cpp
 // Суров краен срок, коригиран за трудност (секунди)
 uint64_t deadline_seconds = quality / base_target;
@@ -290,7 +293,7 @@ Y = scale * (X^(1/3))
 
 **Имплементация:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: Подаване към планировчика
+#### Стъпка 8: Подаване към подписващия
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,8 +301,8 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
-    coinbase_outputs  // optional pool payout split (empty = single output)
+    block_hash,       // единствен индикатор за остарялост
+    coinbase_outputs  // незадължително разпределение на изплащанията на пула (празно = един изход)
 );
 ```
 
@@ -349,10 +352,8 @@ while (!shutdown) {
 ```cpp
 1. Получаване на свеж контекст: GetNewBlockContext(*chainman)
 
-2. Проверки за остарялост (тихо отхвърляне):
-   - Несъответствие на височина → отхвърляне
-   - Несъответствие на генерационен подпис → отхвърляне
-   - Промяна на хеша на върха на блока (реорг) → нулиране на състоянието за подписване
+2. Проверка за остарялост (тихо отхвърляне):
+   - Несъответствие на block_hash → отхвърляне (покрива височина, gen_sig и реорганизации)
 
 3. Изчисляване на Time Bended краен срок:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -509,7 +510,7 @@ bool CheckBlockHeader(
 - Лимити за размер на блок
 - Стандартни Bitcoin консенсусни правила
 
-**Имплементация:** `src/consensus/validation.cpp:CheckBlock()`
+**Имплементация:** `src/validation.cpp:CheckBlock()`
 
 ### Етап 3: Контекстуална валидация на заглавие (ContextualCheckBlockHeader)
 
@@ -517,50 +518,50 @@ bool CheckBlockHeader(
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Стъпка 1: Валидация на височината на блока
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Стъпка 2: Валидация на генерационния подпис
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Стъпка 3: Валидация на базовата цел
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // Стъпка 4: Времевата марка не е твърде далеч в бъдещето (MAX_FUTURE_BLOCK_TIME = 15 секунди)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // Стъпка 5: Времевата марка не се връща назад
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // Стъпка 6: Проверка на времето на крайния срок (time-bended краен срок <= изминало време)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // Стъпка 7: Защитно подписване (не е правило за валидност, пиърът не се наказва)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Стъпки на валидация:**
+1. **Височина:** Трябва да бъде предишната височина + 1
+2. **Генерационен подпис:** Трябва да съвпада с изчислената стойност от предишния блок
+3. **Базова цел:** Трябва да съвпада с предварително изчислената стойност от предишния блок
 4. **Лимит за бъдещето:** Времевата марка е най-много 15 секунди пред локалния часовник
 5. **Монотонно време:** Времевата марка не е по-ранна от тази на предишния блок
 6. **Време на крайния срок:** Time-bended крайният срок трябва да бъде ≤ изминалото време
@@ -635,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Получаване на блок
     ↓
-CheckBlockHeader (signature, compression, PoC proof, quality match)
+CheckBlockHeader (подпис, компресия, PoC доказателство, съвпадение на качество)
     ↓
 CheckBlock (транзакции, merkle)
     ↓
-ContextualCheckBlockHeader (signature, compression, PoC proof, quality match)
+ContextualCheckBlockHeader (височина, генерационен подпис, базова цел, краен срок)
     ↓
 ConnectBlock (разширен подпис с делегиране, преходи на състояние)
     ↓
@@ -724,8 +725,9 @@ Transaction {
 3. Най-много една отмяна на plot в един блок и не в същия блок с делегиране за този plot
 
 **Ефект:**
-- Незабавен преход на състояние към REVOKED
-- Собственикът на plot може да подписва незабавно
+- Състоянието преминава към REVOKING
+- След `nForgingRevocationDelay` блока (720 mainnet, 8 regtest) преминава към REVOKED
+- Собственикът на plot може да подписва отново, след като отмяната влезе в сила
 - Може да създаде ново делегиране след това
 
 ### Валидация на делегиране при копаене
@@ -790,7 +792,7 @@ if (pubkey_account != effective_signer) reject;
 if (current_tip_hash != stored_tip_hash) {
     // Открита реорганизация на верига
     reset_forging_state();
-    log("Върхът на веригата се промени, нулиране на подписване");
+    log("Chain tip changed, resetting forging");
 }
 ```
 
@@ -818,7 +820,7 @@ if (current_tip_hash != stored_tip_hash) {
    - Цялата валидация преди подаване към подписващия
 
 2. **Подписващ:** Архитектура, базирана на опашка
-   - Една работническа нишка (без thread joins)
+   - Една работническа нишка (присъединява се при спиране)
    - Свеж контекст при всеки достъп
    - `cs_main` се взема само за кратки справки за върха, никога докато се държи `cs_wallet`
 
@@ -872,7 +874,7 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **Хеш за подпис на блок:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Използва HashWriter (double-SHA256) с Bitcoin сериализация (низове с префикс за дължина)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -907,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Основни имплементации:**
 - RPC интерфейс: `src/pocx/rpc/mining.cpp`
 - Опашка за подписване: `src/pocx/mining/scheduler.cpp`
-- Консенсусна валидация: `src/pocx/consensus/proof.cpp`
-- Валидация на доказателство: `src/pocx/consensus/signature.cpp`
+- Валидация на доказателство: `src/pocx/consensus/proof.cpp`
+- Валидация на подпис: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Валидация на блок: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Логика на делегиране: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -967,7 +969,11 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **Формула:**
 ```
 avg_base_target = moving_average(последни базови цели)
+
+// Хибридна корекция: реалното време, коригирано с bended крайните срокове
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)

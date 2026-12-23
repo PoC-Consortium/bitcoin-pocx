@@ -3,7 +3,7 @@
 **Versija**: 1.0
 **Bitcoin Core bāze**: v31.3
 **Statuss**: Mainnet darbojas (kopš 2026. gada 3. maija)
-**Pēdējais atjauninājums**: 2025-12-25
+**Pēdējais atjauninājums**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@ Bitcoin-PoCX Qt maka lietotāja ceļvedis: kalšanas piešķīrumu dialogs, dar�
 → Lasiet visas nodaļas secīgi
 → Veiciet savstarpējās atsauces uz implementācijas failiem, kas norādīti dokumentācijā
 → Pārbaudiet `src/pocx/` direktorijas struktūru
-→ Veidojiet laidienus ar [GUIX](../bitcoin/contrib/guix/README.md)
+→ Veidojiet laidienus ar [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -118,7 +118,7 @@ Bitcoin-PoCX Qt maka lietotāja ceļvedis: kalšanas piešķīrumu dialogs, dar�
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfigurēt
 cmake -B build
 
 # Būvēt
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Laidienu būvējumi
 
-Reproducējamiem laidienu binārajiem failiem izmantojiet GUIX būvēšanas sistēmu: Skatiet [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Reproducējamiem laidienu binārajiem failiem izmantojiet GUIX būvēšanas sistēmu: Skatiet [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

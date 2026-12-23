@@ -3,7 +3,7 @@
 **Phiên bản**: 1.0
 **Nền tảng Bitcoin Core**: v31.3
 **Trạng thái**: Mainnet đã hoạt động (từ 3 tháng 5 năm 2026)
-**Cập nhật lần cuối**: 25-12-2025
+**Cập nhật lần cuối**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Hướng dẫn sử dụng ví Qt Bitcoin-PoCX: hộp thoại ủy quyền forgi
 → Đọc tất cả các chương theo thứ tự
 → Tham chiếu chéo các tệp triển khai được ghi chú xuyên suốt
 → Khám phá cấu trúc thư mục `src/pocx/`
-→ Build các bản phát hành với [GUIX](../bitcoin/contrib/guix/README.md)
+→ Build các bản phát hành với [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Build Phát hành
 
-Để có các tệp nhị phân phát hành có thể tái tạo, sử dụng hệ thống build GUIX: Xem [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Để có các tệp nhị phân phát hành có thể tái tạo, sử dụng hệ thống build GUIX: Xem [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -164,11 +164,11 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ## Trạng thái Dự án
 
-**Hoàn thành Tính năng**: Tất cả quy tắc đồng thuận, đào, ủy quyền và tính năng ví đã được triển khai.
+**✅ Hoàn thành Tính năng**: Tất cả quy tắc đồng thuận, đào, ủy quyền và tính năng ví đã được triển khai.
 
-**Hoàn thành Tài liệu**: Tất cả 8 chương hoàn chỉnh và đã xác minh với codebase.
+**✅ Hoàn thành Tài liệu**: Tất cả 8 chương hoàn chỉnh và đã xác minh với codebase.
 
-**Mainnet đã hoạt động**: Mainnet đã hoạt động từ 3 tháng 5 năm 2026.
+**🚀 Mainnet đã hoạt động**: Mainnet đã hoạt động từ 3 tháng 5 năm 2026.
 
 ---
 

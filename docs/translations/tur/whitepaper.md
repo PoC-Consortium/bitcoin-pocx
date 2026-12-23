@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Bitcoin Core için Enerji Verimli Konsensüs
 
-**Sürüm**: 2.0 Taslak
-**Tarih**: Aralık 2025
+**Sürüm**: 2.1
+**Tarih**: Aralık 2026
 **Organizasyon**: Proof of Capacity Consortium
 
 ---
@@ -123,7 +123,7 @@ Nonce, üç parametreden deterministik olarak türetilen 256 KiB'lık bir veri y
 
 Oluşturma, bu girdileri birleştirip ilk hash'i elde etmek için Shabal256 ile hash'leyerek başlar. Bu hash, yinelemeli genişleme sürecinin başlangıç noktası olarak hizmet eder: Shabal256 tekrar tekrar uygulanır, her adım daha önce oluşturulan verilere bağlıdır, ta ki tüm 256 KiB'lık tampon dolana kadar. Bu zincirleme süreç, plot oluşturma sırasında gerçekleştirilen hesaplama işini temsil eder.
 
-Son difüzyon adımı, tamamlanan tamponu hash'ler ve sonucu tüm baytlarla XOR'lar. Bu, tam tamponun hesaplandığını ve madencilerin hesaplamayı kısayoldan geçemeyeceğini sağlar. Ardından PoC2 karıştırması uygulanır, her scoop'un alt ve üst yarısını takas ederek herhangi bir scoop'u kurtarmanın eşdeğer hesaplama maliyeti gerektirmesini garanti eder.
+Son difüzyon adımı, tamamlanan tamponu hash'ler ve sonucu tüm baytlarla XOR'lar. Bu, tam tamponun hesaplandığını ve madencilerin hesaplamayı kısayoldan geçemeyeceğini sağlar. Ardından PoC2 karıştırması uygulanır, her scoop'un alt ve üst yarısını takas ederek tüm scoop'ların eşdeğer hesaplama çabası gerektirmesini garanti eder.
 
 Son nonce, her biri 64 baytlık 4096 scoop'tan oluşur ve madencilikte kullanılan temel birimi oluşturur.
 
@@ -189,7 +189,7 @@ Seed parametresi, manuel koordinasyon olmadan adres başına birden fazla örtü
 
 **Problem (POC2)**: Madenciler, örtüşmeden kaçınmak için plot dosyaları arasında nonce aralıklarını manuel olarak izlemek zorundaydı. Örtüşen nonce'lar, madencilik gücünü artırmadan depolamayı boşa harcar.
 
-**Çözüm**: Her `(adres, seed)` çifti bağımsız bir anahtar alanı tanımlar. Farklı seed'lere sahip plot'lar, nonce aralıklarından bağımsız olarak asla örtüşmez. Madenciler koordinasyon olmadan plot'ları serbestçe oluşturabilir.
+**Çözüm**: Her `(address, seed)` çifti bağımsız bir anahtar alanı tanımlar. Farklı seed'lere sahip plot'lar, nonce aralıklarından bağımsız olarak asla örtüşmez. Madenciler koordinasyon olmadan plot'ları serbestçe oluşturabilir.
 
 ---
 
@@ -213,7 +213,7 @@ Kanıt, doğrulayıcıların zorluğu yeniden hesaplaması, seçilen scoop'u do�
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Burada `account_id`, önceki bloğun kanıtında kayıtlı plot hesabıdır - plot sahibinin açık anahtarının 20 baytlık HASH160'ı; herhangi bir dövme atamasından bağımsızdır. Bu, kriptografik olarak güçlü, madenciye bağlı entropi değerleri dizisi üretir. Bir madencinin account IDı önceki blok yayınlanana kadar bilinmediğinden, hiçbir katılımcı gelecek scoop seçimlerini tahmin edemez. Bu, seçici ön hesaplamayı veya stratejik plot oluşturmayı önler ve her bloğun gerçekten taze madencilik işi sunmasını sağlar.
+Burada `account_id`, önceki bloğun kanıtında kayıtlı plot hesabıdır - plot sahibinin açık anahtarının 20 baytlık HASH160'ı; herhangi bir dövme atamasından bağımsızdır. Bu, kriptografik olarak güçlü, madenciye bağlı entropi değerleri dizisi üretir. Bir madencinin hesap kimliği önceki blok yayınlanana kadar bilinmediğinden, hiçbir katılımcı gelecek scoop seçimlerini tahmin edemez. Bu, seçici ön hesaplamayı veya stratejik plot oluşturmayı önler ve her bloğun gerçekten taze madencilik işi sunmasını sağlar.
 
 ### 4.3 Dövme Süreci
 
@@ -233,9 +233,9 @@ Zaman Bükme, küp kök dönüşümü uygulayarak dağılımı yeniden şekillen
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Ölçek faktörü, varyansı önemli ölçüde azaltırken beklenen blok süresini (120 saniye) korur. Kısa son tarihler genişletilerek blok yayılımı ve ağ güvenliği iyileştirilir. Uzun son tarihler sıkıştırılarak aykırı değerlerin zinciri geciktirmesi önlenir.
+Burada `scale = block_time / (block_time^(1/3) × Γ(4/3))` ve `Γ(4/3) ≈ 0.893`. Gama normalizasyonu, varyansı önemli ölçüde azaltırken beklenen blok süresinin (120 saniye) korunmasını sağlar. Kısa son tarihler genişletilerek blok yayılımı ve ağ güvenliği iyileştirilir. Uzun son tarihler sıkıştırılarak aykırı değerlerin zinciri geciktirmesi önlenir.
 
-![Blok Süresi Dağılımları](blocktime_distributions.svg)
+![Blok Süresi Dağılımları](../../blocktime_distributions.svg)
 
 Zaman Bükme, temel kanıtın bilgi içeriğini korur. Madenciler arasındaki rekabetçiliği değiştirmez; yalnızca daha düzgün, daha tahmin edilebilir blok aralıkları üretmek için bekleme süresini yeniden tahsis eder. Uygulama, tüm platformlarda deterministik sonuçlar sağlamak için sabit noktalı aritmetik (Q42 formatı) ve 256 bitlik tamsayılar kullanır.
 
@@ -243,7 +243,7 @@ Zaman Bükme, temel kanıtın bilgi içeriğini korur. Madenciler arasındaki re
 
 PoCX, blok üretimini ters zorluk ölçüsü olan temel hedef kullanarak düzenler. Beklenen blok süresi `quality / base_target` oranıyla orantılıdır, bu nedenle temel hedefi artırmak blok oluşturmayı hızlandırırken azaltmak zinciri yavaşlatır.
 
-Zorluk, son bloklar arasındaki ölçülen süreyi hedef aralıkla karşılaştırarak her blokta ayarlanır. Bu sık ayarlama gereklidir çünkü depolama kapasitesi hızla eklenebilir veya kaldırılabilir - Bitcoin'in hash gücünün aksine, daha yavaş değişir.
+Zorluk, 24 blokluk yuvarlanan bir pencere kullanılarak her blokta ayarlanır. Gerçek zaman aralığı hibrit bir düzeltme olarak hesaplanır: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`; bu, Zaman Bükme'nin gözlemlenen blok süreleri üzerindeki etkisini telafi eder. Bu sık ayarlama gereklidir çünkü depolama kapasitesi hızla eklenebilir veya kaldırılabilir - Bitcoin'in hash gücünün aksine, daha yavaş değişir.
 
 Ayarlama iki yol gösterici kısıtlamayı takip eder: **Kademlilik** - ölçülen zaman aralığı hedefinin yarısı ile iki katı arasında sınırlandırılır ve blok başına değişiklikler salınımları veya manipülasyonu önlemek için sınırlandırılmıştır (maksimum ±%20); **Sertleştirme** - temel hedef genesis değerini asla aşamaz, ağın zorluğu orijinal güvenlik varsayımlarının altına düşürmesini önler.
 
@@ -346,7 +346,7 @@ Takip eden bölümler her ana saldırı sınıfını ayrıntılı olarak inceler
 
 PoW gibi, çoğunluk kapasiteye sahip bir saldırgan geçmişi yeniden yazabilir (%51 saldırısı). Bunu başarmak, dürüst ağdan daha büyük fiziksel depolama ayak izi edinmeyi gerektirir - pahalı ve lojistik olarak zorlu bir girişim. Donanım edinildikten sonra işletme maliyetleri düşüktür, ancak başlangıç yatırımı dürüst davranmak için güçlü bir ekonomik teşvik yaratır: zinciri zayıflatmak saldırganın kendi varlık tabanının değerine zarar verir.
 
-PoC ayrıca PoS ile ilişkili stake-at-nothing sorununu önler. Madenciler birden fazla rakip çatala karşı plot'ları tarayabilse de, her tarama gerçek zaman tüketir - tipik olarak zincir başına onlarca saniye mertebesinde. 120 saniyelik blok aralığıyla bu, çoklu çatal madenciliğini doğası gereği sınırlar ve birçok çatalı aynı anda madencilik yapmaya çalışmak hepsindeki performansı düşürür. Çatal madenciliği bu nedenle maliyetsiz değildir; temelden G/Ç çıktısıyla kısıtlanmıştır.
+PoC ayrıca PoS ile ilişkili nothing-at-stake sorununu önler. Madenciler birden fazla rakip çatala karşı plot'ları tarayabilse de, her tarama gerçek zaman tüketir - tipik olarak zincir başına onlarca saniye mertebesinde. 120 saniyelik blok aralığıyla bu, çoklu çatal madenciliğini doğası gereği sınırlar ve birçok çatalı aynı anda madencilik yapmaya çalışmak hepsindeki performansı düşürür. Çatal madenciliği bu nedenle maliyetsiz değildir; temelden G/Ç çıktısıyla kısıtlanmıştır.
 
 Gelecek donanım neredeyse anlık plot taramaya izin verse bile (örn., yüksek hızlı SSD'ler), bir saldırgan ağ kapasitesinin çoğunluğunu kontrol etmek için hala önemli fiziksel kaynak gereksinimiyle karşı karşıya kalır, bu da %51 tarzı saldırıyı pahalı ve lojistik olarak zorlaştırır.
 
@@ -394,7 +394,7 @@ Hizmet reddi vektörlerini azaltmak için, imza ve açık anahtar boyutları sab
 
 PoCX, Bitcoin Core'a modüler uzantı olarak uygulanmıştır, tüm ilgili kod kendi özel alt dizininde bulunur ve özellik bayrağı aracılığıyla etkinleştirilir. Bu tasarım orijinal kodun bütünlüğünü koruyarak PoCX'in temiz şekilde etkinleştirilmesini veya devre dışı bırakılmasını sağlar, test, denetim ve üst akış değişiklikleriyle senkronizasyonu basitleştirir.
 
-Entegrasyon yalnızca Kapasite Kanıtını desteklemek için gerekli temel noktlara dokunur. Blok başlığı PoCX'e özgü alanları içerecek şekilde genişletilmiştir ve konsensüs doğrulaması, geleneksel Bitcoin kontrolleriyle birlikte depolama tabanlı kanıtları işlemek için uyarlanmıştır. Son tarihler, zamanlama ve madenci gönderimlerini yönetmekten sorumlu dövme sistemi tamamen PoCX modüllerinde bulunurken, RPC uzantıları madencilik ve atama işlevselliğini harici istemcilere sunar. Kullanıcılar için, cüzdan arayüzü OP_RETURN işlemleri aracılığıyla atamaları yönetmek üzere geliştirilmiştir, yeni konsensüs özellikleriyle sorunsuz etkileşim sağlar.
+Entegrasyon yalnızca Kapasite Kanıtını desteklemek için gerekli temel noktalara dokunur. Blok başlığı PoCX'e özgü alanları içerecek şekilde genişletilmiştir ve konsensüs doğrulaması, geleneksel Bitcoin kontrolleriyle birlikte depolama tabanlı kanıtları işlemek için uyarlanmıştır. Son tarihler, zamanlama ve madenci gönderimlerini yönetmekten sorumlu dövme sistemi tamamen PoCX modüllerinde bulunurken, RPC uzantıları madencilik ve atama işlevselliğini harici istemcilere sunar. Kullanıcılar için, cüzdan arayüzü OP_RETURN işlemleri aracılığıyla atamaları yönetmek üzere geliştirilmiştir, yeni konsensüs özellikleriyle sorunsuz etkileşim sağlar.
 
 Tüm konsensüs kritik işlemler, harici bağımlılıklar olmadan deterministik C++'ta uygulanmıştır ve platformlar arası tutarlılığı sağlar. Shabal256 hash için kullanılırken, Zaman Bükme ve kalite hesaplaması sabit noktalı aritmetik ve 256 bitlik işlemlere dayanır. İmza doğrulama gibi kriptografik işlemler Bitcoin Core'un mevcut secp256k1 kütüphanesinden yararlanır.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protokol Dokümantasyonu.* 2021.
 PoC Consortium. *PoCX Çatısı.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Entegrasyonu.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Değişiklik Geçmişi
+
+### Sürüm 2.1 (Aralık 2026)
+
+**Gevşetilen kısıtlama: coinbase hedefi.** Sürüm 2.0, geçerli bir bloğun coinbase'ini etkin imzalayanın adresine ödemesi gerektiğini belirtiyordu. Bu kısıtlama gevşetilmiştir ve artık bir konsensüs kuralı değildir. Etkin imzalayan bloğu yine imzalamak zorundadır, ancak ödülün nereye gideceğine karar verebilir: varsayılan olarak döven düğüm etkin imzalayana tek bir çıktı öder; bir havuz ise kalanı etkin imzalayana giden bir ödeme paylaşımı belirtebilir. Bu, bir havuzun katılımcılarına doğrudan coinbase içinde ödeme yapmasına olanak tanır. Bölüm 4.6 ve 5.3 buna göre değiştirilmiştir.
+
+**Düzeltmeler.** Aşağıdaki ifadeler, uygulamayla örtüşecek şekilde daha kesin hale getirilmiştir; protokolün kendisi değişmemiştir:
+
+- Bölüm 4.2 ve 4.3: üretim imzası, herhangi bir dövme atamasından bağımsız olarak önceki bloğun üretim imzasından ve plot hesabından türetilir.
+- Bölüm 4.5: zorluk ayarlaması için kullanılan ölçülen zaman aralığı, hedefinin yarısı ile iki katı arasında sınırlandırılır.
+- Bölüm 4.6 ve 6: kabul edilen ölçeklendirme seviyesi, ağ minimumu veya bunun bir seviye üstüdür.
+- Bölüm 5.1: bir iptal, dövme anahtarının yetkisini hemen değil, iptal gecikmesi geçtikten sonra sona erdirir; bir atama aktif olduktan sonra iptal edilebilir.
+- Bölüm 7.1: `get_mining_info` hedef kaliteyi ve mevcut zincir ucunun hash'ini bildirir; `submit_nonce` hesaplanan kaliteyi ve zaman bükülmüş son tarihi döndürür.
+- Bölüm 7.2: zamanlayıcı, mevcut zincir ucu için en iyi çözümü tutar.
+- Bölüm 8.3: saat uyarısı, yerel saati eşlerin saatlerinin medyanıyla karşılaştırır ve yalnızca bilgilendirme amaçlıdır.
+
+### Sürüm 2.0 (Aralık 2025)
+
+İlk yayın, taslak olarak. Ana ağ durumu, 3 Mayıs 2026'daki başlatmanın ardından eklenmiştir.
 
 ---
 

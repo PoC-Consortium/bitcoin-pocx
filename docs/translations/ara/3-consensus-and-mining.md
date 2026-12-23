@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - الحد الأدنى لمستوى المقياس يزداد بـ 1
 - المستوى المستهدف للمقياس يزداد بـ 1
 - يحافظ على هامش الأمان بين تكاليف إنشاء الرسم والبحث
-- أقصى مستوى مقياس: 255
+- أقصى مستوى مقياس: 7 (المستهدف = الحد الأدنى + 1، مع توقف الحد الأدنى عند 6)
 
 **التنفيذ:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // يُرجع: height, generation_signature, base_target, block_hash
 ```
 
-**القفل:** `cs_main` يُعالج داخلياً، لا أقفال محتجزة في خيط RPC
+**القفل:** يُؤخذ `cs_main` لفترة وجيزة أثناء استحواذ السياق والتحقق من المحفظة
 
 #### الخطوة 3: التحقق من السياق
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // فحص توقيع التوليد
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// فحص الهدف الأساسي
+if (base_target != context.base_target) reject;
 ```
 
 #### الخطوة 4: التحقق من المحفظة
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **دعم التعيين:** قد يُعيّن مالك الرسم حقوق الصياغة لعنوان آخر. يجب أن تملك المحفظة مفتاح المُوقّع الفعال، ليس بالضرورة مالك الرسم. تكفي محفظة واحدة يتوفر فيها المفتاح؛ ويُبلَّغ عن المحفظة المقفلة بشكل منفصل ليتمكن المشغّل من فتحها.
 
-#### Step 5: Compression Validation
+#### الخطوة 5: التحقق من الضغط
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### الخطوة 6: التحقق من الإثبات
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 بايت
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 بايت
     compression,
-    &result             // Output: quality
+    &result             // المخرج: quality
 );
 ```
 
 **الخوارزمية:**
 1. فك تشفير توقيع التوليد من hex
-2. حساب أفضل جودة في نطاق الضغط باستخدام خوارزميات محسّنة لـ SIMD
+2. حساب الجودة عند مستوى الضغط المحدد
 3. حساب الموعد النهائي الخام = quality / base_target (بدون فحص عتبة)
 4. إرجاع قيمة الجودة الخام
 
 **التنفيذ:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### الخطوة 6: حساب ثني الوقت
+#### الخطوة 7: حساب ثني الوقت
 ```cpp
 // الموعد النهائي الخام المُعدّل للصعوبة (بالثواني)
 uint64_t deadline_seconds = quality / base_target;
@@ -290,7 +293,7 @@ Y = scale * (X^(1/3))
 
 **التنفيذ:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: إرسال للصائغ
+#### الخطوة 8: الإرسال للصائغ
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // مؤشر القِدم الوحيد
     coinbase_outputs  // تقسيم اختياري لمدفوعات المجمع (فارغ = مخرج واحد)
 );
 ```
@@ -349,10 +352,8 @@ while (!shutdown) {
 ```cpp
 1. الحصول على سياق جديد: GetNewBlockContext(*chainman)
 
-2. فحوصات القِدم (تجاهل صامت):
-   - عدم تطابق الارتفاع → تجاهل
-   - عدم تطابق توقيع التوليد → تجاهل
-   - تغير تجزئة كتلة الرأس (إعادة تنظيم) → إعادة تعيين حالة الصياغة
+2. فحص القِدم (تجاهل صامت):
+   - عدم تطابق block_hash → تجاهل (يغطي الارتفاع وتوقيع التوليد وإعادة التنظيم)
 
 3. حساب الموعد النهائي المثني للوقت:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -498,15 +499,7 @@ bool CheckBlockHeader(
 
 تُتخطى الخطوتان 3 و4 عند تفعيل `skip_pocx_proof`، أي عندما يكون إثبات رأس الكتلة قد جرى التحقق منه مسبقاً (التحقق الدفعي أثناء مزامنة رؤوس الكتل، `src/pocx/consensus/batch_validation.cpp`). على regtest يُقبل بدلاً منهما إثبات اصطناعي حتمي (`fPoCXAllowSyntheticRegtestProof`، `src/pocx/regtest/proof.cpp`).
 
-**التحقق الأساسي من التوقيع:**
-1. التحقق من وجود حقول pubkey والتوقيع
-2. التحقق من حجم pubkey (33 بايت مضغوط)
-3. التحقق من حجم التوقيع (65 بايت مضغوط)
-4. استرداد pubkey من التوقيع: `pubkey.RecoverCompact(hash, signature)`
-5. التحقق من تطابق pubkey المسترد مع pubkey المُخزّن
-
-**التنفيذ:** `src/validation.cpp:CheckBlockHeader()`
-**منطق التوقيع:** `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
+**التنفيذ:** `src/validation.cpp:CheckBlockHeader()`، `src/pocx/consensus/signature.cpp`، `src/pocx/consensus/proof.cpp`
 
 ### المرحلة 2: التحقق من الكتلة (CheckBlock)
 
@@ -517,7 +510,7 @@ bool CheckBlockHeader(
 - حدود حجم الكتلة
 - قواعد إجماع Bitcoin القياسية
 
-**التنفيذ:** `src/consensus/validation.cpp:CheckBlock()`
+**التنفيذ:** `src/validation.cpp:CheckBlock()`
 
 ### المرحلة 3: التحقق السياقي من الرأس (ContextualCheckBlockHeader)
 
@@ -525,50 +518,50 @@ bool CheckBlockHeader(
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // الخطوة 1: التحقق من ارتفاع الكتلة
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // الخطوة 2: التحقق من توقيع التوليد
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // الخطوة 3: التحقق من الهدف الأساسي
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // الخطوة 4: الطابع الزمني ليس بعيداً جداً في المستقبل (MAX_FUTURE_BLOCK_TIME = 15 ثانية)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // الخطوة 5: الطابع الزمني لا يرجع إلى الوراء
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // الخطوة 6: التحقق من توقيت الموعد النهائي (الموعد النهائي المثني للوقت <= الوقت المنقضي)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // الخطوة 7: الصياغة الدفاعية (ليست قاعدة صلاحية، ولا يُعاقَب النظير)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**خطوات التحقق:**
+1. **الارتفاع:** يجب أن يساوي الارتفاع السابق + 1
+2. **توقيع التوليد:** يجب أن يطابق القيمة المحسوبة من الكتلة السابقة
+3. **الهدف الأساسي:** يجب أن يطابق القيمة المحسوبة مسبقاً من الكتلة السابقة
 4. **حد المستقبل:** الطابع الزمني يسبق الساعة المحلية بـ 15 ثانية على الأكثر
 5. **زمن غير متناقص:** الطابع الزمني ليس أسبق من طابع الكتلة السابقة
 6. **توقيت الموعد النهائي:** يجب أن يكون الموعد النهائي المثني للوقت ≤ الوقت المنقضي
@@ -643,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 استلام الكتلة
     ↓
-CheckBlockHeader (التوقيع الأساسي)
+CheckBlockHeader (التوقيع، الضغط، إثبات PoC، تطابق الجودة)
     ↓
 CheckBlock (المعاملات، ميركل)
     ↓
-ContextualCheckBlockHeader (توقيع التوليد، الهدف الأساسي، إثبات PoC، الموعد النهائي)
+ContextualCheckBlockHeader (الارتفاع، توقيع التوليد، الهدف الأساسي، الموعد النهائي)
     ↓
 ConnectBlock (التوقيع الموسع مع التعيينات، انتقالات الحالة)
     ↓
@@ -732,8 +725,9 @@ Transaction {
 3. إلغاء واحد على الأكثر لكل رسم في الكتلة، وليس في نفس الكتلة التي تحتوي تعييناً لذلك الرسم
 
 **التأثير:**
-- انتقال فوري للحالة إلى REVOKED
-- مالك الرسم يمكنه الصياغة فوراً
+- تنتقل الحالة إلى REVOKING
+- بعد `nForgingRevocationDelay` كتلة (720 على mainnet، 8 على regtest)، تنتقل إلى REVOKED
+- مالك الرسم يمكنه الصياغة مجدداً بعد أن يصبح الإلغاء نافذاً
 - يمكن إنشاء تعيين جديد بعد ذلك
 
 ### التحقق من التعيين أثناء التعدين
@@ -826,7 +820,7 @@ if (current_tip_hash != stored_tip_hash) {
    - كل التحقق قبل إرسال الصائغ
 
 2. **الصائغ:** بنية قائمة على الطابور
-   - خيط عامل واحد (لا انضمام خيوط)
+   - خيط عامل واحد (يُضمّ عند الإيقاف)
    - سياق جديد عند كل وصول
    - `cs_main` يُؤخذ فقط لعمليات بحث قصيرة عن رأس السلسلة، وليس أبداً أثناء احتجاز `cs_wallet`
 
@@ -880,7 +874,7 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **تجزئة توقيع الكتلة:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// يستخدم HashWriter (double-SHA256) مع تسلسل Bitcoin (سلاسل مسبوقة بطولها)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -915,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **التنفيذات الأساسية:**
 - واجهة RPC: `src/pocx/rpc/mining.cpp`
 - طابور الصائغ: `src/pocx/mining/scheduler.cpp`
-- التحقق من الإجماع: `src/pocx/consensus/proof.cpp`
-- التحقق من الإثبات: `src/pocx/consensus/signature.cpp`
+- التحقق من الإثبات: `src/pocx/consensus/proof.cpp`
+- التحقق من التوقيع: `src/pocx/consensus/signature.cpp`
 - ثني الوقت: `src/pocx/algorithms/time_bending.cpp`
 - التحقق من الكتلة: `src/validation.cpp` (CheckBlockHeader، ConnectBlock)
 - منطق التعيين: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -975,6 +969,9 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **الصيغة:**
 ```
 avg_base_target = moving_average(الأهداف الأساسية الأخيرة)
+
+// تصحيح هجين: وقت الساعة الفعلي مُعدَّلاً بالمواعيد النهائية المثنية
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan

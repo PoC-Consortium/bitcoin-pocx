@@ -8,7 +8,7 @@
 
 ## Formato apžvalga
 
-PoCX grafiko failuose yra iš anksto apskaičiuotos Shabal256 maišos reikšmės, organizuotos efektyviam kasimo operacijoms. Sekant PoC tradiciją nuo POC1, **visi metaduomenys įterpti failo pavadinime** - failo antraštės nėra.
+PoCX grafiko failuose yra iš anksto apskaičiuotos Shabal256 maišos reikšmės, organizuotos efektyvioms kasimo operacijoms. Sekant PoC tradiciją nuo POC1, **visi metaduomenys įterpti failo pavadinime** - failo antraštės nėra.
 
 ### Failo plėtinys
 - **Standartinis**: `.pocx` (užbaigti grafikai)
@@ -69,35 +69,35 @@ Todėl pilno X1 warp saugojimas tampa vienintele skaičiavimų požiūriu perspe
 Visi grafiko metaduomenys užkoduoti failo pavadinime šiuo tiksliu formatu:
 
 ```
-{PASKYROS_DUOMENYS}_{SĖKLA}_{WARP}_{MASTELIS}.pocx
+{ACCOUNT_PAYLOAD}_{SEED}_{WARPS}_{SCALING}.pocx
 ```
 
 ### Failo pavadinimo komponentai
 
-1. **PASKYROS_DUOMENYS** (40 šešioliktainių simbolių)
+1. **ACCOUNT_PAYLOAD** (40 šešioliktainių simbolių)
    - Neapdoroti 20 baitų paskyros duomenys kaip didžiosios šešioliktainės
    - Nepriklausoma nuo tinklo (be tinklo ID ar kontrolinės sumos)
    - Pavyzdys: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
-2. **SĖKLA** (64 šešioliktainių simbolių)
-   - 32 baitų sėklos reikšmė kaip mažosios šešioliktainės
+2. **SEED** (64 šešioliktainiai simboliai)
+   - 32 baitų sėklos reikšmė kaip didžiosios šešioliktainės
    - **Nauja PoCX**: Atsitiktinė 32 baitų sėkla failo pavadinime pakeičia nuoseklią nonce numeraciją - apsaugo nuo grafiko persidengimų
    - Pavyzdys: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
-3. **WARP** (dešimtainis skaičius)
+3. **WARPS** (dešimtainis skaičius)
    - **NAUJAS dydžio vienetas PoCX**: Pakeičia nonce pagrįstą dydžio nustatymą iš POC1/POC2
    - **XOR-transpozicijai atsparus dizainas**: Kiekvienas warp = tiksliai 4096 nonces (padalijimo dydis reikalingas XOR-transpozicijai atspariai transformacijai)
    - **Dydis**: 1 warp = 1073741824 baitai = 1 GiB (patogus vienetas)
    - Pavyzdys: `1024` (1 TiB grafikas = 1024 warp)
 
-4. **MASTELIS** (X priesaginė dešimtainė)
-   - Mastelio lygis kaip `X{lygis}`
+4. **SCALING** (dešimtainis skaičius su X priešdėliu)
+   - Mastelio lygis kaip `X{level}`
    - Didesnės reikšmės = daugiau darbo įrodymo reikalaujama
    - Pavyzdys: `X4` (2^4 = 16× POC2 sudėtingumas)
 
 ### Failo pavadinimų pavyzdžiai
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -218,7 +218,7 @@ PoCX išdėstymas:
 - **X1**: XOR-transpozicijos bazinė linija - pirmasis sustiprintas formatas (1× darbas)
 - **X2**: 2× X1 darbas (XOR per 2 warps)
 - **X3**: 4× X1 darbas (XOR per 4 warps)
-- **...**
+- **…**
 - **Xn**: 2^(n-1) × X1 darbas įterptas
 
 ### Privalumai

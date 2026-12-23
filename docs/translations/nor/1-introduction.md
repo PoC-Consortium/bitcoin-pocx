@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Oppstrømskompatibilitet**: Regelmessig synkronisering med Bitcoin Core-oppdateringer opprettholdes gjennom isolerte integrasjonspunkter.
 
-**Native C++-implementasjon**: Skalære kryptografiske algoritmer (Shabal256, scoop-beregning, komprimering) integrert direkte i Bitcoin Core for konsensusvalidering.
+**Native C++-implementasjon**: SIMD-optimaliserte kryptografiske algoritmer (Shabal256 med AVX2/SSE2, scoop-beregning, komprimering) integrert direkte i Bitcoin Core for konsensusvalidering.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Blokkstruktur**: PoCX-spesifikke felt erstatter PoW-nonce og difficulty bits
   - Generasjonssignatur (deterministisk mining-entropi)
   - Base target (invers av vanskelighetsgrad)
-  - PoCX-bevis (konto-ID, seed, nonce)
+  - PoCX-bevis (konto-ID, seed, nonce, komprimering, kvalitet)
   - Blokksignatur (beviser ploteierskap)
 
 - **Validering**: 5-trinns valideringspipeline fra headersjekk gjennom blokkforbindelse
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problem**: Tradisjonelle PoC-blokktider følger eksponentialfordeling, som fører til lange blokker når ingen miner finner en god løsning.
 
-**Løsning**: Fordelingstransformasjon fra eksponentiell til Weibull (formparameter k=3) ved bruk av kubikkrot: `Y = skala × (X^(1/3))`.
+**Løsning**: Fordelingstransformasjon fra eksponentiell til Weibull (formparameter k=3) ved bruk av kubikkrot: `Y = scale × (X^(1/3))` der `X = raw_quality / base_target`.
 
-**Effekt**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Effekt**: Ekstremt raske blokker forsinkes og ekstremt trege blokker forkortes, noe som reduserer variansen samtidig som gjennomsnittlig blokktid på 120 sekunder bevares.
 
 **Detaljer**: [Kapittel 3: Konsensus og mining](3-consensus-and-mining.md)
 
@@ -142,7 +142,7 @@ bitcoin-pocx/
 ### Reorganiseringssikkerhet
 
 - Full undo-data for tilstandsendringer i tildelinger
-- Forging-tilstand nullstilles ved kjedetipenendringer
+- Forging-tilstand nullstilles ved kjedetippendringer
 - Foreldelsesdeteksjon på alle valideringspunkter
 
 ---
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detaljer**: Se `bitcoin/doc/build-*.md` for plattformspesifikke byggeinstruksjoner
 
 ### 2. Kjør node
 
@@ -253,13 +253,13 @@ Basert på POC2-format (Burstcoin) med forbedringer:
 
 ## Teknisk spesifikasjonsoversikt
 
-- **Blokktid**: 120 sekunder (alle nettverk: mainnet, testnet, regtest)
+- **Blokktid**: 120 sekunder (alle nettverk: mainnet, testnett, regtest)
 - **Blokksubsidie**: 10 BTC initialt, halvering hver 1050000. blokk (~4 år)
 - **Total forsyning**: ~21 millioner BTC (samme som Bitcoin)
 - **Fremtidstoleranse**: 15 sekunder (blokker inntil 15s fremover aksepteres)
 - **Klokkeadvarsel**: 10 sekunder (advarer operatører om tidsavvik)
 - **Tildelingsforsinkelse**: 30 blokker (~1 time)
-- **Opphevelsesforsinkelse**: 720 blokker (~24 timer)
+- **Opphevingsforsinkelse**: 720 blokker (~24 timer)
 - **Adresseformat**: Kun P2WPKH (bech32, pocx1q...) for PoCX mining-operasjoner og forging assignments
 
 ---
@@ -296,7 +296,7 @@ Basert på POC2-format (Burstcoin) med forbedringer:
 
 - Signatur ekskludert fra blokkhash (forhindrer formbarhet)
 - Begrensede signaturstørrelser (forhindrer DoS)
-- Valdering av komprimeringsbegrensninger (forhindrer svake bevis)
+- Validering av komprimeringsbegrensninger (forhindrer svake bevis)
 - Vanskelighetsjustering ved hver blokk (responsiv til kapasitetsendringer)
 
 **Detaljer**: [Kapittel 3: Konsensus og mining](3-consensus-and-mining.md)

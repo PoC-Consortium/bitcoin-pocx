@@ -39,7 +39,7 @@
 
 ### הודעת בראשית
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+לכל רשת יש הודעת בראשית משלה. ראו `src/kernel/chainparams.cpp` לפרטים.
 
 ---
 
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # בחירת רשת
 #testnet=1
 #regtest=1
-
-# שרת כריית PoCX (נדרש לכורים חיצוניים)
 
 # הגדרות RPC
 server=1

@@ -3,7 +3,7 @@
 **Versiune**: 1.0
 **Baza Bitcoin Core**: v31.3
 **Stare**: Mainnet activ (din 3 mai 2026)
-**Ultima actualizare**: 2025-12-25
+**Ultima actualizare**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@ Ghid de utilizare pentru portofelul Qt Bitcoin-PoCX: dialogul de atribuire a for
 → Citiți toate capitolele în ordine
 → Faceți referințe încrucișate la fișierele de implementare menționate pe parcurs
 → Examinați structura directorului `src/pocx/`
-→ Compilați versiunile cu [GUIX](../bitcoin/contrib/guix/README.md)
+→ Compilați versiunile cu [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -118,7 +118,7 @@ Ghid de utilizare pentru portofelul Qt Bitcoin-PoCX: dialogul de atribuire a for
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Configurare
 cmake -B build
 
 # Compilare
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Compilări pentru lansare
 
-Pentru binare de lansare reproductibile, folosiți sistemul de compilare GUIX: Consultați [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Pentru binare de lansare reproductibile, folosiți sistemul de compilare GUIX: Consultați [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

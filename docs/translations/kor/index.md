@@ -3,7 +3,7 @@
 **버전**: 1.0
 **Bitcoin Core 기반**: v31.3
 **상태**: 메인넷 가동 중 (2026년 5월 3일부터)
-**최종 업데이트**: 2025-12-25
+**최종 업데이트**: 2026-06-08
 
 ---
 
@@ -71,25 +71,25 @@ Bitcoin-PoCX Qt 지갑 사용자 가이드: 포징 할당 대화상자, 트랜�
 ## 빠른 탐색
 
 ### 노드 운영자를 위한 안내
--> [1장: 소개](1-introduction.md)부터 시작하세요
--> 그 다음 [6장: 네트워크 매개변수](6-network-parameters.md)를 검토하세요
--> [8장: 지갑 가이드](8-wallet-guide.md)로 채굴을 구성하세요
+→ [1장: 소개](1-introduction.md)부터 시작하세요
+→ 그 다음 [6장: 네트워크 매개변수](6-network-parameters.md)를 검토하세요
+→ [8장: 지갑 가이드](8-wallet-guide.md)로 채굴을 구성하세요
 
 ### 채굴자를 위한 안내
--> [2장: 플롯 형식](2-plot-format.md)을 이해하세요
--> [3장: 합의 및 채굴](3-consensus-and-mining.md)에서 과정을 배우세요
--> [7장: RPC 참조](7-rpc-reference.md)를 사용하여 통합하세요
+→ [2장: 플롯 형식](2-plot-format.md)을 이해하세요
+→ [3장: 합의 및 채굴](3-consensus-and-mining.md)에서 과정을 배우세요
+→ [7장: RPC 참조](7-rpc-reference.md)를 사용하여 통합하세요
 
 ### 풀 운영자를 위한 안내
--> [4장: 포징 할당](4-forging-assignments.md)을 검토하세요
--> [7장: RPC 참조](7-rpc-reference.md)를 학습하세요
--> 할당 RPC와 submit_nonce를 사용하여 구현하세요
+→ [4장: 포징 할당](4-forging-assignments.md)을 검토하세요
+→ [7장: RPC 참조](7-rpc-reference.md)를 학습하세요
+→ 할당 RPC와 submit_nonce를 사용하여 구현하세요
 
 ### 개발자를 위한 안내
--> 모든 장을 순서대로 읽으세요
--> 문서 전체에 표시된 구현 파일을 참조하세요
--> `src/pocx/` 디렉토리 구조를 확인하세요
--> [GUIX](../bitcoin/contrib/guix/README.md)로 릴리스를 빌드하세요
+→ 모든 장을 순서대로 읽으세요
+→ 문서 전체에 표시된 구현 파일을 참조하세요
+→ `src/pocx/` 디렉토리 구조를 확인하세요
+→ [GUIX](../../../bitcoin/contrib/guix/README.md)로 릴리스를 빌드하세요
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX Qt 지갑 사용자 가이드: 포징 할당 대화상자, 트랜�
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# 구성
 cmake -B build
 
 # 빌드
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### 릴리스 빌드
 
-재현 가능한 릴리스 바이너리를 위해서는 GUIX 빌드 시스템을 사용하세요: [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md) 참조
+재현 가능한 릴리스 바이너리를 위해서는 GUIX 빌드 시스템을 사용하세요: [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md) 참조
 
 ---
 
@@ -164,9 +164,9 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ## 프로젝트 상태
 
-**기능 완료**: 모든 합의 규칙, 채굴, 할당 및 지갑 기능이 구현되었습니다.
+**✅ 기능 완료**: 모든 합의 규칙, 채굴, 할당 및 지갑 기능이 구현되었습니다.
 
-**문서 완료**: 8개의 모든 장이 완성되었으며 코드베이스와 검증되었습니다.
+**✅ 문서 완료**: 8개의 모든 장이 완성되었으며 코드베이스와 검증되었습니다.
 
 **🚀 메인넷 가동 중**: 메인넷은 2026년 5월 3일부터 가동 중입니다.
 
@@ -190,4 +190,4 @@ PoCX 코어 프레임워크 저작자 표시는 [2장: 플롯 형식](2-plot-for
 
 ---
 
-**읽기 시작**: [1장: 소개 및 개요 ->](1-introduction.md)
+**읽기 시작**: [1장: 소개 및 개요 →](1-introduction.md)

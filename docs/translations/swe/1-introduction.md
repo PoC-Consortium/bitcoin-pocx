@@ -1,4 +1,4 @@
-[Innehållsförteckning](index.md) | [Nästa: Plotformat ->](2-plot-format.md)
+[📘 Innehållsförteckning](index.md) | [Nästa: Plotformat →](2-plot-format.md)
 
 ---
 
@@ -28,7 +28,7 @@ Proof of Capacity (PoC) är en konsensusmekanism där miningkraft är proportion
 **Energieffektivitet**: Plotfiler genereras en gång och återanvänds på obestämd tid. Mining förbrukar minimal CPU-kraft - huvudsakligen disk-I/O.
 
 **PoCX-förbättringar**:
-- Fixade XOR-transponeringskompressionssattack (50% tid-minnesavvägning i POC2)
+- Fixade XOR-transponeringskompressionsattack (50% tid-minnesavvägning i POC2)
 - 16-nonce-justerad layout för modern hårdvara
 - Skalbart proof-of-work i plotgenerering (Xn-skalningsnivåer)
 - Native C++-integration direkt i Bitcoin Core
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Uppströmskompatibilitet**: Regelbunden synkronisering med Bitcoin Core-uppdateringar upprätthålls genom isolerade integrationspunkter.
 
-**Native C++-implementation**: Skalära kryptografiska algoritmer (Shabal256, scoop-beräkning, komprimering) integrerade direkt i Bitcoin Core för konsensusvalidering.
+**Native C++-implementation**: SIMD-optimerade kryptografiska algoritmer (Shabal256 med AVX2/SSE2, scoop-beräkning, komprimering) integrerade direkt i Bitcoin Core för konsensusvalidering.
 
 ---
 
@@ -64,12 +64,12 @@ bitcoin-pocx/
 ### 1. Fullständig konsensusersättning
 
 - **Blockstruktur**: PoCX-specifika fält ersätter PoW-nonce och svårighetsbitarna
-  - Generationssignatur (deterministisk miningenttropi)
+  - Generationssignatur (deterministisk miningentropi)
   - Basmål (inverterad svårighet)
-  - PoCX-bevis (konto-ID, seed, nonce)
+  - PoCX-bevis (konto-ID, seed, nonce, komprimering, kvalitet)
   - Blocksignatur (bevisar plotägarskap)
 
-- **Validering**: 5-stegs valideringspipeline från headerkontroll till blockansslutning
+- **Validering**: 5-stegs valideringspipeline från headerkontroll till blockanslutning
 
 - **Svårighetsjustering**: Justering varje block med glidande medelvärde av senaste basmålen
 
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problem**: Traditionella PoC-blocktider följer exponentiell fördelning, vilket leder till långa block när ingen miner hittar en bra lösning.
 
-**Lösning**: Fördelningsomvandling från exponentiell till Weibull (formparameter k=3) med kubikrot: `Y = skala × (X^(1/3))`.
+**Lösning**: Fördelningsomvandling från exponentiell till Weibull (formparameter k=3) med kubikrot: `Y = scale × (X^(1/3))` där `X = raw_quality / base_target`.
 
-**Effekt**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Effekt**: Extremt snabba block fördröjs och extremt långsamma block förkortas, vilket minskar variansen samtidigt som den genomsnittliga blocktiden på 120 sekunder bevaras.
 
 **Detaljer**: [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md)
 
@@ -156,7 +156,7 @@ bitcoin-pocx/
 | **Miningprocess** | Hitta nonce med hash < mål | Hitta nonce med deadline < förfluten tid |
 | **Svårighet** | `bits`-fält, justeras var 2016:e block | `base_target`-fält, justeras varje block |
 | **Blocktid** | ~10 minuter (exponentiell fördelning) | 120 sekunder (tidböjd, reducerad varians) |
-| **Subvention** | 50 BTC -> 25 -> 12,5 -> ... | 10 BTC -> 5 -> 2,5 -> ... |
+| **Subvention** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Hårdvara** | ASIC:ar (specialiserad) | Hårddiskar (standardhårdvara) |
 | **Miningidentitet** | Anonym | Plotägare eller delegat |
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detaljer**: Se `bitcoin/doc/build-*.md` för plattformsspecifika bygginstruktioner
 
 ### 2. Kör nod
 
@@ -237,7 +237,7 @@ Använd `pocx_miner` (referensimplementation) för att ansluta till din nods RPC
 ### Plotformat
 
 Baserat på POC2-format (Burstcoin) med förbättringar:
-- Fixad säkerhetsbrist (XOR-transponeringskompressionssattack)
+- Fixad säkerhetsbrist (XOR-transponeringskompressionsattack)
 - Skalbart proof-of-work
 - SIMD-optimerad layout
 - Seed-funktionalitet
@@ -296,7 +296,7 @@ Baserat på POC2-format (Burstcoin) med förbättringar:
 
 - Signatur exkluderad från blockhash (förhindrar formbarhet)
 - Begränsade signaturstorlekar (förhindrar DoS)
-- Valdering av kompressionsgränser (förhindrar svaga bevis)
+- Validering av kompressionsgränser (förhindrar svaga bevis)
 - Svårighetsjustering varje block (responsiv för kapacitetsändringar)
 
 **Detaljer**: [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md)
@@ -323,4 +323,4 @@ Baserat på POC2-format (Burstcoin) med förbättringar:
 
 ---
 
-[Innehållsförteckning](index.md) | [Nästa: Plotformat ->](2-plot-format.md)
+[📘 Innehållsförteckning](index.md) | [Nästa: Plotformat →](2-plot-format.md)

@@ -27,10 +27,10 @@ Référence complète pour la configuration réseau Bitcoin-PoCX sur tous les ty
 **Formule** : `genesis_base_target = 2^42 / block_time_seconds`
 
 **Justification** :
-- Chaque nonce représente 256 Kio (64 octets × 4096 scoops)
-- 1 Tio = 2^22 nonces (hypothèse de capacité réseau de départ)
+- Chaque nonce représente 256 KiB (64 octets × 4096 scoops)
+- 1 TiB = 2^22 nonces (hypothèse de capacité réseau de départ)
 - Qualité minimale attendue pour n nonces ≈ 2^64 / n
-- Pour 1 Tio : E(qualité) = 2^64 / 2^22 = 2^42
+- Pour 1 TiB : E(qualité) = 2^64 / 2^22 = 2^42
 - Donc : base_target = 2^42 / block_time
 
 **Valeurs calculées** :
@@ -39,7 +39,7 @@ Référence complète pour la configuration réseau Bitcoin-PoCX sur tous les ty
 
 ### Message Genesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Chaque réseau a son propre message genesis. Voir `src/kernel/chainparams.cpp` pour les détails.
 
 ---
 
@@ -86,7 +86,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 **Préfixes d'adresse** (Base58) :
 - PUBKEY_ADDRESS : `127`
 - SCRIPT_ADDRESS : `132`
-- SECRET_KEY : `255`
+- SECRET_KEY : `239`
 
 **Timing des blocs** :
 - **Temps de bloc cible** : `120` secondes
@@ -129,7 +129,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Fenêtre glissante** : `24` blocs
 - **Autoriser difficulté min** : `true`
 - **Pas de reciblage** : `true`
-- **Calibrage basse capacité** : `true` (utilise un calibrage de 64 nonces ≈ 16 MiB au lieu de 1 Tio)
+- **Calibrage basse capacité** : `true` (utilise un calibrage de 64 nonces ≈ 16 MiB au lieu de 1 TiB)
 
 **Délais d'assignation** :
 - **Activation** : `4` blocs (~8 minutes à un espacement de 120s)
@@ -218,10 +218,10 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Progression des halvings** :
 ```
-Halving 0 : 10,00000000 BTC  (blocs 0 - 1049999)
-Halving 1 :  5,00000000 BTC  (blocs 1050000 - 2099999)
-Halving 2 :  2,50000000 BTC  (blocs 2100000 - 3149999)
-Halving 3 :  1,25000000 BTC  (blocs 3150000 - 4199999)
+Halving 0 : 10.00000000 BTC  (blocs 0 - 1049999)
+Halving 1 :  5.00000000 BTC  (blocs 1050000 - 2099999)
+Halving 2 :  2.50000000 BTC  (blocs 2100000 - 3149999)
+Halving 3 :  1.25000000 BTC  (blocs 3150000 - 4199999)
 ...
 ```
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# Serveur de minage PoCX (requis pour les mineurs externes)
-
 # Paramètres RPC
 server=1
-rpcuser=votre_nom_utilisateur
-rpcpassword=votre_mot_de_passe
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 

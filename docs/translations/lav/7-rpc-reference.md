@@ -34,6 +34,7 @@ Pilnīga atsauce Bitcoin-PoCX RPC komandām, ieskaitot kalnrūpniecības RPC, pi
 ### get_mining_info
 
 **Kategorija**: mining
+
 **Nepieciešams maciņš**: Nē
 
 **Mērķis**: Atgriež pašreizējos kalnrūpniecības parametrus, kas nepieciešami ārējiem kalnračiem, lai skenētu plotfailus un aprēķinātu termiņus.
@@ -90,16 +91,16 @@ bitcoin-cli get_mining_info
 
 **Mērķis**: Iesniegt PoCX kalnrūpniecības risinājumu. Validē pierādījumu, ievieto rindā laika līkumo kalšanai un automātiski izveido bloku plānotajā laikā.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
+**Parametri**:
+1. `block_hash` (virkne hex, obligāts) - Iepriekšējā bloka jaucējvērtība
+2. `height` (skaitlisks, obligāts) - Bloka augstums
+3. `generation_signature` (virkne hex, obligāts) - Ģenerēšanas paraksts (64 simboli)
+4. `base_target` (skaitlisks, obligāts) - Bāzes mērķis šim blokam
 5. `account_id` (virkne hex, obligāts) - Konta ID (tieši 40 hex simboli = 20 baiti; adrese netiek pieņemta)
 6. `seed` (virkne hex, obligāts) - Plotfaila sēkla (64 hex simboli = 32 baiti)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+7. `nonce` (skaitlisks, obligāts) - Kalnrūpniecības nonce
+8. `compression` (skaitlisks, obligāts) - Izmantotais kompresijas līmenis (1-6)
+9. `raw_quality` (skaitlisks, obligāts) - Neapstrādāta kvalitāte no pierādījuma validācijas
 10. `coinbase_outputs` (masīvs, neobligāts) - Pūla izmaksu sadalījums `[{"address": "...", "amount_sat": n}, ...]`; atlikums (nesadalītā atlīdzība plus visas maksas) nonāk pie efektīvā parakstītāja. Ja izlaists = viena izvade efektīvajam parakstītājam
 
 **Atgriešanas vērtības** (veiksme):
@@ -117,8 +118,10 @@ Nav `accepted` lauka. Noraidīšanas gadījumā RPC **ne**atgriež JSON objektu 
    - Konta ID: tieši 40 hex simboli
    - Sēkla: tieši 64 hex simboli
 2. **Konteksta validācija**:
+   - Bloka jaucējvērtībai jāsakrīt ar pašreizējo virsotni
    - Augstumam jāsakrīt ar pašreizējo virsotni + 1
    - Ģenerēšanas parakstam jāsakrīt ar pašreizējo
+   - Bāzes mērķim jāsakrīt ar pašreizējo
 3. **Maciņa verifikācija**:
    - Noteikt efektīvo parakstītāju (pārbaudīt aktīvos piešķīrumus)
    - Verificēt, ka maciņam ir privātā atslēga efektīvajam parakstītājam
@@ -177,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategorija**: mining
+
 **Nepieciešams maciņš**: Nē
 
 **Mērķis**: Vaicāt kalšanas piešķīruma statusu plotfaila adresei. Tikai lasīšana, nav nepieciešams maciņš.
@@ -270,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategorija**: wallet
+
 **Nepieciešams maciņš**: Jā (jābūt ielādētam un atbloķētam)
 
 **Mērķis**: Izveidot kalšanas piešķīruma darījumu, lai deleģētu kalšanas tiesības citai adresei (piem., kalnrūpniecības pūlam).
@@ -303,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktivizācija**:
 - Piešķīrums kļūst ASSIGNING apstiprinājuma brīdī
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Kļūst ASSIGNED pēc `nForgingAssignmentDelay` blokiem
 - Aizkave novērš ātru pārpiešķiršanu ķēdes dakšu laikā
 
 **Kļūdu kodi**:
@@ -327,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategorija**: wallet
+
 **Nepieciešams maciņš**: Jā (jābūt ielādētam un atbloķētam)
 
 **Mērķis**: Atsaukt esošu kalšanas piešķīrumu, atgriežot kalšanas tiesības plotfaila īpašniekam.
@@ -357,9 +363,9 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **Efekts**:
 - Stāvoklis pāriet uz REVOKING, tiklīdz atsaukšana ir apstiprināta (līdz tam `get_assignment` to rāda kā `pending`)
-- Kalšanas adrese joprojām var kalst aizkaves periodā
+- Kalšanas adrese joprojām var kalt aizkaves periodā
 - Kļūst REVOKED pēc `nForgingRevocationDelay` blokiem
-- Plotfaila īpašnieks var kalst pēc atsaukšanas stāšanās spēkā
+- Plotfaila īpašnieks var kalt pēc atsaukšanas stāšanās spēkā
 - Var izveidot jaunu piešķīrumu pēc atsaukšanas pabeigšanas
 
 **Kļūdu kodi**:
@@ -414,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (skaitlisks) - PoCX grūtības bāzes mērķis
 - `generation_signature` (virkne hex) - Ģenerēšanas paraksts
 - `pocx_proof` (objekts):
-  - `account_id` (virkne hex) - Plotfaila konta ID (20 baiti)
+  - `account_id` (virkne) - Plotfaila konts kā bech32 adrese
   - `seed` (virkne hex) - Plotfaila sēkla (32 baiti)
   - `nonce` (skaitlisks) - Kalnrūpniecības nonce
   - `compression` (skaitlisks) - Izmantotais mērogošanas līmenis
@@ -499,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (skaitlisks) - Pūla kalnrūpniecībai
 
 **PoCX noņemtie lauki**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Noņemts (aizstāts ar `base_target`)
 - `noncerange` - Noņemts (PoW specifisks)
 - `bits` - Noņemts (PoW specifisks)
 
@@ -530,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Statuss**: Pieejamas kā slēptas komandas (`generatetoaddress`, `generatetodescriptor`, `generateblock` darbojas regtest testēšanai; `generate` ir aizstājējs, kas vienmēr atgriež `RPC_METHOD_NOT_FOUND`, tāpat kā Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Piezīme**: Regtest PoCX režīmā šīs komandas derīgus PoCX pierādījumus meklē izpildes laikā
+- **Produkcija**: Izmantojiet ārēju ploteri + kalnraci + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementācija**: `src/rpc/mining.cpp`
 
 ---
 
@@ -566,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Skenēt plotfailus (ārēja implementācija)
@@ -585,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Risinājums pieņemts! Kvalitāte: {result['raw_quality']}, "
-              f"Kalšanas laiks: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Noraidīts: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Gaidīt nākamo bloku
     time.sleep(10)  # Aptaujas intervāls
@@ -681,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Nav pieejama privātā atslēga efektīvajam parakstītājam"
+  "message": "No private key available for effective signer"
 }
 ```
 **Risinājums**: Importēt atslēgu plotfaila vai kalšanas adresei

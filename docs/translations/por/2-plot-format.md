@@ -80,7 +80,7 @@ Todos os metadados do plot são codificados no nome do arquivo usando exatamente
    - Exemplo: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 caracteres hexadecimais)
-   - Valor de seed de 32 bytes como hex minúsculo
+   - Valor de seed de 32 bytes como hex maiúsculo
    - **Novo no PoCX**: Seed aleatório de 32 bytes no nome do arquivo substitui numeração consecutiva de nonces — prevenindo sobreposições de plots
    - Exemplo: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Todos os metadados do plot são codificados no nome do arquivo usando exatamente
 
 ### Exemplos de Nomes de Arquivo
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 

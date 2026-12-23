@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Upstream Compatibility**: Regular na pag-sync sa mga update ng Bitcoin Core na pinapanatili sa pamamagitan ng mga nakahiwalay na integration point.
 
-**Native C++ Implementation**: Ang mga scalar cryptographic algorithm (Shabal256, scoop calculation, compression) ay direktang naka-integrate sa Bitcoin Core para sa consensus validation.
+**Native C++ Implementation**: Ang mga SIMD-optimized na cryptographic algorithm (Shabal256 na may AVX2/SSE2, scoop calculation, compression) ay direktang naka-integrate sa Bitcoin Core para sa consensus validation.
 
 ---
 
@@ -64,22 +64,22 @@ bitcoin-pocx/
 ### 1. Kumpletong Pagpapalit ng Consensus
 
 - **Istruktura ng Block**: Ang mga field na tiyak sa PoCX ay pumapalit sa PoW nonce at difficulty bits
-  - Generation signature (deterministic mining entropy)
+  - Generation signature (deterministikong entropy para sa mining)
   - Base target (kabaligtaran ng difficulty)
-  - PoCX proof (account ID, seed, nonce, compression, quality)
+  - PoCX proof (account ID, seed, nonce, compression, kalidad)
   - Block signature (nagpapatunay ng pagmamay-ari ng plot)
 
 - **Validation**: 5-yugto na validation pipeline mula sa header check hanggang block connection
 
 - **Pagsasaayos ng Difficulty**: Bawat-block na pagsasaayos gamit ang moving average ng mga kamakailang base target
 
-### 2. Time Bending Algorithm
+### 2. Algorithm na Time Bending
 
 **Problema**: Ang tradisyunal na PoC block time ay sumusunod sa exponential distribution, na humahantong sa mahabang mga block kapag walang miner ang nakahanap ng magandang solusyon.
 
-**Solusyon**: Pagbabago ng distribution mula exponential patungong Weibull (shape k=3) gamit ang cube root: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**Solusyon**: Pagbabago ng distribution mula exponential patungong Weibull (shape k=3) gamit ang cube root: `Y = scale × (X^(1/3))` kung saan `X = raw_quality / base_target`.
 
-**Epekto**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Epekto**: Ang mga sobrang bilis na block ay naaantala at ang mga sobrang bagal na block ay napapaikli, kaya nababawasan ang variance habang napapanatili ang average na block time sa 120 segundo.
 
 **Detalye**: [Kabanata 3: Consensus at Mining](3-consensus-and-mining.md)
 
@@ -90,13 +90,13 @@ bitcoin-pocx/
 **Mga Kaso ng Paggamit**:
 - Pool mining (ang mga plot ay nag-a-assign sa pool address)
 - Cold storage (ang mining key ay hiwalay sa pagmamay-ari ng plot)
-- Multi-party mining (shared infrastructure)
+- Multi-party mining (pinagsasaluhang imprastraktura)
 
 **Arkitektura**: OP_RETURN-only na disenyo—walang espesyal na UTXO, ang mga assignment ay sinusubaybayan nang hiwalay sa chainstate database.
 
 **Detalye**: [Kabanata 4: Mga Forging Assignment](4-forging-assignments.md)
 
-### 4. Defensive Forging
+### 4. Depensibong Forging (Defensive Forging)
 
 **Problema**: Ang mabilis na mga orasan ay maaaring magbigay ng timing advantage sa loob ng 15-segundo na future tolerance.
 
@@ -106,7 +106,7 @@ bitcoin-pocx/
 
 **Detalye**: [Kabanata 5: Seguridad sa Timing](5-timing-security.md)
 
-### 5. Dynamic Compression Scaling
+### 5. Dynamic na Compression Scaling
 
 **Pagkakahanay sa Ekonomiya**: Ang mga kinakailangan sa scaling level ay tumataas sa exponential na iskedyul (Taon 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detalye**: Tingnan ang `bitcoin/doc/build-*.md` para sa mga tagubilin sa pag-build ayon sa platform
 
 ### 2. Patakbuhin ang Node
 
@@ -232,15 +232,15 @@ Gamitin ang `pocx_miner` (reference implementation) upang kumonekta sa RPC inter
 
 ---
 
-## Attribution
+## Atribusyon
 
 ### Format ng Plot
 
 Batay sa POC2 format (Burstcoin) na may mga pagpapahusay:
 - Naayos ang security flaw (XOR-transpose compression attack)
-- Scalable proof-of-work
+- Scalable na proof-of-work
 - SIMD-optimized na layout
-- Seed functionality
+- Functionality ng seed
 
 ### Mga Source Project
 

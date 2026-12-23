@@ -3,7 +3,7 @@
 **Versão**: 1.0
 **Base do Bitcoin Core**: v31.3
 **Status**: Mainnet no Ar (desde 3 de maio de 2026)
-**Última Atualização**: 25/12/2025
+**Última Atualização**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Guia do usuário para a carteira Qt do Bitcoin-PoCX: diálogo de atribuição de
 → Leia todos os capítulos sequencialmente
 → Faça referência cruzada aos arquivos de implementação mencionados ao longo do texto
 → Examine a estrutura do diretório `src/pocx/`
-→ Compile releases com [GUIX](../bitcoin/contrib/guix/README.md)
+→ Compile releases com [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Builds de Release
 
-Para binários de release reproduzíveis, use o sistema de build GUIX: Veja [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Para binários de release reproduzíveis, use o sistema de build GUIX: Veja [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

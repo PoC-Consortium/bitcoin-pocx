@@ -21,15 +21,20 @@ Marejeleo kamili ya amri za RPC za Bitcoin-PoCX, ikiwa ni pamoja na RPC za uchim
 
 ## Usanidi
 
-### Mining RPCs
+### RPC za Uchimbaji
 
 `get_mining_info` inapatikana daima inapojengwa na `ENABLE_POCX=ON`; `submit_nonce` inahitaji pia muundo wenye pochi (`ENABLE_WALLET`). Uthibitishaji wa kawaida wa RPC unahitajika. RPC za uchimbaji zinadhibitiwa kiwango na uwezo wa foleni.
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**Utekelezaji**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## RPC za Uchimbaji za PoCX
 
 ### get_mining_info
 
 **Kategoria**: uchimbaji
+
 **Inahitaji Pochi**: Hapana
 
 **Madhumuni**: Inarudisha vigezo vya sasa vya uchimbaji vinavyohitajika na wachimbaji wa nje kuchanganua faili za plot na kuhesabu tarehe za mwisho.
@@ -84,24 +89,24 @@ bitcoin-cli get_mining_info
 **Kategoria**: uchimbaji
 **Inahitaji Pochi**: Ndiyo (kwa funguo za kibinafsi)
 
-**Madhumuni**: Wasilisha suluhisho la uchimbaji la PoCX. Inathiditisha uthibitisho, inaweka foleni kwa kuunda iliyopindwa muda, na inaunda moja kwa moja bloku wakati uliopangwa.
+**Madhumuni**: Wasilisha suluhisho la uchimbaji la PoCX. Inathibitisha uthibitisho, inaweka foleni kwa kuunda iliyopindwa muda, na inaunda moja kwa moja bloku wakati uliopangwa.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (haswa herufi 40 za hex = baiti 20; anwani haikubaliki)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, hiari) - Mgawanyo wa malipo ya dimbwi `[{"address": "...", "amount_sat": n}, ...]`; salio (zawadi isiyogawiwa pamoja na ada zote) linakwenda kwa msaini anayefanya kazi. Ikiachwa = tokeo moja kwa msaini anayefanya kazi
+**Vigezo**:
+1. `block_hash` (string hex, inahitajika) - Hash ya bloku iliyotangulia
+2. `height` (nambari, inahitajika) - Urefu wa bloku
+3. `generation_signature` (string hex, inahitajika) - Sahihi ya uzalishaji (herufi 64)
+4. `base_target` (nambari, inahitajika) - Lengo la msingi la bloku hii
+5. `account_id` (string hex, inahitajika) - Kitambulisho cha akaunti (haswa herufi 40 za hex = byte 20; anwani haikubaliki)
+6. `seed` (string hex, inahitajika) - Mbegu ya plot (herufi 64 za hex = byte 32)
+7. `nonce` (nambari, inahitajika) - Nonce ya uchimbaji
+8. `compression` (nambari, inahitajika) - Kiwango cha ukandamizaji kilichotumika (1-6)
+9. `raw_quality` (nambari, inahitajika) - Ubora usiobadilika kutoka uthibitishaji wa uthibitisho
+10. `coinbase_outputs` (safu, hiari) - Mgawanyo wa malipo ya dimbwi `[{"address": "...", "amount_sat": n}, ...]`; salio (zawadi isiyogawiwa pamoja na ada zote) linakwenda kwa msaini anayefanya kazi. Ikiachwa = tokeo moja kwa msaini anayefanya kazi
 
 **Thamani za Kurudishwa** (mafanikio):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // ubora usiobadilika kutoka uthibitishaji wa uthibitisho
   "poc_time": 45            // muda wa kuunda uliopindwa katika sekunde
 }
 ```
@@ -113,8 +118,10 @@ Hakuna sehemu ya `accepted`. Inapokataliwa, RPC **hairudishi** kitu cha JSON —
    - Kitambulisho cha akaunti: haswa herufi 40 za hex
    - Mbegu: haswa herufi 64 za hex
 2. **Uthibitishaji wa Muktadha**:
+   - Hash ya bloku lazima ilingane na ncha ya sasa
    - Urefu lazima ulingane na ncha ya sasa + 1
    - Sahihi ya uzalishaji lazima ilingane na ya sasa
+   - Lengo la msingi lazima lilingane na la sasa
 3. **Uthibitishaji wa Pochi**:
    - Tambua msaini anayefanya kazi (angalia ugawaji unaofanya kazi)
    - Thibitisha pochi ina ufunguo wa kibinafsi wa msaini anayefanya kazi
@@ -173,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategoria**: uchimbaji
+
 **Inahitaji Pochi**: Hapana
 
 **Madhumuni**: Hoja hali ya ugawaji wa kuunda kwa anwani ya plot. Kusoma pekee, hakuna pochi inayohitajika.
@@ -266,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategoria**: pochi
+
 **Inahitaji Pochi**: Ndiyo (lazima iwe imepakiwa na kufunguliwa)
 
 **Madhumuni**: Unda muamala wa ugawaji wa kuunda kukabidhi haki za kuunda kwa anwani nyingine (k.m., dimbwi la uchimbaji).
@@ -294,12 +303,12 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Muundo wa Muamala**:
 - Ingizo: UTXO kutoka anwani ya plot (inathibitisha umiliki)
-- Tokeo: skripti ya OP_RETURN (byte 46) = opcode ya `OP_RETURN` + urefu wa push wa baiti 1 + mzigo wa data wa baiti 44 (alama ya `POCX` 4 + plot_address 20 + forging_address 20)
+- Tokeo: skripti ya OP_RETURN (byte 46) = opcode ya `OP_RETURN` + urefu wa push wa byte 1 + mzigo wa data wa byte 44 (alama ya `POCX` 4 + plot_address 20 + forging_address 20)
 - Tokeo: Chenji inarudi kwa pochi
 
 **Uanzishaji**:
 - Ugawaji unakuwa ASSIGNING wakati wa uthibitisho
-- Unakuwa ACTIVE baada ya bloku `nForgingAssignmentDelay`
+- Unakuwa ASSIGNED baada ya bloku `nForgingAssignmentDelay`
 - Ucheleweshaji unazuia ugawaji upya wa haraka wakati wa fork za mtandao
 
 **Nambari za Kosa**:
@@ -323,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategoria**: pochi
+
 **Inahitaji Pochi**: Ndiyo (lazima iwe imepakiwa na kufunguliwa)
 
 **Madhumuni**: Batilisha ugawaji uliopo wa kuunda, kurudisha haki za kuunda kwa mmiliki wa plot.
@@ -348,7 +358,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **Muundo wa Muamala**:
 - Ingizo: UTXO kutoka anwani ya plot (inathibitisha umiliki)
-- Tokeo: skripti ya OP_RETURN (byte 26) = opcode ya `OP_RETURN` + urefu wa push wa baiti 1 + mzigo wa data wa baiti 24 (alama ya `XCOP` 4 + plot_address 20)
+- Tokeo: skripti ya OP_RETURN (byte 26) = opcode ya `OP_RETURN` + urefu wa push wa byte 1 + mzigo wa data wa byte 24 (alama ya `XCOP` 4 + plot_address 20)
 - Tokeo: Chenji inarudi kwa pochi
 
 **Athari**:
@@ -410,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (nambari) - Lengo la msingi la ugumu wa PoCX
 - `generation_signature` (string hex) - Sahihi ya uzalishaji
 - `pocx_proof` (kitu):
-  - `account_id` (string hex) - Kitambulisho cha akaunti ya plot (byte 20)
+  - `account_id` (string) - Akaunti ya plot kama anwani ya bech32
   - `seed` (string hex) - Mbegu ya plot (byte 32)
   - `nonce` (nambari) - Nonce ya uchimbaji
   - `compression` (nambari) - Kiwango cha upanuzi kilichotumika
@@ -495,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (nambari) - Kwa uchimbaji wa dimbwi
 
 **Sehemu Zilizoondolewa za PoCX**:
-- `target` - Imeondolewa (mahususi kwa PoW)
+- `target` - Imeondolewa (nafasi yake imechukuliwa na `base_target`)
 - `noncerange` - Imeondolewa (mahususi kwa PoW)
 - `bits` - Imeondolewa (mahususi kwa PoW)
 
@@ -526,10 +536,10 @@ RPC zifuatazo mahususi za PoW **zimezimwa** katika hali ya PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Hali**: Zinapatikana kama amri zilizofichwa (`generatetoaddress`, `generatetodescriptor`, `generateblock` zinafanya kazi katika regtest kwa majaribio; `generate` ni stub inayorudisha `RPC_METHOD_NOT_FOUND` daima, kama katika Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Kumbuka**: Katika hali ya PoCX ya regtest, amri hizi zinatafuta uthibitisho halali wa PoCX papo hapo
+- **Uzalishaji**: Tumia plotter ya nje + mchimbaji + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Utekelezaji**: `src/rpc/mining.cpp`
 
 ---
 
@@ -562,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Changanua faili za plot (utekelezaji wa nje)
@@ -581,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Suluhisho limekubaliwa! Ubora: {result['raw_quality']}, "
-              f"Muda wa kuunda: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Limekataliwa: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Subiri bloku inayofuata
     time.sleep(10)  # Muda wa kuhoji
@@ -599,7 +609,7 @@ while True:
 2. Dimbwi linaendesha pochi na funguo za anwani ya kuunda
 3. Dimbwi linaita `get_mining_info` na kusambaza kwa wachimbaji
 4. Wachimbaji wanawasilisha suluhisho kupitia dimbwi (sio moja kwa moja kwa mtandao)
-5. Dimbwi linathiditisha na kuita `submit_nonce` na funguo za dimbwi
+5. Dimbwi linathibitisha na kuita `submit_nonce` na funguo za dimbwi
 6. Dimbwi linasambaza zawadi kulingana na sera ya dimbwi
 
 **Usimamizi wa Ugawaji**:

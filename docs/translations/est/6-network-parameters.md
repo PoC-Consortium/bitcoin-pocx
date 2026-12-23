@@ -1,4 +1,4 @@
-[<- Eelmine: Ajasünkroniseerimine](5-timing-security.md) | [Sisukord](index.md) | [Järgmine: RPC viide ->](7-rpc-reference.md)
+[← Eelmine: Ajasünkroniseerimine](5-timing-security.md) | [📘 Sisukord](index.md) | [Järgmine: RPC viide →](7-rpc-reference.md)
 
 ---
 
@@ -37,9 +37,9 @@ Täielik viide Bitcoin-PoCX võrgu konfiguratsioonile kõigis võrgutüüpides.
 - Mainnet/Testnet/Signet (120s): `36650387592`
 - Regtest (120s): Kasutab madala mahtuvuse kalibreerimisrežiimi (base_power 2^58)
 
-### Genesisiteade
+### Geneesisteade
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Igal võrgul on oma geneesisteade. Üksikasju vaata failist `src/kernel/chainparams.cpp`.
 
 ---
 
@@ -207,11 +207,11 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ## Coinbase ja plokitasud
 
-### Ploki subsiidiumi graafik
+### Ploki subsiidiumi ajakava
 
 **Algne subsiidium**: `10 BTC` (kõik võrgud)
 
-**Poolnemise graafik**:
+**Poolnemise ajakava**:
 - Iga `1050000` ploki järel (mainnet/testnet)
 - Iga `500` ploki järel (regtest)
 - Jätkub maksimaalselt 64 poolnemiseni
@@ -264,9 +264,9 @@ struct PoCXCompressionBounds {
 
 **Suhe**: `target = min + 1` (alati üks tase miinimumist kõrgemal)
 
-### Skaleerimise kasvu graafik
+### Skaleerimise suurendamise ajakava
 
-Skaleerimistasemed suurenevad **eksponentsiaalsel graafikul** poolnemise intervallide põhjal:
+Skaleerimistasemed suurenevad **eksponentsiaalse ajakava järgi** poolnemise intervallide põhjal:
 
 | Ajaperiood | Ploki kõrgus | Poolnemised | Min | Sihtmärk |
 |------------|--------------|-------------|-----|----------|
@@ -277,7 +277,7 @@ Skaleerimistasemed suurenevad **eksponentsiaalsel graafikul** poolnemise interva
 | Aastad 60-124 | 15750000 kuni 32549999 | 15-30 | X5 | X6 |
 | Aastad 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**Võtmekõrgused** (aastad -> poolnemised -> plokid):
+**Võtmekõrgused** (aastad → poolnemised → plokid):
 - Aasta 4: Poolnemine 1 plokil 1050000
 - Aasta 12: Poolnemine 3 plokil 3150000
 - Aasta 28: Poolnemine 7 plokil 7350000
@@ -293,14 +293,14 @@ Skaleerimistasemed suurenevad **eksponentsiaalsel graafikul** poolnemise interva
 - Iga tase kahekordistab graafiku genereerimise tööd
 
 **Majanduslik joondamine**:
-- Ploki tasud poolnevad -> graafiku genereerimise raskus suureneb
+- Ploki tasud poolnevad → graafiku genereerimise raskus suureneb
 - Säilitab ohutuspiiri: graafiku loomise kulu > otsimise kulu
 - Takistab mahu inflatsiooni riistvara arengust
 
 ### Graafiku valideerimine
 
 **Valideerimisreeglid**:
-- Esitatud tõestustel peab olema skaleerimistase >= miinimum
+- Esitatud tõestustel peab olema skaleerimistase ≥ miinimum
 - Tõestused skaleerimisega > sihtmärk: lükatakse tagasi (`bad-pocx-compression`); aktsepteeritud vahemik on [miinimum, sihtmärk]
 - Tõestused alla miinimumi: lükatakse tagasi (ebapiisav PoW)
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX kaevandamisserver (vajalik väliste kaevandajate jaoks)
-
 # RPC seaded
 server=1
-rpcuser=sinukasutajanimi
-rpcpassword=sinuparool
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -432,7 +430,7 @@ maxconnections=125
 **Chainparams**: `src/kernel/chainparams.cpp`
 **Konsensuse parameetrid**: `src/consensus/params.h`
 **Kompressiooni piirid**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genesise baassihtmärgi arvutamine**: `src/pocx/consensus/params.cpp`
+**Geneesise baassihtmärgi arvutamine**: `src/pocx/consensus/params.cpp`
 **Coinbase makse loogika**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
 **Ülesannete oleku hoiustus**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache laiendused)
 
@@ -448,4 +446,4 @@ Seotud peatükid:
 
 ---
 
-[<- Eelmine: Ajasünkroniseerimine](5-timing-security.md) | [Sisukord](index.md) | [Järgmine: RPC viide ->](7-rpc-reference.md)
+[← Eelmine: Ajasünkroniseerimine](5-timing-security.md) | [📘 Sisukord](index.md) | [Järgmine: RPC viide →](7-rpc-reference.md)

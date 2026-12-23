@@ -34,6 +34,7 @@ Išsami Bitcoin-PoCX RPC komandų informacija, įskaitant kasimo RPC, priskyrimo
 ### get_mining_info
 
 **Kategorija**: kasimas
+
 **Reikalauja piniginės**: Ne
 
 **Paskirtis**: Grąžina dabartinius kasimo parametrus, reikalingus išoriniams kasėjams nuskaityti grafiko failus ir skaičiuoti terminus.
@@ -90,16 +91,16 @@ bitcoin-cli get_mining_info
 
 **Paskirtis**: Pateikti PoCX kasimo sprendimą. Validuoja įrodymą, įdeda į eilę laiko lenktam kalimui ir automatiškai sukuria bloką numatytu laiku.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (tiksliai 40 hex simbolių = 20 baitų; adresas nepriimamas)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parametrai**:
+1. `block_hash` (eilutė hex, privalomas) - Ankstesnio bloko maiša
+2. `height` (skaitinis, privalomas) - Bloko aukštis
+3. `generation_signature` (eilutė hex, privalomas) - Generavimo parašas (64 simboliai)
+4. `base_target` (skaitinis, privalomas) - Šio bloko bazinis tikslas
+5. `account_id` (eilutė hex, privalomas) - Paskyros ID (tiksliai 40 hex simbolių = 20 baitų; adresas nepriimamas)
+6. `seed` (eilutė hex, privalomas) - Grafiko sėkla (64 hex simboliai = 32 baitai)
+7. `nonce` (skaitinis, privalomas) - Kasimo nonce
+8. `compression` (skaitinis, privalomas) - Naudotas suspaudimo lygis (1-6)
+9. `raw_quality` (skaitinis, privalomas) - Neapdorota kokybė iš įrodymo validacijos
 10. `coinbase_outputs` (masyvas, neprivalomas) - Baseino išmokų paskirstymas `[{"address": "...", "amount_sat": n}, ...]`; likutis (nepaskirstytas atlygis ir visi mokesčiai) atitenka efektyviajam pasirašytojui. Nenurodžius - viena išvestis efektyviajam pasirašytojui
 
 **Grąžinamos reikšmės** (sėkmė):
@@ -117,10 +118,10 @@ Nėra `accepted` lauko. Atmetimo atveju RPC **negrąžina** JSON objekto — jis
    - Paskyros ID: tiksliai 40 hex simbolių
    - Sėkla: tiksliai 64 hex simboliai
 2. **Konteksto validacija**:
-   - Block hash must match current tip
+   - Bloko maiša turi atitikti dabartinę viršūnę
    - Aukštis turi atitikti dabartinę viršūnę + 1
    - Generavimo parašas turi atitikti dabartinį
-   - Base target must match current
+   - Bazinis tikslas turi atitikti dabartinį
 3. **Piniginės verifikacija**:
    - Nustatyti efektyvųjį pasirašytoją (patikrinti aktyvius priskyrimus)
    - Patikrinti, kad piniginė turi privatų raktą efektyviajam pasirašytojui
@@ -179,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategorija**: kasimas
+
 **Reikalauja piniginės**: Ne
 
 **Paskirtis**: Užklausti kalimo priskyrimo būseną grafiko adresui. Tik skaitymas, piniginė nereikalinga.
@@ -272,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategorija**: piniginė
+
 **Reikalauja piniginės**: Taip (turi būti įkelta ir atrakinta)
 
 **Paskirtis**: Sukurti kalimo priskyrimo transakciją deleguoti kalimo teises kitam adresui (pvz., kasimo baseinui).
@@ -305,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktyvacija**:
 - Priskyrimas tampa ASSIGNING patvirtinimo metu
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Tampa ASSIGNED po `nForgingAssignmentDelay` blokų
 - Atidėjimas apsaugo nuo greito perpriskyrimo grandinės šakų metu
 
 **Klaidų kodai**:
@@ -329,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategorija**: piniginė
+
 **Reikalauja piniginės**: Taip (turi būti įkelta ir atrakinta)
 
 **Paskirtis**: Atšaukti esamą kalimo priskyrimą, grąžinant kalimo teises grafiko savininkui.
@@ -391,7 +395,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ### getdifficulty
 
 **PoCX modifikacijos**:
-- **Skaičiavimas**: `referencinis_bazinis_tikslas / dabartinis_bazinis_tikslas`
+- **Skaičiavimas**: `reference_base_target / current_base_target`
 - **Referencija**: 1 TiB tinklo talpa (base_target = 36650387592)
 - **Interpretacija**: Įvertinta tinklo saugyklos talpa TiB
   - Pavyzdys: `1.0` = ~1 TiB
@@ -416,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (skaitinis) - PoCX sudėtingumo bazinis tikslas
 - `generation_signature` (eilutė hex) - Generavimo parašas
 - `pocx_proof` (objektas):
-  - `account_id` (eilutė hex) - Grafiko paskyros ID (20 baitų)
+  - `account_id` (eilutė) - Grafiko paskyra kaip bech32 adresas
   - `seed` (eilutė hex) - Grafiko sėkla (32 baitai)
   - `nonce` (skaitinis) - Kasimo nonce
   - `compression` (skaitinis) - Naudojamas mastelio lygis
@@ -430,7 +434,7 @@ bitcoin-cli getdifficulty
 
 **Pavyzdys**:
 ```bash
-bitcoin-cli getblockheader <blokomaiša>
+bitcoin-cli getblockheader <blockhash>
 ```
 
 **Įgyvendinimas**: `src/rpc/blockchain.cpp`
@@ -443,8 +447,8 @@ bitcoin-cli getblockheader <blokomaiša>
 
 **Pavyzdys**:
 ```bash
-bitcoin-cli getblock <blokomaiša>
-bitcoin-cli getblock <blokomaiša> 2  # išsamus su tx detalėmis
+bitcoin-cli getblock <blockhash>
+bitcoin-cli getblock <blockhash> 2  # išsamus su tx detalėmis
 ```
 
 **Įgyvendinimas**: `src/rpc/blockchain.cpp`
@@ -501,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (skaitinis) - Baseino kasimui
 
 **PoCX pašalinti laukai**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Pašalinta (pakeista į `base_target`)
 - `noncerange` - Pašalinta (PoW specifinis)
 - `bits` - Pašalinta (PoW specifinis)
 
@@ -532,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Būsena**: Prieinamos kaip paslėptos komandos (`generatetoaddress`, `generatetodescriptor`, `generateblock` veikia regtest tinkle testavimui; `generate` yra tik stub, visada grąžinantis `RPC_METHOD_NOT_FOUND`, kaip ir Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Pastaba**: Regtest PoCX režime šios komandos galiojančių PoCX įrodymų ieško vykdymo metu
+- **Gamybinė aplinka**: Naudokite išorinį grafikų kūrėją + kasėją + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Įgyvendinimas**: `src/rpc/mining.cpp`
 
 ---
 
@@ -548,7 +552,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 import requests
 import time
 
-RPC_URL = "http://vartotojas:slaptažodis@localhost:8332"
+RPC_URL = "http://user:pass@localhost:8332"
 
 def rpc_call(method, params=[]):
     payload = {
@@ -568,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Nuskaityti grafiko failus (išorinis įgyvendinimas)
@@ -587,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Sprendimas priimtas! Kokybė: {result['raw_quality']}, "
-              f"Kalimo laikas: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Atmesta: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Laukti kito bloko
     time.sleep(10)  # Apklausos intervalas
@@ -683,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Nėra privataus rakto efektyviajam pasirašytojui"
+  "message": "No private key available for effective signer"
 }
 ```
 **Sprendimas**: Importuoti raktą grafikui arba kalimo adresui

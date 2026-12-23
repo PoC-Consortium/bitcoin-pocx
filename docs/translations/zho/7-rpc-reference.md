@@ -21,16 +21,20 @@ Bitcoin-PoCX RPC 命令的完整参考，包括挖矿 RPC、委派管理和修�
 
 ## 配置
 
-### Mining RPCs
+### 挖矿 RPC
 
 只要以 `ENABLE_POCX=ON` 编译，`get_mining_info` 始终可用；`submit_nonce` 还需要启用钱包的构建（`ENABLE_WALLET`）。需要标准 RPC 身份验证。挖矿 RPC 受队列容量的速率限制。
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**实现**：`src/pocx/rpc/mining.cpp`
+
+---
+
+## PoCX 挖矿 RPC
 
 ### get_mining_info
 
 **类别**：挖矿
-**需要挖矿服务器**：否
+
 **需要钱包**：否
 
 **目的**：返回外部矿工扫描绘图文件和计算截止时间所需的当前挖矿参数。
@@ -83,7 +87,6 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **类别**：挖矿
-**需要挖矿服务器**：是
 **需要钱包**：是（用于私钥）
 
 **目的**：提交 PoCX 挖矿解决方案。验证证明，排队进行时间弯曲锻造，并在预定时间自动创建区块。
@@ -115,8 +118,10 @@ bitcoin-cli get_mining_info
    - 账户 ID：正好 40 个十六进制字符
    - 种子：正好 64 个十六进制字符
 2. **上下文验证**：
-   - 高度必须匹配当前 tip + 1
-   - 生成签名必须匹配当前
+   - 区块哈希必须匹配当前链顶端
+   - 高度必须匹配当前链顶端 + 1
+   - 生成签名必须匹配当前值
+   - 基础目标值必须匹配当前值
 3. **钱包验证**：
    - 确定有效签名者（检查活跃委派）
    - 验证钱包拥有有效签名者的私钥
@@ -175,14 +180,14 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **类别**：挖矿
-**需要挖矿服务器**：否
+
 **需要钱包**：否
 
 **目的**：查询绘图地址的锻造委派状态。只读，无需钱包。
 
 **参数**：
 1. `plot_address`（字符串，必需）- 绘图地址（bech32 P2WPKH 格式）
-2. `height`（数值，可选）- 要查询的区块高度（默认：当前 tip）
+2. `height`（数值，可选）- 要查询的区块高度（默认：当前链顶端）
 
 **返回值**（无委派）：
 ```json
@@ -269,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **类别**：钱包
-**需要挖矿服务器**：否
+
 **需要钱包**：是（必须已加载并解锁）
 
 **目的**：创建锻造委派交易，将锻造权委派给另一个地址（例如矿池）。
@@ -303,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **激活**：
 - 委派在确认时变为 ASSIGNING
-- 在 `nForgingAssignmentDelay` 个区块后变为 ACTIVE
+- 在 `nForgingAssignmentDelay` 个区块后变为 ASSIGNED
 - 延迟防止链分叉期间的快速重新分配
 
 **错误码**：
@@ -327,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **类别**：钱包
-**需要挖矿服务器**：否
+
 **需要钱包**：是（必须已加载并解锁）
 
 **目的**：撤销现有锻造委派，将锻造权返回给绘图所有者。
@@ -415,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target`（数值）- PoCX 难度基础目标值
 - `generation_signature`（字符串十六进制）- 生成签名
 - `pocx_proof`（对象）：
-  - `account_id`（字符串十六进制）- 绘图账户 ID（20 字节）
+  - `account_id`（字符串）- 以 bech32 地址表示的绘图账户
   - `seed`（字符串十六进制）- 绘图种子（32 字节）
   - `nonce`（数值）- 挖矿 nonce
   - `compression`（数值）- 使用的扩展级别
@@ -500,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target`（数值）- 用于矿池挖矿
 
 **PoCX 移除的字段**：
-- `target` - 已移除（PoW 特定）
+- `target` - 已移除（由 `base_target` 取代）
 - `noncerange` - 已移除（PoW 特定）
 - `bits` - 已移除（PoW 特定）
 
@@ -534,7 +539,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 - **注意**：在 regtest PoCX 模式下，这些命令会即时扫描有效的 PoCX 证明
 - **生产环境**：使用外部绘图工具 + 矿工 + `submit_nonce`
 
-**实现**：`src/rpc/mining.cpp`（定义 ENABLE_POCX 时 RPC 返回错误）
+**实现**：`src/rpc/mining.cpp`
 
 ---
 
@@ -567,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. 扫描绘图文件（外部实现）
@@ -586,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"解决方案已接受！质量：{result['raw_quality']}，"
-              f"锻造时间：{result['poc_time']}秒")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"被拒绝：{e}")
+        print(f"Rejected: {e}")
 
     # 4. 等待下一个区块
     time.sleep(10)  # 轮询间隔
@@ -682,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "有效签名者没有可用的私钥"
+  "message": "No private key available for effective signer"
 }
 ```
 **解决方案**：导入绘图或锻造地址的密钥

@@ -1,4 +1,4 @@
-[Inhoudsopgave](index.md) | [Volgende: Plotformaat](2-plot-format.md)
+[📘 Inhoudsopgave](index.md) | [Volgende: Plotformaat →](2-plot-format.md)
 
 ---
 
@@ -6,7 +6,7 @@
 
 ## Wat is Bitcoin-PoCX?
 
-Bitcoin-PoCX is een Bitcoin Core-integratie die **Proof of Capacity neXt generation (PoCX)**-consensusondersteuning toevoegt. Het behoudt de bestaande architectuur van Bitcoin Core terwijl het een energie-efficiente Proof of Capacity-miningalternatief mogelijk maakt als volledige vervanging voor Proof of Work.
+Bitcoin-PoCX is een Bitcoin Core-integratie die **Proof of Capacity neXt generation (PoCX)**-consensusondersteuning toevoegt. Het behoudt de bestaande architectuur van Bitcoin Core terwijl het een energie-efficiënte Proof of Capacity-miningalternatief mogelijk maakt als volledige vervanging voor Proof of Work.
 
 **Belangrijk onderscheid**: Dit is een **nieuwe keten** zonder achterwaartse compatibiliteit met Bitcoin PoW. PoCX-blokken zijn ontworpen om incompatibel te zijn met PoW-nodes.
 
@@ -25,7 +25,7 @@ Bitcoin-PoCX is een Bitcoin Core-integratie die **Proof of Capacity neXt generat
 
 Proof of Capacity (PoC) is een consensusmechanisme waarbij miningkracht evenredig is met **schijfruimte** in plaats van rekenkracht. Miners genereren vooraf grote plotbestanden met cryptografische hashes en gebruiken deze plots vervolgens om geldige blokoplossingen te vinden.
 
-**Energie-efficientie**: Plotbestanden worden eenmalig gegenereerd en onbeperkt hergebruikt. Mining verbruikt minimale CPU-kracht - voornamelijk schijf-I/O.
+**Energie-efficiëntie**: Plotbestanden worden eenmalig gegenereerd en onbeperkt hergebruikt. Mining verbruikt minimale CPU-kracht - voornamelijk schijf-I/O.
 
 **PoCX-verbeteringen**:
 - Gerepareerde XOR-transpose compressie-aanval (50% tijd-geheugen-afweging in POC2)
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Upstream-compatibiliteit**: Regelmatige synchronisatie met Bitcoin Core-updates onderhouden door geïsoleerde integratiepunten.
 
-**Native C++-implementatie**: Scalaire cryptografische algoritmen (Shabal256, scoop-berekening, compressie) rechtstreeks geïntegreerd in Bitcoin Core voor consensusvalidatie.
+**Native C++-implementatie**: SIMD-geoptimaliseerde cryptografische algoritmen (Shabal256 met AVX2/SSE2, scoop-berekening, compressie) rechtstreeks geïntegreerd in Bitcoin Core voor consensusvalidatie.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Blokstructuur**: PoCX-specifieke velden vervangen PoW-nonce en difficulty bits
   - Generatiehandtekening (deterministische mining-entropie)
   - Base target (inverse van difficulty)
-  - PoCX-bewijs (account-ID, seed, nonce)
+  - PoCX-bewijs (account-ID, seed, nonce, compressie, kwaliteit)
   - Blokhandtekening (bewijst ploteigenaarschap)
 
 - **Validatie**: 5-fasen validatiepijplijn van headercontrole tot blokverbinding
@@ -75,11 +75,11 @@ bitcoin-pocx/
 
 ### 2. Time Bending-algoritme
 
-**Probleem**: Traditionele PoC-bloktijden volgen een exponentiele verdeling, wat leidt tot lange blokken wanneer geen miner een goede oplossing vindt.
+**Probleem**: Traditionele PoC-bloktijden volgen een exponentiële verdeling, wat leidt tot lange blokken wanneer geen miner een goede oplossing vindt.
 
-**Oplossing**: Distributietransformatie van exponentieel naar Weibull (vormparameter k=3) met kubuswortel: `Y = schaal × (X^(1/3))`.
+**Oplossing**: Distributietransformatie van exponentieel naar Weibull (vormparameter k=3) met kubuswortel: `Y = scale × (X^(1/3))`, waarbij `X = raw_quality / base_target`.
 
-**Effect**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Effect**: Extreem snelle blokken worden vertraagd en extreem trage blokken worden verkort, waardoor de variantie afneemt terwijl de gemiddelde bloktijd van 120 seconden behouden blijft.
 
 **Details**: [Hoofdstuk 3: Consensus en mining](3-consensus-and-mining.md)
 
@@ -155,8 +155,8 @@ bitcoin-pocx/
 | **Energieverbruik** | Hoog (continu hashen) | Laag (alleen schijf-I/O) |
 | **Miningproces** | Vind nonce met hash < target | Vind nonce met deadline < verstreken tijd |
 | **Moeilijkheid** | `bits`-veld, aangepast elke 2016 blokken | `base_target`-veld, aangepast elk blok |
-| **Bloktijd** | ~10 minuten (exponentiele verdeling) | 120 seconden (time-bended, verminderde variantie) |
-| **Subsidie** | 50 BTC -> 25 -> 12,5 -> ... | 10 BTC -> 5 -> 2,5 -> ... |
+| **Bloktijd** | ~10 minuten (exponentiële verdeling) | 120 seconden (time-bended, verminderde variantie) |
+| **Subsidie** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Hardware** | ASIC's (gespecialiseerd) | HDD's (standaardhardware) |
 | **Miningidentiteit** | Anoniem | Ploteigenaar of gedelegeerde |
 
@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Zelfde als Bitcoin Core**:
 - **CPU**: Moderne x86_64-processor
 - **Geheugen**: 4-8 GB RAM
-- **Opslag**: Nieuwe keten, nog klein (kan ~5x sneller groeien dan Bitcoin door 2-minuten blokken en toewijzingsdatabase)
+- **Opslag**: Nieuwe keten, nog klein (kan ~5× sneller groeien dan Bitcoin door 2-minuten blokken en toewijzingsdatabase)
 - **Netwerk**: Stabiele internetverbinding
 - **Klok**: NTP-synchronisatie aanbevolen voor optimale werking
 
@@ -180,7 +180,7 @@ bitcoin-pocx/
 **Aanvullende vereisten voor mining**:
 - **Plotbestanden**: Vooraf gegenereerd met `pocx_plotter` (referentie-implementatie)
 - **Minersoftware**: `pocx_miner` (referentie-implementatie) maakt verbinding via RPC
-- **Wallet**: `bitcoind` of `bitcoin-qt` met privesleutels voor miningadres. Pool-mining vereist geen lokale wallet.
+- **Wallet**: `bitcoind` of `bitcoin-qt` met privésleutels voor miningadres. Pool-mining vereist geen lokale wallet.
 
 ---
 
@@ -193,12 +193,12 @@ bitcoin-pocx/
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Build (-DBUILD_GUI=ON is nodig voor bitcoin-qt)
+# Bouw (-DBUILD_GUI=ON is nodig voor bitcoin-qt)
 cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Details**: Zie `bitcoin/doc/build-*.md` voor platformspecifieke bouwinstructies
 
 ### 2. Voer node uit
 
@@ -323,4 +323,4 @@ Gebaseerd op POC2-formaat (Burstcoin) met verbeteringen:
 
 ---
 
-[Inhoudsopgave](index.md) | [Volgende: Plotformaat](2-plot-format.md)
+[📘 Inhoudsopgave](index.md) | [Volgende: Plotformaat →](2-plot-format.md)

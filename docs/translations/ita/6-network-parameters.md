@@ -1,4 +1,4 @@
-[← Precedente: Sincronizzazione temporale](5-timing-security.md) | [Indice](index.md) | [Successivo: Riferimento RPC →](7-rpc-reference.md)
+[← Precedente: Sincronizzazione temporale](5-timing-security.md) | [📘 Indice](index.md) | [Successivo: Riferimento RPC →](7-rpc-reference.md)
 
 ---
 
@@ -39,7 +39,7 @@ Riferimento completo per la configurazione della rete Bitcoin-PoCX su tutti i ti
 
 ### Messaggio genesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Ogni rete ha il proprio messaggio genesis. Vedere `src/kernel/chainparams.cpp` per i dettagli.
 
 ---
 
@@ -218,10 +218,10 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Progressione dell'halving**:
 ```
-Halving 0: 10,00000000 BTC  (blocchi 0 - 1049999)
-Halving 1:  5,00000000 BTC  (blocchi 1050000 - 2099999)
-Halving 2:  2,50000000 BTC  (blocchi 2100000 - 3149999)
-Halving 3:  1,25000000 BTC  (blocchi 3150000 - 4199999)
+Halving 0: 10.00000000 BTC  (blocchi 0 - 1049999)
+Halving 1:  5.00000000 BTC  (blocchi 1050000 - 2099999)
+Halving 2:  2.50000000 BTC  (blocchi 2100000 - 3149999)
+Halving 3:  1.25000000 BTC  (blocchi 3150000 - 4199999)
 ...
 ```
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# Server di mining PoCX (richiesto per miner esterni)
-
 # Impostazioni RPC
 server=1
-rpcuser=tuonomeutente
-rpcpassword=tuapassword
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -448,4 +446,4 @@ Capitoli correlati:
 
 ---
 
-[← Precedente: Sincronizzazione temporale](5-timing-security.md) | [Indice](index.md) | [Successivo: Riferimento RPC →](7-rpc-reference.md)
+[← Precedente: Sincronizzazione temporale](5-timing-security.md) | [📘 Indice](index.md) | [Successivo: Riferimento RPC →](7-rpc-reference.md)

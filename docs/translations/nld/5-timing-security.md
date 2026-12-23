@@ -1,4 +1,4 @@
-[Vorige: Forging-toewijzingen](4-forging-assignments.md) | [Inhoudsopgave](index.md) | [Volgende: Netwerkparameters](6-network-parameters.md)
+[← Vorige: Forging-toewijzingen](4-forging-assignments.md) | [📘 Inhoudsopgave](index.md) | [Volgende: Netwerkparameters →](6-network-parameters.md)
 
 ---
 
@@ -64,25 +64,25 @@ if (poc_time > elapsed_time) {
 
 | Klokverschuiving | Kan synchroniseren? | Kan minen? | Validatiestatus | Competitief effect |
 |------------------|---------------------|------------|-----------------|-------------------|
-| -30s traag | NEE - Toekomstcontrole faalt | N.v.t. | **DODE NODE** | Kan niet deelnemen |
-| -14s traag | Ja | Ja | Laat forgen, slaagt voor validatie | Verliest races |
-| 0s perfect | Ja | Ja | Optimaal | Optimaal |
-| +14s snel | Ja | Ja | Vroeg forgen, slaagt voor validatie | Wint races |
-| +16s snel | Ja | NEE - Toekomstcontrole faalt | Kan blokken niet propageren | Kan synchroniseren, kan niet minen |
+| -30s traag | ❌ NEE - Toekomstcontrole faalt | N.v.t. | **DODE NODE** 💀 | Kan niet deelnemen |
+| -14s traag | ✅ Ja | ✅ Ja | Laat forgen, slaagt voor validatie | Verliest races |
+| 0s perfect | ✅ Ja | ✅ Ja | Optimaal | Optimaal |
+| +14s snel | ✅ Ja | ✅ Ja | Vroeg forgen, slaagt voor validatie | Wint races ⚠️ |
+| +16s snel | ✅ Ja | ❌ Toekomstcontrole faalt | Kan blokken niet propageren | Kan synchroniseren, kan niet minen |
 
-**Belangrijk inzicht**: Het 15-seconden venster is symmetrisch voor deelname (+-14,9s), maar snelle klokken bieden oneerlijk competitief voordeel binnen tolerantie.
+**Belangrijk inzicht**: Het 15-seconden venster is symmetrisch voor deelname (±14.9s), maar snelle klokken bieden oneerlijk competitief voordeel binnen tolerantie.
 
 ### Time Bending-integratie
 
-Time Bending-algoritme (gedetailleerd in [Hoofdstuk 3](3-consensus-and-mining.md#time-bending-berekening)) transformeert ruwe deadlines met kubuswortel:
+Time Bending-algoritme (gedetailleerd in [Hoofdstuk 3](3-consensus-and-mining.md#stap-7-time-bending-berekening)) transformeert ruwe deadlines met kubuswortel:
 
 ```
-time_bended_deadline = schaal x (deadline_seconden)^(1/3)
+time_bended_deadline = scale × (deadline_seconds)^(1/3)
 ```
 
 **Interactie met klokverschuiving**:
 - Betere oplossingen forgen eerder (kubuswortel versterkt kwaliteitsverschillen)
-- Klokverschuiving beinvloedt forgetijd relatief aan netwerk
+- Klokverschuiving beïnvloedt forgetijd relatief aan netwerk
 - Defensief forgen zorgt voor kwaliteitsgebaseerde competitie ondanks timingvariantie
 
 ---
@@ -94,19 +94,21 @@ time_bended_deadline = schaal x (deadline_seconden)^(1/3)
 Bitcoin-PoCX monitort tijdsverschuiving tussen lokale node en netwerkpeers.
 
 **Waarschuwingsbericht** (wanneer verschuiving 10 seconden overschrijdt):
-> "De datum en tijd van uw computer lijken meer dan 10 seconden uit synchronisatie met het netwerk te zijn, dit kan leiden tot PoCX-consensusfout. Controleer uw systeemklok."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Vertaling: "De datum en tijd van uw computer lijken meer dan 10 seconden uit synchronisatie met het netwerk te zijn; dit kan leiden tot een PoCX-consensusfout. Controleer uw systeemklok.")
 
 **Implementatie**: `src/node/timeoffsets.cpp`
 
 ### Ontwerprationale
 
 **Waarom 10 seconden?**
-- Biedt 5-seconden veiligheidsbuffer voor 15-seconden tolerantiegrens
+- Biedt 5-seconden veiligheidsbuffer vóór de 15-seconden tolerantiegrens
 - Strikter dan Bitcoin Core's standaard (10 minuten)
 - Passend voor PoC-timingvereisten
 
 **Preventieve aanpak**:
-- Vroegtijdige waarschuwing voor kritieke fout
+- Vroegtijdige waarschuwing vóór kritieke fout
 - Stelt operators in staat problemen proactief op te lossen
 - Vermindert netwerkfragmentatie door tijdgerelateerde fouten
 
@@ -120,7 +122,7 @@ Defensief forgen is een standaard minergedrag in Bitcoin-PoCX dat timinggebaseer
 
 ### Het probleem
 
-PoCX-consensus staat blokken toe met tijdstempels tot 15 seconden in de toekomst. Deze tolerantie is noodzakelijk voor wereldwijde netwerksynchronisatie. Het creert echter een mogelijkheid voor klokmanipulatie:
+PoCX-consensus staat blokken toe met tijdstempels tot 15 seconden in de toekomst. Deze tolerantie is noodzakelijk voor wereldwijde netwerksynchronisatie. Het creëert echter een mogelijkheid voor klokmanipulatie:
 
 **Zonder defensief forgen:**
 - Miner A: Correcte tijd, kwaliteit 800 (beter), wacht juiste deadline
@@ -152,28 +154,28 @@ Wanneer een andere miner een blok publiceert op dezelfde hoogte als u mint:
 
 ```
 Tijd 150s: Miner B (klok +10s) forgt met kwaliteit 1000
-           -> Bloktijdstempel toont 160s (10s in toekomst)
+           → Bloktijdstempel toont 160s (10s in toekomst)
 
 Tijd 150s: Uw node ontvangt blok van Miner B
-           -> Detecteert: zelfde hoogte, kwaliteit 1000
-           -> U hebt: kwaliteit 800 (beter!)
-           -> Actie: Weiger blok van Miner B lokaal, forge onmiddellijk
-           -> Bloktijdstempel wordt met de resterende deadline vooruitgezet zodat
+           → Detecteert: zelfde hoogte, kwaliteit 1000
+           → U hebt: kwaliteit 800 (beter!)
+           → Actie: Weiger blok van Miner B lokaal, forge onmiddellijk
+           → Bloktijdstempel wordt met de resterende deadline vooruitgezet zodat
              de deadlinecontrole slaagt (moet binnen de 15s tolerantie blijven)
 
 Tijd 152s: Andere nodes valideren beide blokken
-           -> Beide geldig (binnen 15s tolerantie)
-           -> Kwaliteit 800 wint (lager = beter)
-           -> Uw blok wordt ketentip
+           → Beide geldig (binnen 15s tolerantie)
+           → Kwaliteit 800 wint (lager = beter)
+           → Uw blok wordt ketentip
 ```
 
 #### Scenario: Echte reorg
 
 ```
 Uw mininghoogte 100, concurrent publiceert blok 99
--> Geen competitie op dezelfde hoogte
--> Defensief forgen triggert NIET
--> Normale reorg-afhandeling gaat door
+→ Geen competitie op dezelfde hoogte
+→ Defensief forgen triggert NIET
+→ Normale reorg-afhandeling gaat door
 ```
 
 ### Voordelen
@@ -187,7 +189,7 @@ Uw mininghoogte 100, concurrent publiceert blok 99
 - Behoudt PoCX-consensusintegriteit
 
 **Netwerkbeveiliging**
-- Bestand tegen timinggebaseerde spelstrategieen
+- Bestand tegen timinggebaseerde spelstrategieën
 - Geen consensuswijzigingen vereist - puur minergedrag
 
 **Volledig automatisch**
@@ -225,7 +227,7 @@ Uw mininghoogte 100, concurrent publiceert blok 99
 - Optionele monitoring via debug-logs
 
 **Status**: Actief in alle Bitcoin-PoCX-releases
-**Eerst geintroduceerd**: 10-10-2025
+**Voor het eerst geïntroduceerd**: 2025-10-10
 
 ---
 
@@ -242,7 +244,7 @@ Een miner met een klok **+14s vooruit** kan:
 5. **Wint races** tegen eerlijke miners
 
 **Impact zonder defensief forgen**:
-Het voordeel is beperkt tot 14,9 seconden (niet genoeg om significant PoC-werk over te slaan), maar biedt consistent voordeel in blokraces.
+Het voordeel is beperkt tot 14.9 seconden (niet genoeg om significant PoC-werk over te slaan), maar biedt consistent voordeel in blokraces.
 
 **Mitigatie (defensief forgen)**:
 - Eerlijke miners detecteren competitie op dezelfde hoogte
@@ -256,11 +258,11 @@ Het voordeel is beperkt tot 14,9 seconden (niet genoeg om significant PoC-werk o
 **Foutmodus**:
 Een node **>15s achter** is catastrofaal:
 - Kan binnenkomende blokken niet valideren (toekomstcontrole faalt)
-- Wordt geisoleerd van netwerk
+- Wordt geïsoleerd van netwerk
 - Kan niet minen of synchroniseren
 
 **Mitigatie**:
-- Sterke waarschuwing bij 10s verschuiving geeft 5-seconden buffer voor kritieke fout
+- Sterke waarschuwing bij 10s verschuiving geeft 5-seconden buffer vóór kritieke fout
 - Operators kunnen klokproblemen proactief oplossen
 - Duidelijke foutmeldingen begeleiden probleemoplossing
 
@@ -310,17 +312,17 @@ Een node **>15s achter** is catastrofaal:
 
 ### Probleemoplossing
 
-**Waarschuwing: "10 seconden uit synchronisatie"**
+**Waarschuwing: "10 seconds out of sync"**
 - Actie: Controleer en repareer systeemkloksynchronisatie
-- Impact: 5-seconden buffer voor kritieke fout
+- Impact: 5-seconden buffer vóór kritieke fout
 - Tools: NTP, chrony, systemd-timesyncd
 
 **Fout: "time-too-new" op binnenkomende blokken**
 - Oorzaak: Uw klok is >15 seconden traag
-- Impact: Kan blokken niet valideren, node geisoleerd
+- Impact: Kan blokken niet valideren, node geïsoleerd
 - Oplossing: Synchroniseer systeemklok onmiddellijk
 
-**Fout: Kan geforede blokken niet propageren**
+**Fout: Kan geforgede blokken niet propageren**
 - Oorzaak: Uw klok is >15 seconden snel
 - Impact: Blokken afgewezen door netwerk
 - Oplossing: Synchroniseer systeemklok onmiddellijk
@@ -345,7 +347,7 @@ Een node **>15s achter** is catastrofaal:
 **Redenering**:
 - Biedt 5-seconden veiligheidsbuffer
 - Passender voor PoC dan Bitcoin's standaard van 10 minuten
-- Staat proactieve reparaties toe voor kritieke fout
+- Staat proactieve reparaties toe vóór kritieke fout
 
 ### Waarom defensief forgen?
 
@@ -381,15 +383,15 @@ Een node **>15s achter** is catastrofaal:
 - Defensief forgen: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Gerelateerde documentatie**:
-- Time Bending-algoritme: [Hoofdstuk 3: Consensus en mining](3-consensus-and-mining.md#time-bending-berekening)
+- Time Bending-algoritme: [Hoofdstuk 3: Consensus en mining](3-consensus-and-mining.md#stap-7-time-bending-berekening)
 - Blokvalidatie: [Hoofdstuk 3: Blokvalidatie](3-consensus-and-mining.md#blokvalidatie)
 
 ---
 
-**Gegenereerd**: 10-10-2025
+**Gegenereerd**: 2025-10-10
 **Status**: Volledige implementatie
 **Dekking**: Tijdsynchronisatievereisten, klokverschuivingsafhandeling, defensief forgen
 
 ---
 
-[Vorige: Forging-toewijzingen](4-forging-assignments.md) | [Inhoudsopgave](index.md) | [Volgende: Netwerkparameters](6-network-parameters.md)
+[← Vorige: Forging-toewijzingen](4-forging-assignments.md) | [📘 Inhoudsopgave](index.md) | [Volgende: Netwerkparameters →](6-network-parameters.md)

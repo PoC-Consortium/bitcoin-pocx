@@ -28,12 +28,17 @@ Bitcoin-PoCX Qt 钱包和锻造委派管理的完整指南。
 Bitcoin-PoCX Qt 钱包（`bitcoin-qt`）提供：
 - 标准 Bitcoin Core 钱包功能（发送、接收、交易管理）
 - **锻造委派管理器**：用于创建/撤销绘图委派的图形界面
-- **挖矿服务器模式**：`` 标志启用挖矿相关功能
+- **挖矿功能**：以 `ENABLE_POCX=ON` 编译时，挖矿 RPC 和锻造委派始终可用
 - **交易历史**：委派和撤销交易显示
 
 ### 启动钱包
 
-**仅节点**With RPC** (for external miners):
+**仅节点**（不挖矿）：
+```bash
+./build/bin/bitcoin-qt
+```
+
+**启用 RPC**（供外部矿工使用）：
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -46,7 +51,6 @@ Bitcoin-PoCX Qt 钱包（`bitcoin-qt`）提供：
 ### 挖矿要求
 
 **挖矿操作需要**：
-- `` 标志
 - 带 P2WPKH 地址和私钥的钱包
 - 外部绘图工具（`pocx_plotter`）用于绘图生成
 - 外部矿工（`pocx_miner`）用于挖矿
@@ -70,7 +74,7 @@ Bitcoin-PoCX 使用 **BTCX** 货币单位（不是 BTC）：
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**图形界面设置**：设置 → 选项… → 显示 → 金额显示单位（macOS：偏好设置）
+**图形界面设置**：Settings → Options… → Display → Unit to show amounts in（设置 → 选项… → 显示 → 金额显示单位；macOS：Preferences）
 
 ---
 
@@ -78,8 +82,7 @@ Bitcoin-PoCX 使用 **BTCX** 货币单位（不是 BTC）：
 
 ### 访问对话框
 
-**菜单**：`钱包 → 锻造委派`
-**工具栏**：挖矿图标（仅在使用 `` 标志时可见）
+**工具栏选项卡**：主工具栏中的挖矿图标（以 `ENABLE_POCX=ON` 编译时可见）
 **窗口大小**：600×450 像素
 
 ### 对话框模式
@@ -100,10 +103,10 @@ Bitcoin-PoCX 使用 **BTCX** 货币单位（不是 BTC）：
 - 绘图地址有已确认的 UTXO
 
 **步骤**：
-1. 选择"创建委派"模式
+1. 选择 "Create Assignment"（创建委派）模式
 2. 从下拉框选择绘图地址或手动输入
 3. 输入锻造地址（矿池或委派对象）
-4. 点击"发送委派"（输入有效时按钮启用）
+4. 点击 "Send Assignment"（发送委派）（输入有效时按钮启用）
 5. 交易立即广播
 6. 委派在 `nForgingAssignmentDelay` 个区块后激活：
    - 主网/测试网：30 个区块（约 1 小时）
@@ -126,9 +129,9 @@ Bitcoin-PoCX 使用 **BTCX** 货币单位（不是 BTC）：
 - 绘图地址有已确认的 UTXO
 
 **步骤**：
-1. 选择"撤销委派"模式
+1. 选择 "Revoke Assignment"（撤销委派）模式
 2. 选择绘图地址
-3. 点击"发送撤销"
+3. 点击 "Send Revocation"（发送撤销）
 4. 交易立即广播
 5. 撤销在 `nForgingRevocationDelay` 个区块后生效：
    - 主网/测试网：720 个区块（约 24 小时）
@@ -151,50 +154,50 @@ Bitcoin-PoCX 使用 **BTCX** 货币单位（不是 BTC）：
 **要求**：已加载的钱包（只读，无需私钥或解锁）。没有钱包时请使用 `bitcoin-cli get_assignment`。
 
 **步骤**：
-1. 选择"检查委派状态"模式
+1. 选择 "Check Assignment Status"（检查委派状态）模式
 2. 输入绘图地址
-3. 点击"检查状态"
+3. 点击 "Check Status"（检查状态）
 4. 状态框显示当前状态和详情
 
 **状态指示器**（颜色编码）：
 
 **灰色 - UNASSIGNED（未委派）**
 ```
-UNASSIGNED - 不存在委派
+UNASSIGNED - No assignment exists
 ```
 
 **橙色 - ASSIGNING（委派中）**
 ```
-ASSIGNING - 委派等待激活
-锻造地址：pocx1qforger...
-创建高度：12000
-激活高度：12030（剩余 5 个区块）
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **绿色 - ASSIGNED（已委派）**
 ```
-ASSIGNED - 活跃委派
-锻造地址：pocx1qforger...
-创建高度：12000
-激活高度：12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **红橙色 - REVOKING（撤销中）**
 ```
-REVOKING - 撤销待处理
-锻造地址：pocx1qforger...（仍然激活）
-委派创建：12000，激活：12030
-撤销高度：12300
-撤销将生效于：13020（剩余 50 个区块）
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **红色 - REVOKED（已撤销）**
 ```
-REVOKED - 委派已撤销
-之前委派给：pocx1qforger...
-委派创建：12000，激活：12030
-撤销高度：12300
-撤销生效：13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -203,7 +206,7 @@ REVOKED - 委派已撤销
 
 ### 委派交易显示
 
-**类型**："委派"
+**类型**："Assignment"（委派）
 **图标**：挖矿图标（与挖出的区块相同）
 
 **地址列**：绘图地址（正在委派锻造权的地址）
@@ -214,13 +217,13 @@ REVOKED - 委派已撤销
 - 交易 ID
 - 委派绘图地址
 - 委派锻造地址（从 OP_RETURN 解析）
-- 委派激活高度（确认前显示"待确认"）
+- 委派激活高度（确认前显示 "Pending confirmation"，即待确认）
 - 交易费用
 - 时间戳
 
 ### 撤销交易显示
 
-**类型**："撤销"
+**类型**："Revocation"（撤销）
 **图标**：挖矿图标
 
 **地址列**：绘图地址
@@ -237,23 +240,23 @@ REVOKED - 委派已撤销
 ### 交易筛选
 
 **可用筛选器**：
-- "全部"（默认，包括委派/撤销）
+- "All"（全部；默认，包括委派/撤销）
 - 日期范围
 - 最低金额
 - 按地址搜索
 - 按交易 ID 搜索
 - 按标签搜索（如果地址已标记）
 
-**注意**：委派/撤销交易目前显示在"全部"筛选器下。专用类型筛选器尚未实现。
+**注意**：委派/撤销交易目前显示在 "All" 筛选器下。专用类型筛选器尚未实现。
 
 ### 交易排序
 
-**排序顺序**（按类型）：
-- 生成（类型 0）
-- 接收（类型 1-3）
-- 委派（类型 4）
-- 撤销（类型 5）
-- 发送（类型 6+）
+**排序顺序**（按界面排序键）：
+- 发送（SendToAddress、SendToOther）
+- 接收（RecvWithAddress、RecvFromOther）
+- 委派（PoCXAssignment）
+- 撤销（PoCXRevocation）
+- 其他 / 生成
 
 ---
 
@@ -278,8 +281,8 @@ REVOKED - 委派已撤销
 **绘图地址组合框**：
 - 自动填充钱包的接收地址
 - 筛选掉非 P2WPKH 地址
-- 显示格式："标签 (地址)"（如果有标签），否则只显示地址
-- 第一项："-- 输入自定义地址 --" 用于手动输入
+- 显示格式：如果有标签则为 "Label (address)"（标签 (地址)），否则只显示地址
+- 第一项："-- Enter custom address --"（输入自定义地址），用于手动输入
 
 **手动输入**：
 - 输入时验证格式
@@ -289,12 +292,12 @@ REVOKED - 委派已撤销
 ### 验证错误消息
 
 **对话框错误**：
-- "绘图地址必须是 P2WPKH（bech32）"
-- Invalid forging address silently disables the Send button
-- "地址格式无效"
-- "绘图地址没有可用的币。无法证明所有权。"
-- "无法使用仅观察钱包创建交易"
-- "钱包不可用"
+- "Plot address must be segwit v0 (bech32)"（绘图地址必须是 segwit v0（bech32））
+- 锻造地址无效时不显示提示，只是禁用发送按钮
+- "Invalid address format"（地址格式无效）
+- "No coins available at the plot address. Cannot prove ownership."（绘图地址没有可用的币，无法证明所有权。）
+- "Cannot create transactions with watch-only wallet"（无法使用仅观察钱包创建交易）
+- "Wallet not available"（钱包不可用）
 - "Error: Please enter the wallet passphrase with walletpassphrase first."（来自 RPC）
 
 ---
@@ -327,7 +330,7 @@ server=1
    pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **启动节点**（带挖矿服务器）：
+2. **启动节点**（启用 RPC）：
    ```bash
    bitcoin-qt -server
    ```
@@ -357,7 +360,7 @@ server=1
    - 选择绘图地址
    - 输入矿池的锻造地址
    - 点击"发送委派"
-   - 等待激活延迟（测试网 30 个区块）
+   - 等待激活延迟（主网/测试网 30 个区块）
 
 3. **配置矿工**：
    - 指向**矿池**端点（不是本地节点）
@@ -391,22 +394,22 @@ server=1
 
 ### 常见问题
 
-#### "钱包没有绘图地址的私钥"
+#### "Cannot create transactions with watch-only wallet"
 
-**原因**：钱包不拥有该地址
+**原因**：钱包导入了地址但没有私钥
 **解决方案**：
 - 通过 `importdescriptors` RPC 导入私钥（例如 `wpkh(<WIF>)` 描述符）
 - 或使用钱包拥有的其他绘图地址
 
-#### "此绘图已存在委派"
+#### "Cannot create assignment: plot is in ... state"
 
-**原因**：绘图已委派给另一个地址
+**原因**：绘图不处于 UNASSIGNED 或 REVOKED 状态
 **解决方案**：
 1. 撤销现有委派
-2. 等待撤销延迟（测试网 720 个区块）
+2. 等待撤销延迟（主网/测试网 720 个区块，regtest 8 个区块）
 3. 创建新委派
 
-#### "绘图地址必须是 P2WPKH（bech32）" / "锻造地址必须是 P2WPKH（bech32）"
+#### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
 **原因**：地址不是 P2WPKH bech32
 **解决方案**：
@@ -420,30 +423,20 @@ server=1
 - 增加费率参数
 - 等待内存池清空
 
-#### "ASSIGNING - 委派等待激活"
+#### "ASSIGNING - Assignment pending activation"
 
 **原因**：激活延迟尚未结束
 **解决方案**：
 - 检查状态：距离激活还剩多少区块
 - 等待延迟期完成
 
-#### "绘图地址没有可用的币"
+#### "No coins available at the plot address"
 
 **原因**：绘图地址没有已确认的 UTXO
 **解决方案**：
 1. 向绘图地址发送资金
 2. 等待 1 个确认
 3. 重试创建委派
-
-#### "无法使用仅观察钱包创建交易"
-
-**原因**：钱包导入了地址但没有私钥
-**解决方案**：导入完整私钥，而不只是地址
-
-#### "锻造委派标签不可见"
-
-**原因**：节点启动时没有 `` 标志
-**解决方案**：使用 `bitcoin-qt -server` 重启
 
 ### 调试步骤
 
@@ -516,12 +509,12 @@ server=1
 
 ### 委派延迟
 
-**激活延迟**（测试网 30 个区块）：
+**激活延迟**（主网/测试网 30 个区块）：
 - 防止链分叉期间的快速重新分配
 - 允许网络达成共识
 - 无法绕过
 
-**撤销延迟**（测试网 720 个区块）：
+**撤销延迟**（主网/测试网 720 个区块）：
 - 为矿池提供稳定性
 - 防止委派"恶意"攻击
 - 锻造地址在延迟期内保持激活

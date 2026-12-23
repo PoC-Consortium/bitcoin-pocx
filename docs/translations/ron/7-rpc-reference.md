@@ -34,7 +34,7 @@ Referință completă pentru comenzile RPC Bitcoin-PoCX, incluzând RPC-urile de
 ### get_mining_info
 
 **Categorie**: mining
-**Necesită server de minerit**: Nu
+
 **Necesită portofel**: Nu
 
 **Scop**: Returnează parametrii de minerit actuali necesari pentru ca minerii externi să scaneze fișierele plot și să calculeze deadline-urile.
@@ -91,16 +91,16 @@ bitcoin-cli get_mining_info
 
 **Scop**: Trimite o soluție de minerit PoCX. Validează dovada, pune în coadă pentru forjare time-bended și creează automat blocul la momentul programat.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (exact 40 caractere hex = 20 octeți; o adresă nu este acceptată)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parametri**:
+1. `block_hash` (string hex, obligatoriu) - Hash-ul blocului anterior
+2. `height` (numeric, obligatoriu) - Înălțimea blocului
+3. `generation_signature` (string hex, obligatoriu) - Semnătura de generare (64 caractere)
+4. `base_target` (numeric, obligatoriu) - Ținta de bază pentru acest bloc
+5. `account_id` (string hex, obligatoriu) - ID-ul contului (exact 40 caractere hex = 20 octeți; o adresă nu este acceptată)
+6. `seed` (string hex, obligatoriu) - Seed-ul plot-ului (64 caractere hex = 32 octeți)
+7. `nonce` (numeric, obligatoriu) - Nonce-ul de minerit
+8. `compression` (numeric, obligatoriu) - Nivelul de compresie folosit (1-6)
+9. `raw_quality` (numeric, obligatoriu) - Calitatea brută din validarea dovezii
 10. `coinbase_outputs` (array, opțional) - Împărțirea plăților pentru pool `[{"address": "...", "amount_sat": n}, ...]`; restul (recompensa nealocată plus toate taxele) merge către semnatarul efectiv. Omis = o singură ieșire către semnatarul efectiv
 
 **Valori returnate** (succes):
@@ -118,8 +118,10 @@ Nu există câmpul `accepted`. La respingere, RPC-ul **nu** returnează un obiec
    - Account ID: exact 40 caractere hex
    - Seed: exact 64 caractere hex
 2. **Validare context**:
+   - Hash-ul blocului trebuie să corespundă cu vârful curent
    - Înălțimea trebuie să corespundă cu vârful curent + 1
    - Semnătura de generare trebuie să corespundă cu cea curentă
+   - Ținta de bază trebuie să corespundă cu cea curentă
 3. **Verificare portofel**:
    - Determină semnatarul efectiv (verifică atribuirile active)
    - Verifică că portofelul are cheia privată pentru semnatarul efectiv
@@ -178,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Categorie**: mining
-**Necesită server de minerit**: Nu
+
 **Necesită portofel**: Nu
 
 **Scop**: Interogă starea atribuirii de forjare pentru o adresă de plot. Doar citire, fără portofel necesar.
@@ -272,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Categorie**: wallet
-**Necesită server de minerit**: Nu
+
 **Necesită portofel**: Da (trebuie să fie încărcat și deblocat)
 
 **Scop**: Creează tranzacție de atribuire a forjării pentru a delega drepturile de forjare către o altă adresă (ex. pool de minerit).
@@ -306,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Activare**:
 - Atribuirea devine ASSIGNING la confirmare
-- Devine ACTIVE după `nForgingAssignmentDelay` blocuri
+- Devine ASSIGNED după `nForgingAssignmentDelay` blocuri
 - Întârzierea previne reatribuirea rapidă în timpul fork-urilor de lanț
 
 **Coduri de eroare**:
@@ -330,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Categorie**: wallet
-**Necesită server de minerit**: Nu
+
 **Necesită portofel**: Da (trebuie să fie încărcat și deblocat)
 
 **Scop**: Revocă atribuirea de forjare existentă, returnând drepturile de forjare proprietarului plot-ului.
@@ -418,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numeric) - Ținta de bază a dificultății PoCX
 - `generation_signature` (string hex) - Semnătura de generare
 - `pocx_proof` (obiect):
-  - `account_id` (string hex) - ID-ul contului plot (20 octeți)
+  - `account_id` (string) - Contul plot-ului ca adresă bech32
   - `seed` (string hex) - Seed-ul plot-ului (32 octeți)
   - `nonce` (numeric) - Nonce-ul de minerit
   - `compression` (numeric) - Nivelul de scalare folosit
@@ -503,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numeric) - Pentru minerit în pool
 
 **Câmpuri eliminate PoCX**:
-- `target` - Eliminat (specific PoW)
+- `target` - Eliminat (înlocuit de `base_target`)
 - `noncerange` - Eliminat (specific PoW)
 - `bits` - Eliminat (specific PoW)
 
@@ -534,10 +536,10 @@ Următoarele RPC-uri specifice PoW sunt **dezactivate** în modul PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Stare**: Disponibile sub formă de comenzi ascunse (`generatetoaddress`, `generatetodescriptor`, `generateblock` funcționale în regtest pentru testare; `generate` este un stub care returnează întotdeauna `RPC_METHOD_NOT_FOUND`, ca în Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Notă**: În modul regtest PoCX, aceste comenzi caută din mers dovezi PoCX valide
+- **Producție**: Folosiți plotter + miner externe + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementare**: `src/rpc/mining.cpp`
 
 ---
 
@@ -570,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Scanează fișierele plot (implementare externă)
@@ -589,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Soluție acceptată! Calitate: {result['raw_quality']}, "
-              f"Timp forjare: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Respins: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Așteaptă următorul bloc
     time.sleep(10)  # Interval de interogare
@@ -685,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Nicio cheie privată disponibilă pentru semnatarul efectiv"
+  "message": "No private key available for effective signer"
 }
 ```
 **Soluție**: Importați cheia pentru adresa plot sau forjare

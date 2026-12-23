@@ -11,7 +11,7 @@ Ang consensus ng PoCX ay nangangailangan ng tumpak na sinkronisasyon ng oras sa 
 **Mga Pangunahing Mekanismo**:
 - 15-segundong future tolerance para sa mga block timestamp
 - 10-segundong sistema ng babala sa clock drift
-- Defensive forging (anti-clock manipulation)
+- Defensive forging (laban sa clock manipulation)
 - Integrasyon ng Time Bending algorithm
 
 ---
@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Clock Offset | Makakapag-sync? | Makakapag-mine? | Katayuan ng Validation | Kompetitibong Epekto |
 |--------------|-----------|-----------|-------------------|-------------------|
-| -30s mabagal | ❌ HINDI - Nabigo ang future check | N/A | **PATAY NA NODE** | Hindi makalahok |
+| -30s mabagal | ❌ HINDI - Nabigo ang future check | N/A | **PATAY NA NODE** 💀 | Hindi makalahok |
 | -14s mabagal | ✅ Oo | ✅ Oo | Huli ang forging, pumasa ang validation | Talo sa mga karera |
 | 0s perpekto | ✅ Oo | ✅ Oo | Optimal | Optimal |
-| +14s mabilis | ✅ Oo | ✅ Oo | Maaga ang forging, pumasa ang validation | Panalo sa mga karera |
+| +14s mabilis | ✅ Oo | ✅ Oo | Maaga ang forging, pumasa ang validation | Panalo sa mga karera ⚠️ |
 | +16s mabilis | ✅ Oo | ❌ Nabigo ang future check | Hindi makakapag-propagate ng mga block | Makakapag-sync, hindi makakapag-mine |
 
 **Pangunahing Insight**: Ang 15-segundong window ay simetriko para sa pakikilahok (±14.9s), ngunit ang mabilis na mga orasan ay nagbibigay ng hindi patas na kompetitibong kalamangan sa loob ng toleransya.
 
 ### Integrasyon ng Time Bending
 
-Binabago ng Time Bending algorithm (na detalyado sa [Kabanata 3](3-consensus-and-mining.md#time-bending-calculation)) ang mga raw deadline gamit ang cube root:
+Binabago ng Time Bending algorithm (na detalyado sa [Kabanata 3](3-consensus-and-mining.md#hakbang-7-kalkulasyon-ng-time-bending)) ang mga raw deadline gamit ang cube root:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Sinusubaybayan ng Bitcoin-PoCX ang time offset sa pagitan ng lokal na node at mga network peer.
 
 **Mensahe ng Babala** (kapag ang drift ay lumampas ng 10 segundo):
-> "Ang petsa at oras ng iyong computer ay mukhang higit sa 10 segundo ang layo sa sync sa network, maaari itong humantong sa pagkabigo ng PoCX consensus. Mangyaring suriin ang orasan ng iyong sistema."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Salin: "Ang petsa at oras ng iyong computer ay mukhang higit sa 10 segundo nang hindi naka-sync sa network, maaari itong humantong sa pagkabigo ng PoCX consensus. Mangyaring suriin ang orasan ng iyong sistema.")
 
 **Implementasyon**: `src/node/timeoffsets.cpp`
 
@@ -105,7 +107,7 @@ Sinusubaybayan ng Bitcoin-PoCX ang time offset sa pagitan ng lokal na node at mg
 - Mas mahigpit kaysa sa default ng Bitcoin Core (10 minuto)
 - Angkop para sa mga kinakailangan sa timing ng PoC
 
-**Preventive Approach**:
+**Preventive na Pamamaraan**:
 - Maagang babala bago ang kritikal na pagkabigo
 - Pinapayagan ang mga operator na ayusin ang mga isyu nang proactive
 - Binabawasan ang network fragmentation mula sa mga time-related na pagkabigo
@@ -135,7 +137,7 @@ Pinapayagan ng consensus ng PoCX ang mga block na may mga timestamp hanggang 15 
 
 Sinusubaybayan ng Bitcoin-PoCX ang time offset sa pagitan ng iyong node at mga network peer. Kung ang iyong orasan ay lumihis ng higit sa 10 segundo mula sa network consensus, makakatanggap ka ng babala na nag-aalerto sa iyo na ayusin ang mga isyu sa orasan bago sila magdulot ng mga problema.
 
-#### Layer 2: Defensive Forging (Reactive)
+#### Layer 2: Defensive Forging (Reaktibo)
 
 Kapag may ibang miner na nag-publish ng block sa parehong taas na minumina mo:
 
@@ -209,13 +211,13 @@ Ang iyong mining height 100, nag-publish ang kalaban ng block 99
 
 ### Mga Teknikal na Detalye
 
-**Epekto sa Performance:** Minimal
+**Epekto sa Performance:** Halos wala
 - Na-trigger lamang sa kompetisyon sa parehong taas
 - Gumagamit ng in-memory data (walang disk I/O)
 - Ang validation ay nagkukumpleto sa loob ng mga millisecond
 
 **Paggamit ng Mapagkukunan:** Minimal
-- ~20 linya ng core logic
+- Compact na implementasyon sa `scheduler.cpp` at `defensive_forge.cpp`
 - Ginagamit ulit ang kasalukuyang validation infrastructure
 - Dalawang maikling mutex acquisition
 
@@ -233,7 +235,7 @@ Ang iyong mining height 100, nag-publish ang kalaban ng block 99
 
 ### Fast Clock Attack (Na-mitigate ng Defensive Forging)
 
-**Attack Vector**:
+**Vector ng Pag-atake**:
 Ang isang miner na may orasang **+14s nang maaga** ay maaaring:
 1. Makatanggap ng mga block nang normal (mukhang luma sa kanila)
 2. Mag-forge ng mga block kaagad kapag lumipas ang deadline
@@ -244,7 +246,7 @@ Ang isang miner na may orasang **+14s nang maaga** ay maaaring:
 **Epekto Nang Walang Defensive Forging**:
 Ang kalamangan ay limitado sa 14.9 segundo (hindi sapat upang laktawan ang makabuluhang PoC work), ngunit nagbibigay ng consistent na edge sa mga block race.
 
-**Mitigation (Defensive Forging)**:
+**Mitigasyon (Defensive Forging)**:
 - Nakita ng mga matapat na miner ang kompetisyon sa parehong taas
 - Inihambing ang mga quality value
 - Agad na nag-forge kung mas mabuti ang kalidad
@@ -253,13 +255,13 @@ Ang kalamangan ay limitado sa 14.9 segundo (hindi sapat upang laktawan ang makab
 
 ### Slow Clock Failure (Kritikal)
 
-**Failure Mode**:
+**Paraan ng Pagkabigo**:
 Ang isang node na **>15s huli** ay katastropiko:
 - Hindi ma-validate ang mga incoming block (nabigo ang future check)
 - Nagiging isolated mula sa network
 - Hindi makakapag-mine o makakapag-sync
 
-**Mitigation**:
+**Mitigasyon**:
 - Ang malakas na babala sa 10s drift ay nagbibigay ng 5-segundong buffer bago ang kritikal na pagkabigo
 - Maaaring ayusin ng mga operator ang mga isyu sa orasan nang proactive
 - Ang malinaw na mga error message ay gumagabay sa troubleshooting
@@ -308,9 +310,9 @@ Ang isang node na **>15s huli** ay katastropiko:
 - Network mining: Pinoprotektahan laban sa mga pagtatangka ng clock manipulation
 - Transparent na operasyon: Karamihan ng mga miner ay hindi napapansin ito
 
-### Troubleshooting
+### Pag-troubleshoot
 
-**Babala: "10 segundo ang layo sa sync"**
+**Babala: "10 seconds out of sync"**
 - Aksyon: Suriin at ayusin ang sinkronisasyon ng system clock
 - Epekto: 5-segundong buffer bago ang kritikal na pagkabigo
 - Mga Tool: NTP, chrony, systemd-timesyncd
@@ -374,15 +376,15 @@ Ang isang node na **>15s huli** ay katastropiko:
 ## Mga Sanggunian ng Implementasyon
 
 **Mga Core File**:
-- Time validation: `src/validation.cpp:ContextualCheckBlockHeader()`
-- Future tolerance constant: `src/chain.h`
-- Warning threshold: `src/node/timeoffsets.h`
-- Time offset monitoring: `src/node/timeoffsets.cpp`
+- Validation ng oras: `src/validation.cpp:ContextualCheckBlockHeader()`
+- Constant ng future tolerance: `src/chain.h`
+- Threshold ng babala: `src/node/timeoffsets.h`
+- Pagsubaybay sa time offset: `src/node/timeoffsets.cpp`
 - Defensive forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Mga Kaugnay na Dokumentasyon**:
-- Time Bending algorithm: [Kabanata 3: Consensus at Mining](3-consensus-and-mining.md#time-bending-calculation)
-- Block validation: [Kabanata 3: Block Validation](3-consensus-and-mining.md#block-validation)
+- Time Bending algorithm: [Kabanata 3: Consensus at Mining](3-consensus-and-mining.md#hakbang-7-kalkulasyon-ng-time-bending)
+- Block validation: [Kabanata 3: Validation ng Block](3-consensus-and-mining.md#validation-ng-block)
 
 ---
 

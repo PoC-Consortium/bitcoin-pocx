@@ -1,4 +1,4 @@
-[← Poprzedni: Wprowadzenie](1-introduction.md) | [Spis treści](index.md) | [Dalej: Konsensus i wydobycie →](3-consensus-and-mining.md)
+[← Poprzedni: Wprowadzenie](1-introduction.md) | [📘 Spis treści](index.md) | [Dalej: Konsensus i wydobycie →](3-consensus-and-mining.md)
 
 ---
 
@@ -80,7 +80,7 @@ Wszystkie metadane plotu są zakodowane w nazwie pliku przy użyciu tego dokład
    - Przykład: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 znaki hex)
-   - 32-bajtowa wartość seed jako małe litery hex
+   - 32-bajtowa wartość seed jako wielkie litery hex
    - **Nowość w PoCX**: Losowy 32-bajtowy seed w nazwie pliku zastępuje kolejne numerowanie nonce'ów — zapobiegając nakładaniu się plotów
    - Przykład: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Wszystkie metadane plotu są zakodowane w nazwie pliku przy użyciu tego dokład
 
 ### Przykładowe nazwy plików
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -218,7 +218,7 @@ Słowo2: [N0][N1][N2][N3]...[N15]
 - **X1**: Bazowy XOR-transpose — pierwszy zahartowany format (1× praca)
 - **X2**: 2× praca X1 (XOR z 2 warpów)
 - **X3**: 4× praca X1 (XOR z 4 warpów)
-- **...**
+- **…**
 - **Xn**: 2^(n-1) × praca X1 osadzona
 
 ### Korzyści
@@ -254,4 +254,4 @@ Format PoCX reprezentuje aktualny stan sztuki w formatach plot Proof of Capacity
 
 ---
 
-[← Poprzedni: Wprowadzenie](1-introduction.md) | [Spis treści](index.md) | [Dalej: Konsensus i wydobycie →](3-consensus-and-mining.md)
+[← Poprzedni: Wprowadzenie](1-introduction.md) | [📘 Spis treści](index.md) | [Dalej: Konsensus i wydobycie →](3-consensus-and-mining.md)

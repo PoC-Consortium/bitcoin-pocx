@@ -49,7 +49,7 @@ PoCX 区块通过额外的共识字段扩展了 Bitcoin 的区块结构：
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // 绘图种子（32 字节）
     std::array<uint8_t, 20> account_id;       // 绘图地址（20 字节 hash160）
-    uint32_t compression;                     // 扩展级别（1-255）
+    uint32_t compression;                     // 扩展级别（1-6）
     uint64_t nonce;                           // 挖矿 nonce（64 位）
     uint64_t quality;                         // 声称的质量（PoC 哈希输出）
 };
@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - 最低扩展级别增加 1
 - 目标扩展级别增加 1
 - 保持绘图创建和查找成本之间的安全边际
-- 最高扩展级别：255
+- 最高扩展级别：7（目标 = 最低 + 1，最低级别上限为 6）
 
 **实现：** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // 返回：height, generation_signature, base_target, block_hash
 ```
 
-**锁定：** `cs_main` 在内部处理，RPC 线程不持有锁
+**锁定：** 在上下文获取和钱包验证期间短暂获取 `cs_main`
 
 #### 步骤 3：上下文验证
 ```cpp
@@ -240,7 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **委派支持：** 绘图所有者可以将锻造权分配给另一个地址。钱包必须拥有有效签名者的密钥，不一定是绘图所有者。只要有一个钱包持有可用密钥即可；已锁定的钱包会单独报告，以便运营者将其解锁。
 
-#### 步骤 5：证明验证
+#### 步骤 5：压缩验证
+```cpp
+auto bounds = GetPoCXCompressionBounds(height, halving_interval);
+if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
+    reject;
+```
+
+#### 步骤 6：证明验证
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -248,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 字节
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 字节
     compression,
-    &result             // Output: quality
+    &result             // 输出：质量
 );
 ```
 
 **算法：**
 1. 从十六进制解码生成签名
-2. 使用 SIMD 优化算法计算压缩范围内的最佳质量
+2. 计算指定压缩级别下的质量
 3. 计算原始截止时间 = quality / base_target（无阈值检查）
 4. 返回原始质量值
 
 **实现：** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### 步骤 6：时间弯曲计算
+#### 步骤 7：时间弯曲计算
 ```cpp
 // 原始难度调整后的截止时间（秒）
 uint64_t deadline_seconds = quality / base_target;
@@ -286,7 +293,7 @@ Y = scale * (X^(1/3))
 
 **实现：** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### 步骤 7：锻造提交
+#### 步骤 8：锻造提交
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -294,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // 唯一的过期指示器
     coinbase_outputs  // 可选的矿池支付拆分（空 = 单个输出）
 );
 ```
@@ -486,13 +493,13 @@ bool CheckBlockHeader(
 **PoCX 验证（定义了 ENABLE_POCX、设置了 fCheckPOW 且高度 > 0 时）：**
 
 1. **签名验证**：通过 `VerifyPoCXBlockCompactSignature()` 验证区块签名（错误：`"bad-pocx-sig"`）
-2. **Compression Range Check**: Verify `compression` within bounds from `GetPoCXCompressionBounds()` (error: `"bad-pocx-compression"`)
-3. **Proof of Capacity**: Full PoC proof validation via `ValidateProofOfCapacity()` (error: `"bad-pocx-proof"`)
-4. **Quality Match**: Submitted quality must match computed quality (error: `"bad-pocx-quality-mismatch"`)
+2. **压缩范围检查**：验证 `compression` 在 `GetPoCXCompressionBounds()` 给出的边界内（错误：`"bad-pocx-compression"`）
+3. **容量证明**：通过 `ValidateProofOfCapacity()` 进行完整的 PoC 证明验证（错误：`"bad-pocx-proof"`）
+4. **质量匹配**：提交的质量必须与计算出的质量一致（错误：`"bad-pocx-quality-mismatch"`）
 
 设置了 `skip_pocx_proof` 时会跳过步骤 3 和 4，即区块头的证明已经验证过（区块头同步期间的批量验证，`src/pocx/consensus/batch_validation.cpp`）。在 regtest 上，会接受确定性的合成证明来代替它们（`fPoCXAllowSyntheticRegtestProof`，`src/pocx/regtest/proof.cpp`）。
 
-**Implementation:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
+**实现：** `src/validation.cpp:CheckBlockHeader()`、`src/pocx/consensus/signature.cpp`、`src/pocx/consensus/proof.cpp`
 
 ### 阶段 2：区块验证（CheckBlock）
 
@@ -503,7 +510,7 @@ bool CheckBlockHeader(
 - 区块大小限制
 - 标准 Bitcoin 共识规则
 
-**实现：** `src/consensus/validation.cpp:CheckBlock()`
+**实现：** `src/validation.cpp:CheckBlock()`
 
 ### 阶段 3：上下文头部验证（ContextualCheckBlockHeader）
 
@@ -511,50 +518,50 @@ bool CheckBlockHeader(
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // 步骤 1：验证区块高度
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // 步骤 2：验证生成签名
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // 步骤 3：验证基础目标值
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // 步骤 4：时间戳不得过于超前（MAX_FUTURE_BLOCK_TIME = 15 秒）
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // 步骤 5：时间戳不得倒退
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // 步骤 6：验证截止时间时序（时间弯曲截止时间 <= 已过时间）
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // 步骤 7：防御性锻造（不是有效性规则，不惩罚对等节点）
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**验证步骤：**
+1. **高度：** 必须等于前一区块高度 + 1
+2. **生成签名：** 必须与根据前一区块计算出的值一致
+3. **基础目标值：** 必须与根据前一区块预先计算的值一致
 4. **未来时间限制：** 时间戳最多比本地时钟超前 15 秒
 5. **时间单调性：** 时间戳不得早于前一个区块的时间戳
 6. **截止时间时序：** 时间弯曲截止时间必须 ≤ 已过时间
@@ -629,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 接收区块
     ↓
-CheckBlockHeader（基本签名）
+CheckBlockHeader（签名、压缩、PoC 证明、质量匹配）
     ↓
 CheckBlock（交易、merkle）
     ↓
-ContextualCheckBlockHeader（生成签名、基础目标值、PoC 证明、截止时间）
+ContextualCheckBlockHeader（高度、生成签名、基础目标值、截止时间）
     ↓
 ConnectBlock（带委派的扩展签名、状态转换）
     ↓
@@ -718,10 +725,10 @@ Transaction {
 3. 每个区块中每个绘图最多一个撤销，且不得与该绘图的委派位于同一区块
 
 **效果：**
-- State transitions to REVOKING
-- After `nForgingRevocationDelay` blocks (720 mainnet, 8 regtest), transitions to REVOKED
-- Plot owner can forge again after revocation becomes effective
-- Can create new assignment afterward
+- 状态转换为 REVOKING
+- 经过 `nForgingRevocationDelay` 个区块（主网 720 个，regtest 8 个）后，转换为 REVOKED
+- 撤销生效后，绘图所有者可以再次锻造
+- 之后可以创建新的委派
 
 ### 挖矿期间的委派验证
 
@@ -813,7 +820,7 @@ if (current_tip_hash != stored_tip_hash) {
    - 锻造提交前完成所有验证
 
 2. **锻造器：** 基于队列的架构
-   - 单个工作线程（无线程加入）
+   - 单个工作线程（关闭时 join）
    - 每次访问获取新鲜上下文
    - `cs_main` 仅在短暂的链顶端查询时获取，持有 `cs_wallet` 时绝不获取
 
@@ -867,10 +874,10 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **区块签名哈希：**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// 使用 HashWriter（双重 SHA256）和 Bitcoin 序列化（带长度前缀的字符串）
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
-hash = hasher.GetHash();  // double-SHA256
+hash = hasher.GetHash();  // 双重 SHA256
 ```
 
 **紧凑签名格式：**
@@ -902,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **核心实现：**
 - RPC 接口：`src/pocx/rpc/mining.cpp`
 - 锻造队列：`src/pocx/mining/scheduler.cpp`
-- 共识验证：`src/pocx/consensus/proof.cpp`
-- 证明验证：`src/pocx/consensus/signature.cpp`
+- 证明验证：`src/pocx/consensus/proof.cpp`
+- 签名验证：`src/pocx/consensus/signature.cpp`
 - 时间弯曲：`src/pocx/algorithms/time_bending.cpp`
 - 区块验证：`src/validation.cpp`（CheckBlockHeader、ConnectBlock）
 - 委派逻辑：`src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -963,14 +970,14 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ```
 avg_base_target = moving_average(recent base targets)
 
-// Hybrid correction: wall-clock time adjusted by bended deadlines
+// 混合校正：按弯曲后的截止时间调整的实际经过时间
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
-new_base_target = min(new_base_target, genesis_base_target)   // never easier than genesis
+new_base_target = min(new_base_target, genesis_base_target)   // 绝不比创世区块更容易
 new_base_target = max(new_base_target, 1)
 ```
 

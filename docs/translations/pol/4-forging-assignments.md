@@ -1,4 +1,4 @@
-[← Poprzedni: Konsensus i wydobycie](3-consensus-and-mining.md) | [Spis treści](index.md) | [Dalej: Synchronizacja czasu →](5-timing-security.md)
+[← Poprzedni: Konsensus i wydobycie](3-consensus-and-mining.md) | [📘 Spis treści](index.md) | [Dalej: Synchronizacja czasu →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Ten dokument opisuje **zaimplementowany** system przydziału kucia PoCX wykorzystujący architekturę opartą wyłącznie na OP_RETURN. System umożliwia właścicielom plotów delegowanie praw kucia na oddzielne adresy poprzez transakcje on-chain, z pełnym bezpieczeństwem wobec reorganizacji i atomowymi operacjami bazodanowymi.
 
-**Status:** W pełni zaimplementowany i działający
+**Status:** ✅ W pełni zaimplementowany i działający
 
 ## Podstawowa filozofia projektowa
 
@@ -32,7 +32,7 @@ Wejścia:
 
 Wyjścia:
   [0]: OP_RETURN (znacznik POCX + adres plotu + adres kucia)
-       Format: OP_RETURN <0x2c> "POCX" <adres_plotu_20> <adres_kucia_20>
+       Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Rozmiar: 46 bajtów łącznie (1 bajt OP_RETURN + 1 bajt długość + 44 bajty dane)
        Wartość: 0 BTC (niewydawalne, niedodawane do zbioru UTXO)
 
@@ -51,7 +51,7 @@ Wejścia:
 
 Wyjścia:
   [0]: OP_RETURN (znacznik XCOP + adres plotu)
-       Format: OP_RETURN <0x18> "XCOP" <adres_plotu_20>
+       Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Rozmiar: 26 bajtów łącznie (1 bajt OP_RETURN + 1 bajt długość + 24 bajty dane)
        Wartość: 0 BTC (niewydawalne, niedodawane do zbioru UTXO)
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ Prefiks 'C': COutPoint → Coin
 │
 └─ Stan przydziałów (dodatki PoCX)
-   └─ Prefiks 'A': (adres_plotu, wysokość_przydziału, txid_przydziału) → ForgingAssignment
+   └─ Prefiks 'A': (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Pełna historia: wszystkie przydziały na plot w czasie
 ```
 
@@ -138,7 +138,7 @@ enum class ForgingState : uint8_t {
 
 ```cpp
 // Klucz historii: przechowuje pełny rekord przydziału
-// Format klucza: (prefiks, adresPlotu, wysokość_przydziału, txid_przydziału)
+// Format klucza: (prefix, plotAddress, assignment_height, assignment_txid)
 struct AssignmentHistoryKey {
     uint8_t prefix;                       // DB_ASSIGNMENT_HISTORY = 'A'
     std::array<uint8_t, 20> plotAddress;  // Adres plotu (20 bajtów)
@@ -679,11 +679,11 @@ Proces tworzenia transakcji przez portfel:
 
 ```
 src/
-├── coins.h                        # Struktura ForgingAssignment, metody CCoinsViewCache [710 linii]
-├── coins.cpp                      # Zarządzanie cache, zapisy wsadowe [603 linie]
+├── coins.h                        # Struktura ForgingAssignment, metody CCoinsViewCache
+├── coins.cpp                      # Zarządzanie cache, zapisy wsadowe
 │
-├── txdb.h                         # Metody CCoinsViewDB dla przydziałów [90 linii]
-├── txdb.cpp                       # Odczyt/zapis bazy danych [349 linii]
+├── txdb.h                         # Metody CCoinsViewDB dla przydziałów
+├── txdb.cpp                       # Odczyt/zapis bazy danych
 │
 ├── undo.h                         # Struktura ForgingUndo dla reorgów
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Format OP_RETURN, parsowanie, weryfikacja
-    │   ├── opcodes.cpp            # [259 linii] Definicje znaczników, operacje OP_RETURN, sprawdzenie własności
+    │   ├── opcodes.cpp            # Definicje znaczników, operacje OP_RETURN, sprawdzenie własności
     │   ├── assignment_state.h     # Helpery GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Funkcje zapytań o stan przydziału
     │   ├── replay.h               # Reorg/odtwarzanie efektów przydziałów
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Polecenia RPC węzła (bez portfela)
-    │   ├── assignments.cpp        # RPC get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Polecenia RPC portfela
     │   └── assignments_wallet.cpp # RPC create_assignment, revoke_assignment
     │
@@ -752,15 +752,15 @@ Gdzie n = liczba przydziałów dla plotu (typowo mała, < 10)
 
 ### Zaimplementowane testy
 
-- Parsowanie i walidacja OP_RETURN
-- Weryfikacja własności
-- Tworzenie przydziału w ConnectBlock
-- Cofnięcie w ConnectBlock
-- Obsługa reorgów w DisconnectBlock
-- Operacje odczytu/zapisu bazy danych
-- Przejścia stanów (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-- Polecenia RPC (get_assignment, create_assignment, revoke_assignment)
-- Tworzenie transakcji przez portfel
+✅ Parsowanie i walidacja OP_RETURN
+✅ Weryfikacja własności
+✅ Tworzenie przydziału w ConnectBlock
+✅ Cofnięcie w ConnectBlock
+✅ Obsługa reorgów w DisconnectBlock
+✅ Operacje odczytu/zapisu bazy danych
+✅ Przejścia stanów (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ Polecenia RPC (get_assignment, create_assignment, revoke_assignment)
+✅ Tworzenie transakcji przez portfel
 
 ### Obszary pokrycia testami
 
@@ -799,13 +799,13 @@ Gdzie n = liczba przydziałów dla plotu (typowo mała, < 10)
 
 Zaimplementowany system przydziału kucia PoCX zapewnia:
 
-- **Prostota:** Standardowe transakcje Bitcoina, brak specjalnych UTXO
-- **Ekonomiczność:** Brak wymagania kurzu, tylko opłaty transakcyjne
-- **Bezpieczeństwo reorgów:** Kompleksowe dane cofania przywracają poprawny stan
-- **Atomowe aktualizacje:** Spójność bazy danych poprzez wsady LevelDB
-- **Pełna historia:** Kompletna ścieżka audytu wszystkich przydziałów w czasie
-- **Czysta architektura:** Minimalne modyfikacje Bitcoin Core, izolowany kod PoCX
-- **Gotowość produkcyjna:** W pełni zaimplementowany, przetestowany i działający
+✅ **Prostota:** Standardowe transakcje Bitcoina, brak specjalnych UTXO
+✅ **Ekonomiczność:** Brak wymagania kurzu, tylko opłaty transakcyjne
+✅ **Bezpieczeństwo reorgów:** Kompleksowe dane cofania przywracają poprawny stan
+✅ **Atomowe aktualizacje:** Spójność bazy danych poprzez wsady LevelDB
+✅ **Pełna historia:** Kompletna ścieżka audytu wszystkich przydziałów w czasie
+✅ **Czysta architektura:** Minimalne modyfikacje Bitcoin Core, izolowany kod PoCX
+✅ **Gotowość produkcyjna:** W pełni zaimplementowany, przetestowany i działający
 
 ### Jakość implementacji
 
@@ -816,14 +816,14 @@ Zaimplementowany system przydziału kucia PoCX zapewnia:
 
 ### Zatwierdzone kluczowe decyzje projektowe
 
-1. Podejście oparte wyłącznie na OP_RETURN (vs. oparte na UTXO)
-2. Oddzielne przechowywanie w bazie danych (vs. Coin extraData)
-3. Pełne śledzenie historii (vs. tylko aktualny stan)
-4. Własność przez sygnaturę (vs. wydawanie UTXO)
-5. Opóźnienia aktywacji (zapobiega atakom reorganizacyjnym)
+1. ✅ Podejście oparte wyłącznie na OP_RETURN (vs. oparte na UTXO)
+2. ✅ Oddzielne przechowywanie w bazie danych (vs. Coin extraData)
+3. ✅ Pełne śledzenie historii (vs. tylko aktualny stan)
+4. ✅ Własność przez sygnaturę (vs. wydawanie UTXO)
+5. ✅ Opóźnienia aktywacji (zapobiega atakom reorganizacyjnym)
 
 System skutecznie osiąga wszystkie cele architektoniczne z czystą, łatwą w utrzymaniu implementacją.
 
 ---
 
-[← Poprzedni: Konsensus i wydobycie](3-consensus-and-mining.md) | [Spis treści](index.md) | [Dalej: Synchronizacja czasu →](5-timing-security.md)
+[← Poprzedni: Konsensus i wydobycie](3-consensus-and-mining.md) | [📘 Spis treści](index.md) | [Dalej: Synchronizacja czasu →](5-timing-security.md)

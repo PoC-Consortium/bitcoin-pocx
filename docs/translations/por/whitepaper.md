@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Consenso Eficiente em Energia para o Bitcoin Core
 
-**Versão**: 2.0 Rascunho
-**Data**: Dezembro de 2025
+**Versão**: 2.1
+**Data**: Dezembro de 2026
 **Organização**: Proof of Capacity Consortium
 
 ---
@@ -213,7 +213,7 @@ A assinatura de geração fornece a imprevisibilidade necessária para mineraç�
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Onde `account_id` é a conta do plot registrada na prova do bloco anterior — o HASH160 de 20 bytes da chave pública do proprietário do plot, independente de qualquer atribuição de forja. Isso produz uma sequência de valores de entropia criptograficamente fortes e dependentes do minerador. Como a chave pública de um minerador é desconhecida até o bloco anterior ser publicado, nenhum participante pode prever seleções futuras de scoop. Isso previne pré-computação seletiva ou plotting estratégico e garante que cada bloco introduza trabalho de mineração genuinamente novo.
+Onde `account_id` é a conta do plot registrada na prova do bloco anterior — o HASH160 de 20 bytes da chave pública do proprietário do plot, independente de qualquer atribuição de forja. Isso produz uma sequência de valores de entropia criptograficamente fortes e dependentes do minerador. Como o account ID de um minerador é desconhecido até o bloco anterior ser publicado, nenhum participante pode prever seleções futuras de scoop. Isso previne pré-computação seletiva ou plotting estratégico e garante que cada bloco introduza trabalho de mineração genuinamente novo.
 
 ### 4.3 Processo de Forja
 
@@ -233,9 +233,9 @@ Time Bending remodela a distribuição aplicando uma transformação de raiz cú
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-O fator de escala preserva o tempo esperado de bloco (120 segundos) enquanto reduz dramaticamente a variância. Deadlines curtos são expandidos, melhorando propagação de blocos e segurança de rede. Deadlines longos são comprimidos, prevenindo outliers de atrasar a cadeia.
+Onde `scale = block_time / (block_time^(1/3) × Γ(4/3))` e `Γ(4/3) ≈ 0.893`. A normalização Gama garante que o tempo esperado de bloco (120 segundos) seja preservado enquanto reduz dramaticamente a variância. Deadlines curtos são expandidos, melhorando propagação de blocos e segurança de rede. Deadlines longos são comprimidos, prevenindo outliers de atrasar a cadeia.
 
-![Distribuições de Tempo de Bloco](blocktime_distributions.svg)
+![Distribuições de Tempo de Bloco](../../blocktime_distributions.svg)
 
 Time Bending mantém o conteúdo informacional da prova subjacente. Ele não modifica competitividade entre mineradores; ele apenas realoca tempo de espera para produzir intervalos de bloco mais suaves e previsíveis. A implementação usa aritmética de ponto fixo (formato Q42) e inteiros de 256 bits para garantir resultados determinísticos em todas as plataformas.
 
@@ -243,7 +243,7 @@ Time Bending mantém o conteúdo informacional da prova subjacente. Ele não mod
 
 O PoCX regula produção de blocos usando o base target, uma medida de dificuldade inversa. O tempo esperado de bloco é proporcional à razão `quality / base_target`, então aumentar o base target acelera criação de blocos enquanto diminuí-lo desacelera a cadeia.
 
-A dificuldade ajusta a cada bloco usando o tempo medido entre blocos recentes comparado ao intervalo alvo. Este ajuste frequente é necessário porque capacidade de armazenamento pode ser adicionada ou removida rapidamente — diferente do hashpower do Bitcoin, que muda mais lentamente.
+A dificuldade ajusta a cada bloco usando uma janela móvel de 24 blocos. O timespan real é calculado como uma correção híbrida: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensando o efeito do Time Bending sobre os tempos de bloco observados. Este ajuste frequente é necessário porque capacidade de armazenamento pode ser adicionada ou removida rapidamente — diferente do hashpower do Bitcoin, que muda mais lentamente.
 
 O ajuste segue duas restrições guia: **Gradualidade** — o timespan medido é limitado a entre metade e o dobro de seu alvo, e mudanças por bloco são limitadas (±20% máximo) para evitar oscilações ou manipulação; **Endurecimento** — o base target não pode exceder seu valor de gênesis, prevenindo a rede de alguma vez diminuir dificuldade abaixo das premissas de segurança originais.
 
@@ -336,7 +336,7 @@ Para prevenir ataques de timing ou incentivos para manipulação de relógio, o 
 
 ### 8.1 Modelo de Ameaça
 
-O PoCX modela adversários com capacidades substanciais mas limitadas. Atacantes podem tentar sobrecarregar a rede com transações inválidas, blocos malformados ou provas fabricadas para testar caminhos de validação. Eles podem livremente manipular seus relógios locais e podem tentar explorar casos especiais em comportamento de consenso como tratamento de timestamp, dinâmicas de ajuste de dificuldade ou regras de reorganização. Adversários também devem tentar reescrever histórico através de forks de cadeia direcionados.
+O PoCX modela adversários com capacidades substanciais mas limitadas. Atacantes podem tentar sobrecarregar a rede com transações inválidas, blocos malformados ou provas fabricadas para testar caminhos de validação. Eles podem livremente manipular seus relógios locais e podem tentar explorar casos especiais em comportamento de consenso como tratamento de timestamp, dinâmicas de ajuste de dificuldade ou regras de reorganização. Também se espera que adversários procurem oportunidades de reescrever o histórico através de forks de cadeia direcionados.
 
 O modelo assume que nenhuma parte única controla maioria da capacidade total de armazenamento da rede. Como com qualquer mecanismo de consenso baseado em recursos, um atacante com 51% de capacidade pode unilateralmente reorganizar a cadeia; esta limitação fundamental não é específica ao PoCX. O PoCX também assume que atacantes não podem computar dados de plot mais rápido que mineradores honestos podem lê-los de disco. O cronograma de escalonamento (Seção 6) garante que a lacuna computacional necessária para segurança cresça ao longo do tempo conforme hardware melhora.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Histórico de Alterações
+
+### Versão 2.1 (Dezembro de 2026)
+
+**Restrição relaxada: destino do coinbase.** A versão 2.0 afirmava que um bloco válido deve pagar seu coinbase ao endereço do signatário efetivo. Esta restrição foi relaxada e não é mais uma regra de consenso. O signatário efetivo ainda deve assinar o bloco, mas pode decidir para onde vai a recompensa: por padrão, o nó forjador paga uma única saída ao signatário efetivo, e um pool pode especificar uma divisão de pagamento cujo restante vai para o signatário efetivo. Isso permite que um pool pague seus participantes diretamente no coinbase. As Seções 4.6 e 5.3 foram alteradas de acordo.
+
+**Correções.** As seguintes afirmações foram tornadas mais precisas para corresponder à implementação; o protocolo em si permanece inalterado:
+
+- Seções 4.2 e 4.3: a assinatura de geração é derivada da assinatura de geração e da conta do plot do bloco anterior, independente de qualquer atribuição de forja.
+- Seção 4.5: o timespan medido usado para o ajuste de dificuldade é limitado a entre metade e o dobro de seu alvo.
+- Seções 4.6 e 6: o nível de escala aceito é o mínimo da rede ou um nível acima dele.
+- Seção 5.1: uma revogação encerra a autoridade da chave de forja assim que o atraso de revogação tiver decorrido, não imediatamente; uma atribuição pode ser revogada assim que estiver ativa.
+- Seção 7.1: `get_mining_info` informa a qualidade alvo e o hash do tip atual da cadeia; `submit_nonce` retorna a qualidade computada e o deadline com Time Bending.
+- Seção 7.2: o scheduler mantém a melhor solução para o tip atual da cadeia.
+- Seção 8.3: o aviso de relógio compara o relógio local com a mediana dos relógios dos peers e é apenas informativo.
+
+### Versão 2.0 (Dezembro de 2025)
+
+Publicação inicial, como rascunho. O status da mainnet foi adicionado após o lançamento em 3 de maio de 2026.
 
 ---
 

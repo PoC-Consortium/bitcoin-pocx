@@ -1,4 +1,4 @@
-[Vorige: Tijdsynchronisatie](5-timing-security.md) | [Inhoudsopgave](index.md) | [Volgende: RPC-referentie](7-rpc-reference.md)
+[← Vorige: Tijdsynchronisatie](5-timing-security.md) | [📘 Inhoudsopgave](index.md) | [Volgende: RPC-referentie →](7-rpc-reference.md)
 
 ---
 
@@ -24,10 +24,10 @@ Volledige referentie voor Bitcoin-PoCX-netwerkconfiguratie over alle netwerktype
 
 ### Base target-berekening
 
-**Formule**: `genesis_base_target = 2^42 / block_time_seconden`
+**Formule**: `genesis_base_target = 2^42 / block_time_seconds`
 
 **Rationale**:
-- Elke nonce vertegenwoordigt 256 KiB (64 bytes x 4096 scoops)
+- Elke nonce vertegenwoordigt 256 KiB (64 bytes × 4096 scoops)
 - 1 TiB = 2^22 nonces (aangenomen startnetwerkcapaciteit)
 - Verwachte minimumkwaliteit voor n nonces ≈ 2^64 / n
 - Voor 1 TiB: E(kwaliteit) = 2^64 / 2^22 = 2^42
@@ -39,7 +39,7 @@ Volledige referentie voor Bitcoin-PoCX-netwerkconfiguratie over alle netwerktype
 
 ### Genesisbericht
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Elk netwerk heeft zijn eigen genesisbericht. Zie `src/kernel/chainparams.cpp` voor details.
 
 ---
 
@@ -63,7 +63,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconden
 
 **Blokbeloningen**:
-- **Initiele subsidie**: `10 BTC`
+- **Initiële subsidie**: `10 BTC`
 - **Halveringsinterval**: `1050000` blokken (~4 jaar)
 - **Halveringsaantal**: Maximaal 64 halveringen
 
@@ -94,7 +94,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Sta minimummoeilijkheid toe**: `true`
 
 **Blokbeloningen**:
-- **Initiele subsidie**: `10 BTC`
+- **Initiële subsidie**: `10 BTC`
 - **Halveringsinterval**: `1050000` blokken
 
 **Moeilijkheidsaanpassing**:
@@ -122,7 +122,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconden
 
 **Blokbeloningen**:
-- **Initiele subsidie**: `10 BTC`
+- **Initiële subsidie**: `10 BTC`
 - **Halveringsinterval**: `500` blokken
 
 **Moeilijkheidsaanpassing**:
@@ -147,7 +147,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconden
 
 **Blokbeloningen**:
-- **Initiele subsidie**: `10 BTC`
+- **Initiële subsidie**: `10 BTC`
 - **Halveringsinterval**: `1050000` blokken
 
 **Moeilijkheidsaanpassing**:
@@ -209,7 +209,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ### Bloksubsidieschema
 
-**Initiele subsidie**: `10 BTC` (alle netwerken)
+**Initiële subsidie**: `10 BTC` (alle netwerken)
 
 **Halveringsschema**:
 - Elke `1050000` blokken (mainnet/testnet)
@@ -218,10 +218,10 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Halveringsprogressie**:
 ```
-Halvering 0: 10,00000000 BTC  (blokken 0 - 1049999)
-Halvering 1:  5,00000000 BTC  (blokken 1050000 - 2099999)
-Halvering 2:  2,50000000 BTC  (blokken 2100000 - 3149999)
-Halvering 3:  1,25000000 BTC  (blokken 3150000 - 4199999)
+Halvering 0: 10.00000000 BTC  (blokken 0 - 1049999)
+Halvering 1:  5.00000000 BTC  (blokken 1050000 - 2099999)
+Halvering 2:  2.50000000 BTC  (blokken 2100000 - 3149999)
+Halvering 3:  1.25000000 BTC  (blokken 3150000 - 4199999)
 ...
 ```
 
@@ -234,8 +234,8 @@ Halvering 3:  1,25000000 BTC  (blokken 3150000 - 4199999)
 - **Met toewijzing**: Coinbase betaalt forgingadres (effectieve ondertekenaar)
 
 **Uitvoerformaat**: Standaard P2WPKH
-- Standaard: een enkele P2WPKH-uitvoer (bech32 SegWit v0) naar de effectieve ondertekenaar
-- Optionele `coinbase_outputs`-verdeling (zie `submit_nonce`): de opgegeven uitvoer wordt eerst betaald, het restant gaat naar de effectieve ondertekenaar
+- Standaard: één P2WPKH-uitvoer (bech32 SegWit v0) naar de effectieve ondertekenaar
+- Optionele `coinbase_outputs`-verdeling (zie `submit_nonce`): de opgegeven uitvoeren worden eerst betaald, het restant gaat naar de effectieve ondertekenaar
 - Niet door consensus afgedwongen: blokvalidatie controleert de coinbase-bestemming niet
 
 **Toewijzingsresolutie**:
@@ -262,7 +262,7 @@ struct PoCXCompressionBounds {
 };
 ```
 
-**Relatie**: `target = min + 1` (altijd een niveau boven minimum)
+**Relatie**: `target = min + 1` (altijd één niveau boven minimum)
 
 ### Schema voor schaalverhoging
 
@@ -277,7 +277,7 @@ Schaalniveaus nemen toe volgens **exponentieel schema** gebaseerd op halveringsi
 | Jaren 60-124 | 15750000 tot 32549999 | 15-30 | X5 | X6 |
 | Jaren 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**Belangrijke hoogtes** (jaren -> halveringen -> blokken):
+**Belangrijke hoogtes** (jaren → halveringen → blokken):
 - Jaar 4: Halvering 1 bij blok 1050000
 - Jaar 12: Halvering 3 bij blok 3150000
 - Jaar 28: Halvering 7 bij blok 7350000
@@ -289,18 +289,18 @@ Schaalniveaus nemen toe volgens **exponentieel schema** gebaseerd op halveringsi
 **PoW-schaling**:
 - Schaalniveau X0: POC2-basislijn (theoretisch)
 - Schaalniveau X1: XOR-transpose-basislijn
-- Schaalniveau Xn: 2^(n-1) x X1-werk ingebed
+- Schaalniveau Xn: 2^(n-1) × X1-werk ingebed
 - Elk niveau verdubbelt plotgeneratiewerk
 
 **Economische afstemming**:
-- Blokbeloningen halveren -> plotgeneratiemoeilijkheid neemt toe
+- Blokbeloningen halveren → plotgeneratiemoeilijkheid neemt toe
 - Behoudt veiligheidsmarge: plotcreatiekosten > opzoekkosten
 - Voorkomt capaciteitsinflatie door hardwareverbeteringen
 
 ### Plotvalidatie
 
 **Validatieregels**:
-- Ingediende bewijzen moeten schaalniveau >= minimum hebben
+- Ingediende bewijzen moeten schaalniveau ≥ minimum hebben
 - Bewijzen met schaling > doel: afgewezen (`bad-pocx-compression`); geaccepteerd bereik is [minimum, doel]
 - Bewijzen onder minimum: afgewezen (onvoldoende PoW)
 
@@ -345,7 +345,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 ### Protocolversie
 
 **Basis**: Bitcoin Core v31.3-protocol
-- **Protocolversie**: Geerfd van Bitcoin Core
+- **Protocolversie**: Geërfd van Bitcoin Core
 - **Servicebits**: Standaard Bitcoin-services
 - **Berichttypes**: Standaard Bitcoin P2P-berichten
 
@@ -409,8 +409,8 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 # RPC-instellingen
 server=1
-rpcuser=uwgebruikersnaam
-rpcpassword=uwwachtwoord
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 
@@ -419,7 +419,7 @@ listen=1
 port=8338
 maxconnections=125
 
-# Bloktijddoel (informatief, consensus afgedwongen)
+# Bloktijddoel (informatief, door consensus afgedwongen)
 # 120 seconden voor mainnet/testnet
 ```
 
@@ -446,4 +446,4 @@ Gerelateerde hoofdstukken:
 
 ---
 
-[Vorige: Tijdsynchronisatie](5-timing-security.md) | [Inhoudsopgave](index.md) | [Volgende: RPC-referentie](7-rpc-reference.md)
+[← Vorige: Tijdsynchronisatie](5-timing-security.md) | [📘 Inhoudsopgave](index.md) | [Volgende: RPC-referentie →](7-rpc-reference.md)

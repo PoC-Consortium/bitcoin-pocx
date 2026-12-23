@@ -1,4 +1,4 @@
-[← Önceki: Konsensüs ve Madencilik](3-consensus-and-mining.md) | [İçindekiler](index.md) | [Sonraki: Zaman Senkronizasyonu →](5-timing-security.md)
+[← Önceki: Konsensüs ve Madencilik](3-consensus-and-mining.md) | [📘 İçindekiler](index.md) | [Sonraki: Zaman Senkronizasyonu →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Bu belge, OP_RETURN tabanlı mimari kullanan **uygulanmış** PoCX dövme atama sistemini tanımlar. Sistem, plot sahiplerinin dövme haklarını zincir üstü işlemler aracılığıyla ayrı adreslere devretmelerine olanak tanır; tam yeniden düzenleme güvenliği ve atomik veritabanı işlemleri ile.
 
-**Durum:** Tam Olarak Uygulanmış ve İşlevsel
+**Durum:** ✅ Tam Olarak Uygulanmış ve İşlevsel
 
 ## Temel Tasarım Felsefesi
 
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // P2WPKH tanık programının plot adresiyle eşleşip eşleşmediğini kontrol et
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -440,7 +440,7 @@ void CCoinsViewDB::BatchWrite(CoinsViewCacheCursor& cursor, const uint256& hashB
     batch.Erase(DB_HEAD_BLOCKS);
     batch.Write(DB_BEST_BLOCK, hashBlock);
 
-    // 5. İŞLEME (hata durumunda istisna fırlatır)
+    // 5. COMMIT (hata durumunda istisna fırlatır)
     m_db->WriteBatch(batch);
 }
 
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Düğüm RPC komutları (cüzdan yok)
-    │   ├── assignments.cpp        # get_assignment RPC
+    │   ├── assignments.cpp        # get_assignment RPC'si
     │   ├── assignments_wallet.h   # Cüzdan RPC komutları
     │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPC'leri
     │
@@ -826,4 +826,4 @@ Sistem, temiz, bakımı kolay bir uygulamayla tüm mimari hedefleri başarıyla 
 
 ---
 
-[← Önceki: Konsensüs ve Madencilik](3-consensus-and-mining.md) | [İçindekiler](index.md) | [Sonraki: Zaman Senkronizasyonu →](5-timing-security.md)
+[← Önceki: Konsensüs ve Madencilik](3-consensus-and-mining.md) | [📘 İçindekiler](index.md) | [Sonraki: Zaman Senkronizasyonu →](5-timing-security.md)

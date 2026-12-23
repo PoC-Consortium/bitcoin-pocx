@@ -1,4 +1,4 @@
-[← Προηγούμενο: Μορφή Plot](2-plot-format.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Αναθέσεις Σφυρηλάτησης →](4-forging-assignments.md)
+[← Προηγούμενο: Μορφή Plot](2-plot-format.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Αναθέσεις Σφυρηλάτησης →](4-forging-assignments.md)
 
 ---
 
@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Το ελάχιστο επίπεδο κλιμάκωσης αυξάνεται κατά 1
 - Το επίπεδο στόχου κλιμάκωσης αυξάνεται κατά 1
 - Διατηρεί περιθώριο ασφαλείας μεταξύ κόστους δημιουργίας plot και κόστους αναζήτησης
-- Μέγιστο επίπεδο κλιμάκωσης: 255
+- Μέγιστο επίπεδο κλιμάκωσης: 7 (στόχος = ελάχιστο + 1, με το ελάχιστο να φτάνει το πολύ στο 6)
 
 **Υλοποίηση:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Επιστρέφει: height, generation_signature, base_target, block_hash
 ```
 
-**Κλείδωμα:** Το `cs_main` χειρίζεται εσωτερικά, δεν κρατούνται locks στο RPC thread
+**Κλείδωμα:** Το `cs_main` λαμβάνεται για λίγο κατά την απόκτηση context και την επαλήθευση πορτοφολιού
 
 #### Βήμα 3: Επικύρωση Context
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Έλεγχος generation signature
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Έλεγχος base target
+if (base_target != context.base_target) reject;
 ```
 
 #### Βήμα 4: Επαλήθευση Πορτοφολιού
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Υποστήριξη Αναθέσεων:** Ο ιδιοκτήτης plot μπορεί να αναθέσει δικαιώματα σφυρηλάτησης σε άλλη διεύθυνση. Το πορτοφόλι πρέπει να έχει κλειδί για τον effective signer, όχι απαραίτητα τον ιδιοκτήτη plot. Αρκεί ένα πορτοφόλι με διαθέσιμο κλειδί· ένα κλειδωμένο πορτοφόλι αναφέρεται ξεχωριστά, ώστε ο διαχειριστής να μπορεί να το ξεκλειδώσει.
 
-#### Step 5: Compression Validation
+#### Βήμα 5: Επικύρωση Συμπίεσης
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### Βήμα 6: Επικύρωση Απόδειξης
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -254,19 +257,19 @@ bool success = pocx_validate_block(
     nonce,
     seed,                // 32 bytes
     compression,
-    &result             // Output: quality
+    &result             // Έξοδος: quality
 );
 ```
 
 **Αλγόριθμος:**
 1. Αποκωδικοποίηση generation signature από hex
-2. Υπολογισμός καλύτερης ποιότητας στο εύρος συμπίεσης χρησιμοποιώντας αλγορίθμους βελτιστοποιημένους με SIMD
+2. Υπολογισμός ποιότητας στο καθορισμένο επίπεδο συμπίεσης
 3. Υπολογισμός ακατέργαστου deadline = quality / base_target (χωρίς έλεγχο κατωφλίου)
 4. Επιστροφή ακατέργαστης τιμής ποιότητας
 
 **Υλοποίηση:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Βήμα 6: Υπολογισμός Time Bending
+#### Βήμα 7: Υπολογισμός Time Bending
 ```cpp
 // Ακατέργαστο deadline προσαρμοσμένο σε δυσκολία (δευτερόλεπτα)
 uint64_t deadline_seconds = quality / base_target;
@@ -290,7 +293,7 @@ Y = scale * (X^(1/3))
 
 **Υλοποίηση:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: Υποβολή στον Σχεδιαστή
+#### Βήμα 8: Υποβολή στον Forger
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,8 +301,8 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
-    coinbase_outputs  // optional pool payout split (empty = single output)
+    block_hash,       // μοναδικός δείκτης παλαιότητας
+    coinbase_outputs  // προαιρετικός επιμερισμός πληρωμών pool (κενό = μία έξοδος)
 );
 ```
 
@@ -349,10 +352,8 @@ while (!shutdown) {
 ```cpp
 1. Λήψη φρέσκου context: GetNewBlockContext(*chainman)
 
-2. Έλεγχοι παλαιότητας (σιωπηλή απόρριψη):
-   - Αναντιστοιχία ύψους → απόρριψη
-   - Αναντιστοιχία generation signature → απόρριψη
-   - Αλλαγή hash block tip (reorg) → επαναφορά κατάστασης σφυρηλάτησης
+2. Έλεγχος παλαιότητας (σιωπηλή απόρριψη):
+   - Αναντιστοιχία block_hash → απόρριψη (καλύπτει ύψος, gen_sig και reorgs)
 
 3. Υπολογισμός Time Bended deadline:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -509,7 +510,7 @@ bool CheckBlockHeader(
 - Όρια μεγέθους block
 - Τυπικούς κανόνες συναίνεσης Bitcoin
 
-**Υλοποίηση:** `src/consensus/validation.cpp:CheckBlock()`
+**Υλοποίηση:** `src/validation.cpp:CheckBlock()`
 
 ### Στάδιο 3: Επικύρωση Κεφαλίδας με Context (ContextualCheckBlockHeader)
 
@@ -517,50 +518,50 @@ bool CheckBlockHeader(
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Βήμα 1: Επικύρωση ύψους block
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Βήμα 2: Επικύρωση generation signature
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Βήμα 3: Επικύρωση base target
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // Βήμα 4: Χρονοσήμανση όχι πολύ μπροστά στο μέλλον (MAX_FUTURE_BLOCK_TIME = 15 δευτερόλεπτα)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // Βήμα 5: Η χρονοσήμανση δεν πηγαίνει προς τα πίσω
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // Βήμα 6: Επαλήθευση χρονισμού deadline (time-bended deadline <= χρόνος που έχει παρέλθει)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // Βήμα 7: Αμυντική σφυρηλάτηση (δεν είναι κανόνας εγκυρότητας, ο peer δεν τιμωρείται)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Βήματα Επικύρωσης:**
+1. **Ύψος:** Πρέπει να είναι το προηγούμενο ύψος + 1
+2. **Generation Signature:** Πρέπει να ταιριάζει με την τιμή που υπολογίζεται από το προηγούμενο block
+3. **Base Target:** Πρέπει να ταιριάζει με την προϋπολογισμένη τιμή από το προηγούμενο block
 4. **Όριο Μέλλοντος:** Χρονοσήμανση το πολύ 15 δευτερόλεπτα μπροστά από το τοπικό ρολόι
 5. **Μονότονος Χρόνος:** Χρονοσήμανση όχι προγενέστερη από εκείνη του προηγούμενου block
 6. **Χρονισμός Deadline:** Το time-bended deadline πρέπει να είναι ≤ του χρόνου που έχει παρέλθει
@@ -635,7 +636,7 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Λήψη Block
     ↓
-CheckBlockHeader (βασική υπογραφή)
+CheckBlockHeader (υπογραφή, συμπίεση, απόδειξη PoC, αντιστοιχία ποιότητας)
     ↓
 CheckBlock (συναλλαγές, merkle)
     ↓
@@ -724,8 +725,9 @@ Transaction {
 3. Το πολύ μία ανάκληση ανά plot σε ένα block, και όχι στο ίδιο block με ανάθεση για αυτό το plot
 
 **Αποτέλεσμα:**
-- Άμεση μετάβαση κατάστασης σε REVOKED
-- Ο ιδιοκτήτης plot μπορεί να σφυρηλατήσει αμέσως
+- Η κατάσταση μεταβαίνει σε REVOKING
+- Μετά από `nForgingRevocationDelay` blocks (720 mainnet, 8 regtest), μεταβαίνει σε REVOKED
+- Ο ιδιοκτήτης plot μπορεί να σφυρηλατήσει ξανά αφού η ανάκληση τεθεί σε ισχύ
 - Μπορεί να δημιουργήσει νέα ανάθεση μετά
 
 ### Επικύρωση Ανάθεσης Κατά την Εξόρυξη
@@ -818,7 +820,7 @@ Thread B: cs_wallet → cs_main
    - Όλη η επικύρωση πριν την υποβολή στον forger
 
 2. **Forger:** Αρχιτεκτονική βασισμένη σε ουρά
-   - Μόνο ένα worker thread (χωρίς thread joins)
+   - Μόνο ένα worker thread (γίνεται join κατά τον τερματισμό)
    - Φρέσκο context σε κάθε πρόσβαση
    - Το `cs_main` λαμβάνεται μόνο για σύντομες αναζητήσεις του tip, ποτέ ενώ κρατείται το `cs_wallet`
 
@@ -870,9 +872,9 @@ Thread B: cs_wallet → cs_main
 dSHA256(prev_generation_signature || prev_account_id_20bytes)
 ```
 
-**Block Signature Hash:**
+**Hash Υπογραφής Block:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Χρησιμοποιεί HashWriter (double-SHA256) με σειριοποίηση Bitcoin (strings με πρόθεμα μήκους)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // double-SHA256
@@ -907,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Βασικές Υλοποιήσεις:**
 - Διεπαφή RPC: `src/pocx/rpc/mining.cpp`
 - Ουρά Σφυρηλάτησης: `src/pocx/mining/scheduler.cpp`
-- Επικύρωση Συναίνεσης: `src/pocx/consensus/proof.cpp`
-- Επικύρωση Απόδειξης: `src/pocx/consensus/signature.cpp`
+- Επικύρωση Απόδειξης: `src/pocx/consensus/proof.cpp`
+- Επικύρωση Υπογραφής: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Επικύρωση Block: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Λογική Ανάθεσης: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -967,6 +969,9 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **Τύπος:**
 ```
 avg_base_target = moving_average(πρόσφατα base targets)
+
+// Υβριδική διόρθωση: πραγματικός χρόνος προσαρμοσμένος κατά τα bended deadlines
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -984,4 +989,4 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-[← Προηγούμενο: Μορφή Plot](2-plot-format.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Αναθέσεις Σφυρηλάτησης →](4-forging-assignments.md)
+[← Προηγούμενο: Μορφή Plot](2-plot-format.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Αναθέσεις Σφυρηλάτησης →](4-forging-assignments.md)

@@ -1,4 +1,4 @@
-[← Edellinen: Forging-delegoinnit](4-forging-assignments.md) | [Sisällysluettelo](index.md) | [Seuraava: Verkkoparametrit →](6-network-parameters.md)
+[← Edellinen: Forging-delegoinnit](4-forging-assignments.md) | [📘 Sisällysluettelo](index.md) | [Seuraava: Verkkoparametrit →](6-network-parameters.md)
 
 ---
 
@@ -74,7 +74,7 @@ if (poc_time > elapsed_time) {
 
 ### Time Bending -integraatio
 
-Time Bending -algoritmi (kuvailtu yksityiskohtaisesti [Luvussa 3](3-consensus-and-mining.md#aikataivutuksen-laskenta)) muuntaa raa'at deadlinet kuutiojuurella:
+Time Bending -algoritmi (kuvailtu yksityiskohtaisesti [Luvussa 3](3-consensus-and-mining.md#vaihe-7-aikataivutuksen-laskenta)) muuntaa raa'at deadlinet kuutiojuurella:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -215,7 +215,7 @@ Louhintakorkeusi 100, kilpailija julkaisee lohkon 99
 - Validointi valmistuu millisekunneissa
 
 **Resurssinkäyttö:** Minimaalinen
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Kompakti toteutus tiedostoissa `scheduler.cpp` ja `defensive_forge.cpp`
 - Uudelleenkäyttää olemassa olevaa validointi-infrastruktuuria
 - Kaksi lyhyttä mutex-lukon hankintaa
 
@@ -225,7 +225,7 @@ Louhintakorkeusi 100, kilpailija julkaisee lohkon 99
 - Valinnainen seuranta debug-lokien kautta
 
 **Tila**: Aktiivinen kaikissa Bitcoin-PoCX-julkaisuissa
-**Ensimmäinen käyttöönotto**: 10.10.2025
+**Ensimmäinen käyttöönotto**: 2025-10-10
 
 ---
 
@@ -381,15 +381,15 @@ Solmu **>15s jäljessä** on katastrofaalinen:
 - Puolustava forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Liittyvä dokumentaatio**:
-- Time Bending -algoritmi: [Luku 3: Konsensus ja louhinta](3-consensus-and-mining.md#aikataivutuksen-laskenta)
+- Time Bending -algoritmi: [Luku 3: Konsensus ja louhinta](3-consensus-and-mining.md#vaihe-7-aikataivutuksen-laskenta)
 - Lohkon validointi: [Luku 3: Lohkon validointi](3-consensus-and-mining.md#lohkon-validointi)
 
 ---
 
-**Luotu**: 10.10.2025
+**Luotu**: 2025-10-10
 **Tila**: Täydellinen toteutus
 **Kattavuus**: Aikasynkronointivaatimukset, kellodriftin käsittely, puolustava forging
 
 ---
 
-[← Edellinen: Forging-delegoinnit](4-forging-assignments.md) | [Sisällysluettelo](index.md) | [Seuraava: Verkkoparametrit →](6-network-parameters.md)
+[← Edellinen: Forging-delegoinnit](4-forging-assignments.md) | [📘 Sisällysluettelo](index.md) | [Seuraava: Verkkoparametrit →](6-network-parameters.md)

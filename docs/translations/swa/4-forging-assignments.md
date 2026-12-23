@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Angalia kama programu ya shahidi ya P2WPKH inalingana na anwani ya plot
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -290,7 +290,7 @@ consensus.nForgingRevocationDelay = 720;   // Ucheleweshaji wa uanzishaji wa kub
 
 ## Uthibitishaji wa Mempool
 
-Miamala ya ugawaji na kubatilisha inathiditishwa wakati wa kukubalika kwa mempool kukataa miamala isiyo halali kabla ya usambazaji wa mtandao.
+Miamala ya ugawaji na kubatilisha inathibitishwa wakati wa kukubalika kwa mempool kukataa miamala isiyo halali kabla ya usambazaji wa mtandao.
 
 ### Ukaguzi wa Kiwango cha Muamala (CheckTransaction)
 
@@ -497,7 +497,7 @@ struct CBlockUndo {
 
 ### Mchakato wa DisconnectBlock
 
-Bloku inapounganishwa wakati wa reorg:
+Bloku inapokatishwa wakati wa reorg:
 
 ```cpp
 DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,

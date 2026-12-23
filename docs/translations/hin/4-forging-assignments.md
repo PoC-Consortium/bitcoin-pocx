@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // जांचें कि P2WPKH witness program plot पते से मेल खाता है या नहीं
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -679,11 +679,11 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 ```
 src/
-├── coins.h                        # ForgingAssignment struct, CCoinsViewCache विधियां [710 पंक्तियां]
-├── coins.cpp                      # कैश प्रबंधन, बैच लेखन [603 पंक्तियां]
+├── coins.h                        # ForgingAssignment struct, CCoinsViewCache विधियां
+├── coins.cpp                      # कैश प्रबंधन, बैच लेखन
 │
-├── txdb.h                         # CCoinsViewDB असाइनमेंट विधियां [90 पंक्तियां]
-├── txdb.cpp                       # डेटाबेस पढ़ना/लिखना [349 पंक्तियां]
+├── txdb.h                         # CCoinsViewDB असाइनमेंट विधियां
+├── txdb.cpp                       # डेटाबेस पढ़ना/लिखना
 │
 ├── undo.h                         # Reorgs के लिए ForgingUndo संरचना
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN प्रारूप, पार्सिंग, सत्यापन
-    │   ├── opcodes.cpp            # [259 पंक्तियां] मार्कर परिभाषाएं, OP_RETURN ops, स्वामित्व जांच
+    │   ├── opcodes.cpp            #मार्कर परिभाषाएं, OP_RETURN ops, स्वामित्व जांच
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState सहायक
     │   ├── assignment_state.cpp   # असाइनमेंट स्थिति क्वेरी फ़ंक्शन
     │   ├── replay.h               # असाइनमेंट प्रभावों का reorg/replay
@@ -707,10 +707,10 @@ src/
     │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPCs
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, genesis base target, compression schedule
+        └── params.h               # PoCXCompressionBounds, genesis base target, compression अनुसूची
 ```
 
-> **नोट:** विलंब स्थिरांक `nForgingAssignmentDelay` / `nForgingRevocationDelay` Bitcoin Core के `Consensus::Params` (`src/consensus/params.h`) में रहते हैं और `src/kernel/chainparams.cpp` में प्रति-नेटवर्क सेट किए जाते हैं — `pocx/consensus/params.h` में नहीं।
+> **नोट:** असाइनमेंट विलंब स्थिरांक `nForgingAssignmentDelay` / `nForgingRevocationDelay` Bitcoin Core के `Consensus::Params` (`src/consensus/params.h`) में रहते हैं और `src/kernel/chainparams.cpp` में प्रति-नेटवर्क सेट किए जाते हैं — `pocx/consensus/params.h` में नहीं।
 
 ## प्रदर्शन विशेषताएं
 

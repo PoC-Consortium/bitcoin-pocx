@@ -39,7 +39,7 @@ Fullstendig referanse for Bitcoin-PoCX nettverkskonfigurasjon på tvers av alle 
 
 ### Genesis-melding
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Hvert nettverk har sin egen genesis-melding. Se `src/kernel/chainparams.cpp` for detaljer.
 
 ---
 
@@ -178,7 +178,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ### Vanskelighetsjusteringsparametere
 
-**Rullende vindsstørrelse**: `24` blokker (alle nettverk)
+**Størrelse på rullende vindu**: `24` blokker (alle nettverk)
 - Vektet glidende gjennomsnitt av nylige blokktider (Burstcoin-stil)
 - Justering ved hver blokk
 - Responsiv til kapasitetsendringer
@@ -336,7 +336,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Sjekkpunkter**: Ingen (Bitcoin Core v31-basen har ingen sjekkpunktmekanisme)
 
-**Minimum Chain Work / Assume-Valid**: `nMinimumChainWork` og `defaultAssumeValid` er for øyeblikket ikke satt (null) på mainnet og testnet
+**Minste kjedearbeid / Assume-Valid**: `nMinimumChainWork` og `defaultAssumeValid` er for øyeblikket ikke satt (null) på mainnet og testnett
 
 ---
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX mining-server (påkrevd for eksterne minere)
-
 # RPC-innstillinger
 server=1
-rpcuser=dittbrukernavn
-rpcpassword=dittpassord
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 

@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Мінімальний рівень масштабування збільшується на 1
 - Цільовий рівень масштабування збільшується на 1
 - Підтримує запас міцності між витратами на створення плотів і пошуком
-- Максимальний рівень масштабування: 7 (target = min + 1, with min capping at 6)
+- Максимальний рівень масштабування: 7 (цільовий = мінімальний + 1, де мінімальний обмежено значенням 6)
 
 **Реалізація:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Повертає: height, generation_signature, base_target, block_hash
 ```
 
-**Блокування:** `cs_main` обробляється внутрішньо, блокування не утримуються в потоці RPC
+**Блокування:** `cs_main` захоплюється ненадовго під час отримання контексту та перевірки гаманця
 
 #### Крок 3: Валідація контексту
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Перевірка сигнатури генерації
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Перевірка базової цілі
+if (base_target != context.base_target) reject;
 ```
 
 #### Крок 4: Перевірка гаманця
@@ -237,14 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Підтримка призначень:** Власник плоту може призначити права кування іншій адресі. Гаманець повинен мати ключ для ефективного підписанта, не обов'язково для власника плоту. Достатньо одного гаманця з доступним ключем; про заблокований гаманець повідомляється окремо, щоб оператор міг його розблокувати.
 
-#### Step 5: Compression Validation
+#### Крок 5: Валідація стиснення
 ```cpp
 auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
     reject;
 ```
 
-#### Step 7: Time Bending: Proof Validation
+#### Крок 6: Валідація доказу
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -252,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 байтів
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 байти
     compression,
-    &result             // Output: quality
+    &result             // Вивід: quality
 );
 ```
 
 **Алгоритм:**
 1. Декодування сигнатури генерації з hex
-2. Обчислення найкращої якості в діапазоні стиснення з використанням SIMD-оптимізованих алгоритмів
+2. Обчислення якості на вказаному рівні стиснення
 3. Обчислення сирого дедлайну = quality / base_target (без перевірки порогу)
 4. Повернення сирого значення якості
 
 **Реалізація:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Крок 6: Обчислення Time Bending
+#### Крок 7: Обчислення Time Bending
 ```cpp
 // Сирий дедлайн з урахуванням складності (секунди)
 uint64_t deadline_seconds = quality / base_target;
@@ -290,7 +293,7 @@ Y = scale * (X^(1/3))
 
 **Реалізація:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Step 8: Forger Submission: Подання до кувача
+#### Крок 8: Подання до кувача
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -298,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // єдиний індикатор застарілості
     coinbase_outputs  // опціональний розподіл виплат пулу (порожньо = один вивід)
 );
 ```
@@ -343,16 +346,14 @@ while (!shutdown) {
 }
 ```
 
-**Захисне кування:** Коли надходить конкуруючий блок для тієї самої верхівки, валідація викликає `TryDefensiveForge()` через зареєстрований зворотний виклик. Якщо локальне рішення має кращу (нижчу) якість, робочий потік кує негайно, не чекаючи свого дедлайну, а вхідний блок відхиляється з `"pocx-defensive-forge"`. Див. [Розділ 5: Таймінг і безпека](5-timing-security.md#defensive-forging-mechanism).
+**Захисне кування:** Коли надходить конкуруючий блок для тієї самої верхівки, валідація викликає `TryDefensiveForge()` через зареєстрований зворотний виклик. Якщо локальне рішення має кращу (нижчу) якість, робочий потік кує негайно, не чекаючи свого дедлайну, а вхідний блок відхиляється з `"pocx-defensive-forge"`. Див. [Розділ 5: Таймінг і безпека](5-timing-security.md#механізм-захисного-кування).
 
 **Логіка ProcessSubmission:**
 ```cpp
 1. Отримання свіжого контексту: GetNewBlockContext(*chainman)
 
-2. Перевірки на застарілість (мовчазне відкидання):
-   - Невідповідність висоти → відкинути
-   - Невідповідність сигнатури генерації → відкинути
-   - Зміна хешу блоку верхівки (реорганізація) → скидання стану кування
+2. Перевірка на застарілість (мовчазне відкидання):
+   - Невідповідність block_hash → відкинути (охоплює висоту, gen_sig і реорганізації)
 
 3. Обчислення Time Bended дедлайну:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -509,7 +510,7 @@ bool CheckBlockHeader(
 - Обмеження розміру блоку
 - Стандартні правила консенсусу Bitcoin
 
-**Реалізація:** `src/consensus/validation.cpp:CheckBlock()`
+**Реалізація:** `src/validation.cpp:CheckBlock()`
 
 ### Етап 3: Контекстна валідація заголовка (ContextualCheckBlockHeader)
 
@@ -517,54 +518,54 @@ bool CheckBlockHeader(
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // Крок 1: Валідація висоти блоку
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // Крок 2: Валідація сигнатури генерації
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // Крок 3: Валідація базової цілі
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // Крок 4: Мітка часу не надто далеко в майбутньому (MAX_FUTURE_BLOCK_TIME = 15 секунд)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // Крок 5: Мітка часу не йде назад
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // Крок 6: Перевірка таймінгу дедлайну (time-bended дедлайн <= минулий час)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // Крок 7: Захисне кування (не є правилом валідності, пір не карається)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Кроки валідації:**
+1. **Висота:** Повинна дорівнювати висоті попереднього блоку + 1
+2. **Сигнатура генерації:** Повинна збігатися зі значенням, обчисленим з попереднього блоку
+3. **Базова ціль:** Повинна збігатися з попередньо обчисленим значенням з попереднього блоку
 4. **Обмеження майбутнього:** Мітка часу щонайбільше на 15 секунд випереджає локальний годинник
 5. **Монотонний час:** Мітка часу не раніша за мітку попереднього блоку
 6. **Таймінг дедлайну:** Time-bended дедлайн повинен бути ≤ минулого часу
-7. **Захисне кування:** Блок відхиляється, якщо локальний кувач має краще рішення для тієї самої верхівки (див. [Розділ 5](5-timing-security.md#defensive-forging-mechanism))
+7. **Захисне кування:** Блок відхиляється, якщо локальний кувач має краще рішення для тієї самої верхівки (див. [Розділ 5](5-timing-security.md#механізм-захисного-кування))
 
 **Реалізація:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -635,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Отримання блоку
     ↓
-CheckBlockHeader (signature, compression, PoC proof, quality match)
+CheckBlockHeader (підпис, стиснення, доказ PoC, відповідність якості)
     ↓
 CheckBlock (транзакції, merkle)
     ↓
-ContextualCheckBlockHeader (gen sig, base target, PoC доказ, дедлайн)
+ContextualCheckBlockHeader (висота, gen sig, base target, дедлайн)
     ↓
 ConnectBlock (розширений підпис з призначеннями, переходи стану)
     ↓
@@ -724,9 +725,10 @@ Transaction {
 3. Щонайбільше одне скасування на плот у блоці, і не в тому самому блоці, що й призначення для цього плоту
 
 **Ефект:**
-- Негайний перехід стану до REVOKED
-- Власник плоту може кувати негайно
-- Можна створити нове призначення після цього
+- Стан переходить до REVOKING
+- Через `nForgingRevocationDelay` блоків (720 mainnet, 8 regtest) переходить до REVOKED
+- Власник плоту може знову кувати після того, як скасування набуде чинності
+- Після цього можна створити нове призначення
 
 ### Валідація призначень під час майнінгу
 
@@ -790,7 +792,7 @@ if (pubkey_account != effective_signer) reject;
 if (current_tip_hash != stored_tip_hash) {
     // Виявлено реорганізацію ланцюга
     reset_forging_state();
-    log("Верхівка ланцюга змінилася, скидання кування");
+    log("Chain tip changed, resetting forging");
 }
 ```
 
@@ -818,7 +820,7 @@ if (current_tip_hash != stored_tip_hash) {
    - Уся валідація до подання кувачу
 
 2. **Кувач:** Архітектура на основі черги
-   - Один робочий потік (без приєднання потоків)
+   - Один робочий потік (приєднується під час завершення роботи)
    - Свіжий контекст при кожному доступі
    - `cs_main` захоплюється лише для коротких запитів верхівки і ніколи під час утримання `cs_wallet`
 
@@ -872,10 +874,10 @@ dSHA256(prev_generation_signature || prev_account_id_20bytes)
 
 **Хеш підпису блоку:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// Використовує HashWriter (подвійний SHA256) із серіалізацією Bitcoin (рядки з префіксом довжини)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
-hash = hasher.GetHash();  // double-SHA256
+hash = hasher.GetHash();  // подвійний SHA256
 ```
 
 **Формат компактного підпису:**
@@ -907,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Основні реалізації:**
 - Інтерфейс RPC: `src/pocx/rpc/mining.cpp`
 - Черга кувача: `src/pocx/mining/scheduler.cpp`
-- Валідація консенсусу: `src/pocx/consensus/proof.cpp`
-- Валідація доказу: `src/pocx/consensus/signature.cpp`
+- Валідація доказу: `src/pocx/consensus/proof.cpp`
+- Валідація підпису: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Валідація блоків: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Логіка призначень: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -967,6 +969,9 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 **Формула:**
 ```
 avg_base_target = moving_average(недавні базові цілі)
+
+// Гібридна корекція: реальний час, скоригований на bended-дедлайни
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan

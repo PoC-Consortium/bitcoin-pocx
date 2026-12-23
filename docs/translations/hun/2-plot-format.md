@@ -51,7 +51,7 @@ A POC1/POC2 formátumokban a támadók kihasználhatták a scoop-ok közötti ma
 
 A PoCX az alap warp-ok (X0) párjaira XOR-transzponálás kódolást alkalmazva származtatja a bányászati formátumát (X1):
 
-**Egy X1 warp S scoop-jának N nonce-éhoz:**
+**Egy X1 warp N nonce-ának S scoop-jának felépítéséhez:**
 1. Vegye az S scoop-ot N nonce-ból az első X0 warp-ból (közvetlen pozíció)
 2. Vegye az N scoop-ot S nonce-ból a második X0 warp-ból (transzponált pozíció)
 3. XOR-olja a két 64 bájtos értéket az X1 scoop előállításához
@@ -80,7 +80,7 @@ Minden plot metaadat a fájlnévben van kódolva ezzel a pontos formátummal:
    - Példa: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 hex karakter)
-   - 32 bájtos seed érték kisbetűs hex-ként
+   - 32 bájtos seed érték nagybetűs hex-ként
    - **Új a PoCX-ben**: Véletlenszerű 32 bájtos seed a fájlnévben felváltja az egymást követő nonce számozást — megakadályozza a plot átfedéseket
    - Példa: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -91,13 +91,13 @@ Minden plot metaadat a fájlnévben van kódolva ezzel a pontos formátummal:
    - Példa: `1024` (1 TiB plot = 1024 warp)
 
 4. **SCALING** (X-előtagú decimális)
-   - Skálázási szint mint `X{szint}`
+   - Skálázási szint mint `X{level}`
    - Magasabb értékek = több proof-of-work szükséges
    - Példa: `X4` (2^4 = 16× POC2 nehézség)
 
 ### Példa Fájlnevek
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 

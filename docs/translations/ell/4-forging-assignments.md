@@ -1,4 +1,4 @@
-[← Προηγούμενο: Συναίνεση και Εξόρυξη](3-consensus-and-mining.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Χρονικός Συγχρονισμός →](5-timing-security.md)
+[← Προηγούμενο: Συναίνεση και Εξόρυξη](3-consensus-and-mining.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Χρονικός Συγχρονισμός →](5-timing-security.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 Αυτό το έγγραφο περιγράφει το **υλοποιημένο** σύστημα ανάθεσης σφυρηλάτησης PoCX χρησιμοποιώντας αρχιτεκτονική αποκλειστικά με OP_RETURN. Το σύστημα επιτρέπει στους ιδιοκτήτες plot να αναθέτουν δικαιώματα σφυρηλάτησης σε ξεχωριστές διευθύνσεις μέσω on-chain συναλλαγών, με πλήρη ασφάλεια reorg και ατομικές λειτουργίες βάσης δεδομένων.
 
-**Κατάσταση:** Πλήρως Υλοποιημένο και Λειτουργικό
+**Κατάσταση:** ✅ Πλήρως Υλοποιημένο και Λειτουργικό
 
 ## Βασική Φιλοσοφία Σχεδιασμού
 
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Έλεγχος αν το witness program P2WPKH ταιριάζει με τη διεύθυνση plot
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -679,11 +679,11 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 ```
 src/
-├── coins.h                        # Δομή ForgingAssignment, μέθοδοι CCoinsViewCache [710 γραμμές]
-├── coins.cpp                      # Διαχείριση cache, batch writes [603 γραμμές]
+├── coins.h                        # Δομή ForgingAssignment, μέθοδοι CCoinsViewCache
+├── coins.cpp                      # Διαχείριση cache, batch writes
 │
-├── txdb.h                         # Μέθοδοι ανάθεσης CCoinsViewDB [90 γραμμές]
-├── txdb.cpp                       # Ανάγνωση/εγγραφή βάσης δεδομένων [349 γραμμές]
+├── txdb.h                         # Μέθοδοι ανάθεσης CCoinsViewDB
+├── txdb.cpp                       # Ανάγνωση/εγγραφή βάσης δεδομένων
 │
 ├── undo.h                         # Δομή ForgingUndo για reorgs
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Μορφή OP_RETURN, ανάλυση, επαλήθευση
-    │   ├── opcodes.cpp            # [259 γραμμές] Ορισμοί δεικτών, λειτουργίες OP_RETURN, έλεγχος ιδιοκτησίας
+    │   ├── opcodes.cpp            # Ορισμοί δεικτών, λειτουργίες OP_RETURN, έλεγχος ιδιοκτησίας
     │   ├── assignment_state.h     # Βοηθοί GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Συναρτήσεις ερωτήματος κατάστασης ανάθεσης
     │   ├── replay.h               # Reorg/επανάληψη εφέ ανάθεσης
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Εντολές RPC κόμβου (χωρίς πορτοφόλι)
-    │   ├── assignments.cpp        # RPCs get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Εντολές RPC πορτοφολιού
     │   └── assignments_wallet.cpp # RPCs create_assignment, revoke_assignment
     │
@@ -752,20 +752,20 @@ src/
 
 ### Υλοποιημένες Δοκιμές
 
-Ανάλυση και επικύρωση OP_RETURN
-Επαλήθευση ιδιοκτησίας
-Δημιουργία ανάθεσης ConnectBlock
-Ανάκληση ConnectBlock
-Χειρισμός reorg DisconnectBlock
-Λειτουργίες ανάγνωσης/εγγραφής βάσης δεδομένων
-Μεταβάσεις κατάστασης (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-Εντολές RPC (get_assignment, create_assignment, revoke_assignment)
-Δημιουργία συναλλαγής πορτοφολιού
+✅ Ανάλυση και επικύρωση OP_RETURN
+✅ Επαλήθευση ιδιοκτησίας
+✅ Δημιουργία ανάθεσης ConnectBlock
+✅ Ανάκληση ConnectBlock
+✅ Χειρισμός reorg DisconnectBlock
+✅ Λειτουργίες ανάγνωσης/εγγραφής βάσης δεδομένων
+✅ Μεταβάσεις κατάστασης (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+✅ Εντολές RPC (get_assignment, create_assignment, revoke_assignment)
+✅ Δημιουργία συναλλαγής πορτοφολιού
 
 ### Περιοχές Κάλυψης Δοκιμών
 
-- Unit tests: `src/pocx/test/pocx_*_tests.cpp`
-- Integration tests: `test/pocx/functional/feature_pocx_*.py`
+- Δοκιμές μονάδας: `src/pocx/test/pocx_*_tests.cpp`
+- Δοκιμές ενσωμάτωσης: `test/pocx/functional/feature_pocx_*.py`
 
 ## Κανόνες Συναίνεσης
 
@@ -799,13 +799,13 @@ src/
 
 Το σύστημα ανάθεσης σφυρηλάτησης PoCX όπως υλοποιείται παρέχει:
 
-**Απλότητα:** Τυπικές συναλλαγές Bitcoin, χωρίς ειδικά UTXOs
-**Κόστους-αποτελεσματικότητα:** Χωρίς απαίτηση dust, μόνο τέλη συναλλαγής
-**Ασφάλεια Reorg:** Ολοκληρωμένα δεδομένα αναίρεσης επαναφέρουν σωστή κατάσταση
-**Ατομικές Ενημερώσεις:** Συνέπεια βάσης δεδομένων μέσω batches LevelDB
-**Πλήρες Ιστορικό:** Πλήρες ίχνος ελέγχου όλων των αναθέσεων με την πάροδο του χρόνου
-**Καθαρή Αρχιτεκτονική:** Ελάχιστες τροποποιήσεις Bitcoin Core, απομονωμένος κώδικας PoCX
-**Έτοιμο για Παραγωγή:** Πλήρως υλοποιημένο, δοκιμασμένο και λειτουργικό
+✅ **Απλότητα:** Τυπικές συναλλαγές Bitcoin, χωρίς ειδικά UTXOs
+✅ **Οικονομικό:** Χωρίς απαίτηση dust, μόνο τέλη συναλλαγής
+✅ **Ασφάλεια Reorg:** Ολοκληρωμένα δεδομένα αναίρεσης επαναφέρουν σωστή κατάσταση
+✅ **Ατομικές Ενημερώσεις:** Συνέπεια βάσης δεδομένων μέσω batches LevelDB
+✅ **Πλήρες Ιστορικό:** Πλήρες ίχνος ελέγχου όλων των αναθέσεων με την πάροδο του χρόνου
+✅ **Καθαρή Αρχιτεκτονική:** Ελάχιστες τροποποιήσεις Bitcoin Core, απομονωμένος κώδικας PoCX
+✅ **Έτοιμο για Παραγωγή:** Πλήρως υλοποιημένο, δοκιμασμένο και λειτουργικό
 
 ### Ποιότητα Υλοποίησης
 
@@ -816,14 +816,14 @@ src/
 
 ### Βασικές Αποφάσεις Σχεδιασμού Επικυρωμένες
 
-1. Προσέγγιση αποκλειστικά με OP_RETURN (έναντι βασισμένης σε UTXO)
-2. Ξεχωριστή αποθήκευση βάσης δεδομένων (έναντι Coin extraData)
-3. Πλήρης παρακολούθηση ιστορικού (έναντι μόνο τρέχουσας)
-4. Ιδιοκτησία μέσω υπογραφής (έναντι δαπάνης UTXO)
-5. Καθυστερήσεις ενεργοποίησης (αποτρέπει επιθέσεις reorg)
+1. ✅ Προσέγγιση αποκλειστικά με OP_RETURN (έναντι βασισμένης σε UTXO)
+2. ✅ Ξεχωριστή αποθήκευση βάσης δεδομένων (έναντι Coin extraData)
+3. ✅ Πλήρης παρακολούθηση ιστορικού (έναντι μόνο τρέχουσας)
+4. ✅ Ιδιοκτησία μέσω υπογραφής (έναντι δαπάνης UTXO)
+5. ✅ Καθυστερήσεις ενεργοποίησης (αποτρέπει επιθέσεις reorg)
 
 Το σύστημα επιτυγχάνει με επιτυχία όλους τους αρχιτεκτονικούς στόχους με καθαρή, συντηρήσιμη υλοποίηση.
 
 ---
 
-[← Προηγούμενο: Συναίνεση και Εξόρυξη](3-consensus-and-mining.md) | [Πίνακας Περιεχομένων](index.md) | [Επόμενο: Χρονικός Συγχρονισμός →](5-timing-security.md)
+[← Προηγούμενο: Συναίνεση και Εξόρυξη](3-consensus-and-mining.md) | [📘 Πίνακας Περιεχομένων](index.md) | [Επόμενο: Χρονικός Συγχρονισμός →](5-timing-security.md)

@@ -39,7 +39,7 @@ Vollständige Referenz für Bitcoin-PoCX-Netzwerkkonfiguration über alle Netzwe
 
 ### Genesis-Nachricht
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Jedes Netzwerk hat seine eigene Genesis-Nachricht. Details siehe `src/kernel/chainparams.cpp`.
 
 ---
 
@@ -218,10 +218,10 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Halving-Progression**:
 ```
-Halving 0: 10,00000000 BTC  (Blöcke 0 - 1049999)
-Halving 1:  5,00000000 BTC  (Blöcke 1050000 - 2099999)
-Halving 2:  2,50000000 BTC  (Blöcke 2100000 - 3149999)
-Halving 3:  1,25000000 BTC  (Blöcke 3150000 - 4199999)
+Halving 0: 10.00000000 BTC  (Blöcke 0 - 1049999)
+Halving 1:  5.00000000 BTC  (Blöcke 1050000 - 2099999)
+Halving 2:  2.50000000 BTC  (Blöcke 2100000 - 3149999)
+Halving 3:  1.25000000 BTC  (Blöcke 3150000 - 4199999)
 ...
 ```
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX-Mining-Server (erforderlich für externe Miner)
-
 # RPC-Einstellungen
 server=1
-rpcuser=ihrBenutzername
-rpcpassword=ihrPasswort
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 

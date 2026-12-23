@@ -3,7 +3,7 @@
 **バージョン**: 1.0
 **Bitcoin Core ベース**: v31.3
 **ステータス**: メインネット稼働中（2026年5月3日より）
-**最終更新**: 2025年12月25日
+**最終更新**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Bitcoin-PoCX Qtウォレットのユーザーガイド：フォージング割�
 → 全章を順番に通読
 → 各所に記載された実装ファイルを参照
 → `src/pocx/`ディレクトリ構造を調査
-→ [GUIX](../bitcoin/contrib/guix/README.md)でリリースをビルド
+→ [GUIX](../../../bitcoin/contrib/guix/README.md)でリリースをビルド
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX Qtウォレットのユーザーガイド：フォージング割�
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# 設定
 cmake -B build
 
 # ビルド
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### リリースビルド
 
-再現可能なリリースバイナリには、GUIXビルドシステムを使用：[bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)を参照
+再現可能なリリースバイナリには、GUIXビルドシステムを使用：[bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)を参照
 
 ---
 
@@ -164,9 +164,9 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ## プロジェクトステータス
 
-**機能完了**: すべてのコンセンサスルール、マイニング、割り当て、ウォレット機能が実装済み。
+**✅ 機能完了**: すべてのコンセンサスルール、マイニング、割り当て、ウォレット機能が実装済み。
 
-**文書完了**: 全8章が完成し、コードベースに対して検証済み。
+**✅ 文書完了**: 全8章が完成し、コードベースに対して検証済み。
 
 **🚀 メインネット稼働中**: メインネットは2026年5月3日より稼働しています。
 

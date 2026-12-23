@@ -72,7 +72,7 @@ Outputs:
 - Transações padrão do Bitcoin (sem mudanças de protocolo)
 - Saídas OP_RETURN são comprovadamente não gastáveis (nunca adicionadas ao conjunto UTXO)
 - Propriedade do plot provada por uma assinatura SIGHASH_ALL em qualquer input que gaste do endereço do plot
-- Baixo custo (~200 bytes, tipicamente <0,0001 BTC de taxa)
+- Baixo custo (~200 bytes, tipicamente <0.0001 BTC de taxa)
 - Carteira seleciona automaticamente o maior UTXO do endereço do plot para provar propriedade
 
 ## Arquitetura de Banco de Dados
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Verificar se o witness program P2WPKH corresponde ao endereço do plot
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -679,11 +679,11 @@ O processo de criação de transação de carteira:
 
 ```
 src/
-├── coins.h                        # struct ForgingAssignment, métodos CCoinsViewCache [710 linhas]
-├── coins.cpp                      # Gerenciamento de cache, escritas em lote [603 linhas]
+├── coins.h                        # struct ForgingAssignment, métodos CCoinsViewCache
+├── coins.cpp                      # Gerenciamento de cache, escritas em lote
 │
-├── txdb.h                         # Métodos de atribuição CCoinsViewDB [90 linhas]
-├── txdb.cpp                       # Leitura/escrita de banco de dados [349 linhas]
+├── txdb.h                         # Métodos de atribuição CCoinsViewDB
+├── txdb.cpp                       # Leitura/escrita de banco de dados
 │
 ├── undo.h                         # Estrutura ForgingUndo para reorgs
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Formato OP_RETURN, parsing, verificação
-    │   ├── opcodes.cpp            # [259 linhas] Definições de marcadores, ops OP_RETURN, verificação de propriedade
+    │   ├── opcodes.cpp            # Definições de marcadores, ops OP_RETURN, verificação de propriedade
     │   ├── assignment_state.h     # Helpers GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Funções de consulta de estado de atribuição
     │   ├── replay.h               # Reorg/replay de efeitos de atribuição
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Comandos RPC de nó (sem carteira)
-    │   ├── assignments.cpp        # RPCs get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Comandos RPC de carteira
     │   └── assignments_wallet.cpp # RPCs create_assignment, revoke_assignment
     │
@@ -734,7 +734,7 @@ Onde n = número de atribuições para um plot (tipicamente pequeno, < 10)
 
 - **Por atribuição:** ~200 bytes em disco (com overhead do LevelDB)
 - **10000 atribuições:** ~2 MB espaço em disco
-- **Negligível comparado ao conjunto UTXO:** <0,001% do chainstate típico
+- **Negligível comparado ao conjunto UTXO:** <0.001% do chainstate típico
 
 ## Limitações Atuais e Trabalho Futuro
 

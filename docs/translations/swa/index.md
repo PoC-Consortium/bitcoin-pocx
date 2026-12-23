@@ -3,7 +3,7 @@
 **Toleo**: 1.0
 **Msingi wa Bitcoin Core**: v31.3
 **Hali**: Mainnet Inafanya Kazi (tangu 3 Mei 2026)
-**Imesasishwa Mwisho**: 2025-12-25
+**Imesasishwa Mwisho**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@ Mwongozo wa mtumiaji wa pochi ya Bitcoin-PoCX Qt: kisanduku cha mazungumzo cha u
 → Soma sura zote kwa mpangilio
 → Linganisha na faili za utekelezaji zilizotajwa katika nyaraka
 → Chunguza muundo wa saraka `src/pocx/`
-→ Jenga matoleo na [GUIX](../bitcoin/contrib/guix/README.md)
+→ Jenga matoleo na [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -118,7 +118,7 @@ Mwongozo wa mtumiaji wa pochi ya Bitcoin-PoCX Qt: kisanduku cha mazungumzo cha u
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Sanidi
 cmake -B build
 
 # Jenga
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Ujenzi wa Matoleo
 
-Kwa binari za toleo zinazoweza kurudiwa, tumia mfumo wa ujenzi wa GUIX: Tazama [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Kwa binari za toleo zinazoweza kurudiwa, tumia mfumo wa ujenzi wa GUIX: Tazama [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -168,9 +168,9 @@ Kwa binari za toleo zinazoweza kurudiwa, tumia mfumo wa ujenzi wa GUIX: Tazama [
 
 ## Hali ya Mradi
 
-**Vipengele Vimekamilika**: Sheria zote za makubaliano, uchimbaji, ugawaji, na vipengele vya pochi vimetekelezwa.
+**✅ Vipengele Vimekamilika**: Sheria zote za makubaliano, uchimbaji, ugawaji, na vipengele vya pochi vimetekelezwa.
 
-**Nyaraka Zimekamilika**: Sura zote 8 zimekamilika na kuthibitishwa dhidi ya msimbo.
+**✅ Nyaraka Zimekamilika**: Sura zote 8 zimekamilika na kuthibitishwa dhidi ya msimbo.
 
 **🚀 Mainnet Inafanya Kazi**: Mainnet imekuwa ikifanya kazi tangu 3 Mei 2026.
 

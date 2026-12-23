@@ -74,7 +74,7 @@ if (poc_time > elapsed_time) {
 
 ### Laika līkumo integrācija
 
-Laika līkumo algoritms (detalizēts [3. nodaļā](3-consensus-and-mining.md#laika-līkumo-aprēķins)) transformē neapstrādātos termiņus, izmantojot kubsakni:
+Laika līkumo algoritms (detalizēts [3. nodaļā](3-consensus-and-mining.md#7-solis-laika-līkumo-aprēķins)) transformē neapstrādātos termiņus, izmantojot kubsakni:
 
 ```
 time_bended_deadline = skala × (deadline_seconds)^(1/3)
@@ -116,7 +116,7 @@ Bitcoin-PoCX uzrauga laika nobīdi starp lokālo mezglu un tīkla vienaudžiem.
 
 ### Kas tas ir
 
-Aizsardzības kalšana ir standarta kalnraču uzvedība Bitcoin-PoCX, kas novērš uz laiku balstītas priekšrocības bloku ražošanā. Kad jūsu kalnracis saņem konkurējošu bloku tajā pašā augstumā, tas automātiski pārbauda, vai jums ir labāks risinājums. Ja tā, tas nekavējoties kalš jūsu bloku, nodrošinot uz kvalitāti balstītu konkurenci, nevis uz pulksteņa manipulāciju balstītu konkurenci.
+Aizsardzības kalšana ir standarta kalnraču uzvedība Bitcoin-PoCX, kas novērš uz laiku balstītas priekšrocības bloku ražošanā. Kad jūsu kalnracis saņem konkurējošu bloku tajā pašā augstumā, tas automātiski pārbauda, vai jums ir labāks risinājums. Ja tā, tas nekavējoties kaļ jūsu bloku, nodrošinot uz kvalitāti balstītu konkurenci, nevis uz pulksteņa manipulāciju balstītu konkurenci.
 
 ### Problēma
 
@@ -124,7 +124,7 @@ PoCX konsensus ļauj blokus ar laikspiedogiem līdz 15 sekundēm nākotnē. Šī
 
 **Bez aizsardzības kalšanas:**
 - Kalnracis A: Pareizs laiks, kvalitāte 800 (labāka), gaida pienācīgu termiņu
-- Kalnracis B: Ātrs pulkstenis (+14s), kvalitāte 1000 (sliktāka), kalš 14 sekundes agrāk
+- Kalnracis B: Ātrs pulkstenis (+14s), kvalitāte 1000 (sliktāka), kaļ 14 sekundes agrāk
 - Rezultāts: Kalnracis B uzvar sacensībās, neraugoties uz zemāku jaudas pierādījuma darbu
 
 **Problēma:** Pulksteņa manipulācija nodrošina priekšrocību pat ar sliktāku kvalitāti, graujot jaudas pierādījuma principu.
@@ -142,7 +142,7 @@ Kad cits kalnracis publicē bloku tajā pašā augstumā, kuru jūs iegūstat:
 1. **Noteikšana**: Jūsu mezgls identificē tā paša augstuma konkurenci
 2. **Validācija**: Iegūst un validē konkurējošā bloka kvalitāti
 3. **Salīdzināšana**: Pārbauda, vai jūsu kvalitāte ir labāka
-4. **Reakcija**: Ja labāka, lokāli noraida konkurējošo bloku (nesodošs `pocx-defensive-forge`) un nekavējoties kalš jūsu bloku
+4. **Reakcija**: Ja labāka, lokāli noraida konkurējošo bloku (nesodošs `pocx-defensive-forge`) un nekavējoties kaļ jūsu bloku
 
 **Rezultāts:** Pārējais tīkls saņem abus blokus un izvēlas to ar labāku kvalitāti caur standarta dakšas atrisināšanu.
 
@@ -151,13 +151,13 @@ Kad cits kalnracis publicē bloku tajā pašā augstumā, kuru jūs iegūstat:
 #### Scenārijs: Tā paša augstuma konkurence
 
 ```
-Laiks 150s: Kalnracis B (pulkstenis +10s) kalš ar kvalitāti 1000
+Laiks 150s: Kalnracis B (pulkstenis +10s) kaļ ar kvalitāti 1000
            → Bloka laikspiedogs rāda 160s (10s nākotnē)
 
 Laiks 150s: Jūsu mezgls saņem kalnrača B bloku
            → Nosaka: tas pats augstums, kvalitāte 1000
            → Jums ir: kvalitāte 800 (labāka!)
-           → Darbība: Lokāli noraidīt kalnrača B bloku, nekavējoties kalst
+           → Darbība: Lokāli noraidīt kalnrača B bloku, nekavējoties kalt
            → Bloka laikspiedogs tiek pavirzīts uz priekšu par atlikušo termiņu, lai
              termiņa pārbaude izdotos (jāpaliek 15s tolerances ietvaros)
 
@@ -215,7 +215,7 @@ Jūsu kalnrūpniecības augstums 100, konkurents publicē bloku 99
 - Validācija pabeidzas milisekundēs
 
 **Resursu lietojums:** Minimāls
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Kompakta implementācija failos `scheduler.cpp` un `defensive_forge.cpp`
 - Atkārtoti izmanto esošo validācijas infrastruktūru
 - Divas īsas mutex iegūšanas
 
@@ -247,7 +247,7 @@ Priekšrocība ir ierobežota līdz 14.9 sekundēm (nepietiekami, lai izlaistu i
 **Mazināšana (aizsardzības kalšana)**:
 - Godīgi kalnrači nosaka tā paša augstuma konkurenci
 - Salīdzina kvalitātes vērtības
-- Nekavējoties kalš, ja kvalitāte ir labāka
+- Nekavējoties kaļ, ja kvalitāte ir labāka
 - **Rezultāts**: Ātrs pulkstenis palīdz tikai tad, ja jums jau ir labākā kvalitāte
 - **Stimuls**: Nulle - pulksteņa manipulācija kļūst ekonomiski bezjēdzīga
 
@@ -381,7 +381,7 @@ Mezgls **>15s aiz** ir katastrofāls:
 - Aizsardzības kalšana: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Saistītā dokumentācija**:
-- Laika līkumo algoritms: [3. nodaļa: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md#laika-līkumo-aprēķins)
+- Laika līkumo algoritms: [3. nodaļa: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md#7-solis-laika-līkumo-aprēķins)
 - Bloku validācija: [3. nodaļa: Bloku validācija](3-consensus-and-mining.md#bloku-validācija)
 
 ---

@@ -1,4 +1,4 @@
-[목차](index.md) | [다음: 플롯 형식 ->](2-plot-format.md)
+[📘 목차](index.md) | [다음: 플롯 형식 →](2-plot-format.md)
 
 ---
 
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **업스트림 호환성**: 격리된 통합 지점을 통해 Bitcoin Core 업데이트와의 정기적인 동기화가 유지됩니다.
 
-**네이티브 C++ 구현**: 스칼라 암호화 알고리즘(Shabal256, 스쿱 계산, 압축)이 합의 검증을 위해 Bitcoin Core에 직접 통합되어 있습니다.
+**네이티브 C++ 구현**: SIMD 최적화 암호화 알고리즘(AVX2/SSE2 기반 Shabal256, 스쿱 계산, 압축)이 합의 검증을 위해 Bitcoin Core에 직접 통합되어 있습니다.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **블록 구조**: PoCX 전용 필드가 PoW 논스와 난이도 비트를 대체
   - 생성 서명 (결정론적 채굴 엔트로피)
   - 기본 목표 (난이도의 역수)
-  - PoCX 증명 (계정 ID, 시드, 논스)
+  - PoCX 증명 (계정 ID, 시드, 논스, 압축, 품질)
   - 블록 서명 (플롯 소유권 증명)
 
 - **검증**: 헤더 검사부터 블록 연결까지 5단계 검증 파이프라인
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **문제**: 전통적인 PoC 블록 시간은 지수 분포를 따르며, 채굴자가 좋은 솔루션을 찾지 못할 때 긴 블록이 발생합니다.
 
-**해결책**: 세제곱근을 사용하여 지수 분포를 Weibull 분포(형상 k=3)로 변환: `Y = scale × (X^(1/3))` where `X = raw_quality / base_target`.
+**해결책**: 세제곱근을 사용하여 지수 분포를 Weibull 분포(형상 k=3)로 변환: `Y = scale × (X^(1/3))`, 여기서 `X = raw_quality / base_target`.
 
-**효과**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**효과**: 극단적으로 빠른 블록은 지연되고 극단적으로 느린 블록은 단축되어, 평균 블록 시간을 120초로 유지하면서 분산이 줄어듭니다.
 
 **세부사항**: [3장: 합의 및 채굴](3-consensus-and-mining.md)
 
@@ -156,7 +156,7 @@ bitcoin-pocx/
 | **채굴 과정** | 해시 < 목표인 논스 찾기 | 데드라인 < 경과 시간인 논스 찾기 |
 | **난이도** | `bits` 필드, 2016 블록마다 조정 | `base_target` 필드, 매 블록 조정 |
 | **블록 시간** | ~10분 (지수 분포) | 120초 (시간 왜곡, 분산 감소) |
-| **보조금** | 50 BTC -> 25 -> 12.5 -> ... | 10 BTC -> 5 -> 2.5 -> ... |
+| **보조금** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **하드웨어** | ASIC (전문화) | HDD (범용 하드웨어) |
 | **채굴 신원** | 익명 | 플롯 소유자 또는 위임자 |
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**세부사항**: 플랫폼별 빌드 지침은 `bitcoin/doc/build-*.md`를 참조하세요
 
 ### 2. 노드 실행
 
@@ -323,4 +323,4 @@ cmake --build build
 
 ---
 
-[목차](index.md) | [다음: 플롯 형식 ->](2-plot-format.md)
+[📘 목차](index.md) | [다음: 플롯 형식 →](2-plot-format.md)

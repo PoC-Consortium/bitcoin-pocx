@@ -24,7 +24,7 @@ Teljes referencia a Bitcoin-PoCX hálózati konfigurációhoz minden hálózatt�
 
 ### Alap Célérték Számítás
 
-**Formula**: `genezis_alap_célérték = 2^42 / blokkidő_másodperc`
+**Képlet**: `genesis_base_target = 2^42 / block_time_seconds`
 
 **Indoklás**:
 - Minden nonce 256 KiB-ot képvisel (64 bájt × 4096 scoop)
@@ -39,7 +39,7 @@ Teljes referencia a Bitcoin-PoCX hálózati konfigurációhoz minden hálózatt�
 
 ### Genezis Üzenet
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/kernel/chainparams.cpp` fájlban.
 
 ---
 
@@ -252,7 +252,7 @@ coinbase_script = P2WPKH(effective_signer);
 
 ### Skálázási Határok
 
-**Cél**: A plotfájl generálási nehézség növelése a hálózat éréséve, a kapacitás infláció megakadályozására
+**Cél**: A plotfájl generálási nehézség növelése a hálózat érésével, a kapacitás infláció megakadályozására
 
 **Struktúra**:
 ```cpp
@@ -262,7 +262,7 @@ struct PoCXCompressionBounds {
 };
 ```
 
-**Kapcsolat**: `cél = min + 1` (mindig egy szinttel a minimum felett)
+**Kapcsolat**: `target = min + 1` (mindig egy szinttel a minimum felett)
 
 ### Skálázás Növelési Ütemterv
 
@@ -407,12 +407,10 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 #testnet=1
 #regtest=1
 
-# PoCX bányász szerver (külső bányászokhoz szükséges)
-
 # RPC beállítások
 server=1
-rpcuser=felhasználónév
-rpcpassword=jelszó
+rpcuser=yourusername
+rpcpassword=yourpassword
 rpcallowip=127.0.0.1
 rpcport=8332
 

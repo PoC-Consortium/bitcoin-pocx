@@ -1,4 +1,4 @@
-[← Poprzedni: Dokumentacja RPC](7-rpc-reference.md) | [Spis treści](index.md)
+[← Poprzedni: Dokumentacja RPC](7-rpc-reference.md) | [📘 Spis treści](index.md)
 
 ---
 
@@ -28,7 +28,7 @@ Kompletny przewodnik po portfelu Qt Bitcoin-PoCX i zarządzaniu przydziałami ku
 Portfel Qt Bitcoin-PoCX (`bitcoin-qt`) zapewnia:
 - Standardową funkcjonalność portfela Bitcoin Core (wysyłanie, odbieranie, zarządzanie transakcjami)
 - **Menedżer przydziałów kucia**: GUI do tworzenia/cofania przydziałów plotów
-- **Tryb serwera wydobywczego**: Flaga `` włącza funkcje związane z wydobyciem
+- **Funkcje wydobycia**: RPC wydobycia i przydziały kucia są zawsze dostępne po skompilowaniu z `ENABLE_POCX=ON`
 - **Historia transakcji**: Wyświetlanie transakcji przydziałów i cofnięć
 
 ### Uruchamianie portfela
@@ -38,7 +38,7 @@ Portfel Qt Bitcoin-PoCX (`bitcoin-qt`) zapewnia:
 ./build/bin/bitcoin-qt
 ```
 
-**Z wydobyciem** (włącza dialog przydziałów):
+**Z RPC** (dla zewnętrznych górników):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Portfel Qt Bitcoin-PoCX (`bitcoin-qt`) zapewnia:
 ### Wymagania wydobycia
 
 **Do operacji wydobycia**:
-- Wymagana flaga ``
 - Portfel z adresami P2WPKH i kluczami prywatnymi
 - Zewnętrzny plotter (`pocx_plotter`) do generowania plotów
 - Zewnętrzny górnik (`pocx_miner`) do wydobycia
@@ -75,7 +74,7 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Ustawienia GUI**: Ustawienia → Opcje… → Wyświetlanie → Jednostka pokazywana przy kwocie (macOS: Preferencje)
+**Ustawienia GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,8 +82,7 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 
 ### Dostęp do dialogu
 
-**Menu**: `Portfel → Przydziały kucia`
-**Pasek narzędzi**: Ikona wydobycia (widoczna tylko z flagą ``)
+**Karta paska narzędzi**: Ikona wydobycia na głównym pasku narzędzi (widoczna po skompilowaniu z `ENABLE_POCX=ON`)
 **Rozmiar okna**: 600×450 pikseli
 
 ### Tryby dialogu
@@ -105,10 +103,10 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 - Adres plotu ma potwierdzone UTXO
 
 **Kroki**:
-1. Wybierz tryb "Utwórz przydział"
+1. Wybierz tryb "Create Assignment" (Utwórz przydział)
 2. Wybierz adres plotu z listy rozwijanej lub wprowadź ręcznie
 3. Wprowadź adres kucia (pula lub delegat)
-4. Kliknij "Wyślij przydział" (przycisk włączony gdy dane wejściowe prawidłowe)
+4. Kliknij "Send Assignment" (Wyślij przydział; przycisk jest aktywny, gdy dane wejściowe są prawidłowe)
 5. Transakcja rozgłaszana natychmiast
 6. Przydział aktywny po `nForgingAssignmentDelay` blokach:
    - Mainnet/Testnet: 30 bloków (~1 godzina)
@@ -118,7 +116,7 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 
 **Struktura transakcji**:
 - Wejście: UTXO z adresu plotu (dowodzi własności)
-- Wyjście OP_RETURN (skrypt 46 bajtów, ładunek danych 44 bajty): znacznik `POCX` + adres_plotu + adres_kucia
+- Wyjście OP_RETURN (skrypt 46 bajtów, ładunek danych 44 bajty): znacznik `POCX` + plot_address + forging_address
 - Wyjście reszty: Zwracane do portfela
 
 #### Tryb 2: Cofnij przydział
@@ -131,9 +129,9 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 - Adres plotu ma potwierdzone UTXO
 
 **Kroki**:
-1. Wybierz tryb "Cofnij przydział"
+1. Wybierz tryb "Revoke Assignment" (Cofnij przydział)
 2. Wybierz adres plotu
-3. Kliknij "Wyślij cofnięcie"
+3. Kliknij "Send Revocation" (Wyślij cofnięcie)
 4. Transakcja rozgłaszana natychmiast
 5. Cofnięcie wchodzi w życie po `nForgingRevocationDelay` blokach:
    - Mainnet/Testnet: 720 bloków (~24 godziny)
@@ -146,7 +144,7 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 
 **Struktura transakcji**:
 - Wejście: UTXO z adresu plotu (dowodzi własności)
-- Wyjście OP_RETURN (skrypt 26 bajtów, ładunek danych 24 bajty): znacznik `XCOP` + adres_plotu
+- Wyjście OP_RETURN (skrypt 26 bajtów, ładunek danych 24 bajty): znacznik `XCOP` + plot_address
 - Wyjście reszty: Zwracane do portfela
 
 #### Tryb 3: Sprawdź status przydziału
@@ -156,50 +154,50 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 **Wymagania**: Załadowany portfel (tylko odczyt, klucze prywatne ani odblokowanie nie są potrzebne). Bez portfela użyj `bitcoin-cli get_assignment`.
 
 **Kroki**:
-1. Wybierz tryb "Sprawdź status przydziału"
+1. Wybierz tryb "Check Assignment Status" (Sprawdź status przydziału)
 2. Wprowadź adres plotu
-3. Kliknij "Sprawdź status"
+3. Kliknij "Check Status" (Sprawdź status)
 4. Pole statusu wyświetla aktualny stan ze szczegółami
 
 **Wskaźniki stanu** (oznaczone kolorami):
 
 **Szary - UNASSIGNED**
 ```
-UNASSIGNED - Brak przydziału
+UNASSIGNED - No assignment exists
 ```
 
 **Pomarańczowy - ASSIGNING**
 ```
-ASSIGNING - Przydział oczekuje na aktywację
-Adres kucia: pocx1qforger...
-Utworzony na wysokości: 12000
-Aktywacja na wysokości: 12030 (5 bloków pozostało)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Zielony - ASSIGNED**
 ```
-ASSIGNED - Aktywny przydział
-Adres kucia: pocx1qforger...
-Utworzony na wysokości: 12000
-Aktywowany na wysokości: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Czerwono-pomarańczowy - REVOKING**
 ```
-REVOKING - Cofnięcie oczekuje
-Adres kucia: pocx1qforger... (nadal aktywny)
-Przydział utworzony: 12000, aktywowany: 12030
-Cofnięty na wysokości: 12300
-Cofnięcie wchodzi w życie na: 13020 (50 bloków pozostało)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Czerwony - REVOKED**
 ```
-REVOKED - Przydział cofnięty
-Poprzednio przydzielony do: pocx1qforger...
-Przydział utworzony: 12000, aktywowany: 12030
-Cofnięty na wysokości: 12300
-Cofnięcie weszło w życie: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -208,7 +206,7 @@ Cofnięcie weszło w życie: 13020
 
 ### Wyświetlanie transakcji przydziału
 
-**Typ**: "Przydział"
+**Typ**: "Assignment" (Przydział)
 **Ikona**: Ikona wydobycia (taka sama jak wykute bloki)
 
 **Kolumna adresu**: Adres plotu (adres którego prawa kucia są przydzielane)
@@ -219,13 +217,13 @@ Cofnięcie weszło w życie: 13020
 - ID transakcji
 - Adres plotu przydziału
 - Adres kucia przydziału (parsowany z OP_RETURN)
-- Wysokość aktywacji przydziału ("Oczekuje na potwierdzenie" do czasu potwierdzenia)
+- Wysokość aktywacji przydziału ("Pending confirmation" — oczekuje na potwierdzenie — do czasu potwierdzenia)
 - Opłata transakcyjna
 - Znacznik czasu
 
 ### Wyświetlanie transakcji cofnięcia
 
-**Typ**: "Cofnięcie"
+**Typ**: "Revocation" (Cofnięcie)
 **Ikona**: Ikona wydobycia
 
 **Kolumna adresu**: Adres plotu
@@ -242,23 +240,23 @@ Cofnięcie weszło w życie: 13020
 ### Filtrowanie transakcji
 
 **Dostępne filtry**:
-- "Wszystkie" (domyślnie, zawiera przydziały/cofnięcia)
+- "All" (Wszystkie; domyślnie, zawiera przydziały/cofnięcia)
 - Zakres dat
 - Minimalna kwota
 - Szukaj po adresie
 - Szukaj po ID transakcji
 - Szukaj po etykiecie (jeśli adres ma etykietę)
 
-**Uwaga**: Transakcje przydziałów/cofnięć obecnie pojawiają się pod filtrem "Wszystkie". Dedykowany filtr typu jeszcze nie zaimplementowany.
+**Uwaga**: Transakcje przydziałów/cofnięć obecnie pojawiają się pod filtrem "All". Dedykowany filtr typu jeszcze nie zaimplementowany.
 
 ### Sortowanie transakcji
 
-**Kolejność sortowania** (według typu):
-- Wygenerowane (typ 0)
-- Otrzymane (typ 1-3)
-- Przydział (typ 4)
-- Cofnięcie (typ 5)
-- Wysłane (typ 6+)
+**Kolejność sortowania** (według klucza sortowania interfejsu):
+- Wysłane (SendToAddress, SendToOther)
+- Otrzymane (RecvWithAddress, RecvFromOther)
+- Przydział (PoCXAssignment)
+- Cofnięcie (PoCXRevocation)
+- Inne / Wygenerowane
 
 ---
 
@@ -283,8 +281,8 @@ Cofnięcie weszło w życie: 13020
 **Lista adresów plotu**:
 - Automatycznie wypełniana adresami odbiorczymi portfela
 - Filtruje adresy nie-P2WPKH
-- Pokazuje format: "Etykieta (adres)" jeśli ma etykietę, w przeciwnym razie sam adres
-- Pierwsza pozycja: "-- Wprowadź własny adres --" do ręcznego wpisu
+- Pokazuje format: "Label (address)" (etykieta i adres), jeśli adres ma etykietę, w przeciwnym razie sam adres
+- Pierwsza pozycja: "-- Enter custom address --" (wprowadź własny adres) do ręcznego wpisu
 
 **Wpis ręczny**:
 - Waliduje format przy wprowadzaniu
@@ -295,11 +293,11 @@ Cofnięcie weszło w życie: 13020
 
 **Błędy dialogu**:
 - "Plot address must be segwit v0 (bech32)"
-- "Adres kucia musi być P2WPKH (bech32)"
-- "Nieprawidłowy format adresu"
-- "Brak monet na adresie plotu. Nie można udowodnić własności."
-- "Nie można tworzyć transakcji z portfela tylko do podglądu"
-- "Portfel niedostępny"
+- Nieprawidłowy adres kucia po cichu wyłącza przycisk Send
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (z RPC)
 
 ---
@@ -329,10 +327,10 @@ server=1
 
 1. **Wygeneruj pliki plot**:
    ```bash
-   pocx_plotter --account <hash160_adresu_plotu> --seed <32_bajty> --nonces <liczba>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Uruchom węzeł** z serwerem wydobywczym:
+2. **Uruchom węzeł** z włączonym RPC:
    ```bash
    bitcoin-qt -server
    ```
@@ -344,7 +342,7 @@ server=1
 
 4. **Uruchom wydobycie**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /sciezka/do/plotow
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Monitoruj**:
@@ -355,14 +353,14 @@ server=1
 
 #### Wydobycie w puli
 
-1. **Wygeneruj pliki plot** (tak samo jak solo)
+1. **Wygeneruj pliki plot** (tak samo jak przy wydobyciu solo)
 
 2. **Utwórz przydział kucia**:
    - Otwórz dialog przydziału kucia
    - Wybierz adres plotu
    - Wprowadź adres kucia puli
-   - Kliknij "Wyślij przydział"
-   - Poczekaj na opóźnienie aktywacji (30 bloków testnet)
+   - Kliknij "Send Assignment"
+   - Poczekaj na opóźnienie aktywacji (30 bloków mainnet/testnet)
 
 3. **Skonfiguruj górnika**:
    - Wskaż endpoint **puli** (nie lokalnego węzła)
@@ -396,19 +394,19 @@ server=1
 
 ### Typowe problemy
 
-#### "Portfel nie ma klucza prywatnego dla adresu plotu"
+#### "Cannot create transactions with watch-only wallet"
 
-**Przyczyna**: Portfel nie jest właścicielem adresu
+**Przyczyna**: Portfel zaimportował adres bez klucza prywatnego
 **Rozwiązanie**:
 - Zaimportuj klucz prywatny przez RPC `importdescriptors` (np. deskryptor `wpkh(<WIF>)`)
 - Lub użyj innego adresu plotu będącego własnością portfela
 
-#### "Przydział już istnieje dla tego plotu"
+#### "Cannot create assignment: plot is in ... state"
 
-**Przyczyna**: Plot już przydzielony do innego adresu
+**Przyczyna**: Plot nie jest w stanie UNASSIGNED ani REVOKED
 **Rozwiązanie**:
 1. Cofnij istniejący przydział
-2. Poczekaj na opóźnienie cofnięcia (720 bloków testnet)
+2. Poczekaj na opóźnienie cofnięcia (720 bloków mainnet/testnet, 8 bloków regtest)
 3. Utwórz nowy przydział
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -425,30 +423,20 @@ server=1
 - Zwiększ parametr stawki opłaty
 - Poczekaj na opróżnienie mempoola
 
-#### "ASSIGNING - Przydział oczekuje na aktywację"
+#### "ASSIGNING - Assignment pending activation"
 
 **Przyczyna**: Opóźnienie aktywacji jeszcze nie upłynęło
 **Rozwiązanie**:
 - Sprawdź status: bloków pozostałych do aktywacji
 - Poczekaj na zakończenie okresu opóźnienia
 
-#### "Brak monet na adresie plotu"
+#### "No coins available at the plot address"
 
 **Przyczyna**: Adres plotu nie ma potwierdzonych UTXO
 **Rozwiązanie**:
 1. Wyślij środki na adres plotu
 2. Poczekaj na 1 potwierdzenie
 3. Spróbuj ponownie utworzyć przydział
-
-#### "Nie można tworzyć transakcji z portfela tylko do podglądu"
-
-**Przyczyna**: Portfel zaimportował adres bez klucza prywatnego
-**Rozwiązanie**: Zaimportuj pełny klucz prywatny, nie tylko adres
-
-#### "Karta przydziału kucia niewidoczna"
-
-**Przyczyna**: Węzeł uruchomiony bez flagi ``
-**Rozwiązanie**: Uruchom ponownie z `bitcoin-qt -server`
 
 ### Kroki debugowania
 
@@ -499,7 +487,7 @@ server=1
 **Model bezpieczeństwa**:
 - Adres kucia otrzymuje nagrody za bloki
 - Adres kucia może podpisywać bloki (wydobycie)
-- Adres kucia **NIE MOŻE** modyfikować ani cofać przydziału
+- Adres kucia **nie może** modyfikować ani cofać przydziału
 - Właściciel plotu zachowuje pełną kontrolę
 
 **Przypadki użycia**:
@@ -521,26 +509,26 @@ server=1
 
 ### Opóźnienia przydziałów
 
-**Opóźnienie aktywacji** (30 bloków testnet):
+**Opóźnienie aktywacji** (30 bloków mainnet/testnet):
 - Zapobiega szybkim zmianom przydziałów podczas forków łańcucha
 - Pozwala sieci osiągnąć konsensus
 - Nie może być ominięte
 
-**Opóźnienie cofnięcia** (720 bloków testnet):
+**Opóźnienie cofnięcia** (720 bloków mainnet/testnet):
 - Zapewnia stabilność dla pul wydobywczych
-- Zapobiega atakom "przeskakiwania przydziałów"
+- Zapobiega atakom typu "griefing" na przydziały
 - Adres kucia pozostaje aktywny podczas opóźnienia
 
 ### Szyfrowanie portfela
 
 **Włącz szyfrowanie**:
 ```bash
-bitcoin-cli encryptwallet "twoje_haslo"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Odblokuj do transakcji**:
 ```bash
-bitcoin-cli walletpassphrase "twoje_haslo" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Najlepsze praktyki**:
@@ -571,4 +559,4 @@ Powiązane rozdziały:
 
 ---
 
-[← Poprzedni: Dokumentacja RPC](7-rpc-reference.md) | [Spis treści](index.md)
+[← Poprzedni: Dokumentacja RPC](7-rpc-reference.md) | [📘 Spis treści](index.md)

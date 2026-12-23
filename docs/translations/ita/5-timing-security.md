@@ -1,4 +1,4 @@
-[← Precedente: Assegnazioni di forging](4-forging-assignments.md) | [Indice](index.md) | [Successivo: Parametri di rete →](6-network-parameters.md)
+[← Precedente: Assegnazioni di forging](4-forging-assignments.md) | [📘 Indice](index.md) | [Successivo: Parametri di rete →](6-network-parameters.md)
 
 ---
 
@@ -64,20 +64,20 @@ if (poc_time > elapsed_time) {
 
 | Offset orologio | Può sincronizzarsi? | Può minare? | Stato validazione | Effetto competitivo |
 |-----------------|---------------------|-------------|-------------------|---------------------|
-| -30s lento | NO - Controllo futuro fallisce | N/A | **NODO MORTO** | Non può partecipare |
-| -14s lento | Sì | Sì | Forging in ritardo, passa validazione | Perde le competizioni |
-| 0s perfetto | Sì | Sì | Ottimale | Ottimale |
-| +14s veloce | Sì | Sì | Forging anticipato, passa validazione | Vince le competizioni |
-| +16s veloce | Sì | NO - Controllo futuro fallisce | Non può propagare blocchi | Può sincronizzare, non può minare |
+| -30s lento | ❌ NO - Controllo futuro fallisce | N/A | **NODO MORTO** 💀 | Non può partecipare |
+| -14s lento | ✅ Sì | ✅ Sì | Forging in ritardo, passa validazione | Perde le competizioni |
+| 0s perfetto | ✅ Sì | ✅ Sì | Ottimale | Ottimale |
+| +14s veloce | ✅ Sì | ✅ Sì | Forging anticipato, passa validazione | Vince le competizioni ⚠️ |
+| +16s veloce | ✅ Sì | ❌ Controllo futuro fallisce | Non può propagare blocchi | Può sincronizzare, non può minare |
 
-**Intuizione chiave**: La finestra di 15 secondi è simmetrica per la partecipazione (±14,9s), ma gli orologi veloci forniscono un vantaggio competitivo ingiusto entro la tolleranza.
+**Intuizione chiave**: La finestra di 15 secondi è simmetrica per la partecipazione (±14.9s), ma gli orologi veloci forniscono un vantaggio competitivo ingiusto entro la tolleranza.
 
 ### Integrazione del Time Bending
 
-L'algoritmo Time Bending (dettagliato nel [Capitolo 3](3-consensus-and-mining.md#calcolo-del-time-bending)) trasforma le deadline raw usando la radice cubica:
+L'algoritmo Time Bending (dettagliato nel [Capitolo 3](3-consensus-and-mining.md#passo-7-calcolo-del-time-bending)) trasforma le deadline raw usando la radice cubica:
 
 ```
-time_bended_deadline = scala × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (deadline_seconds)^(1/3)
 ```
 
 **Interazione con la deriva dell'orologio**:
@@ -94,7 +94,9 @@ time_bended_deadline = scala × (deadline_seconds)^(1/3)
 Bitcoin-PoCX monitora l'offset temporale tra il nodo locale e i peer della rete.
 
 **Messaggio di avviso** (quando la deriva supera i 10 secondi):
-> "La data e l'ora del tuo computer sembrano essere sfasate di più di 10 secondi rispetto alla rete, questo potrebbe portare a fallimenti del consenso PoCX. Per favore controlla l'orologio di sistema."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (La data e l'ora del computer risultano sfasate di più di 10 secondi rispetto alla rete; ciò può portare a un fallimento del consenso PoCX. Controllare l'orologio di sistema.)
 
 **Implementazione**: `src/node/timeoffsets.cpp`
 
@@ -215,7 +217,7 @@ La tua altezza di mining 100, il concorrente pubblica blocco 99
 - La validazione completa in millisecondi
 
 **Utilizzo risorse:** Minimo
-- ~20 righe di logica core
+- Implementazione compatta in `scheduler.cpp` e `defensive_forge.cpp`
 - Riutilizza l'infrastruttura di validazione esistente
 - Due brevi acquisizioni di mutex
 
@@ -225,7 +227,7 @@ La tua altezza di mining 100, il concorrente pubblica blocco 99
 - Monitoraggio opzionale tramite log di debug
 
 **Stato**: Attivo in tutte le release di Bitcoin-PoCX
-**Prima introduzione**: 10-10-2025
+**Prima introduzione**: 2025-10-10
 
 ---
 
@@ -242,7 +244,7 @@ Un miner con un orologio **+14s in anticipo** può:
 5. **Vince le competizioni** contro i miner onesti
 
 **Impatto senza forging difensivo**:
-Il vantaggio è limitato a 14,9 secondi (non abbastanza per saltare lavoro PoC significativo), ma fornisce un vantaggio costante nelle competizioni per i blocchi.
+Il vantaggio è limitato a 14.9 secondi (non abbastanza per saltare lavoro PoC significativo), ma fornisce un vantaggio costante nelle competizioni per i blocchi.
 
 **Mitigazione (forging difensivo)**:
 - I miner onesti rilevano la competizione alla stessa altezza
@@ -310,7 +312,7 @@ Un nodo **>15s indietro** è catastrofico:
 
 ### Risoluzione dei problemi
 
-**Avviso: "10 secondi fuori sincronizzazione"**
+**Avviso: "10 seconds out of sync"**
 - Azione: Controllare e correggere la sincronizzazione dell'orologio di sistema
 - Impatto: Buffer di 5 secondi prima del fallimento critico
 - Strumenti: NTP, chrony, systemd-timesyncd
@@ -381,15 +383,15 @@ Un nodo **>15s indietro** è catastrofico:
 - Forging difensivo: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentazione correlata**:
-- Algoritmo Time Bending: [Capitolo 3: Consenso e mining](3-consensus-and-mining.md#calcolo-del-time-bending)
+- Algoritmo Time Bending: [Capitolo 3: Consenso e mining](3-consensus-and-mining.md#passo-7-calcolo-del-time-bending)
 - Validazione dei blocchi: [Capitolo 3: Validazione dei blocchi](3-consensus-and-mining.md#validazione-dei-blocchi)
 
 ---
 
-**Generato**: 10-10-2025
+**Generato**: 2025-10-10
 **Stato**: Implementazione completa
 **Copertura**: Requisiti di sincronizzazione temporale, gestione della deriva dell'orologio, forging difensivo
 
 ---
 
-[← Precedente: Assegnazioni di forging](4-forging-assignments.md) | [Indice](index.md) | [Successivo: Parametri di rete →](6-network-parameters.md)
+[← Precedente: Assegnazioni di forging](4-forging-assignments.md) | [📘 Indice](index.md) | [Successivo: Parametri di rete →](6-network-parameters.md)

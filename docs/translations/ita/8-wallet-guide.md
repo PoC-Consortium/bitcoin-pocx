@@ -1,4 +1,4 @@
-[← Precedente: Riferimento RPC](7-rpc-reference.md) | [Indice](index.md)
+[← Precedente: Riferimento RPC](7-rpc-reference.md) | [📘 Indice](index.md)
 
 ---
 
@@ -28,7 +28,7 @@ Guida completa al wallet Qt di Bitcoin-PoCX e alla gestione delle assegnazioni d
 Il wallet Qt di Bitcoin-PoCX (`bitcoin-qt`) fornisce:
 - Funzionalità standard del wallet Bitcoin Core (invio, ricezione, gestione transazioni)
 - **Gestore delle assegnazioni di forging**: GUI per creare/revocare assegnazioni dei plot
-- **Start Node** with RPC enabled: Il flag `` abilita le funzionalità relative al mining
+- **Funzionalità di mining**: Gli RPC di mining e le assegnazioni di forging sono sempre disponibili quando si compila con `ENABLE_POCX=ON`
 - **Cronologia transazioni**: Visualizzazione delle transazioni di assegnazione e revoca
 
 ### Avvio del wallet
@@ -38,7 +38,7 @@ Il wallet Qt di Bitcoin-PoCX (`bitcoin-qt`) fornisce:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**Con RPC** (per miner esterni):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Il wallet Qt di Bitcoin-PoCX (`bitcoin-qt`) fornisce:
 ### Requisiti per il mining
 
 **Per le operazioni di mining**:
-- Flag `` richiesto
 - Wallet con indirizzi P2WPKH e chiavi private
 - Plotter esterno (`pocx_plotter`) per la generazione dei plot
 - Miner esterno (`pocx_miner`) per il mining
@@ -70,12 +69,12 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 
 | Unità | Satoshi | Visualizzazione |
 |-------|---------|-----------------|
-| **BTCX** | 100000000 | 1,00000000 BTCX |
-| **mBTCX** | 100000 | 1.000,00000 mBTCX |
-| **µBTCX (bits)** | 100 | 1.000.000,00 bits |
+| **BTCX** | 100000000 | 1.00000000 BTCX |
+| **mBTCX** | 100000 | 1,000.00000 mBTCX |
+| **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Impostazioni GUI**: Impostazioni → Opzioni… → Visualizzazione → Unità in cui mostrare gli importi (macOS: Preferenze)
+**Impostazioni GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,12 +82,12 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 
 ### Accedere alla finestra di dialogo
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**Scheda della barra degli strumenti**: Icona del mining nella barra degli strumenti principale (visibile quando si compila con `ENABLE_POCX=ON`)
 **Dimensione finestra**: 600×450 pixel
 
 ### Modalità della finestra di dialogo
 
-#### Modalità 1: Crea assegnazione
+#### Modalità 1: Create Assignment (crea assegnazione)
 
 **Scopo**: Delegare i diritti di forging a un pool o a un altro indirizzo mantenendo la proprietà del plot.
 
@@ -104,10 +103,10 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 - L'indirizzo del plot ha UTXO confermati
 
 **Passaggi**:
-1. Selezionare la modalità "Crea assegnazione"
+1. Selezionare la modalità "Create Assignment"
 2. Scegliere l'indirizzo del plot dal menu a discesa o inserirlo manualmente
 3. Inserire l'indirizzo di forging (pool o delegato)
-4. Cliccare "Invia assegnazione" (pulsante abilitato quando gli input sono validi)
+4. Cliccare "Send Assignment" (pulsante abilitato quando gli input sono validi)
 5. La transazione viene trasmessa immediatamente
 6. L'assegnazione diventa attiva dopo `nForgingAssignmentDelay` blocchi:
    - Mainnet/Testnet: 30 blocchi (~1 ora)
@@ -120,7 +119,7 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 - Output OP_RETURN (script di 46 byte, payload dati di 44 byte): marcatore `POCX` + plot_address + forging_address
 - Output resto: Restituito al wallet
 
-#### Modalità 2: Revoca assegnazione
+#### Modalità 2: Revoke Assignment (revoca assegnazione)
 
 **Scopo**: Annullare l'assegnazione di forging e restituire i diritti al proprietario del plot.
 
@@ -130,9 +129,9 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 - L'indirizzo del plot ha UTXO confermati
 
 **Passaggi**:
-1. Selezionare la modalità "Revoca assegnazione"
+1. Selezionare la modalità "Revoke Assignment"
 2. Scegliere l'indirizzo del plot
-3. Cliccare "Invia revoca"
+3. Cliccare "Send Revocation"
 4. La transazione viene trasmessa immediatamente
 5. La revoca diventa effettiva dopo `nForgingRevocationDelay` blocchi:
    - Mainnet/Testnet: 720 blocchi (~24 ore)
@@ -148,57 +147,57 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 - Output OP_RETURN (script di 26 byte, payload dati di 24 byte): marcatore `XCOP` + plot_address
 - Output resto: Restituito al wallet
 
-#### Modalità 3: Controlla stato assegnazione
+#### Modalità 3: Check Assignment Status (controlla stato assegnazione)
 
 **Scopo**: Interrogare lo stato corrente dell'assegnazione per qualsiasi indirizzo di plot.
 
 **Requisiti**: Wallet caricato (sola lettura, non servono chiavi private né sblocco). Senza wallet usare `bitcoin-cli get_assignment`.
 
 **Passaggi**:
-1. Selezionare la modalità "Controlla stato assegnazione"
+1. Selezionare la modalità "Check Assignment Status"
 2. Inserire l'indirizzo del plot
-3. Cliccare "Controlla stato"
+3. Cliccare "Check Status"
 4. Il riquadro dello stato visualizza lo stato corrente con i dettagli
 
 **Indicatori di stato** (codificati per colore):
 
 **Grigio - UNASSIGNED**
 ```
-UNASSIGNED - Nessuna assegnazione esiste
+UNASSIGNED - No assignment exists
 ```
 
 **Arancione - ASSIGNING**
 ```
-ASSIGNING - Assegnazione in attesa di attivazione
-Indirizzo di forging: pocx1qforger...
-Creata all'altezza: 12000
-Si attiva all'altezza: 12030 (5 blocchi rimanenti)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Verde - ASSIGNED**
 ```
-ASSIGNED - Assegnazione attiva
-Indirizzo di forging: pocx1qforger...
-Creata all'altezza: 12000
-Attivata all'altezza: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Rosso-arancione - REVOKING**
 ```
-REVOKING - Revoca in corso
-Indirizzo di forging: pocx1qforger... (ancora attivo)
-Assegnazione creata: 12000, attivata: 12030
-Revocata all'altezza: 12300
-La revoca diventa effettiva a: 13020 (50 blocchi rimanenti)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Rosso - REVOKED**
 ```
-REVOKED - Assegnazione revocata
-Precedentemente assegnata a: pocx1qforger...
-Assegnazione creata: 12000, attivata: 12030
-Revocata all'altezza: 12300
-Revoca effettiva: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -207,7 +206,7 @@ Revoca effettiva: 13020
 
 ### Visualizzazione delle transazioni di assegnazione
 
-**Tipo**: "Assegnazione"
+**Tipo**: "Assignment"
 **Icona**: Icona del mining (come per i blocchi minati)
 
 **Colonna indirizzo**: Indirizzo del plot (indirizzo i cui diritti di forging vengono assegnati)
@@ -218,13 +217,13 @@ Revoca effettiva: 13020
 - ID transazione
 - Indirizzo del plot dell'assegnazione
 - Indirizzo di forging dell'assegnazione (estratto dall'OP_RETURN)
-- Altezza di attivazione dell'assegnazione ("In attesa di conferma" fino alla conferma)
+- Altezza di attivazione dell'assegnazione ("Pending confirmation" fino alla conferma)
 - Fee della transazione
 - Timestamp
 
 ### Visualizzazione delle transazioni di revoca
 
-**Tipo**: "Revoca"
+**Tipo**: "Revocation"
 **Icona**: Icona del mining
 
 **Colonna indirizzo**: Indirizzo del plot
@@ -241,23 +240,23 @@ Revoca effettiva: 13020
 ### Filtro delle transazioni
 
 **Filtri disponibili**:
-- "Tutti" (default, include assegnazioni/revoche)
+- "All" (default, include assegnazioni/revoche)
 - Intervallo di date
 - Importo minimo
 - Ricerca per indirizzo
 - Ricerca per ID transazione
 - Ricerca per etichetta (se l'indirizzo è etichettato)
 
-**Nota**: Le transazioni di assegnazione/revoca appaiono attualmente sotto il filtro "Tutti". Il filtro per tipo dedicato non è ancora implementato.
+**Nota**: Le transazioni di assegnazione/revoca appaiono attualmente sotto il filtro "All". Il filtro per tipo dedicato non è ancora implementato.
 
 ### Ordinamento delle transazioni
 
-**Ordine di ordinamento** (per tipo):
-- Generato (tipo 0)
-- Ricevuto (tipo 1-3)
-- Assegnazione (tipo 4)
-- Revoca (tipo 5)
-- Inviato (tipo 6+)
+**Ordine di ordinamento** (per chiave di ordinamento della UI):
+- Inviato (SendToAddress, SendToOther)
+- Ricevuto (RecvWithAddress, RecvFromOther)
+- Assegnazione (PoCXAssignment)
+- Revoca (PoCXRevocation)
+- Altro / Generato
 
 ---
 
@@ -282,8 +281,8 @@ Revoca effettiva: 13020
 **ComboBox indirizzo plot**:
 - Popolato automaticamente con gli indirizzi di ricezione del wallet
 - Filtra gli indirizzi non P2WPKH
-- Mostra il formato: "Etichetta (indirizzo)" se etichettato, altrimenti solo l'indirizzo
-- Primo elemento: "-- Inserisci indirizzo personalizzato --" per l'inserimento manuale
+- Mostra il formato: "Label (address)" (etichetta e indirizzo) se etichettato, altrimenti solo l'indirizzo
+- Primo elemento: "-- Enter custom address --" per l'inserimento manuale
 
 **Inserimento manuale**:
 - Valida il formato quando inserito
@@ -294,11 +293,11 @@ Revoca effettiva: 13020
 
 **Errori della finestra di dialogo**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "Formato indirizzo non valido"
-- "Nessuna coin disponibile all'indirizzo del plot. Impossibile dimostrare la proprietà."
-- "Impossibile creare transazioni con wallet in sola lettura"
-- "Wallet non disponibile"
+- Un indirizzo di forging non valido disabilita silenziosamente il pulsante di invio
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (da RPC)
 
 ---
@@ -328,10 +327,10 @@ server=1
 
 1. **Generare i file plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_byte> --nonces <count>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Avviare il nodo** con server di mining:
+2. **Avviare il nodo** con RPC abilitato:
    ```bash
    bitcoin-qt -server
    ```
@@ -343,7 +342,7 @@ server=1
 
 4. **Avviare il mining**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /percorso/ai/plot
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Monitorare**:
@@ -360,8 +359,8 @@ server=1
    - Aprire la finestra di dialogo delle assegnazioni di forging
    - Selezionare l'indirizzo del plot
    - Inserire l'indirizzo di forging del pool
-   - Cliccare "Invia assegnazione"
-   - Attendere il ritardo di attivazione (30 blocks mainnet/testnet))
+   - Cliccare "Send Assignment"
+   - Attendere il ritardo di attivazione (30 blocchi mainnet/testnet)
 
 3. **Configurare il miner**:
    - Puntare all'endpoint del **pool** (non al nodo locale)
@@ -387,7 +386,7 @@ server=1
 **Programma delle ricompense**:
 - Iniziale: 10 BTCX per blocco
 - Halving: Ogni 1050000 blocchi (~4 anni)
-- Programma: 10 → 5 → 2,5 → 1,25 → ...
+- Programma: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -402,12 +401,12 @@ server=1
 - Importare la chiave privata tramite l'RPC `importdescriptors` (es. un descriptor `wpkh(<WIF>)`)
 - Oppure usare un altro indirizzo del plot posseduto dal wallet
 
-#### "Esiste già un'assegnazione per questo plot"
+#### "Cannot create assignment: plot is in ... state"
 
-**Causa**: Il plot è già assegnato a un altro indirizzo
+**Causa**: Il plot non è nello stato UNASSIGNED o REVOKED
 **Soluzione**:
 1. Revocare l'assegnazione esistente
-2. Attendere il ritardo di revoca (720 blocks mainnet/testnet))
+2. Attendere il ritardo di revoca (720 blocchi mainnet/testnet, 8 blocchi regtest)
 3. Creare la nuova assegnazione
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -424,25 +423,20 @@ server=1
 - Aumentare il parametro fee rate
 - Attendere che la mempool si svuoti
 
-#### "ASSIGNING - Assegnazione in attesa di attivazione"
+#### "ASSIGNING - Assignment pending activation"
 
 **Causa**: Il ritardo di attivazione non è ancora trascorso
 **Soluzione**:
 - Controllare lo stato: blocchi rimanenti fino all'attivazione
 - Attendere il completamento del periodo di ritardo
 
-#### "Nessuna coin disponibile all'indirizzo del plot"
+#### "No coins available at the plot address"
 
 **Causa**: L'indirizzo del plot non ha UTXO confermati
 **Soluzione**:
 1. Inviare fondi all'indirizzo del plot
 2. Attendere 1 conferma
 3. Riprovare la creazione dell'assegnazione
-
-#### "La scheda Assegnazione di forging non è visibile"
-
-**Causa**: Il nodo è stato avviato senza il flag ``
-**Soluzione**: Riavviare con `bitcoin-qt -server`
 
 ### Passi di debug
 
@@ -515,12 +509,12 @@ server=1
 
 ### Ritardi delle assegnazioni
 
-**Ritardo di attivazione** (30 blocks mainnet/testnet)):
+**Ritardo di attivazione** (30 blocchi mainnet/testnet):
 - Previene la rapida riassegnazione durante i fork della catena
 - Permette alla rete di raggiungere il consenso
 - Non può essere bypassato
 
-**Ritardo di revoca** (720 blocks mainnet/testnet)):
+**Ritardo di revoca** (720 blocchi mainnet/testnet):
 - Fornisce stabilità per i pool di mining
 - Previene attacchi di "griefing" sulle assegnazioni
 - L'indirizzo di forging rimane attivo durante il ritardo
@@ -529,12 +523,12 @@ server=1
 
 **Abilitare la crittografia**:
 ```bash
-bitcoin-cli encryptwallet "tua_passphrase"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Sbloccare per le transazioni**:
 ```bash
-bitcoin-cli walletpassphrase "tua_passphrase" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Best practice**:
@@ -565,4 +559,4 @@ Capitoli correlati:
 
 ---
 
-[← Precedente: Riferimento RPC](7-rpc-reference.md) | [Indice](index.md)
+[← Precedente: Riferimento RPC](7-rpc-reference.md) | [📘 Indice](index.md)

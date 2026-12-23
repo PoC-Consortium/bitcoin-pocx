@@ -21,16 +21,20 @@ Kumpletong sanggunian para sa mga RPC command ng Bitcoin-PoCX, kabilang ang mga 
 
 ## Configuration
 
-### Mining RPCs
+### Mga Mining RPC
 
 Ang `get_mining_info` ay laging available kapag na-compile na may `ENABLE_POCX=ON`; ang `submit_nonce` ay nangangailangan din ng build na may wallet (`ENABLE_WALLET`). Kinakailangan ang standard RPC authentication. Ang mga Mining RPC ay rate-limited ayon sa kapasidad ng queue.
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**Implementasyon**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## Mga PoCX Mining RPC
 
 ### get_mining_info
 
 **Kategorya**: mining
-**Kailangan ang Mining Server**: Hindi
+
 **Kailangan ang Wallet**: Hindi
 
 **Layunin**: Nagbabalik ng mga kasalukuyang mining parameter na kailangan ng mga external miner upang i-scan ang mga plot file at kalkulahin ang mga deadline.
@@ -83,22 +87,21 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategorya**: mining
-**Kailangan ang Mining Server**: Oo
 **Kailangan ang Wallet**: Oo (para sa mga private key)
 
 **Layunin**: Magsumite ng solusyon sa PoCX mining. Vine-validate ang proof, kinuqueue para sa time-bended forging, at awtomatikong gumagawa ng block sa naka-iskedyul na oras.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (eksaktong 40 hex na karakter = 20 byte; hindi tinatanggap ang address)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, optional) - Hati ng payout ng pool `[{"address": "...", "amount_sat": n}, ...]`; ang natitira (hindi nailaang reward kasama ang lahat ng fee) ay napupunta sa effective signer. Kapag hindi ibinigay = isang output sa effective signer
+**Mga Parameter**:
+1. `block_hash` (string hex, kinakailangan) - Hash ng nakaraang block
+2. `height` (numeric, kinakailangan) - Block height
+3. `generation_signature` (string hex, kinakailangan) - Generation signature (64 na karakter)
+4. `base_target` (numeric, kinakailangan) - Base target para sa block na ito
+5. `account_id` (string hex, kinakailangan) - Account ID (eksaktong 40 hex na karakter = 20 byte; hindi tinatanggap ang address)
+6. `seed` (string hex, kinakailangan) - Plot seed (64 hex na karakter = 32 byte)
+7. `nonce` (numeric, kinakailangan) - Mining nonce
+8. `compression` (numeric, kinakailangan) - Ginamit na compression level (1-6)
+9. `raw_quality` (numeric, kinakailangan) - Raw quality mula sa proof validation
+10. `coinbase_outputs` (array, opsyonal) - Hati ng payout ng pool `[{"address": "...", "amount_sat": n}, ...]`; ang natitira (hindi nailaang reward kasama ang lahat ng fee) ay napupunta sa effective signer. Kapag hindi ibinigay = isang output sa effective signer
 
 **Mga Return Value** (tagumpay):
 ```json
@@ -115,17 +118,17 @@ Walang `accepted` na field. Sa pag-reject, **hindi** nagbabalik ng JSON object a
    - Account ID: eksaktong 40 hex na karakter
    - Seed: eksaktong 64 hex na karakter
 2. **Context Validation**:
-   - Block hash must match current tip
+   - Ang block hash ay dapat tumugma sa kasalukuyang tip
    - Ang height ay dapat tumugma sa kasalukuyang tip + 1
    - Ang generation signature ay dapat tumugma sa kasalukuyan
-   - Base target must match current
+   - Ang base target ay dapat tumugma sa kasalukuyan
 3. **Wallet Verification**:
    - Tukuyin ang effective signer (suriin kung may mga aktibong assignment)
    - I-verify na ang wallet ay may private key para sa effective signer
 4. **Proof Validation** (mahal):
    - I-validate ang PoCX proof na may mga compression bound
    - Kalkulahin ang raw quality
-5. **Scheduler Submission**:
+5. **Pagsusumite sa Scheduler**:
    - I-queue ang nonce para sa time-bended forging
    - Awtomatikong gagawin ang block sa forge_time
 
@@ -177,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategorya**: mining
-**Kailangan ang Mining Server**: Hindi
+
 **Kailangan ang Wallet**: Hindi
 
 **Layunin**: I-query ang forging assignment status para sa isang plot address. Read-only, hindi kailangan ang wallet.
@@ -271,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategorya**: wallet
-**Kailangan ang Mining Server**: Hindi
+
 **Kailangan ang Wallet**: Oo (dapat na-load at naka-unlock)
 
 **Layunin**: Gumawa ng forging assignment transaction upang magdelega ng mga karapatan sa forging sa ibang address (hal., mining pool).
@@ -305,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Activation**:
 - Ang assignment ay nagiging ASSIGNING sa confirmation
-- Nagiging ACTIVE pagkatapos ng `nForgingAssignmentDelay` block
+- Nagiging ASSIGNED pagkatapos ng `nForgingAssignmentDelay` block
 - Pinipigilan ng delay ang mabilis na reassignment sa panahon ng mga chain fork
 
 **Mga Error Code**:
@@ -329,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategorya**: wallet
-**Kailangan ang Mining Server**: Hindi
+
 **Kailangan ang Wallet**: Oo (dapat na-load at naka-unlock)
 
 **Layunin**: Mag-revoke ng kasalukuyang forging assignment, ibinabalik ang mga karapatan sa forging sa may-ari ng plot.
@@ -393,7 +396,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 
 **Mga Modipikasyon ng PoCX**:
 - **Kalkulasyon**: `reference_base_target / current_base_target`
-- **Reference**: 1 TiB network capacity (base_target = 36650387592)
+- **Sanggunian**: 1 TiB na kapasidad ng network (base_target = 36650387592)
 - **Interpretasyon**: Tinatayang kapasidad ng network storage sa TiB
   - Halimbawa: `1.0` = ~1 TiB
   - Halimbawa: `1024.0` = ~1 PiB
@@ -414,14 +417,14 @@ bitcoin-cli getdifficulty
 **Mga Idinagdag na Field ng PoCX**:
 - `time_since_last_block` (numeric) - Mga segundo mula noong nakaraang block (idinagdag kasabay ng mediantime)
 - `poc_time` (numeric) - Time-bended forge time sa segundo
-- `base_target` (numeric) - PoCX difficulty base target
-- `generation_signature` (string hex) - Generation signature
+- `base_target` (numeric) - Base target ng PoCX difficulty
+- `generation_signature` (string hex) - Ang generation signature
 - `pocx_proof` (object):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (string) - Plot account bilang bech32 address
   - `seed` (string hex) - Plot seed (32 byte)
   - `nonce` (numeric) - Mining nonce
   - `compression` (numeric) - Scaling level na ginamit
-  - `quality` (numeric) - Claimed quality value
+  - `quality` (numeric) - Idineklarang quality value
 - `pubkey` (string hex) - Public key ng block signer (33 byte)
 - `signer_address` (string, opsyonal) - Address ng block signer (naroon lamang kung valid ang pubkey)
 - `signature` (string hex) - Block signature (65 byte)
@@ -476,8 +479,8 @@ bitcoin-cli getblockchaininfo
 ### getchainstates
 
 **Mga Idinagdag na Field ng PoCX** (bawat chainstate):
-- `base_target` (numeric) - PoCX difficulty base target
-- `generation_signature` (string hex) - PoCX generation signature
+- `base_target` (numeric) - Base target ng PoCX difficulty
+- `generation_signature` (string hex) - Generation signature ng PoCX
 
 **Mga Inalis na Field ng PoCX**:
 - `bits`, `target` - Inalis (tiyak sa PoW)
@@ -502,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numeric) - Para sa pool mining
 
 **Mga Inalis na Field ng PoCX**:
-- `target` - Inalis (tiyak sa PoW)
+- `target` - Inalis (pinalitan ng `base_target`)
 - `noncerange` - Inalis (tiyak sa PoW)
 - `bits` - Inalis (tiyak sa PoW)
 
@@ -532,9 +535,9 @@ Ang mga sumusunod na RPC na tiyak sa PoW ay **naka-disable** sa PoCX mode:
 - **Alternatibo**: Gamitin ang `get_mining_info` (tiyak sa PoCX)
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
-- **Status**: Available bilang mga hidden command (ang `generatetoaddress`, `generatetodescriptor`, `generateblock` ay gumagana sa regtest para sa testing; ang `generate` ay isang stub na laging nagbabalik ng `RPC_METHOD_NOT_FOUND`, gaya ng sa Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Katayuan**: Available bilang mga hidden command (ang `generatetoaddress`, `generatetodescriptor`, `generateblock` ay gumagana sa regtest para sa testing; ang `generate` ay isang stub na laging nagbabalik ng `RPC_METHOD_NOT_FOUND`, gaya ng sa Bitcoin Core)
+- **Tandaan**: Sa regtest PoCX mode, ang mga command na ito ay nag-i-scan ng mga valid na PoCX proof nang on-the-fly
+- **Production**: Gumamit ng external na plotter + miner + `submit_nonce`
 
 **Implementation**: `src/rpc/mining.cpp`
 
@@ -569,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. I-scan ang mga plot file (external implementation)
@@ -591,7 +594,7 @@ while True:
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Ni-reject: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Maghintay ng susunod na block
     time.sleep(10)  # Poll interval

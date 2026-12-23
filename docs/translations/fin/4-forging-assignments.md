@@ -1,4 +1,4 @@
-[← Edellinen: Konsensus ja louhinta](3-consensus-and-mining.md) | [Sisällysluettelo](index.md) | [Seuraava: Aikasynkronointi →](5-timing-security.md)
+[← Edellinen: Konsensus ja louhinta](3-consensus-and-mining.md) | [📘 Sisällysluettelo](index.md) | [Seuraava: Aikasynkronointi →](5-timing-security.md)
 
 ---
 
@@ -34,7 +34,7 @@ Tulosteet:
   [0]: OP_RETURN (POCX-merkki + plotin osoite + forging-osoite)
        Muoto: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Koko: 46 tavua yhteensä (1 tavu OP_RETURN + 1 tavu pituus + 44 tavua dataa)
-       Arvo: 0 BTC (kuluttamaton, ei lisätä UTXO-joukkoon)
+       Arvo: 0 BTC (ei kulutettavissa, ei lisätä UTXO-joukkoon)
 
   [1]: Vaihtoraha takaisin käyttäjälle (valinnainen, tavallinen P2WPKH)
 ```
@@ -53,7 +53,7 @@ Tulosteet:
   [0]: OP_RETURN (XCOP-merkki + plotin osoite)
        Muoto: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Koko: 26 tavua yhteensä (1 tavu OP_RETURN + 1 tavu pituus + 24 tavua dataa)
-       Arvo: 0 BTC (kuluttamaton, ei lisätä UTXO-joukkoon)
+       Arvo: 0 BTC (ei kulutettavissa, ei lisätä UTXO-joukkoon)
 
   [1]: Vaihtoraha takaisin käyttäjälle (valinnainen, tavallinen P2WPKH)
 ```
@@ -826,4 +826,4 @@ Järjestelmä saavuttaa onnistuneesti kaikki arkkitehtuuritavoitteet puhtaalla, 
 
 ---
 
-[← Edellinen: Konsensus ja louhinta](3-consensus-and-mining.md) | [Sisällysluettelo](index.md) | [Seuraava: Aikasynkronointi →](5-timing-security.md)
+[← Edellinen: Konsensus ja louhinta](3-consensus-and-mining.md) | [📘 Sisällysluettelo](index.md) | [Seuraava: Aikasynkronointi →](5-timing-security.md)

@@ -3,7 +3,7 @@
 **Versija**: 1.0
 **Bitcoin Core pagrindas**: v31.3
 **Būsena**: Pagrindinis tinklas veikia (nuo 2026 m. gegužės 3 d.)
-**Paskutinis atnaujinimas**: 2025-12-25
+**Paskutinis atnaujinimas**: 2026-06-08
 
 ---
 
@@ -91,9 +91,9 @@ Bitcoin-PoCX Qt piniginės naudotojo vadovas: kalimo priskyrimo dialogas, transa
 
 ### Kūrėjams
 → Skaitykite visus skyrius eilės tvarka
-→ Lygiagretinėte nuorodas į įgyvendinimo failus pateiktus visoje dokumentacijoje
+→ Sekite kryžmines nuorodas į įgyvendinimo failus, minimus visoje dokumentacijoje
 → Išnagrinėkite `src/pocx/` katalogo struktūrą
-→ Kurkite leidimus su [GUIX](../bitcoin/contrib/guix/README.md)
+→ Kurkite leidimus su [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -103,7 +103,7 @@ Bitcoin-PoCX Qt piniginės naudotojo vadovas: kalimo priskyrimo dialogas, transa
 
 **Kodo integracija**: Visi pakeitimai pažymėti funkcijos vėliavėle `#ifdef ENABLE_POCX`
 
-**Kryžminės nuorodos**: Skyriai susieti su susijusiomis sekcijomis naudojant santykinias markdown nuorodas
+**Kryžminės nuorodos**: Skyriai susieti su susijusiomis sekcijomis naudojant santykines markdown nuorodas
 
 **Techninis lygis**: Dokumentacija numato susipažinimą su Bitcoin Core ir C++ kūrimu
 
@@ -118,7 +118,7 @@ Bitcoin-PoCX Qt piniginės naudotojo vadovas: kalimo priskyrimo dialogas, transa
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfigūruoti
 cmake -B build
 
 # Kompiliuoti
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Leidimų versijos
 
-Atkuriamoms leidimų dvejetainėms rinkmenoms naudokite GUIX kompiliavimo sistemą: Žr. [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Atkuriamoms leidimų dvejetainėms rinkmenoms naudokite GUIX kompiliavimo sistemą: Žr. [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

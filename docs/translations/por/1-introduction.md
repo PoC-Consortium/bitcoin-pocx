@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Compatibilidade com Upstream**: Sincronização regular com atualizações do Bitcoin Core mantida através de pontos de integração isolados.
 
-**Implementação Nativa em C++**: Algoritmos criptográficos escalares (Shabal256, cálculo de scoop, compressão) integrados diretamente no Bitcoin Core para validação de consenso.
+**Implementação Nativa em C++**: Algoritmos criptográficos otimizados com SIMD (Shabal256 com AVX2/SSE2, cálculo de scoop, compressão) integrados diretamente no Bitcoin Core para validação de consenso.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Estrutura de Bloco**: Campos específicos do PoCX substituem nonce e difficulty bits do PoW
   - Assinatura de geração (entropia determinística de mineração)
   - Base target (inverso da dificuldade)
-  - Prova PoCX (ID da conta, seed, nonce)
+  - Prova PoCX (ID da conta, seed, nonce, compressão, qualidade)
   - Assinatura de bloco (prova de propriedade do plot)
 
 - **Validação**: Pipeline de validação em 5 estágios, desde verificação de cabeçalho até conexão de bloco
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problema**: Tempos de bloco tradicionais em PoC seguem distribuição exponencial, levando a blocos longos quando nenhum minerador encontra uma boa solução.
 
-**Solução**: Transformação de distribuição de exponencial para Weibull (parâmetro de forma k=3) usando raiz cúbica: `Y = escala × (X^(1/3))`.
+**Solução**: Transformação de distribuição de exponencial para Weibull (parâmetro de forma k=3) usando raiz cúbica: `Y = scale × (X^(1/3))`, onde `X = raw_quality / base_target`.
 
-**Efeito**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Efeito**: Blocos extremamente rápidos são atrasados e blocos extremamente lentos são encurtados, reduzindo a variância e preservando o tempo médio de bloco em 120 segundos.
 
 **Detalhes**: [Capítulo 3: Consenso e Mineração](3-consensus-and-mining.md)
 
@@ -156,7 +156,7 @@ bitcoin-pocx/
 | **Processo de Mineração** | Encontrar nonce com hash < target | Encontrar nonce com deadline < tempo decorrido |
 | **Dificuldade** | Campo `bits`, ajustado a cada 2016 blocos | Campo `base_target`, ajustado a cada bloco |
 | **Tempo de Bloco** | ~10 minutos (distribuição exponencial) | 120 segundos (time-bended, variância reduzida) |
-| **Subsídio** | 50 BTC → 25 → 12,5 → ... | 10 BTC → 5 → 2,5 → ... |
+| **Subsídio** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Hardware** | ASICs (especializados) | HDDs (hardware comum) |
 | **Identidade de Mineração** | Anônima | Proprietário do plot ou delegado |
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detalhes**: Veja `bitcoin/doc/build-*.md` para instruções de build específicas de cada plataforma
 
 ### 2. Executar o Nó
 

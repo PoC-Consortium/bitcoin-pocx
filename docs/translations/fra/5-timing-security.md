@@ -64,20 +64,20 @@ if (poc_time > elapsed_time) {
 
 | Décalage d'horloge | Peut synchroniser ? | Peut miner ? | Statut de validation | Effet compétitif |
 |--------------------|---------------------|--------------|----------------------|------------------|
-| -30s en retard | ❌ NON - Vérification future échoue | N/A | **NŒUD MORT** | Impossible de participer |
+| -30s en retard | ❌ NON - Vérification future échoue | N/A | **NŒUD MORT** 💀 | Impossible de participer |
 | -14s en retard | ✅ Oui | ✅ Oui | Forge tardive, validation réussie | Perd les courses |
 | 0s parfait | ✅ Oui | ✅ Oui | Optimal | Optimal |
-| +14s en avance | ✅ Oui | ✅ Oui | Forge précoce, validation réussie | Gagne les courses |
+| +14s en avance | ✅ Oui | ✅ Oui | Forge précoce, validation réussie | Gagne les courses ⚠️ |
 | +16s en avance | ✅ Oui | ❌ Vérification future échoue | Impossible de propager les blocs | Peut synchroniser, ne peut pas miner |
 
-**Insight clé** : La fenêtre de 15 secondes est symétrique pour la participation (±14,9s), mais les horloges rapides fournissent un avantage compétitif injuste dans la tolérance.
+**Insight clé** : La fenêtre de 15 secondes est symétrique pour la participation (±14.9s), mais les horloges rapides fournissent un avantage compétitif injuste dans la tolérance.
 
 ### Intégration du Time Bending
 
-L'algorithme Time Bending (détaillé dans le [Chapitre 3](3-consensus-and-mining.md#calcul-du-time-bending)) transforme les deadlines brutes en utilisant la racine cubique :
+L'algorithme Time Bending (détaillé dans le [Chapitre 3](3-consensus-and-mining.md#étape-7--calcul-du-time-bending)) transforme les deadlines brutes en utilisant la racine cubique :
 
 ```
-time_bended_deadline = échelle × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (deadline_seconds)^(1/3)
 ```
 
 **Interaction avec la dérive d'horloge** :
@@ -94,7 +94,9 @@ time_bended_deadline = échelle × (deadline_seconds)^(1/3)
 Bitcoin-PoCX surveille le décalage temporel entre le nœud local et les pairs du réseau.
 
 **Message d'avertissement** (quand la dérive dépasse 10 secondes) :
-> « La date et l'heure de votre ordinateur semblent être décalées de plus de 10 secondes par rapport au réseau, ce qui peut entraîner un échec du consensus PoCX. Veuillez vérifier l'horloge de votre système. »
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (« La date et l'heure de votre ordinateur semblent être décalées de plus de 10 secondes par rapport au réseau, ce qui peut entraîner un échec du consensus PoCX. Veuillez vérifier l'horloge de votre système. »)
 
 **Implémentation** : `src/node/timeoffsets.cpp`
 
@@ -215,7 +217,7 @@ Votre hauteur de minage 100, concurrent publie le bloc 99
 - La validation se termine en millisecondes
 
 **Utilisation des ressources :** Minimale
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Implémentation compacte dans `scheduler.cpp` et `defensive_forge.cpp`
 - Réutilise l'infrastructure de validation existante
 - Deux brèves acquisitions de mutex
 
@@ -225,7 +227,7 @@ Votre hauteur de minage 100, concurrent publie le bloc 99
 - Surveillance optionnelle via les logs de débogage
 
 **Statut** : Actif dans toutes les versions Bitcoin-PoCX
-**Première introduction** : 10-10-2025
+**Première introduction** : 2025-10-10
 
 ---
 
@@ -242,7 +244,7 @@ Un mineur avec une horloge **+14s en avance** peut :
 5. **Gagne les courses** contre les mineurs honnêtes
 
 **Impact sans forge défensive** :
-L'avantage est limité à 14,9 secondes (pas assez pour sauter un travail PoC significatif), mais fournit un avantage constant dans les courses de blocs.
+L'avantage est limité à 14.9 secondes (pas assez pour sauter un travail PoC significatif), mais fournit un avantage constant dans les courses de blocs.
 
 **Atténuation (forge défensive)** :
 - Les mineurs honnêtes détectent la compétition à même hauteur
@@ -310,12 +312,12 @@ Un nœud **>15s en retard** est catastrophique :
 
 ### Dépannage
 
-**Avertissement : « 10 secondes hors synchronisation »**
+**Avertissement : "10 seconds out of sync" (10 secondes de désynchronisation)**
 - Action : Vérifier et corriger la synchronisation de l'horloge système
 - Impact : Marge de 5 secondes avant l'échec critique
 - Outils : NTP, chrony, systemd-timesyncd
 
-**Erreur : « time-too-new » sur les blocs entrants**
+**Erreur : "time-too-new" sur les blocs entrants**
 - Cause : Votre horloge est en retard de plus de 15 secondes
 - Impact : Impossible de valider les blocs, nœud isolé
 - Solution : Synchroniser l'horloge système immédiatement
@@ -381,12 +383,12 @@ Un nœud **>15s en retard** est catastrophique :
 - Forge défensive : `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Documentation connexe** :
-- Algorithme Time Bending : [Chapitre 3 : Consensus et minage](3-consensus-and-mining.md#calcul-du-time-bending)
+- Algorithme Time Bending : [Chapitre 3 : Consensus et minage](3-consensus-and-mining.md#étape-7--calcul-du-time-bending)
 - Validation de bloc : [Chapitre 3 : Validation des blocs](3-consensus-and-mining.md#validation-des-blocs)
 
 ---
 
-**Généré** : 10-10-2025
+**Généré** : 2025-10-10
 **Statut** : Implémentation complète
 **Couverture** : Exigences de synchronisation temporelle, gestion de la dérive d'horloge, forge défensive
 

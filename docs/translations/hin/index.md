@@ -3,7 +3,7 @@
 **संस्करण**: 1.0
 **Bitcoin Core आधार**: v31.3
 **स्थिति**: मेननेट लाइव (3 मई 2026 से)
-**अंतिम अपडेट**: 2025-12-25
+**अंतिम अपडेट**: 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Bitcoin-PoCX Qt वॉलेट के लिए उपयोगकर्ता 
 → सभी अध्याय क्रमिक रूप से पढ़ें
 → पूरे दस्तावेज़ में नोट की गई कार्यान्वयन फ़ाइलों का क्रॉस-रेफरेंस करें
 → `src/pocx/` निर्देशिका संरचना की जांच करें
-→ [GUIX](../bitcoin/contrib/guix/README.md) के साथ रिलीज़ बनाएं
+→ [GUIX](../../../bitcoin/contrib/guix/README.md) के साथ रिलीज़ बनाएं
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX Qt वॉलेट के लिए उपयोगकर्ता 
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# कॉन्फ़िगर करें
 cmake -B build
 
 # बिल्ड करें
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### रिलीज़ बिल्ड
 
-पुनरुत्पादनीय रिलीज़ बाइनरी के लिए, GUIX बिल्ड सिस्टम का उपयोग करें: [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md) देखें
+पुनरुत्पादनीय रिलीज़ बाइनरी के लिए, GUIX बिल्ड सिस्टम का उपयोग करें: [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md) देखें
 
 ---
 

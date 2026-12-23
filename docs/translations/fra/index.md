@@ -3,7 +3,7 @@
 **Version** : 1.0
 **Base Bitcoin Core** : v31.3
 **Statut** : Réseau principal en service (depuis le 3 mai 2026)
-**Dernière mise à jour** : 25-12-2025
+**Dernière mise à jour** : 2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Guide utilisateur du portefeuille Qt Bitcoin-PoCX : dialogue d'assignation de fo
 → Lire tous les chapitres séquentiellement
 → Croiser les références avec les fichiers d'implémentation mentionnés
 → Examiner la structure du répertoire `src/pocx/`
-→ Compiler les versions avec [GUIX](../bitcoin/contrib/guix/README.md)
+→ Compiler les versions avec [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -114,7 +114,7 @@ Guide utilisateur du portefeuille Qt Bitcoin-PoCX : dialogue d'assignation de fo
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Configurer
 cmake -B build
 
 # Compiler
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Compilations de version
 
-Pour des binaires de version reproductibles, utilisez le système de compilation GUIX : Voir [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Pour des binaires de version reproductibles, utilisez le système de compilation GUIX : Voir [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -164,11 +164,11 @@ Pour des binaires de version reproductibles, utilisez le système de compilation
 
 ## Statut du projet
 
-**Fonctionnalités complètes** : Toutes les règles de consensus, le minage, les assignations et les fonctionnalités du portefeuille sont implémentés.
+**✅ Fonctionnalités complètes** : Toutes les règles de consensus, le minage, les assignations et les fonctionnalités du portefeuille sont implémentés.
 
-**Documentation complète** : Les 8 chapitres sont complets et vérifiés par rapport au code source.
+**✅ Documentation complète** : Les 8 chapitres sont complets et vérifiés par rapport au code source.
 
-**Réseau principal en service** : Le réseau principal est en service depuis le 3 mai 2026.
+**🚀 Réseau principal en service** : Le réseau principal est en service depuis le 3 mai 2026.
 
 ---
 

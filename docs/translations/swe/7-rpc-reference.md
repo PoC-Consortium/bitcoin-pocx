@@ -1,4 +1,4 @@
-[<- Föregående: Nätverksparametrar](6-network-parameters.md) | [Innehållsförteckning](index.md) | [Nästa: Plånboksguide ->](8-wallet-guide.md)
+[← Föregående: Nätverksparametrar](6-network-parameters.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Plånboksguide →](8-wallet-guide.md)
 
 ---
 
@@ -34,6 +34,7 @@ Fullständig referens för Bitcoin-PoCX RPC-kommandon, inklusive mining-RPC:er, 
 ### get_mining_info
 
 **Kategori**: mining
+
 **Kräver plånbok**: Nej
 
 **Syfte**: Returnerar aktuella miningparametrar som behövs för externa miners att skanna plotfiler och beräkna deadlines.
@@ -63,7 +64,7 @@ Fullständig referens för Bitcoin-PoCX RPC-kommandon, inklusive mining-RPC:er, 
 
 **Fältbeskrivningar**:
 - `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Allmänna nodfält, som i Bitcoin Cores `getmininginfo`
-- `generation_signature`: Deterministisk miningenttropi för denna blockhöjd
+- `generation_signature`: Deterministisk miningentropi för denna blockhöjd
 - `base_target`: Aktuell svårighet (högre = enklare)
 - `height`: Blockhöjd miners ska sikta på
 - `block_hash`: Föregående blockhash (information)
@@ -90,22 +91,22 @@ bitcoin-cli get_mining_info
 
 **Syfte**: Skicka en PoCX-mininglösning. Validerar bevis, köar för tidsböjd forgning och skapar automatiskt block vid schemalagd tid.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (exakt 40 hextecken = 20 byte; en adress accepteras inte)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
-10. `coinbase_outputs` (array, optional) - Uppdelning av poolutbetalningen `[{"address": "...", "amount_sat": n}, ...]`; resten (ofördelad belöning plus alla avgifter) går till den effektiva signeraren. Utelämnad = en enda utdata till den effektiva signeraren
+**Parametrar**:
+1. `block_hash` (sträng hex, obligatorisk) - Föregående blockhash
+2. `height` (numerisk, obligatorisk) - Blockhöjd
+3. `generation_signature` (sträng hex, obligatorisk) - Generationssignatur (64 tecken)
+4. `base_target` (numerisk, obligatorisk) - Basmål för detta block
+5. `account_id` (sträng hex, obligatorisk) - Konto-ID (exakt 40 hextecken = 20 bytes; en adress accepteras inte)
+6. `seed` (sträng hex, obligatorisk) - Plotseed (64 hextecken = 32 bytes)
+7. `nonce` (numerisk, obligatorisk) - Miningnonce
+8. `compression` (numerisk, obligatorisk) - Använd kompressionsnivå (1-6)
+9. `raw_quality` (numerisk, obligatorisk) - Råkvalitet från bevisvalideringen
+10. `coinbase_outputs` (array, valfri) - Uppdelning av poolutbetalningen `[{"address": "...", "amount_sat": n}, ...]`; resten (ofördelad belöning plus alla avgifter) går till den effektiva signeraren. Utelämnad = en enda utdata till den effektiva signeraren
 
 **Returvärden** (framgång):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // råkvalitet från bevisvalideringen
   "poc_time": 45            // tidsböjd forgningstid i sekunder
 }
 ```
@@ -117,10 +118,10 @@ Det finns inget `accepted`-fält. Vid avvisning returnerar RPC:n **inte** ett JS
    - Konto-ID: exakt 40 hextecken
    - Seed: exakt 64 hextecken
 2. **Kontextvalidering**:
-   - Block hash must match current tip
+   - Blockhash måste matcha aktuell tipp
    - Höjd måste matcha aktuell tipp + 1
    - Generationssignatur måste matcha aktuell
-   - Base target must match current
+   - Basmål måste matcha aktuellt
 3. **Plånboksverifiering**:
    - Bestäm effektiv signerare (kontrollera aktiva tilldelningar)
    - Verifiera att plånbok har privat nyckel för effektiv signerare
@@ -179,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Kategori**: mining
+
 **Kräver plånbok**: Nej
 
 **Syfte**: Fråga forgingstilldelningsstatus för en plotadress. Skrivskyddad, ingen plånbok krävs.
@@ -272,9 +274,10 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Kategori**: wallet
+
 **Kräver plånbok**: Ja (måste vara laddad och upplåst)
 
-**Syfte**: Skapa forgingstilldelningsstransaktion för att delegera forgingsrättigheter till annan adress (t.ex. miningpool).
+**Syfte**: Skapa forgingstilldelningstransaktion för att delegera forgingsrättigheter till annan adress (t.ex. miningpool).
 
 **Parametrar**:
 1. `plot_address` (sträng, obligatorisk) - Plotägaradress (måste äga privat nyckel, P2WPKH bech32)
@@ -305,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktivering**:
 - Tilldelning blir ASSIGNING vid bekräftelse
-- Becomes ASSIGNED after `nForgingAssignmentDelay` blocks
+- Blir ASSIGNED efter `nForgingAssignmentDelay` block
 - Fördröjning förhindrar snabb omtilldelning under kedjeforks
 
 **Felkoder**:
@@ -329,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Kategori**: wallet
+
 **Kräver plånbok**: Ja (måste vara laddad och upplåst)
 
 **Syfte**: Återkalla befintlig forgingstilldelning och returnera forgingsrättigheter till plotägare.
@@ -416,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numerisk) - PoCX-svårighet basmål
 - `generation_signature` (sträng hex) - Generationssignatur
 - `pocx_proof` (objekt):
-  - `account_id` (sträng hex) - Plotkonto-ID (20 bytes)
+  - `account_id` (sträng) - Plotkonto som bech32-adress
   - `seed` (sträng hex) - Plotseed (32 bytes)
   - `nonce` (numerisk) - Miningnonce
   - `compression` (numerisk) - Skalningsnivå använd
@@ -501,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numerisk) - För poolmining
 
 **PoCX-borttagna fält**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Borttagen (ersatt av `base_target`)
 - `noncerange` - Borttagen (PoW-specifik)
 - `bits` - Borttagen (PoW-specifik)
 
@@ -532,8 +536,8 @@ Följande PoW-specifika RPC:er är **inaktiverade** i PoCX-läge:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Tillgängliga som dolda kommandon (`generatetoaddress`, `generatetodescriptor`, `generateblock` fungerar i regtest för testning; `generate` är en stubbe som alltid returnerar `RPC_METHOD_NOT_FOUND`, som i Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Notera**: I regtest PoCX-läge söker dessa kommandon efter giltiga PoCX-bevis i realtid
+- **Produktion**: Använd extern plotter + miner + `submit_nonce`
 
 **Implementation**: `src/rpc/mining.cpp`
 
@@ -568,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Skanna plotfiler (extern implementation)
@@ -587,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Lösning accepterad! Kvalitet: {result['raw_quality']}, "
-              f"Forgningstid: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Avvisad: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Vänta på nästa block
     time.sleep(10)  # Pollningsintervall
@@ -646,7 +650,7 @@ echo $BLOCK | jq '{
 }'
 ```
 
-**Detektera tilldelningsstransaktioner**:
+**Detektera tilldelningstransaktioner**:
 ```bash
 # Skanna transaktion för OP_RETURN
 TX=$(bitcoin-cli getrawtransaction <txid> 1)
@@ -721,4 +725,4 @@ Relaterade kapitel:
 
 ---
 
-[<- Föregående: Nätverksparametrar](6-network-parameters.md) | [Innehållsförteckning](index.md) | [Nästa: Plånboksguide ->](8-wallet-guide.md)
+[← Föregående: Nätverksparametrar](6-network-parameters.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Plånboksguide →](8-wallet-guide.md)

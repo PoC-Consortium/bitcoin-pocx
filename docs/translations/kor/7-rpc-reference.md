@@ -1,4 +1,4 @@
-[<- 이전: 네트워크 매개변수](6-network-parameters.md) | [목차](index.md) | [다음: 지갑 가이드 ->](8-wallet-guide.md)
+[← 이전: 네트워크 매개변수](6-network-parameters.md) | [📘 목차](index.md) | [다음: 지갑 가이드 →](8-wallet-guide.md)
 
 ---
 
@@ -21,23 +21,7 @@
 
 ## 구성
 
-### 채굴 서버 모드
-
-**플래그**: ``
-
-**목적**: 외부 마이너가 채굴 전용 RPC를 호출할 수 있도록 RPC 접근 활성화
-
-**요구사항**:
-- `submit_nonce`가 작동하려면 필수
-- Qt 지갑에서 포징 할당 대화상자가 보이려면 필수
-
-**사용법**:
-```bash
-# 명령줄
-./bitcoind
-
-# bitcoin.conf
-```
+### 채굴 RPC
 
 `get_mining_info`는 `ENABLE_POCX=ON`으로 컴파일하면 항상 사용할 수 있으며, `submit_nonce`는 추가로 지갑이 활성화된 빌드(`ENABLE_WALLET`)가 필요합니다. 표준 RPC 인증이 필요합니다. 채굴 RPC는 큐 용량으로 속도가 제한됩니다.
 
@@ -106,16 +90,16 @@ bitcoin-cli get_mining_info
 
 **목적**: PoCX 채굴 솔루션을 제출합니다. 증명을 검증하고, 시간 왜곡 포징을 위해 큐에 넣고, 예정된 시간에 자동으로 블록을 생성합니다.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (정확히 40 16진수 문자 = 20바이트; 주소는 허용되지 않음)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**매개변수**:
+1. `block_hash` (문자열 16진수, 필수) - 이전 블록 해시
+2. `height` (숫자, 필수) - 블록 높이
+3. `generation_signature` (문자열 16진수, 필수) - 생성 서명 (64자)
+4. `base_target` (숫자, 필수) - 이 블록의 기본 목표
+5. `account_id` (문자열 16진수, 필수) - 계정 ID (정확히 40 16진수 문자 = 20 바이트; 주소는 허용되지 않음)
+6. `seed` (문자열 16진수, 필수) - 플롯 시드 (64 16진수 문자 = 32 바이트)
+7. `nonce` (숫자, 필수) - 채굴 논스
+8. `compression` (숫자, 필수) - 사용된 압축 레벨 (1-6)
+9. `raw_quality` (숫자, 필수) - 증명 검증에서 나온 원시 품질
 10. `coinbase_outputs` (배열, 선택) - 풀 지급 분할 `[{"address": "...", "amount_sat": n}, ...]`; 나머지(배분되지 않은 보상과 모든 수수료)는 유효 서명자에게 지급됨. 생략 시 = 유효 서명자에게 단일 출력
 
 **반환값** (성공):
@@ -133,8 +117,10 @@ bitcoin-cli get_mining_info
    - 계정 ID: 정확히 40 16진수 문자
    - 시드: 정확히 64 16진수 문자
 2. **컨텍스트 검증**:
+   - 블록 해시가 현재 팁과 일치해야 함
    - 높이가 현재 팁 + 1과 일치해야 함
    - 생성 서명이 현재와 일치해야 함
+   - 기본 목표가 현재와 일치해야 함
 3. **지갑 확인**:
    - 유효 서명자 결정 (활성 할당 확인)
    - 지갑이 유효 서명자의 개인키를 가지고 있는지 확인
@@ -319,7 +305,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **활성화**:
 - 확인 시 할당이 ASSIGNING 상태가 됨
-- `nForgingAssignmentDelay` 블록 후 ACTIVE 상태가 됨
+- `nForgingAssignmentDelay` 블록 후 ASSIGNED 상태가 됨
 - 지연은 체인 포크 중 빠른 재할당 방지
 
 **오류 코드**:
@@ -430,7 +416,7 @@ bitcoin-cli getdifficulty
 - `base_target` (숫자) - PoCX 난이도 기본 목표
 - `generation_signature` (문자열 16진수) - 생성 서명
 - `pocx_proof` (객체):
-  - `account_id` (string) - Plot account as bech32 address
+  - `account_id` (문자열) - bech32 주소로 표시한 플롯 계정
   - `seed` (문자열 16진수) - 플롯 시드 (32 바이트)
   - `nonce` (숫자) - 채굴 논스
   - `compression` (숫자) - 사용된 스케일링 레벨
@@ -546,10 +532,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **상태**: 숨겨진 명령으로 사용 가능 (`generatetoaddress`, `generatetodescriptor`, `generateblock`은 테스트용으로 regtest에서 작동; `generate`는 Bitcoin Core에서와 같이 항상 `RPC_METHOD_NOT_FOUND`를 반환하는 스텁)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **참고**: regtest PoCX 모드에서 이 명령들은 유효한 PoCX 증명을 즉석에서 스캔함
+- **프로덕션**: 외부 플로터 + 마이너 + `submit_nonce` 사용
 
-**Implementation**: `src/rpc/mining.cpp`
+**구현**: `src/rpc/mining.cpp`
 
 ---
 
@@ -582,7 +568,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. 플롯 파일 스캔 (외부 구현)
@@ -601,10 +587,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"솔루션 수락됨! 품질: {result['raw_quality']}, "
-              f"포징 시간: {result['poc_time']}초")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"거부됨: {e}")
+        print(f"Rejected: {e}")
 
     # 4. 다음 블록 대기
     time.sleep(10)  # 폴링 간격
@@ -735,4 +721,4 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ---
 
-[<- 이전: 네트워크 매개변수](6-network-parameters.md) | [목차](index.md) | [다음: 지갑 가이드 ->](8-wallet-guide.md)
+[← 이전: 네트워크 매개변수](6-network-parameters.md) | [📘 목차](index.md) | [다음: 지갑 가이드 →](8-wallet-guide.md)

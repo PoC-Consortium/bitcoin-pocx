@@ -1,4 +1,4 @@
-[← Edellinen: RPC-viite](7-rpc-reference.md) | [Sisällysluettelo](index.md)
+[← Edellinen: RPC-viite](7-rpc-reference.md) | [📘 Sisällysluettelo](index.md)
 
 ---
 
@@ -28,7 +28,7 @@ Täydellinen opas Bitcoin-PoCX Qt -lompakolle ja forging-delegointien hallinnall
 Bitcoin-PoCX Qt -lompakko (`bitcoin-qt`) tarjoaa:
 - Vakio Bitcoin Core -lompakkotoiminnot (lähetä, vastaanota, transaktioiden hallinta)
 - **Forging-delegointien hallinta**: Graafinen käyttöliittymä plottidelegointien luomiseen/peruuttamiseen
-- **Louhintapalvelintila**: ``-lippu mahdollistaa louhintaan liittyvät ominaisuudet
+- **Louhintaominaisuudet**: Louhinnan RPC:t ja forging-delegoinnit ovat aina käytettävissä, kun ohjelma on käännetty asetuksella `ENABLE_POCX=ON`
 - **Transaktiohistoria**: Delegointi- ja peruutustransaktioiden näyttö
 
 ### Lompakon käynnistäminen
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qt -lompakko (`bitcoin-qt`) tarjoaa:
 ./build/bin/bitcoin-qt
 ```
 
-**Louhinnan kanssa** (mahdollistaa delegointidialogin):
+**RPC:n kanssa** (ulkoisia louhijoita varten):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Bitcoin-PoCX Qt -lompakko (`bitcoin-qt`) tarjoaa:
 ### Louhintavaatimukset
 
 **Louhintaoperaatioihin**:
-- ``-lippu vaadittu
 - Lompakko P2WPKH-osoitteilla ja yksityisillä avaimilla
 - Ulkoinen plotteri (`pocx_plotter`) plottien generointiin
 - Ulkoinen louhija (`pocx_miner`) louhintaan
@@ -75,7 +74,7 @@ Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI-asetukset**: Asetukset → Valinnat… → Näyttö → Määrien näyttöyksikkö (Settings → Options… → Display → Unit to show amounts in; macOS: Preferences)
+**GUI-asetukset**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,7 +82,7 @@ Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
 
 ### Dialogin avaaminen
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**Työkalupalkin välilehti**: Louhintakuvake päätyökalupalkissa (näkyvissä, kun ohjelma on käännetty asetuksella `ENABLE_POCX=ON`)
 **Ikkunan koko**: 600×450 pikseliä
 
 ### Dialogin tilat
@@ -104,12 +103,12 @@ Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
 - Plotin osoitteella on vahvistettuja UTXO:ita
 
 **Vaiheet**:
-1. Valitse "Luo delegointi" -tila
+1. Valitse tila "Create Assignment" (luo delegointi)
 2. Valitse plotin osoite pudotusvalikosta tai syötä manuaalisesti
 3. Syötä forging-osoite (pooli tai delegoitu)
-4. Napsauta "Lähetä delegointi" (painike käytössä kun syötteet kelvollisia)
+4. Napsauta "Send Assignment" (painike on käytössä, kun syötteet ovat kelvollisia)
 5. Transaktio lähetetään välittömästi
-6. Delegointi aktiivinen `nForgingAssignmentDelay`-lohkojen jälkeen:
+6. Delegointi on aktiivinen `nForgingAssignmentDelay` lohkon jälkeen:
    - Mainnet/Testnet: 30 lohkoa (~1 tunti)
    - Regtest: 4 lohkoa (~8 minuuttia 120s välillä)
 
@@ -130,11 +129,11 @@ Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
 - Plotin osoitteella on vahvistettuja UTXO:ita
 
 **Vaiheet**:
-1. Valitse "Peruuta delegointi" -tila
+1. Valitse tila "Revoke Assignment" (peruuta delegointi)
 2. Valitse plotin osoite
-3. Napsauta "Lähetä peruutus"
+3. Napsauta "Send Revocation"
 4. Transaktio lähetetään välittömästi
-5. Peruutus voimassa `nForgingRevocationDelay`-lohkojen jälkeen:
+5. Peruutus tulee voimaan `nForgingRevocationDelay` lohkon jälkeen:
    - Mainnet/Testnet: 720 lohkoa (~24 tuntia)
    - Regtest: 8 lohkoa (~16 minuuttia 120s välillä)
 
@@ -155,50 +154,50 @@ Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
 **Vaatimukset**: Ladattu lompakko (vain luku, ei vaadi yksityisiä avaimia eikä lukituksen avaamista). Ilman lompakkoa käytä komentoa `bitcoin-cli get_assignment`.
 
 **Vaiheet**:
-1. Valitse "Tarkista delegoinnin tila" -tila
+1. Valitse tila "Check Assignment Status" (tarkista delegoinnin tila)
 2. Syötä plotin osoite
-3. Napsauta "Tarkista tila"
+3. Napsauta "Check Status"
 4. Tilaruutu näyttää nykyisen tilan yksityiskohtineen
 
 **Tilaindikaattorit** (värikoodattu):
 
 **Harmaa - UNASSIGNED**
 ```
-UNASSIGNED - Ei delegointia
+UNASSIGNED - No assignment exists
 ```
 
 **Oranssi - ASSIGNING**
 ```
-ASSIGNING - Delegointi odottaa aktivointia
-Forging-osoite: pocx1qforger...
-Luotu korkeudessa: 12000
-Aktivoituu korkeudessa: 12030 (5 lohkoa jäljellä)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Vihreä - ASSIGNED**
 ```
-ASSIGNED - Aktiivinen delegointi
-Forging-osoite: pocx1qforger...
-Luotu korkeudessa: 12000
-Aktivoitunut korkeudessa: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Punaoranssi - REVOKING**
 ```
-REVOKING - Peruutus odottaa
-Forging-osoite: pocx1qforger... (yhä aktiivinen)
-Delegointi luotu: 12000, aktivoitunut: 12030
-Peruutettu korkeudessa: 12300
-Peruutus tulee voimaan: 13020 (50 lohkoa jäljellä)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Punainen - REVOKED**
 ```
-REVOKED - Delegointi peruutettu
-Aiemmin delegoitu: pocx1qforger...
-Delegointi luotu: 12000, aktivoitunut: 12030
-Peruutettu korkeudessa: 12300
-Peruutus voimassa: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -207,7 +206,7 @@ Peruutus voimassa: 13020
 
 ### Delegointitransaktion näyttö
 
-**Tyyppi**: "Delegointi"
+**Tyyppi**: "Assignment"
 **Kuvake**: Louhintakuvake (sama kuin louhitut lohkot)
 
 **Osoitesarake**: Plotin osoite (osoite jonka forging-oikeudet delegoidaan)
@@ -224,7 +223,7 @@ Peruutus voimassa: 13020
 
 ### Peruutustransaktion näyttö
 
-**Tyyppi**: "Peruutus"
+**Tyyppi**: "Revocation"
 **Kuvake**: Louhintakuvake
 
 **Osoitesarake**: Plotin osoite
@@ -241,23 +240,23 @@ Peruutus voimassa: 13020
 ### Transaktioiden suodatus
 
 **Saatavilla olevat suodattimet**:
-- "Kaikki" (oletus, sisältää delegoinnit/peruutukset)
+- "All" (oletus, sisältää delegoinnit/peruutukset)
 - Päivämääräalue
 - Vähimmäismäärä
 - Haku osoitteella
 - Haku transaktiotunnisteella
 - Haku tunnisteella (jos osoite merkitty)
 
-**Huomautus**: Delegointi/peruutus-transaktiot näkyvät tällä hetkellä "Kaikki"-suodattimen alla. Erillistä tyyppisuodatinta ei ole vielä toteutettu.
+**Huomautus**: Delegointi/peruutus-transaktiot näkyvät tällä hetkellä "All"-suodattimen alla. Erillistä tyyppisuodatinta ei ole vielä toteutettu.
 
 ### Transaktioiden lajittelu
 
-**Lajittelujärjestys** (tyypeittäin):
-- Generoitu (tyyppi 0)
-- Vastaanotettu (tyyppi 1-3)
-- Delegointi (tyyppi 4)
-- Peruutus (tyyppi 5)
-- Lähetetty (tyyppi 6+)
+**Lajittelujärjestys** (käyttöliittymän lajitteluavaimen mukaan):
+- Lähetetty (SendToAddress, SendToOther)
+- Vastaanotettu (RecvWithAddress, RecvFromOther)
+- Delegointi (PoCXAssignment)
+- Peruutus (PoCXRevocation)
+- Muu / generoitu
 
 ---
 
@@ -282,8 +281,8 @@ Peruutus voimassa: 13020
 **Plotin osoite-pudotusvalikko**:
 - Täytetään automaattisesti lompakon vastaanotto-osoitteilla
 - Suodattaa pois ei-P2WPKH-osoitteet
-- Näyttää muodon: "Tunniste (osoite)" jos merkitty, muuten vain osoite
-- Ensimmäinen kohde: "-- Syötä mukautettu osoite --" manuaalista syöttöä varten
+- Näyttää muodon: "Label (address)" jos osoitteella on tunniste, muuten vain osoite
+- Ensimmäinen kohde: "-- Enter custom address --" manuaalista syöttöä varten
 
 **Manuaalinen syöttö**:
 - Validoi muodon syötettäessä
@@ -294,11 +293,11 @@ Peruutus voimassa: 13020
 
 **Dialogin virheet**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "Kelvoton osoitemuoto"
-- "Ei kolikoita saatavilla plotin osoitteessa. Omistajuutta ei voida todistaa."
-- "Ei voi luoda transaktioita vain seurattavalla lompakolla"
-- "Lompakko ei saatavilla"
+- Kelvoton forging-osoite poistaa Send-painikkeen käytöstä ilman ilmoitusta
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC:stä)
 
 ---
@@ -328,10 +327,10 @@ server=1
 
 1. **Generoi plottitiedostot**:
    ```bash
-   pocx_plotter --account <plotin_osoitteen_hash160> --seed <32_tavua> --nonces <määrä>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Käynnistä solmu** louhintapalvelimella:
+2. **Käynnistä solmu** RPC käytössä:
    ```bash
    bitcoin-qt -server
    ```
@@ -343,7 +342,7 @@ server=1
 
 4. **Aloita louhinta**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /polku/plotteihin
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Seuraa**:
@@ -360,8 +359,8 @@ server=1
    - Avaa forging-delegointidialogi
    - Valitse plotin osoite
    - Syötä poolin forging-osoite
-   - Napsauta "Lähetä delegointi"
-   - Odota aktivointiviivettä (30 blocks mainnet/testnet)issä)
+   - Napsauta "Send Assignment"
+   - Odota aktivointiviivettä (30 lohkoa mainnet/testnet)
 
 3. **Konfiguroi louhija**:
    - Osoita **poolin** päätepisteeseen (ei paikalliseen solmuun)
@@ -395,20 +394,20 @@ server=1
 
 ### Yleiset ongelmat
 
-#### "Lompakolla ei ole yksityistä avainta plotin osoitteelle"
+#### "Cannot create transactions with watch-only wallet"
 
-**Syy**: Lompakko ei omista osoitetta
+**Syy**: Lompakkoon on tuotu osoite ilman yksityistä avainta
 **Ratkaisu**:
 - Tuo yksityinen avain `importdescriptors`-RPC:llä (esim. `wpkh(<WIF>)`-deskriptori)
 - Tai käytä eri plotin osoitetta jonka lompakko omistaa
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Cause**: Plot is not in UNASSIGNED or REVOKED state
-**Solution**:
-1. Revoke existing assignment
-2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
-3. Create new assignment
+**Syy**: Plotti ei ole UNASSIGNED- tai REVOKED-tilassa
+**Ratkaisu**:
+1. Peruuta olemassa oleva delegointi
+2. Odota peruutusviive (720 lohkoa mainnet/testnet, 8 lohkoa regtest)
+3. Luo uusi delegointi
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
@@ -424,30 +423,20 @@ server=1
 - Kasvata maksuasteparametria
 - Odota mempoolin tyhjentymistä
 
-#### "ASSIGNING - Delegointi odottaa aktivointia"
+#### "ASSIGNING - Assignment pending activation"
 
 **Syy**: Aktivointiviive ei ole vielä täyttynyt
 **Ratkaisu**:
 - Tarkista tila: lohkoja jäljellä aktivointiin
 - Odota viivejakson valmistumista
 
-#### "Ei kolikoita saatavilla plotin osoitteessa"
+#### "No coins available at the plot address"
 
 **Syy**: Plotin osoitteella ei ole vahvistettuja UTXO:ita
 **Ratkaisu**:
 1. Lähetä varoja plotin osoitteeseen
 2. Odota 1 vahvistus
 3. Yritä delegoinnin luontia uudelleen
-
-#### "Ei voi luoda transaktioita vain seurattavalla lompakolla"
-
-**Syy**: Lompakko tuonut osoitteen ilman yksityistä avainta
-**Ratkaisu**: Tuo täysi yksityinen avain, ei pelkkää osoitetta
-
-#### "Forging-delegointivälilehti ei näkyvissä"
-
-**Syy**: Solmu käynnistetty ilman ``-lippua
-**Ratkaisu**: Käynnistä uudelleen `bitcoin-qt -server`
 
 ### Vianetsintävaiheet
 
@@ -456,7 +445,7 @@ server=1
    bitcoin-cli getwalletinfo
    ```
 
-2. **Varenna osoitteen omistajuus**:
+2. **Varmenna osoitteen omistajuus**:
    ```bash
    bitcoin-cli getaddressinfo pocx1qplot...
    # Tarkista: "ismine": true, "solvable": true
@@ -520,12 +509,12 @@ server=1
 
 ### Delegointiviiveet
 
-**Aktivointiviive** (30 blocks mainnet/testnet)issä):
+**Aktivointiviive** (30 lohkoa mainnet/testnet):
 - Estää nopean uudelleendelegoinnin ketjuhaarautumien aikana
 - Antaa verkon saavuttaa konsensus
 - Ei voida ohittaa
 
-**Peruutusviive** (720 blocks mainnet/testnet)issä):
+**Peruutusviive** (720 lohkoa mainnet/testnet):
 - Tarjoaa vakautta louhintapooleille
 - Estää delegoinnin "häiriköinti"-hyökkäykset
 - Forging-osoite pysyy aktiivisena viiveen ajan
@@ -534,12 +523,12 @@ server=1
 
 **Ota salaus käyttöön**:
 ```bash
-bitcoin-cli encryptwallet "sinun_salasanasi"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Avaa transaktioita varten**:
 ```bash
-bitcoin-cli walletpassphrase "sinun_salasanasi" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Parhaat käytännöt**:
@@ -570,4 +559,4 @@ Liittyvät luvut:
 
 ---
 
-[← Edellinen: RPC-viite](7-rpc-reference.md) | [Sisällysluettelo](index.md)
+[← Edellinen: RPC-viite](7-rpc-reference.md) | [📘 Sisällysluettelo](index.md)

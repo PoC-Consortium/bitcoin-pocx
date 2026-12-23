@@ -34,7 +34,7 @@ Referência completa para comandos RPC do Bitcoin-PoCX, incluindo RPCs de minera
 ### get_mining_info
 
 **Categoria**: mining
-**Requer Servidor de Mineração**: Não
+
 **Requer Carteira**: Não
 
 **Propósito**: Retorna parâmetros de mineração atuais necessários para mineradores externos escanearem arquivos de plot e calcularem deadlines.
@@ -87,21 +87,20 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Categoria**: mining
-**Requer Servidor de Mineração**: Sim
 **Requer Carteira**: Sim (para chaves privadas)
 
 **Propósito**: Submeter uma solução de mineração PoCX. Valida prova, enfileira para forja com time bending e automaticamente cria bloco no tempo agendado.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (exatamente 40 caracteres hex = 20 bytes; um endereço não é aceito)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parâmetros**:
+1. `block_hash` (string hex, obrigatório) - Hash do bloco anterior
+2. `height` (numérico, obrigatório) - Altura do bloco
+3. `generation_signature` (string hex, obrigatório) - Assinatura de geração (64 caracteres)
+4. `base_target` (numérico, obrigatório) - Base target para este bloco
+5. `account_id` (string hex, obrigatório) - Account ID (exatamente 40 caracteres hex = 20 bytes; um endereço não é aceito)
+6. `seed` (string hex, obrigatório) - Seed do plot (64 caracteres hex = 32 bytes)
+7. `nonce` (numérico, obrigatório) - Nonce de mineração
+8. `compression` (numérico, obrigatório) - Nível de compressão usado (1-6)
+9. `raw_quality` (numérico, obrigatório) - Qualidade bruta da validação de prova
 10. `coinbase_outputs` (array, opcional) - Divisão de pagamento do pool `[{"address": "...", "amount_sat": n}, ...]`; o restante (recompensa não alocada mais todas as taxas) vai para o signatário efetivo. Omitido = saída única para o signatário efetivo
 
 **Valores de Retorno** (sucesso):
@@ -119,8 +118,10 @@ Não há campo `accepted`. Em caso de rejeição, o RPC **não** retorna um obje
    - Account ID: exatamente 40 caracteres hex
    - Seed: exatamente 64 caracteres hex
 2. **Validação de Contexto**:
+   - Hash do bloco deve corresponder ao tip atual
    - Altura deve corresponder a tip atual + 1
    - Assinatura de geração deve corresponder à atual
+   - Base target deve corresponder ao atual
 3. **Verificação de Carteira**:
    - Determinar signatário efetivo (verificar atribuições ativas)
    - Verificar que carteira tem chave privada para signatário efetivo
@@ -179,7 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **Categoria**: mining
-**Requer Servidor de Mineração**: Não
+
 **Requer Carteira**: Não
 
 **Propósito**: Consultar status de atribuição de forja para um endereço de plot. Somente leitura, sem carteira necessária.
@@ -273,7 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **Categoria**: wallet
-**Requer Servidor de Mineração**: Não
+
 **Requer Carteira**: Sim (deve estar carregada e desbloqueada)
 
 **Propósito**: Criar transação de atribuição de forja para delegar direitos de forja para outro endereço (ex: pool de mineração).
@@ -307,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Ativação**:
 - Atribuição se torna ASSIGNING na confirmação
-- Torna-se ACTIVE após `nForgingAssignmentDelay` blocos
+- Torna-se ASSIGNED após `nForgingAssignmentDelay` blocos
 - Atraso previne reatribuição rápida durante forks da cadeia
 
 **Códigos de Erro**:
@@ -331,7 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **Categoria**: wallet
-**Requer Servidor de Mineração**: Não
+
 **Requer Carteira**: Sim (deve estar carregada e desbloqueada)
 
 **Propósito**: Revogar atribuição de forja existente, retornando direitos de forja ao proprietário do plot.
@@ -419,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target` (numérico) - Base target de dificuldade PoCX
 - `generation_signature` (string hex) - Assinatura de geração
 - `pocx_proof` (objeto):
-  - `account_id` (string hex) - ID de conta do plot (20 bytes)
+  - `account_id` (string) - Conta do plot como endereço bech32
   - `seed` (string hex) - Seed do plot (32 bytes)
   - `nonce` (numérico) - Nonce de mineração
   - `compression` (numérico) - Nível de escala usado
@@ -504,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (numérico) - Para mineração em pool
 
 **Campos Removidos pelo PoCX**:
-- `target` - Removido (específico de PoW)
+- `target` - Removido (substituído por `base_target`)
 - `noncerange` - Removido (específico de PoW)
 - `bits` - Removido (específico de PoW)
 
@@ -535,10 +536,10 @@ Os seguintes RPCs específicos de PoW são **desabilitados** no modo PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Disponíveis como comandos ocultos (`generatetoaddress`, `generatetodescriptor`, `generateblock` funcionais no regtest para testes; `generate` é um stub que sempre retorna `RPC_METHOD_NOT_FOUND`, como no Bitcoin Core)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Nota**: No modo PoCX em regtest, esses comandos procuram provas PoCX válidas em tempo real
+- **Produção**: Use plotter externo + minerador + `submit_nonce`
 
-**Implementation**: `src/rpc/mining.cpp`
+**Implementação**: `src/rpc/mining.cpp`
 
 ---
 
@@ -571,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Escanear arquivos de plot (implementação externa)
@@ -590,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Solução aceita! Qualidade: {result['raw_quality']}, "
-              f"Tempo de forja: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Rejeitado: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Aguardar próximo bloco
     time.sleep(10)  # Intervalo de polling
@@ -686,7 +687,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Sem chave privada disponível para signatário efetivo"
+  "message": "No private key available for effective signer"
 }
 ```
 **Solução**: Importar chave para plot ou endereço de forja

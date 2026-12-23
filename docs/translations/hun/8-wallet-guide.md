@@ -28,7 +28,7 @@ Teljes útmutató a Bitcoin-PoCX Qt tárcához és a kovácsolási megbízások 
 A Bitcoin-PoCX Qt tárca (`bitcoin-qt`) biztosítja:
 - Szabványos Bitcoin Core tárca funkcionalitás (küldés, fogadás, tranzakció kezelés)
 - **Kovácsolási Megbízás Kezelő**: GUI megbízások létrehozásához/visszavonásához
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **Bányászati Funkciók**: A bányászati RPC-k és a kovácsolási megbízások mindig elérhetők, ha a fordítás `ENABLE_POCX=ON` beállítással történt
 - **Tranzakciótörténet**: Megbízás és visszavonás tranzakciók megjelenítése
 
 ### Tárca Indítása
@@ -38,7 +38,7 @@ A Bitcoin-PoCX Qt tárca (`bitcoin-qt`) biztosítja:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**RPC-vel** (külső bányászokhoz):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ A Bitcoin-PoCX Qt tárca (`bitcoin-qt`) biztosítja:
 ### Bányászati Követelmények
 
 **Bányászati Műveletekhez**:
-- `` jelző szükséges
 - Tárca P2WPKH címekkel és privát kulcsokkal
 - Külső plotter (`pocx_plotter`) a plotfájl generáláshoz
 - Külső bányász (`pocx_miner`) a bányászathoz
@@ -75,7 +74,7 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI Beállítások**: Beállítások → Opciók… → Megjelenítés → Összegek megjelenítési egysége (macOS: Preferences)
+**GUI Beállítások**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,8 +82,7 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 
 ### Párbeszédpanel Elérése
 
-**Menü**: `Tárca → Kovácsolási Megbízások`
-**Eszköztár**: Bányászat ikon (csak `` jelzővel látható)
+**Eszköztár Fül**: Bányászat ikon a fő eszköztáron (akkor látható, ha a fordítás `ENABLE_POCX=ON` beállítással történt)
 **Ablak Méret**: 600×450 pixel
 
 ### Párbeszédpanel Módok
@@ -105,10 +103,10 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 - Plot címnek megerősített UTXO-kkal kell rendelkeznie
 
 **Lépések**:
-1. Válassza a "Megbízás Létrehozása" módot
+1. Válassza a "Create Assignment" (Megbízás létrehozása) módot
 2. Válassza ki a plot címet a legördülőből vagy adja meg manuálisan
 3. Adja meg a kovácsolási címet (pool vagy delegált)
-4. Kattintson a "Megbízás Küldése" gombra (gomb engedélyezve, ha a bemenetek érvényesek)
+4. Kattintson a "Send Assignment" (Megbízás küldése) gombra (gomb engedélyezve, ha a bemenetek érvényesek)
 5. Tranzakció azonnal közvetítve
 6. Megbízás aktív `nForgingAssignmentDelay` blokk után:
    - Mainnet/Testnet: 30 blokk (~1 óra)
@@ -131,9 +129,9 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 - Plot címnek megerősített UTXO-kkal kell rendelkeznie
 
 **Lépések**:
-1. Válassza a "Megbízás Visszavonása" módot
+1. Válassza a "Revoke Assignment" (Megbízás visszavonása) módot
 2. Válassza ki a plot címet
-3. Kattintson a "Visszavonás Küldése" gombra
+3. Kattintson a "Send Revocation" (Visszavonás küldése) gombra
 4. Tranzakció azonnal közvetítve
 5. Visszavonás hatályos `nForgingRevocationDelay` blokk után:
    - Mainnet/Testnet: 720 blokk (~24 óra)
@@ -156,50 +154,50 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 **Követelmények**: Betöltött tárca (csak olvasható, nem szükséges privát kulcs vagy feloldás). Tárca nélkül használja a `bitcoin-cli get_assignment` parancsot.
 
 **Lépések**:
-1. Válassza a "Megbízás Állapot Ellenőrzése" módot
+1. Válassza a "Check Assignment Status" (Megbízás állapot ellenőrzése) módot
 2. Adja meg a plot címet
-3. Kattintson az "Állapot Ellenőrzése" gombra
+3. Kattintson a "Check Status" (Állapot ellenőrzése) gombra
 4. Állapot doboz megjeleníti az aktuális állapotot részletekkel
 
 **Állapot Jelzők** (színkódolt):
 
 **Szürke - UNASSIGNED (NINCS MEGBÍZÁS)**
 ```
-UNASSIGNED - Nincs megbízás
+UNASSIGNED - No assignment exists
 ```
 
 **Narancssárga - ASSIGNING (MEGBÍZÁS FOLYAMATBAN)**
 ```
-ASSIGNING - Megbízás aktiválásra vár
-Kovácsolási Cím: pocx1qforger...
-Létrehozva a magasságon: 12000
-Aktiválás a magasságon: 12030 (5 blokk hátra)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Zöld - ASSIGNED (MEGBÍZVA)**
 ```
-ASSIGNED - Aktív megbízás
-Kovácsolási Cím: pocx1qforger...
-Létrehozva a magasságon: 12000
-Aktiválva a magasságon: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Piros-Narancssárga - REVOKING (VISSZAVONÁS FOLYAMATBAN)**
 ```
-REVOKING - Visszavonás függőben
-Kovácsolási Cím: pocx1qforger... (még aktív)
-Megbízás létrehozva: 12000, aktiválva: 12030
-Visszavonva a magasságon: 12300
-Visszavonás hatályossá válik: 13020 (50 blokk hátra)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Piros - REVOKED (VISSZAVONVA)**
 ```
-REVOKED - Megbízás visszavonva
-Korábban megbízva: pocx1qforger...
-Megbízás létrehozva: 12000, aktiválva: 12030
-Visszavonva a magasságon: 12300
-Visszavonás hatályos: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -208,7 +206,7 @@ Visszavonás hatályos: 13020
 
 ### Megbízás Tranzakció Megjelenítés
 
-**Típus**: "Megbízás"
+**Típus**: "Assignment" (Megbízás)
 **Ikon**: Bányászat ikon (megegyezik a bányászott blokkokkal)
 
 **Cím Oszlop**: Plot cím (amelynek kovácsolási jogai megbízásra kerülnek)
@@ -219,13 +217,13 @@ Visszavonás hatályos: 13020
 - Tranzakció ID
 - Megbízás plot címe
 - Megbízás kovácsolási címe (OP_RETURN-ból elemezve)
-- Megbízás aktiválási magassága ("Megerősítésre vár" a megerősítésig)
+- Megbízás aktiválási magassága ("Pending confirmation" a megerősítésig)
 - Tranzakciós díj
 - Időbélyeg
 
 ### Visszavonás Tranzakció Megjelenítés
 
-**Típus**: "Visszavonás"
+**Típus**: "Revocation" (Visszavonás)
 **Ikon**: Bányászat ikon
 
 **Cím Oszlop**: Plot cím
@@ -242,23 +240,23 @@ Visszavonás hatályos: 13020
 ### Tranzakció Szűrés
 
 **Elérhető Szűrők**:
-- "Összes" (alapértelmezett, tartalmazza a megbízásokat/visszavonásokat)
+- "All" (Összes; alapértelmezett, tartalmazza a megbízásokat/visszavonásokat)
 - Dátum tartomány
 - Minimum összeg
 - Keresés cím szerint
 - Keresés tranzakció ID szerint
 - Keresés címke szerint (ha a cím címkézett)
 
-**Megjegyzés**: A megbízás/visszavonás tranzakciók jelenleg az "Összes" szűrő alatt jelennek meg. Dedikált típus szűrő még nincs implementálva.
+**Megjegyzés**: A megbízás/visszavonás tranzakciók jelenleg az "All" szűrő alatt jelennek meg. Dedikált típus szűrő még nincs implementálva.
 
 ### Tranzakció Rendezés
 
-**Rendezési Sorrend** (típus szerint):
-- Generált (típus 0)
-- Fogadott (típus 1-3)
-- Megbízás (típus 4)
-- Visszavonás (típus 5)
-- Küldött (típus 6+)
+**Rendezési Sorrend** (UI rendezési kulcs szerint):
+- Küldött (SendToAddress, SendToOther)
+- Fogadott (RecvWithAddress, RecvFromOther)
+- Megbízás (PoCXAssignment)
+- Visszavonás (PoCXRevocation)
+- Egyéb / Generált
 
 ---
 
@@ -283,8 +281,8 @@ Visszavonás hatályos: 13020
 **Plot Cím ComboBox**:
 - Automatikusan kitöltve a tárca fogadási címeivel
 - Kiszűri a nem-P2WPKH címeket
-- Formátum: "Címke (cím)" ha címkézett, különben csak cím
-- Első elem: "-- Egyéni cím megadása --" manuális bevitelhez
+- Megjelenített formátum: "Label (address)" (címke és cím), ha címkézett, különben csak a cím
+- Első elem: "-- Enter custom address --" manuális bevitelhez
 
 **Manuális Bevitel**:
 - Formátum validálva bevitelkor
@@ -294,12 +292,12 @@ Visszavonás hatályos: 13020
 ### Validációs Hibaüzenetek
 
 **Párbeszédpanel Hibák**:
-- "Plot címnek P2WPKH-nak (bech32) kell lennie"
-- Invalid forging address silently disables the Send button
-- "Érvénytelen cím formátum"
-- "Nincs elérhető érme a plot címen. Nem lehet bizonyítani a tulajdonjogot."
-- "Nem lehet tranzakciókat létrehozni csak-figyelő tárcával"
-- "Tárca nem elérhető"
+- "Plot address must be segwit v0 (bech32)"
+- Érvénytelen kovácsolási cím esetén a Send gomb hibaüzenet nélkül letiltásra kerül
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC-ből)
 
 ---
@@ -329,10 +327,10 @@ server=1
 
 1. **Plotfájlok Generálása**:
    ```bash
-   pocx_plotter --account <plot_cím_hash160> --seed <32_bájt> --nonces <darab>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Csomópont Indítása** bányász szerverrel:
+2. **Csomópont Indítása** engedélyezett RPC-vel:
    ```bash
    bitcoin-qt -server
    ```
@@ -344,7 +342,7 @@ server=1
 
 4. **Bányászat Indítása**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /útvonal/plotokhoz
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Monitorozás**:
@@ -361,8 +359,8 @@ server=1
    - Nyissa meg a Kovácsolási Megbízás Párbeszédpanelt
    - Válassza ki a plot címet
    - Adja meg a pool kovácsolási címét
-   - Kattintson a "Megbízás Küldése" gombra
-   - Várjon az aktiválási késleltetésre (30 blocks mainnet/testnet))
+   - Kattintson a "Send Assignment" gombra
+   - Várjon az aktiválási késleltetésre (30 blokk mainnet/testnet)
 
 3. **Bányász Konfigurálása**:
    - Mutasson a **pool** végpontra (nem a helyi csomópontra)
@@ -396,19 +394,19 @@ server=1
 
 ### Gyakori Problémák
 
-#### "Tárca nem rendelkezik privát kulccsal a plot címhez"
+#### "Cannot create transactions with watch-only wallet"
 
-**Ok**: Tárca nem birtokolja a címet
+**Ok**: A tárca privát kulcs nélkül importálta a címet
 **Megoldás**:
 - Importálja a privát kulcsot `importdescriptors` RPC-vel (pl. egy `wpkh(<WIF>)` descriptorral)
 - Vagy használjon másik, a tárca által birtokolt plot címet
 
-#### "Megbízás már létezik ehhez a plothoz"
+#### "Cannot create assignment: plot is in ... state"
 
-**Ok**: Plot már megbízva másik címre
+**Ok**: A plot nincs UNASSIGNED vagy REVOKED állapotban
 **Megoldás**:
 1. Vonja vissza a meglévő megbízást
-2. Várjon a visszavonási késleltetésre (720 blocks mainnet/testnet))
+2. Várjon a visszavonási késleltetésre (720 blokk mainnet/testnet, 8 blokk regtest)
 3. Hozzon létre új megbízást
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -425,25 +423,20 @@ server=1
 - Növelje a díj ráta paramétert
 - Várjon a mempool kiürülésére
 
-#### "ASSIGNING - Megbízás aktiválásra vár"
+#### "ASSIGNING - Assignment pending activation"
 
 **Ok**: Aktiválási késleltetés még nem telt le
 **Megoldás**:
 - Ellenőrizze az állapotot: hátralévő blokkok az aktiválásig
 - Várja meg a késleltetési periódus befejezését
 
-#### "Nincs elérhető érme a plot címen"
+#### "No coins available at the plot address"
 
 **Ok**: Plot címnek nincs megerősített UTXO-ja
 **Megoldás**:
 1. Küldjön pénzt a plot címre
 2. Várjon 1 megerősítésre
 3. Próbálja újra a megbízás létrehozását
-
-#### "Nem lehet tranzakciókat létrehozni csak-figyelő tárcával"
-
-**Ok**: Tárca privát kulcs nélkül importálta a címet
-**Megoldás**: Importálja a teljes privát kulcsot, nem csak a címet
 
 ### Hibakeresési Lépések
 
@@ -494,7 +487,7 @@ server=1
 **Biztonsági Modell**:
 - Kovácsolási cím kapja a blokkjutalmakat
 - Kovácsolási cím aláírhat blokkokat (bányászat)
-- Kovácsolási cím **NEM tudja** módosítani vagy visszavonni a megbízást
+- Kovácsolási cím **nem tudja** módosítani vagy visszavonni a megbízást
 - Plot tulajdonos megtartja a teljes kontrollt
 
 **Felhasználási Esetek**:
@@ -516,12 +509,12 @@ server=1
 
 ### Megbízás Késleltetések
 
-**Aktiválási Késleltetés** (30 blocks mainnet/testnet)):
+**Aktiválási Késleltetés** (30 blokk mainnet/testnet):
 - Megakadályozza a gyors újrahozzárendelést lánc elágazások során
 - Lehetővé teszi a hálózat konszenzusának elérését
 - Nem kerülhető meg
 
-**Visszavonási Késleltetés** (720 blocks mainnet/testnet)):
+**Visszavonási Késleltetés** (720 blokk mainnet/testnet):
 - Stabilitást biztosít bányász pool-oknak
 - Megakadályozza a megbízás "griefing" támadásokat
 - Kovácsolási cím aktív marad a késleltetés alatt
@@ -530,12 +523,12 @@ server=1
 
 **Titkosítás Engedélyezése**:
 ```bash
-bitcoin-cli encryptwallet "az_ön_jelszava"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Feloldás Tranzakciókhoz**:
 ```bash
-bitcoin-cli walletpassphrase "az_ön_jelszava" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Legjobb Gyakorlatok**:

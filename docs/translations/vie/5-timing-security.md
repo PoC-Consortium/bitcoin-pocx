@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | Độ lệch Đồng hồ | Có thể Sync? | Có thể Đào? | Trạng thái Xác thực | Hiệu quả Cạnh tranh |
 |----------------|--------------|-------------|---------------------|---------------------|
-| -30 giây chậm | KHÔNG - Kiểm tra tương lai thất bại | N/A | **NODE CHẾT** | Không thể tham gia |
-| -14 giây chậm | Có | Có | Forging muộn, vượt xác thực | Thua cuộc đua |
-| 0 giây hoàn hảo | Có | Có | Tối ưu | Tối ưu |
-| +14 giây nhanh | Có | Có | Forging sớm, vượt xác thực | Thắng cuộc đua |
-| +16 giây nhanh | Có | KHÔNG - Kiểm tra tương lai thất bại | Không thể lan truyền khối | Có thể sync, không thể đào |
+| -30s chậm | ❌ KHÔNG - Kiểm tra tương lai thất bại | N/A | **NODE CHẾT** 💀 | Không thể tham gia |
+| -14s chậm | ✅ Có | ✅ Có | Forging muộn, vượt qua xác thực | Thua cuộc đua |
+| 0s hoàn hảo | ✅ Có | ✅ Có | Tối ưu | Tối ưu |
+| +14s nhanh | ✅ Có | ✅ Có | Forging sớm, vượt qua xác thực | Thắng cuộc đua ⚠️ |
+| +16s nhanh | ✅ Có | ❌ Kiểm tra tương lai thất bại | Không thể lan truyền khối | Có thể sync, không thể đào |
 
-**Insight Chính**: Cửa sổ 15 giây đối xứng cho tham gia (±14.9 giây), nhưng đồng hồ nhanh cung cấp lợi thế cạnh tranh không công bằng trong dung sai.
+**Insight Chính**: Cửa sổ 15 giây đối xứng cho tham gia (±14.9s), nhưng đồng hồ nhanh cung cấp lợi thế cạnh tranh không công bằng trong dung sai.
 
 ### Tích hợp Time Bending
 
-Thuật toán Time Bending (chi tiết trong [Chương 3](3-consensus-and-mining.md#tính-toán-time-bending)) biến đổi deadline thô sử dụng căn bậc ba:
+Thuật toán Time Bending (chi tiết trong [Chương 3](3-consensus-and-mining.md#bước-7-tính-toán-time-bending)) biến đổi deadline thô sử dụng căn bậc ba:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX giám sát độ lệch thời gian giữa node cục bộ và các peer mạng.
 
 **Thông báo Cảnh báo** (khi lệch vượt quá 10 giây):
-> "Ngày và giờ của máy tính bạn dường như lệch hơn 10 giây so với mạng, điều này có thể dẫn đến lỗi đồng thuận PoCX. Vui lòng kiểm tra đồng hồ hệ thống."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Ngày và giờ của máy tính bạn dường như lệch hơn 10 giây so với mạng, điều này có thể dẫn đến lỗi đồng thuận PoCX. Vui lòng kiểm tra đồng hồ hệ thống.)
 
 **Triển khai**: `src/node/timeoffsets.cpp`
 
@@ -124,7 +126,7 @@ Forging phòng thủ là hành vi thợ đào tiêu chuẩn trong Bitcoin-PoCX l
 
 **Không có Forging Phòng thủ:**
 - Thợ đào A: Thời gian đúng, chất lượng 800 (tốt hơn), chờ deadline đúng
-- Thợ đào B: Đồng hồ nhanh (+14 giây), chất lượng 1000 (kém hơn), forge sớm 14 giây
+- Thợ đào B: Đồng hồ nhanh (+14s), chất lượng 1000 (kém hơn), forge sớm 14 giây
 - Kết quả: Thợ đào B thắng cuộc đua mặc dù công việc proof-of-capacity kém hơn
 
 **Vấn đề:** Thao túng đồng hồ cung cấp lợi thế ngay cả với chất lượng kém hơn, làm suy yếu nguyên tắc proof-of-capacity.
@@ -215,7 +217,7 @@ Thời gian 152s: Các node khác xác thực cả hai khối
 - Xác thực hoàn thành trong mili giây
 
 **Sử dụng Tài nguyên:** Tối thiểu
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Triển khai gọn nhẹ trong `scheduler.cpp` và `defensive_forge.cpp`
 - Tái sử dụng cơ sở hạ tầng xác thực hiện có
 - Hai lần lấy mutex ngắn
 
@@ -225,7 +227,7 @@ Thời gian 152s: Các node khác xác thực cả hai khối
 - Giám sát tùy chọn qua log debug
 
 **Trạng thái**: Hoạt động trong tất cả bản phát hành Bitcoin-PoCX
-**Giới thiệu Lần đầu**: 10-10-2025
+**Giới thiệu Lần đầu**: 2025-10-10
 
 ---
 
@@ -234,11 +236,11 @@ Thời gian 152s: Các node khác xác thực cả hai khối
 ### Tấn công Đồng hồ Nhanh (Được Giảm thiểu bởi Forging Phòng thủ)
 
 **Vector Tấn công**:
-Một thợ đào với đồng hồ **+14 giây trước** có thể:
-1. Nhận khối bình thường (xuất hiện cũ với họ)
+Một thợ đào với đồng hồ **nhanh +14s** có thể:
+1. Nhận khối bình thường (với họ các khối trông có vẻ cũ)
 2. Forge khối ngay lập tức khi deadline qua
-3. Phát sóng khối xuất hiện 14 giây "sớm" với mạng
-4. **Khối được chấp nhận** (trong dung sai 15 giây)
+3. Phát sóng các khối mà mạng thấy là "sớm" 14s
+4. **Khối được chấp nhận** (trong dung sai 15s)
 5. **Thắng cuộc đua** với các thợ đào trung thực
 
 **Tác động Không có Forging Phòng thủ**:
@@ -254,13 +256,13 @@ Lợi thế bị giới hạn ở 14.9 giây (không đủ để bỏ qua công 
 ### Lỗi Đồng hồ Chậm (Nghiêm trọng)
 
 **Chế độ Lỗi**:
-Một node **>15 giây sau** là thảm họa:
+Một node **chậm >15s** là thảm họa:
 - Không thể xác thực khối đến (kiểm tra tương lai thất bại)
 - Bị cô lập khỏi mạng
 - Không thể đào hoặc sync
 
 **Giảm thiểu**:
-- Cảnh báo mạnh ở 10 giây lệch cho bộ đệm 5 giây trước lỗi nghiêm trọng
+- Cảnh báo mạnh ở mức lệch 10s cho bộ đệm 5 giây trước lỗi nghiêm trọng
 - Người vận hành có thể sửa vấn đề đồng hồ chủ động
 - Thông báo lỗi rõ ràng hướng dẫn khắc phục sự cố
 
@@ -310,7 +312,7 @@ Một node **>15 giây sau** là thảm họa:
 
 ### Khắc phục Sự cố
 
-**Cảnh báo: "Lệch hơn 10 giây"**
+**Cảnh báo: "10 seconds out of sync"**
 - Hành động: Kiểm tra và sửa đồng bộ đồng hồ hệ thống
 - Tác động: Bộ đệm 5 giây trước lỗi nghiêm trọng
 - Công cụ: NTP, chrony, systemd-timesyncd
@@ -333,12 +335,12 @@ Một node **>15 giây sau** là thảm họa:
 
 **Lý do**:
 - Timing deadline biến thiên của Bitcoin-PoCX ít quan trọng về thời gian hơn đồng thuận timing cố định
-- 15 giây cung cấp bảo vệ đầy đủ trong khi ngăn phân mảnh mạng
+- 15s cung cấp bảo vệ đầy đủ trong khi ngăn phân mảnh mạng
 
 **Đánh đổi**:
 - Dung sai chặt hơn = nhiều phân mảnh mạng từ lệch nhỏ hơn
 - Dung sai lỏng hơn = nhiều cơ hội cho tấn công timing hơn
-- 15 giây cân bằng bảo mật và độ mạnh mẽ
+- 15s cân bằng bảo mật và độ mạnh mẽ
 
 ### Tại sao Cảnh báo 10 Giây?
 
@@ -381,12 +383,12 @@ Một node **>15 giây sau** là thảm họa:
 - Forging phòng thủ: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Tài liệu Liên quan**:
-- Thuật toán Time Bending: [Chương 3: Đồng thuận và Đào](3-consensus-and-mining.md#tính-toán-time-bending)
+- Thuật toán Time Bending: [Chương 3: Đồng thuận và Đào](3-consensus-and-mining.md#bước-7-tính-toán-time-bending)
 - Xác thực khối: [Chương 3: Xác thực Khối](3-consensus-and-mining.md#xác-thực-khối)
 
 ---
 
-**Tạo**: 10-10-2025
+**Tạo**: 2025-10-10
 **Trạng thái**: Triển khai Hoàn chỉnh
 **Phạm vi**: Yêu cầu đồng bộ thời gian, xử lý lệch đồng hồ, forging phòng thủ
 

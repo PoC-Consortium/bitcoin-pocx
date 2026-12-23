@@ -21,15 +21,20 @@
 
 ## 設定
 
-### Mining RPCs
+### マイニングRPC
 
-`get_mining_info`は`ENABLE_POCX=ON`でコンパイルされていれば常に利用可能です。`submit_nonce`はさらにウォレット有効ビルド（`ENABLE_WALLET`）を必要とします。 Standard RPC authentication is required. Mining RPCs are rate-limited by queue capacity.
+`get_mining_info`は`ENABLE_POCX=ON`でコンパイルされていれば常に利用可能です。`submit_nonce`はさらにウォレット有効ビルド（`ENABLE_WALLET`）を必要とします。標準のRPC認証が必要です。マイニングRPCはキュー容量によってレート制限されます。
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**実装**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## PoCXマイニングRPC
 
 ### get_mining_info
 
 **カテゴリ**: mining
+
 **ウォレット必須**: いいえ
 
 **目的**: 外部マイナーがプロットファイルをスキャンしてデッドラインを計算するために必要な現在のマイニングパラメータを返す。
@@ -86,16 +91,16 @@ bitcoin-cli get_mining_info
 
 **目的**: PoCXマイニング解を送信。証明を検証し、タイムベンドされたフォージング用にキューに入れ、予定時刻に自動的にブロックを作成。
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID（正確に40桁のhex文字 = 20バイト; アドレスは受け付けられない）
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**パラメータ**:
+1. `block_hash`（文字列16進数、必須）- 前のブロックハッシュ
+2. `height`（数値、必須）- ブロック高さ
+3. `generation_signature`（文字列16進数、必須）- 生成署名（64文字）
+4. `base_target`（数値、必須）- このブロックのベースターゲット
+5. `account_id`（文字列16進数、必須）- アカウントID（正確に16進40文字 = 20バイト。アドレスは受け付けられない）
+6. `seed`（文字列16進数、必須）- プロットシード（16進64文字 = 32バイト）
+7. `nonce`（数値、必須）- マイニングノンス
+8. `compression`（数値、必須）- 使用された圧縮レベル（1-6）
+9. `raw_quality`（数値、必須）- 証明検証からの生の品質
 10. `coinbase_outputs`（配列、オプション）- プール支払い分割 `[{"address": "...", "amount_sat": n}, ...]`。残額（未割り当ての報酬とすべての手数料）は有効な署名者へ。省略時 = 有効な署名者への単一出力
 
 **戻り値**（成功時）:
@@ -110,13 +115,13 @@ bitcoin-cli get_mining_info
 
 **検証ステップ**:
 1. **フォーマット検証**（高速失敗）:
-   - アカウントID: 正確に40進文字
-   - シード: 正確に64進文字
+   - アカウントID: 正確に16進40文字
+   - シード: 正確に16進64文字
 2. **コンテキスト検証**:
-   - Block hash must match current tip
+   - ブロックハッシュは現在のティップと一致必須
    - 高さは現在のティップ + 1と一致必須
    - 生成署名は現在のものと一致必須
-   - Base target must match current
+   - ベースターゲットは現在のものと一致必須
 3. **ウォレット検証**:
    - 有効な署名者を決定（アクティブな割り当てをチェック）
    - ウォレットが有効な署名者の秘密鍵を持っていることを確認
@@ -175,6 +180,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **カテゴリ**: mining
+
 **ウォレット必須**: いいえ
 
 **目的**: プロットアドレスのフォージング割り当てステータスをクエリ。読み取り専用、ウォレット不要。
@@ -268,6 +274,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **カテゴリ**: wallet
+
 **ウォレット必須**: はい（ロードおよびアンロック必須）
 
 **目的**: フォージング権限を別のアドレス（例: マイニングプール）に委譲するフォージング割り当てトランザクションを作成。
@@ -301,7 +308,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **アクティベーション**:
 - 割り当ては確認時にASSIGNINGになる
-- `nForgingAssignmentDelay`ブロック後にACTIVEになる
+- `nForgingAssignmentDelay`ブロック後にASSIGNEDになる
 - 遅延はチェーンフォーク中の急速な再割り当てを防止
 
 **エラーコード**:
@@ -325,6 +332,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **カテゴリ**: wallet
+
 **ウォレット必須**: はい（ロードおよびアンロック必須）
 
 **目的**: 既存のフォージング割り当てを取り消し、フォージング権限をプロット所有者に戻す。
@@ -412,7 +420,7 @@ bitcoin-cli getdifficulty
 - `base_target`（数値）- PoCX難易度ベースターゲット
 - `generation_signature`（文字列16進数）- 生成署名
 - `pocx_proof`（オブジェクト）:
-  - `account_id`（文字列16進数）- プロットアカウントID（20バイト）
+  - `account_id`（文字列）- bech32アドレスとしてのプロットアカウント
   - `seed`（文字列16進数）- プロットシード（32バイト）
   - `nonce`（数値）- マイニングノンス
   - `compression`（数値）- 使用されたスケーリングレベル
@@ -497,7 +505,7 @@ bitcoin-cli getblockchaininfo
 - `base_target`（数値）- プールマイニング用
 
 **PoCX削除フィールド**:
-- `target` - 削除（PoW固有）
+- `target` - 削除（`base_target`に置き換え）
 - `noncerange` - 削除（PoW固有）
 - `bits` - 削除（PoW固有）
 
@@ -528,10 +536,10 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **ステータス**: 隠しコマンドとして利用可能（`generatetoaddress`、`generatetodescriptor`、`generateblock`はテスト用にregtestで機能。`generate`はBitcoin Coreと同様、常に`RPC_METHOD_NOT_FOUND`を返すスタブ）
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **注意**: regtestのPoCXモードでは、これらのコマンドは有効なPoCX証明をその場でスキャンして探す
+- **本番環境**: 外部プロッター + マイナー + `submit_nonce`を使用
 
-**Implementation**: `src/rpc/mining.cpp`
+**実装**: `src/rpc/mining.cpp`
 
 ---
 
@@ -564,7 +572,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. プロットファイルをスキャン（外部実装）
@@ -583,10 +591,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"解が受け入れられました! 品質: {result['raw_quality']}, "
-              f"フォージ時間: {result['poc_time']}秒")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"拒否されました: {e}")
+        print(f"Rejected: {e}")
 
     # 4. 次のブロックを待機
     time.sleep(10)  # ポーリング間隔

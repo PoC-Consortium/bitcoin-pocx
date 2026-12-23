@@ -14,7 +14,7 @@ Kumpletong sanggunian para sa configuration ng network ng Bitcoin-PoCX sa lahat 
 2. [Configuration ng Chainparams](#configuration-ng-chainparams)
 3. [Mga Parameter ng Consensus](#mga-parameter-ng-consensus)
 4. [Coinbase at Block Reward](#coinbase-at-block-reward)
-5. [Dynamic Scaling](#dynamic-scaling)
+5. [Dynamic na Scaling](#dynamic-na-scaling)
 6. [Configuration ng Network](#configuration-ng-network)
 7. [Istruktura ng Data Directory](#istruktura-ng-data-directory)
 
@@ -37,9 +37,9 @@ Kumpletong sanggunian para sa configuration ng network ng Bitcoin-PoCX sa lahat 
 - Mainnet/Testnet/Signet (120s): `36650387592`
 - Regtest (120s): Gumagamit ng low-capacity calibration mode (base_power 2^58)
 
-### Genesis Message
+### Mensahe ng Genesis
 
-Each network has its own genesis message. See `src/kernel/chainparams.cpp` for details.
+Ang bawat network ay may sariling mensahe ng genesis. Tingnan ang `src/kernel/chainparams.cpp` para sa mga detalye.
 
 ---
 
@@ -49,7 +49,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Pagkakakilanlan ng Network**:
 - **Magic Bytes**: `0xa7 0x3c 0x91 0x5e`
-- **Default Port**: `8338`
+- **Default na Port**: `8338`
 - **Bech32 HRP**: `pocx`
 
 **Mga Address Prefix** (Base58):
@@ -57,7 +57,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - SCRIPT_ADDRESS: `90` (mga address na nagsisimula sa 'd')
 - SECRET_KEY: `128`
 
-**Block Timing**:
+**Timing ng Block**:
 - **Target na Block Time**: `120` segundo (2 minuto)
 - **Target Timespan**: `1209600` segundo (14 araw)
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundo
@@ -67,9 +67,9 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Halving Interval**: `1050000` block (~4 na taon)
 - **Bilang ng Halving**: Maximum 64 halving
 
-**Difficulty Adjustment**:
+**Pagsasaayos ng Difficulty**:
 - **Rolling Window**: `24` block
-- **Adjustment**: Bawat block
+- **Pagsasaayos**: Bawat block
 - **Algorithm**: Weighted moving average (Burstcoin-style, ±20% bawat-block na cap)
 
 **Mga Assignment Delay**:
@@ -80,7 +80,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Pagkakakilanlan ng Network**:
 - **Magic Bytes**: `0x6d 0xf2 0x48 0xb4`
-- **Default Port**: `18338`
+- **Default na Port**: `18338`
 - **Bech32 HRP**: `tpocx`
 
 **Mga Address Prefix** (Base58):
@@ -88,7 +88,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - SCRIPT_ADDRESS: `132`
 - SECRET_KEY: `239`
 
-**Block Timing**:
+**Timing ng Block**:
 - **Target na Block Time**: `120` segundo
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundo
 - **Allow Min Difficulty**: `true`
@@ -97,7 +97,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Panimulang Subsidy**: `10 BTC`
 - **Halving Interval**: `1050000` block
 
-**Difficulty Adjustment**:
+**Pagsasaayos ng Difficulty**:
 - **Rolling Window**: `24` block
 
 **Mga Assignment Delay**:
@@ -108,7 +108,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Pagkakakilanlan ng Network**:
 - **Magic Bytes**: `0xfa 0xbf 0xb5 0xda`
-- **Default Port**: `18444`
+- **Default na Port**: `18444`
 - **Bech32 HRP**: `rpocx`
 
 **Mga Address Prefix** (Bitcoin-compatible):
@@ -116,7 +116,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - SCRIPT_ADDRESS: `196`
 - SECRET_KEY: `239`
 
-**Block Timing**:
+**Timing ng Block**:
 - **Target na Block Time**: `120` segundo (minimina kapag kailangan sa pamamagitan ng `generatetoaddress` sa regtest)
 - **Target Timespan**: `86400` segundo (1 araw)
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundo
@@ -125,7 +125,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Panimulang Subsidy**: `10 BTC`
 - **Halving Interval**: `500` block
 
-**Difficulty Adjustment**:
+**Pagsasaayos ng Difficulty**:
 - **Rolling Window**: `24` block
 - **Allow Min Difficulty**: `true`
 - **No Retargeting**: `true`
@@ -139,10 +139,10 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 **Pagkakakilanlan ng Network**:
 - **Magic Bytes**: Unang 4 byte ng SHA256d(signet_challenge)
-- **Default Port**: `38333`
+- **Default na Port**: `38333`
 - **Bech32 HRP**: `tpocx`
 
-**Block Timing**:
+**Timing ng Block**:
 - **Target na Block Time**: `120` segundo
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundo
 
@@ -150,7 +150,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Panimulang Subsidy**: `10 BTC`
 - **Halving Interval**: `1050000` block
 
-**Difficulty Adjustment**:
+**Pagsasaayos ng Difficulty**:
 - **Rolling Window**: `24` block
 
 ---
@@ -187,12 +187,12 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ### Mga Parameter ng Assignment System
 
-**nForgingAssignmentDelay** (activation delay):
+**nForgingAssignmentDelay** (delay ng activation):
 - Mainnet: `30` block (~1 oras)
 - Testnet: `30` block (~1 oras)
 - Regtest: `4` block (~8 minuto sa 120s na spacing)
 
-**nForgingRevocationDelay** (revocation delay):
+**nForgingRevocationDelay** (delay ng revocation):
 - Mainnet: `720` block (~24 oras)
 - Testnet: `720` block (~24 oras)
 - Regtest: `8` block (~16 minuto sa 120s na spacing)
@@ -238,7 +238,7 @@ Halving 3:  1.25000000 BTC  (block 3150000 - 4199999)
 - Opsyonal na `coinbase_outputs` split (tingnan ang `submit_nonce`): unang binabayaran ang mga nakalistang output, ang natitira ay napupunta sa effective signer
 - Hindi ipinapatupad ng consensus: hindi sinusuri ng block validation ang destinasyon ng coinbase
 
-**Assignment Resolution**:
+**Pagresolba ng Assignment**:
 ```cpp
 effective_signer = GetEffectiveSigner(plot_address, height, view.GetForgingAssignment(plot_address, height));
 coinbase_script = P2WPKH(effective_signer);
@@ -248,7 +248,7 @@ coinbase_script = P2WPKH(effective_signer);
 
 ---
 
-## Dynamic Scaling
+## Dynamic na Scaling
 
 ### Mga Scaling Bound
 
@@ -344,7 +344,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 ### Bersyon ng Protocol
 
-**Base**: Bitcoin Core v31.3 protocol
+**Base**: Protocol ng Bitcoin Core v31.3
 - **Protocol Version**: Minana mula sa Bitcoin Core
 - **Service Bits**: Mga standard Bitcoin service
 - **Mga Uri ng Mensahe**: Mga standard Bitcoin P2P message
@@ -396,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 - Reorg-safe undo data para sa mga assignment
 
 **Mga Block File**:
-- Standard Bitcoin block format
+- Standard na format ng Bitcoin block
 - **Karagdagan ng PoCX**: Pinalawak ng mga field ng PoCX proof (account_id, seed, nonce, signature, pubkey)
 
 ### Halimbawa ng Configuration File
@@ -406,8 +406,6 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 # Pagpili ng network
 #testnet=1
 #regtest=1
-
-# PoCX mining server (kinakailangan para sa mga external miner)
 
 # Mga setting ng RPC
 server=1
@@ -432,8 +430,8 @@ maxconnections=125
 **Chainparams**: `src/kernel/chainparams.cpp`
 **Mga Parameter ng Consensus**: `src/consensus/params.h`
 **Mga Compression Bound**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genesis Base Target Calculation**: `src/pocx/consensus/params.cpp`
-**Coinbase Payment Logic**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+**Kalkulasyon ng Genesis Base Target**: `src/pocx/consensus/params.cpp`
+**Lohika ng Pagbabayad ng Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
 **Assignment State Storage**: `src/coins.h`, `src/coins.cpp` (mga extension ng CCoinsViewCache)
 
 ---

@@ -64,17 +64,17 @@ if (poc_time > elapsed_time) {
 
 | 时钟偏移 | 能同步？ | 能挖矿？ | 验证状态 | 竞争效果 |
 |--------------|-----------|-----------|-------------------|-------------------|
-| -30秒（慢） | 否 - 未来检查失败 | 不适用 | **节点失效** | 无法参与 |
-| -14秒（慢） | 是 | 是 | 延迟锻造，通过验证 | 输掉竞争 |
-| 0秒（精确） | 是 | 是 | 最优 | 最优 |
-| +14秒（快） | 是 | 是 | 提前锻造，通过验证 | 赢得竞争 ⚠️ |
-| +16秒（快） | 是 | 否 - 未来检查失败 | 无法传播区块 | 能同步，不能挖矿 |
+| -30秒（慢） | ❌ 否 - 未来检查失败 | 不适用 | **节点失效** 💀 | 无法参与 |
+| -14秒（慢） | ✅ 是 | ✅ 是 | 延迟锻造，通过验证 | 输掉竞争 |
+| 0秒（精确） | ✅ 是 | ✅ 是 | 最优 | 最优 |
+| +14秒（快） | ✅ 是 | ✅ 是 | 提前锻造，通过验证 | 赢得竞争 ⚠️ |
+| +16秒（快） | ✅ 是 | ❌ 未来检查失败 | 无法传播区块 | 能同步，不能挖矿 |
 
 **关键洞察**：15 秒窗口对于参与是对称的（±14.9秒），但快速时钟在容差范围内提供不公平的竞争优势。
 
 ### 时间弯曲集成
 
-时间弯曲算法（详见[第3章](3-consensus-and-mining.md#时间弯曲计算)）使用立方根转换原始截止时间：
+时间弯曲算法（详见[第3章](3-consensus-and-mining.md#步骤-7时间弯曲计算)）使用立方根转换原始截止时间：
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -94,7 +94,9 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX 监控本地节点与网络对等节点之间的时间偏移。
 
 **警告消息**（当漂移超过 10 秒时）：
-> "您计算机的日期和时间似乎与网络相差超过 10 秒，这可能导致 PoCX 共识失败。请检查您的系统时钟。"
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> （您计算机的日期和时间似乎与网络相差超过 10 秒，这可能导致 PoCX 共识失败。请检查您的系统时钟。）
 
 **实现**：`src/node/timeoffsets.cpp`
 
@@ -215,7 +217,7 @@ Bitcoin-PoCX 监控您节点与网络对等节点之间的时间偏移。如果�
 - 验证在毫秒内完成
 
 **资源使用：** 最小
-- 约 20 行核心逻辑
+- 在 `scheduler.cpp` 和 `defensive_forge.cpp` 中的紧凑实现
 - 重用现有验证基础设施
 - 两次短暂的互斥锁获取
 
@@ -310,7 +312,7 @@ Bitcoin-PoCX 监控您节点与网络对等节点之间的时间偏移。如果�
 
 ### 故障排除
 
-**警告："超过 10 秒不同步"**
+**警告："10 seconds out of sync"（与网络相差超过 10 秒）**
 - 操作：检查并修复系统时钟同步
 - 影响：关键失败前 5 秒缓冲
 - 工具：NTP、chrony、systemd-timesyncd
@@ -381,7 +383,7 @@ Bitcoin-PoCX 监控您节点与网络对等节点之间的时间偏移。如果�
 - 防御性锻造：`src/pocx/mining/scheduler.cpp`、`src/pocx/mining/defensive_forge.cpp`
 
 **相关文档**：
-- 时间弯曲算法：[第3章：共识与挖矿](3-consensus-and-mining.md#时间弯曲计算)
+- 时间弯曲算法：[第3章：共识与挖矿](3-consensus-and-mining.md#步骤-7时间弯曲计算)
 - 区块验证：[第3章：区块验证](3-consensus-and-mining.md#区块验证)
 
 ---

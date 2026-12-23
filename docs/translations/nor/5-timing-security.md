@@ -64,26 +64,26 @@ if (poc_time > elapsed_time) {
 
 | Klokkeavvik | Kan synkronisere? | Kan mine? | Valideringsstatus | Konkurranseeffekt |
 |-------------|-------------------|-----------|-------------------|-------------------|
-| -30s treg | IKKE MULIG - Fremtidssjekk feiler | N/A | **DØD NODE** | Kan ikke delta |
-| -14s treg | Ja | Ja | Sen forging, passerer validering | Taper konkurranser |
-| 0s perfekt | Ja | Ja | Optimal | Optimal |
-| +14s rask | Ja | Ja | Tidlig forging, passerer validering | Vinner konkurranser |
-| +16s rask | Ja | IKKE MULIG - Fremtidssjekk feiler | Kan ikke propagere blokker | Kan synkronisere, kan ikke mine |
+| -30s treg | ❌ NEI - Fremtidssjekk feiler | N/A | **DØD NODE** 💀 | Kan ikke delta |
+| -14s treg | ✅ Ja | ✅ Ja | Sen forging, passerer validering | Taper konkurranser |
+| 0s perfekt | ✅ Ja | ✅ Ja | Optimal | Optimal |
+| +14s rask | ✅ Ja | ✅ Ja | Tidlig forging, passerer validering | Vinner konkurranser ⚠️ |
+| +16s rask | ✅ Ja | ❌ Fremtidssjekk feiler | Kan ikke propagere blokker | Kan synkronisere, kan ikke mine |
 
-**Viktig innsikt**: 15-sekundersvinduet er symmetrisk for deltakelse (±14,9s), men raske klokker gir urettferdig konkurransefordel innenfor toleransen.
+**Viktig innsikt**: 15-sekundersvinduet er symmetrisk for deltakelse (±14.9s), men raske klokker gir urettferdig konkurransefordel innenfor toleransen.
 
 ### Time Bending-integrasjon
 
-Time Bending-algoritmen (detaljert i [Kapittel 3](3-consensus-and-mining.md#time-bending-beregning)) transformerer rå deadlines ved bruk av kubikkrot:
+Time Bending-algoritmen (detaljert i [Kapittel 3](3-consensus-and-mining.md#trinn-7-time-bending-beregning)) transformerer rå deadlines ved bruk av kubikkrot:
 
 ```
-time_bended_deadline = skala × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (deadline_seconds)^(1/3)
 ```
 
 **Interaksjon med klokkeavvik**:
 - Bedre løsninger forger tidligere (kubikkrot forsterker kvalitetsforskjeller)
 - Klokkeavvik påvirker forgetid relativt til nettverk
-- Defensiv forging sikrer kvalitetsbasert konkurranse til tross for tidsvaians
+- Defensiv forging sikrer kvalitetsbasert konkurranse til tross for tidsvarians
 
 ---
 
@@ -94,7 +94,9 @@ time_bended_deadline = skala × (deadline_seconds)^(1/3)
 Bitcoin-PoCX overvåker tidsavvik mellom lokal node og nettverkspeers.
 
 **Advarselsmelding** (når avvik overstiger 10 sekunder):
-> «Datamaskinens dato og klokkeslett ser ut til å være mer enn 10 sekunder ute av synk med nettverket, dette kan føre til PoCX-konsensusfeil. Vennligst sjekk systemklokken.»
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock."
+>
+> (Datamaskinens dato og klokkeslett ser ut til å være mer enn 10 sekunder ute av synk med nettverket, dette kan føre til PoCX-konsensusfeil. Vennligst sjekk systemklokken.)
 
 **Implementasjon**: `src/node/timeoffsets.cpp`
 
@@ -242,7 +244,7 @@ En miner med en klokke **+14s foran** kan:
 5. **Vinner konkurranser** mot ærlige minere
 
 **Konsekvens uten defensiv forging**:
-Fordelen er begrenset til 14,9 sekunder (ikke nok til å hoppe over betydelig PoC-arbeid), men gir konsistent fordel i blokkkonkurranser.
+Fordelen er begrenset til 14.9 sekunder (ikke nok til å hoppe over betydelig PoC-arbeid), men gir konsistent fordel i blokkkonkurranser.
 
 **Avbøting (defensiv forging)**:
 - Ærlige minere oppdager samme-høyde-konkurranse
@@ -310,12 +312,12 @@ En node **>15s bak** er katastrofalt:
 
 ### Feilsøking
 
-**Advarsel: «10 sekunder ute av synk»**
+**Advarsel: "10 seconds out of sync"**
 - Handling: Sjekk og fiks systemklokkesynkronisering
 - Konsekvens: 5-sekunders buffer før kritisk feil
 - Verktøy: NTP, chrony, systemd-timesyncd
 
-**Feil: «time-too-new» på innkommende blokker**
+**Feil: "time-too-new" på innkommende blokker**
 - Årsak: Klokken din er >15 sekunder treg
 - Konsekvens: Kan ikke validere blokker, node isolert
 - Fiks: Synkroniser systemklokke umiddelbart
@@ -381,7 +383,7 @@ En node **>15s bak** er katastrofalt:
 - Defensiv forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Relatert dokumentasjon**:
-- Time Bending-algoritme: [Kapittel 3: Konsensus og mining](3-consensus-and-mining.md#time-bending-beregning)
+- Time Bending-algoritme: [Kapittel 3: Konsensus og mining](3-consensus-and-mining.md#trinn-7-time-bending-beregning)
 - Blokkvalidering: [Kapittel 3: Blokkvalidering](3-consensus-and-mining.md#blokkvalidering)
 
 ---

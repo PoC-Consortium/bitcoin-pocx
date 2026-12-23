@@ -21,7 +21,7 @@ Các tệp plot PoCX chứa các giá trị hash Shabal256 được tính trư�
 
 1. **Lỗi Phân phối PoW**
    - Phân phối proof-of-work không đồng đều giữa các scoop
-   - Các số scoop thấp có thể được tính toán ngay lập tức
+   - Các số scoop thấp có thể được tính toán ngay khi cần (on-the-fly)
    - **Tác động**: Giảm yêu cầu lưu trữ cho kẻ tấn công
 
 2. **Tấn công Nén XOR** (Đánh đổi Thời gian-Bộ nhớ 50%)
@@ -31,21 +31,21 @@ Các tệp plot PoCX chứa các giá trị hash Shabal256 được tính trư�
 **Tối ưu hóa Bố cục**: Bố cục scoop tuần tự cơ bản cho hiệu quả HDD
 
 ### Định dạng POC2 (Burstcoin)
-- Đã sửa lỗi phân phối PoW
-- Lỗ hổng XOR-transpose vẫn chưa được vá
+- ✅ **Đã sửa lỗi phân phối PoW**
+- ❌ **Lỗ hổng XOR-transpose vẫn chưa được vá**
 - **Bố cục**: Duy trì tối ưu hóa scoop tuần tự
 
 ### Định dạng PoCX (Hiện tại)
-- Đã sửa phân phối PoW (kế thừa từ POC2)
-- Đã vá lỗ hổng XOR-transpose (duy nhất cho PoCX)
-- **Bố cục SIMD/GPU nâng cao** được tối ưu hóa cho xử lý song song và hợp nhất bộ nhớ
-- **Proof-of-work có thể mở rộng** ngăn đánh đổi thời gian-bộ nhớ khi năng lực tính toán tăng (PoW chỉ được thực hiện khi tạo hoặc nâng cấp plotfile)
+- ✅ **Đã sửa phân phối PoW** (kế thừa từ POC2)
+- ✅ **Đã vá lỗ hổng XOR-transpose** (chỉ có ở PoCX)
+- ✅ **Bố cục SIMD/GPU nâng cao** được tối ưu hóa cho xử lý song song và hợp nhất bộ nhớ
+- ✅ **Proof-of-work có thể mở rộng** ngăn đánh đổi thời gian-bộ nhớ khi năng lực tính toán tăng (PoW chỉ được thực hiện khi tạo hoặc nâng cấp plotfile)
 
 ## Mã hóa XOR-Transpose
 
 ### Vấn đề: Đánh đổi Thời gian-Bộ nhớ 50%
 
-Trong các định dạng POC1/POC2, kẻ tấn công có thể khai thác mối quan hệ toán học giữa các scoop để chỉ lưu trữ một nửa dữ liệu và tính phần còn lại ngay lập tức trong quá trình đào. "Tấn công nén XOR" này làm suy yếu đảm bảo lưu trữ.
+Trong các định dạng POC1/POC2, kẻ tấn công có thể khai thác mối quan hệ toán học giữa các scoop để chỉ lưu trữ một nửa dữ liệu và tính phần còn lại ngay khi cần (on-the-fly) trong quá trình đào. "Tấn công nén XOR" này làm suy yếu đảm bảo lưu trữ.
 
 ### Giải pháp: Gia cố XOR-Transpose
 
@@ -80,7 +80,7 @@ Tất cả metadata plot được mã hóa trong tên tệp sử dụng định 
    - Ví dụ: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 ký tự hex)
-   - Giá trị seed 32-byte dưới dạng hex viết thường
+   - Giá trị seed 32-byte dưới dạng hex viết hoa
    - **Mới trong PoCX**: Seed 32-byte ngẫu nhiên trong tên tệp thay thế đánh số nonce liên tiếp - ngăn chồng chéo plot
    - Ví dụ: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Tất cả metadata plot được mã hóa trong tên tệp sử dụng định 
 
 ### Ví dụ Tên tệp
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -231,20 +231,20 @@ Khi mạng tăng thang đo PoW (Proof of Work) lên 1, các plot hiện có yêu
 
 Tin tốt là PoW bạn đã hoàn thành khi tạo các tệp plot không bị mất - bạn chỉ cần thêm PoW bổ sung vào các tệp hiện có. Không cần plot lại.
 
-Ngoài ra, bạn có thể tiếp tục sử dụng các plot hiện tại mà không cần nâng cấp, nhưng lưu ý rằng chúng hiện chỉ đóng góp 50% kích thước hiệu quả trước đó cho tài khoản của bạn. Phần mềm đào của bạn có thể mở rộng plotfile ngay lập tức.
+Ngoài ra, bạn có thể tiếp tục sử dụng các plot hiện tại mà không cần nâng cấp, nhưng lưu ý rằng chúng hiện chỉ đóng góp 50% kích thước hiệu quả trước đó cho tài khoản của bạn. Phần mềm đào của bạn có thể mở rộng plotfile ngay khi chạy (on-the-fly).
 
 ## So sánh với Định dạng Di sản
 
 | Tính năng | POC1 | POC2 | PoCX |
 |-----------|------|------|------|
-| Phân phối PoW | Lỗi | Đã sửa | Đã sửa |
-| Kháng XOR-Transpose | Dễ bị tấn công | Dễ bị tấn công | Đã sửa |
-| Tối ưu hóa SIMD | Không | Không | Nâng cao |
-| Tối ưu hóa GPU | Không | Không | Đã tối ưu |
-| Proof-of-Work có thể Mở rộng | Không | Không | Có |
-| Hỗ trợ Seed | Không | Không | Có |
+| Phân phối PoW | ❌ Lỗi | ✅ Đã sửa | ✅ Đã sửa |
+| Kháng XOR-Transpose | ❌ Dễ bị tấn công | ❌ Dễ bị tấn công | ✅ Đã sửa |
+| Tối ưu hóa SIMD | ❌ Không | ❌ Không | ✅ Nâng cao |
+| Tối ưu hóa GPU | ❌ Không | ❌ Không | ✅ Đã tối ưu |
+| Proof-of-Work có thể Mở rộng | ❌ Không | ❌ Không | ✅ Có |
+| Hỗ trợ Seed | ❌ Không | ❌ Không | ✅ Có |
 
-Định dạng PoCX đại diện cho trạng thái nghệ thuật hiện tại trong các định dạng plot Proof of Capacity, giải quyết tất cả các lỗ hổng đã biết đồng thời cung cấp cải thiện hiệu năng đáng kể cho phần cứng hiện đại.
+Định dạng PoCX đại diện cho trình độ tiên tiến nhất hiện nay trong các định dạng plot Proof of Capacity, giải quyết tất cả các lỗ hổng đã biết đồng thời cung cấp cải thiện hiệu năng đáng kể cho phần cứng hiện đại.
 
 ## Tài liệu Tham khảo và Đọc thêm
 

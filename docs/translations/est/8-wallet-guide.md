@@ -1,4 +1,4 @@
-[<- Eelmine: RPC viide](7-rpc-reference.md) | [Sisukord](index.md)
+[← Eelmine: RPC viide](7-rpc-reference.md) | [📘 Sisukord](index.md)
 
 ---
 
@@ -28,7 +28,7 @@ Täielik juhend Bitcoin-PoCX Qt rahakotile ja sepistamisülesannete haldamisele.
 Bitcoin-PoCX Qt rahakott (`bitcoin-qt`) pakub:
 - Standardset Bitcoin Core rahakoti funktsionaalsust (saatmine, vastuvõtmine, tehingute haldamine)
 - **Sepistamisülesannete haldur**: GUI graafikuülesannete loomiseks/tühistamiseks
-- **Kaevandamisserveri režiim**: `` lipp lubab kaevandamisega seotud funktsioone
+- **Kaevandamisfunktsioonid**: Kaevandamise RPC-d ja sepistamisülesanded on alati saadaval, kui kompileeritud valikuga `ENABLE_POCX=ON`
 - **Tehingute ajalugu**: Ülesande ja tühistamise tehingute kuvamine
 
 ### Rahakoti käivitamine
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qt rahakott (`bitcoin-qt`) pakub:
 ./build/bin/bitcoin-qt
 ```
 
-**With RPC** (for external miners):
+**RPC-ga** (väliste kaevandajate jaoks):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Bitcoin-PoCX Qt rahakott (`bitcoin-qt`) pakub:
 ### Kaevandamise nõuded
 
 **Kaevandamisoperatsioonideks**:
-- `` lipp vajalik
 - Rahakott P2WPKH aadresside ja privaatvõtmetega
 - Väline graafikukoostaja (`pocx_plotter`) graafikute genereerimiseks
 - Väline kaevandaja (`pocx_miner`) kaevandamiseks
@@ -75,7 +74,7 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**GUI seaded**: Seaded -> Valikud… -> Kuva -> Ühik, milles summasid näidata (macOS: Eelistused)
+**GUI seaded**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -83,12 +82,12 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
 
 ### Dialoogi avamine
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**Tööriistariba sakk**: Kaevandamise ikoon peamisel tööriistaribal (nähtav, kui kompileeritud valikuga `ENABLE_POCX=ON`)
 **Akna suurus**: 600×450 pikslit
 
 ### Dialoogirežiimid
 
-#### Režiim 1: Loo ülesanne
+#### Režiim 1: Create Assignment (ülesande loomine)
 
 **Eesmärk**: Delegeeri sepistamisõigused basseinile või teisele aadressile, säilitades graafikuomandi.
 
@@ -104,10 +103,10 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
 - Graafiku aadressil kinnitatud UTXO-d
 
 **Sammud**:
-1. Vali "Loo ülesanne" režiim
+1. Vali režiim "Create Assignment"
 2. Vali graafiku aadress rippmenüüst või sisesta käsitsi
 3. Sisesta sepistamise aadress (bassein või delegaat)
-4. Klõpsa "Saada ülesanne" (nupp lubatud, kui sisendid kehtivad)
+4. Klõpsa "Send Assignment" (nupp on lubatud, kui sisendid kehtivad)
 5. Tehing edastatakse kohe
 6. Ülesanne aktiivne pärast `nForgingAssignmentDelay` plokke:
    - Mainnet/Testnet: 30 plokki (~1 tund)
@@ -117,10 +116,10 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
 
 **Tehingu struktuur**:
 - Sisend: UTXO graafiku aadressilt (tõestab omandi)
-- OP_RETURN väljund (46-baidine skript, 44-baidine andmesisu): `POCX` marker + graafiku_aadress + sepistamise_aadress
+- OP_RETURN väljund (46-baidine skript, 44-baidine andmesisu): `POCX` marker + plot_address + forging_address
 - Vahetusväljund: Tagastatakse rahakotti
 
-#### Režiim 2: Tühista ülesanne
+#### Režiim 2: Revoke Assignment (ülesande tühistamine)
 
 **Eesmärk**: Tühista sepistamisülesanne ja tagasta õigused graafikuomanikule.
 
@@ -130,9 +129,9 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
 - Graafiku aadressil kinnitatud UTXO-d
 
 **Sammud**:
-1. Vali "Tühista ülesanne" režiim
+1. Vali režiim "Revoke Assignment"
 2. Vali graafiku aadress
-3. Klõpsa "Saada tühistamine"
+3. Klõpsa "Send Revocation"
 4. Tehing edastatakse kohe
 5. Tühistamine jõustub pärast `nForgingRevocationDelay` plokke:
    - Mainnet/Testnet: 720 plokki (~24 tundi)
@@ -145,60 +144,60 @@ Bitcoin-PoCX kasutab **BTCX** valuutaühikut (mitte BTC):
 
 **Tehingu struktuur**:
 - Sisend: UTXO graafiku aadressilt (tõestab omandi)
-- OP_RETURN väljund (26-baidine skript, 24-baidine andmesisu): `XCOP` marker + graafiku_aadress
+- OP_RETURN väljund (26-baidine skript, 24-baidine andmesisu): `XCOP` marker + plot_address
 - Vahetusväljund: Tagastatakse rahakotti
 
-#### Režiim 3: Kontrolli ülesande staatust
+#### Režiim 3: Check Assignment Status (ülesande staatuse kontroll)
 
 **Eesmärk**: Päri praegust ülesande olekut mis tahes graafiku aadressi jaoks.
 
 **Nõuded**: Laetud rahakott (ainult lugemiseks, privaatvõtmeid ega lukust avamist pole vaja). Ilma rahakotita kasuta `bitcoin-cli get_assignment`.
 
 **Sammud**:
-1. Vali "Kontrolli ülesande staatust" režiim
+1. Vali režiim "Check Assignment Status"
 2. Sisesta graafiku aadress
-3. Klõpsa "Kontrolli staatust"
+3. Klõpsa "Check Status"
 4. Staatuse kast kuvab praegust olekut koos detailidega
 
 **Oleku indikaatorid** (värvikooditud):
 
 **Hall - UNASSIGNED (Määramata)**
 ```
-UNASSIGNED - Ülesannet pole
+UNASSIGNED - No assignment exists
 ```
 
 **Oranž - ASSIGNING (Määramisel)**
 ```
-ASSIGNING - Ülesanne ootab aktiveerimist
-Sepistamise aadress: pocx1qforger...
-Loodud kõrgusel: 12000
-Aktiveerub kõrgusel: 12030 (5 plokki jäänud)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Roheline - ASSIGNED (Määratud)**
 ```
-ASSIGNED - Aktiivne ülesanne
-Sepistamise aadress: pocx1qforger...
-Loodud kõrgusel: 12000
-Aktiveeritud kõrgusel: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
-**Punakaspunane - REVOKING (Tühistamisel)**
+**Punakasoranž - REVOKING (Tühistamisel)**
 ```
-REVOKING - Tühistamine ootel
-Sepistamise aadress: pocx1qforger... (endiselt aktiivne)
-Ülesanne loodud: 12000, aktiveeritud: 12030
-Tühistatud kõrgusel: 12300
-Tühistamine jõustub: 13020 (50 plokki jäänud)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Punane - REVOKED (Tühistatud)**
 ```
-REVOKED - Ülesanne tühistatud
-Varem määratud: pocx1qforger...
-Ülesanne loodud: 12000, aktiveeritud: 12030
-Tühistatud kõrgusel: 12300
-Tühistamine jõustus: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -207,7 +206,7 @@ Tühistamine jõustus: 13020
 
 ### Ülesande tehingu kuvamine
 
-**Tüüp**: "Ülesanne"
+**Tüüp**: "Assignment" (ülesanne)
 **Ikoon**: Kaevandamise ikoon (sama mis kaevandatud plokkidel)
 
 **Aadressi veerg**: Graafiku aadress (aadress, mille sepistamisõigused määratakse)
@@ -224,7 +223,7 @@ Tühistamine jõustus: 13020
 
 ### Tühistamise tehingu kuvamine
 
-**Tüüp**: "Tühistamine"
+**Tüüp**: "Revocation" (tühistamine)
 **Ikoon**: Kaevandamise ikoon
 
 **Aadressi veerg**: Graafiku aadress
@@ -241,23 +240,23 @@ Tühistamine jõustus: 13020
 ### Tehingute filtreerimine
 
 **Saadaolevad filtrid**:
-- "Kõik" (vaikimisi, sisaldab ülesandeid/tühistamisi)
+- "All" (kõik; vaikimisi, sisaldab ülesandeid/tühistamisi)
 - Kuupäevavahemik
 - Minimaalne summa
 - Otsing aadressi järgi
 - Otsing tehingu ID järgi
 - Otsing sildi järgi (kui aadress on sildistatud)
 
-**Märkus**: Ülesande/tühistamise tehingud ilmuvad praegu "Kõik" filtri all. Pühendatud tüübifilter pole veel implementeeritud.
+**Märkus**: Ülesande/tühistamise tehingud ilmuvad praegu filtri "All" all. Eraldi tüübifilter pole veel implementeeritud.
 
 ### Tehingute sorteerimine
 
-**Sortimise järjekord** (tüübi järgi):
-- Genereeritud (tüüp 0)
-- Vastuvõetud (tüüp 1-3)
-- Ülesanne (tüüp 4)
-- Tühistamine (tüüp 5)
-- Saadetud (tüüp 6+)
+**Sortimise järjekord** (kasutajaliidese sortimisvõtme järgi):
+- Saadetud (SendToAddress, SendToOther)
+- Vastuvõetud (RecvWithAddress, RecvFromOther)
+- Ülesanne (PoCXAssignment)
+- Tühistamine (PoCXRevocation)
+- Muu / Genereeritud
 
 ---
 
@@ -282,8 +281,8 @@ Tühistamine jõustus: 13020
 **Graafiku aadressi ComboBox**:
 - Automaatselt täidetud rahakoti vastuvõtvaadressidega
 - Filtreerib välja mitte-P2WPKH aadressid
-- Näitab vormingus: "Silt (aadress)" kui sildistatud, muidu lihtsalt aadress
-- Esimene üksus: "-- Sisesta kohandatud aadress --" käsitsi sisestamiseks
+- Näitab vormingus: "Label (address)" (silt (aadress)), kui sildistatud, muidu lihtsalt aadress
+- Esimene üksus: "-- Enter custom address --" käsitsi sisestamiseks
 
 **Käsitsi sisestamine**:
 - Valideerib vormingut sisestamisel
@@ -294,11 +293,11 @@ Tühistamine jõustus: 13020
 
 **Dialoogi vead**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
-- "Kehtetu aadressi vorming"
-- "Graafiku aadressil pole münte. Ei saa tõestada omandi."
-- "Ei saa luua tehinguid ainult vaatamise rahakotiga"
-- "Rahakott pole saadaval"
+- Kehtetu sepistamise aadress keelab saatmisnupu vaikselt, ilma veateateta
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC-st)
 
 ---
@@ -328,10 +327,10 @@ server=1
 
 1. **Genereeri graafikufailid**:
    ```bash
-   pocx_plotter --account <graafiku_aadressi_hash160> --seed <32_baiti> --nonces <kogus>
+   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Käivita sõlm** kaevandamisserveriga:
+2. **Käivita sõlm** lubatud RPC-ga:
    ```bash
    bitcoin-qt -server
    ```
@@ -343,7 +342,7 @@ server=1
 
 4. **Alusta kaevandamist**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /tee/graafikuteni
+   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
    ```
 
 5. **Jälgi**:
@@ -360,8 +359,8 @@ server=1
    - Ava sepistamisülesannete dialoog
    - Vali graafiku aadress
    - Sisesta basseini sepistamise aadress
-   - Klõpsa "Saada ülesanne"
-   - Oota aktiveerimise viivitust (30 blocks mainnet/testnet))
+   - Klõpsa "Send Assignment"
+   - Oota aktiveerimise viivitust (30 plokki mainnet/testnet)
 
 3. **Konfigureeri kaevandaja**:
    - Suuna **basseini** lõpp-punktile (mitte kohalikule sõlmele)
@@ -384,10 +383,10 @@ server=1
 - Bassein saab tasud
 - Kaevandaja saab osa basseinilt
 
-**Tasude graafik**:
+**Tasude ajakava**:
 - Algne: 10 BTCX ploki kohta
 - Poolnemine: Iga 1050000 ploki järel (~4 aastat)
-- Graafik: 10 -> 5 -> 2.5 -> 1.25 -> ...
+- Ajakava: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -395,15 +394,19 @@ server=1
 
 ### Levinud probleemid
 
+#### "Cannot create transactions with watch-only wallet"
+
+**Põhjus**: Rahakott importis aadressi ilma privaatvõtmeta
+**Lahendus**:
 - Impordi privaatvõti `importdescriptors` RPC kaudu (nt `wpkh(<WIF>)` deskriptor)
-- Or use different plot address owned by wallet
+- Või kasuta teist graafiku aadressi, mis kuulub rahakotile
 
-#### "Sellele graafikule on juba ülesanne"
+#### "Cannot create assignment: plot is in ... state"
 
-**Põhjus**: Graafik on juba määratud teisele aadressile
+**Põhjus**: Graafik ei ole UNASSIGNED ega REVOKED olekus
 **Lahendus**:
 1. Tühista olemasolev ülesanne
-2. Oota tühistamise viivitust (720 blocks mainnet/testnet))
+2. Oota tühistamise viivitust (720 plokki mainnet/testnet, 8 plokki regtest)
 3. Loo uus ülesanne
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -418,7 +421,7 @@ server=1
 **Põhjus**: Võrgu mempool'i ülekoormus või tasu liiga madal edastamiseks
 **Lahendus**:
 - Suurenda tasumäära parameetrit
-- Oota mempool'i tühjendamist
+- Oota mempool'i tühjenemist
 
 #### "ASSIGNING - Assignment pending activation"
 
@@ -427,23 +430,13 @@ server=1
 - Kontrolli staatust: mitu plokki aktiveerimiseni jäänud
 - Oota viivitusperioodi lõpuni
 
-#### "Graafiku aadressil pole münte"
+#### "No coins available at the plot address"
 
 **Põhjus**: Graafiku aadressil pole kinnitatud UTXO-sid
 **Lahendus**:
 1. Saada vahendid graafiku aadressile
 2. Oota 1 kinnitus
 3. Proovi uuesti ülesande loomist
-
-#### "Ei saa luua tehinguid ainult vaatamise rahakotiga"
-
-**Põhjus**: Rahakott importis aadressi ilma privaatvõtmeta
-**Lahendus**: Impordi täielik privaatvõti, mitte ainult aadress
-
-#### "Sepistamisülesannete sakk pole nähtav"
-
-**Põhjus**: Sõlm käivitati ilma `` liputa
-**Lahendus**: Taaskäivita `bitcoin-qt -server`
 
 ### Silumise sammud
 
@@ -516,12 +509,12 @@ server=1
 
 ### Ülesannete viivitused
 
-**Aktiveerimise viivitus** (30 blocks mainnet/testnet)):
+**Aktiveerimise viivitus** (30 plokki mainnet/testnet):
 - Takistab kiiret ümberseadistamist ahela hargnemisel
 - Võimaldab võrgul jõuda konsensusele
 - Ei saa mööda minna
 
-**Tühistamise viivitus** (720 blocks mainnet/testnet)):
+**Tühistamise viivitus** (720 plokki mainnet/testnet):
 - Tagab stabiilsuse kaevandamisbasseinidele
 - Takistab ülesande "kiusamise" rünnakuid
 - Sepistamise aadress jääb viivituse ajal aktiivseks
@@ -530,12 +523,12 @@ server=1
 
 **Luba krüpteerimine**:
 ```bash
-bitcoin-cli encryptwallet "sinu_parool"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
-**Lukusta lahti tehinguteks**:
+**Ava lukust tehinguteks**:
 ```bash
-bitcoin-cli walletpassphrase "sinu_parool" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Parimad praktikad**:
@@ -566,4 +559,4 @@ Seotud peatükid:
 
 ---
 
-[<- Eelmine: RPC viide](7-rpc-reference.md) | [Sisukord](index.md)
+[← Eelmine: RPC viide](7-rpc-reference.md) | [📘 Sisukord](index.md)

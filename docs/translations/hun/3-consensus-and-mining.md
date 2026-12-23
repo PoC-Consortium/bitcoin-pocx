@@ -87,7 +87,7 @@ A generációs aláírás bányászati entrópiát hoz létre és megakadályozz
 
 **Számítás:**
 ```
-generationSignature = SHA256(előző_generationSignature || előző_bányász_pubkey)
+generationSignature = dSHA256(prev_generationSignature || prev_account_id_20bytes)
 ```
 
 **Genezis Blokk:** Rögzített kezdeti generációs aláírást használ
@@ -123,7 +123,7 @@ struct PoCXCompressionBounds {
 - Minimum skálázási szint 1-gyel növekszik
 - Cél skálázási szint 1-gyel növekszik
 - Fenntartja a biztonsági határt a plot létrehozási és keresési költségek között
-- Maximum skálázási szint: 255
+- Maximum skálázási szint: 7 (cél = min + 1, ahol a min legfeljebb 6 lehet)
 
 **Implementáció:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -208,7 +208,7 @@ auto context = pocx::mining::GetNewBlockContext(chainman);
 // Visszaad: height, generation_signature, base_target, block_hash
 ```
 
-**Zárolás:** `cs_main` belsőleg kezelt, nincs zár tartva az RPC szálban
+**Zárolás:** A `cs_main` rövid időre van lefoglalva a kontextus beszerzése és a tárca ellenőrzése alatt
 
 #### 3. Lépés: Kontextus Validáció
 ```cpp
@@ -220,6 +220,9 @@ if (block_hash != context.block_hash) reject;
 
 // Generációs aláírás ellenőrzés
 if (submitted_gen_sig != context.generation_signature) reject;
+
+// Alap célérték ellenőrzés
+if (base_target != context.base_target) reject;
 ```
 
 #### 4. Lépés: Tárca Ellenőrzés
@@ -237,7 +240,14 @@ if (availability == Absent) reject;   // "No private key available for effective
 
 **Megbízás Támogatás:** A plot tulajdonos kovácsolási jogokat rendelhet másik címhez. A tárcának az effektív aláíró kulcsával kell rendelkeznie, nem feltétlenül a plot tulajdonoséval. Egyetlen tárca elérhető kulccsal elegendő; a zárolt tárcát a csomópont külön jelzi, hogy az üzemeltető feloldhassa.
 
-#### 5. Lépés: Bizonyíték Validáció
+#### 5. Lépés: Tömörítés Validáció
+```cpp
+auto bounds = GetPoCXCompressionBounds(height, halving_interval);
+if (compression < bounds.nPoCXMinCompression || compression > bounds.nPoCXTargetCompression)
+    reject;
+```
+
+#### 6. Lépés: Bizonyíték Validáció
 ```cpp
 bool success = pocx_validate_block(
     generation_signature_hex,
@@ -245,21 +255,21 @@ bool success = pocx_validate_block(
     account_payload,     // 20 bájt
     block_height,
     nonce,
-    seed,                // 32 bytes
+    seed,                // 32 bájt
     compression,
-    &result             // Output: quality
+    &result             // Kimenet: quality
 );
 ```
 
 **Algoritmus:**
 1. Generációs aláírás dekódolása hex-ből
-2. Calculate quality at specified compression level
+2. Minőség számítása a megadott tömörítési szinten
 3. Nyers határidő számítása = quality / base_target (nincs küszöbérték-ellenőrzés)
 4. Nyers minőségérték visszaadása
 
 **Implementáció:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### 6. Lépés: Time Bending Számítás
+#### 7. Lépés: Time Bending Számítás
 ```cpp
 // Nyers nehézség-állított határidő (másodperc)
 uint64_t deadline_seconds = quality / base_target;
@@ -270,7 +280,7 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 );
 ```
 
-**Time Bending Formula:**
+**Time Bending Képlet:**
 ```
 Y = scale * (X^(1/3))
 ahol:
@@ -283,7 +293,7 @@ ahol:
 
 **Implementáció:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### 7. Lépés: Kovácsoló Beküldés
+#### 8. Lépés: Kovácsoló Beküldés
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -291,7 +301,7 @@ g_pocx_scheduler->SubmitNonce(
     nonce,
     raw_quality,
     compression,
-    block_hash,       // sole staleness indicator
+    block_hash,       // az elavultság egyetlen jelzője
     coinbase_outputs  // opcionális pool kifizetési felosztás (üres = egyetlen kimenet)
 );
 ```
@@ -342,10 +352,8 @@ while (!shutdown) {
 ```cpp
 1. Friss kontextus lekérése: GetNewBlockContext(*chainman)
 
-2. Elavultság ellenőrzések (csendes eldobás):
-   - Magasság eltérés → eldobás
-   - Generációs aláírás eltérés → eldobás
-   - Csúcs blokk hash változott (reorg) → kovácsolási állapot visszaállítás
+2. Elavultság ellenőrzés (csendes eldobás):
+   - block_hash eltérés → eldobás (lefedi a magasságot, a gen_sig-et és a reorg-okat)
 
 3. Time Bended határidő számítása:
    deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
@@ -502,7 +510,7 @@ A 3. és 4. lépés kimarad, ha a `skip_pocx_proof` be van állítva, azaz a fej
 - Blokk méret korlátok
 - Szabványos Bitcoin konszenzus szabályok
 
-**Implementáció:** `src/consensus/validation.cpp:CheckBlock()`
+**Implementáció:** `src/validation.cpp:CheckBlock()`
 
 ### 3. Szakasz: Kontextuális Fejléc Validáció (ContextualCheckBlockHeader)
 
@@ -510,50 +518,50 @@ A 3. és 4. lépés kimarad, ha a `skip_pocx_proof` be van állítva, azaz a fej
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Step 1: Validate block height
+    // 1. lépés: Blokk magasság validálása
     if (block.nHeight != pindexPrev->nHeight + 1) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-height");
     }
 
-    // Step 2: Validate generation signature
+    // 2. lépés: Generációs aláírás validálása
     if (!PermittedGenerationSignatureTransition(pindexPrev->generationSignature,
             pindexPrev->pocxProof.account_id, block.generationSignature)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-gensig");
     }
 
-    // Step 3: Validate base target
+    // 3. lépés: Alap célérték validálása
     uint64_t expected_base_target = pindexPrev->nNextBaseTarget;
     if (block.nBaseTarget != expected_base_target) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Step 4: Timestamp not too far in the future (MAX_FUTURE_BLOCK_TIME = 15 seconds)
+    // 4. lépés: Az időbélyeg nincs túl messze a jövőben (MAX_FUTURE_BLOCK_TIME = 15 másodperc)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Step 5: Timestamp does not go backwards
+    // 5. lépés: Az időbélyeg nem megy visszafelé
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Step 6: Verify deadline timing (time-bended deadline <= elapsed time)
+    // 6. lépés: Határidő időzítés ellenőrzése (time-bended határidő <= eltelt idő)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Step 7: Defensive forging (not a validity rule, peer is not punished)
+    // 7. lépés: Védelmi kovácsolás (nem érvényességi szabály, a társ nem kap büntetést)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
 #endif
 ```
 
-**Validation Steps:**
-1. **Height:** Must be previous height + 1
-2. **Generation Signature:** Must match calculated value from previous block
-3. **Base Target:** Must match pre-computed value from previous block
+**Validációs Lépések:**
+1. **Magasság:** Az előző magasság + 1 kell legyen
+2. **Generációs Aláírás:** Egyeznie kell az előző blokkból számított értékkel
+3. **Alap Célérték:** Egyeznie kell az előző blokkból előre kiszámított értékkel
 4. **Jövőbeli Korlát:** Az időbélyeg legfeljebb 15 másodperccel járhat a helyi óra előtt
 5. **Monoton Idő:** Az időbélyeg nem lehet korábbi az előző blokkénál
 6. **Határidő Időzítés:** A time-bended határidőnek ≤ kell lennie az eltelt időnél
@@ -628,11 +636,11 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Blokk Fogadás
     ↓
-CheckBlockHeader (signature, compression, PoC proof, quality match)
+CheckBlockHeader (aláírás, tömörítés, PoC bizonyíték, minőség egyezés)
     ↓
 CheckBlock (tranzakciók, merkle)
     ↓
-ContextualCheckBlockHeader (gen sig, base target, PoC bizonyíték, határidő)
+ContextualCheckBlockHeader (magasság, gen sig, alap célérték, határidő)
     ↓
 ConnectBlock (kiterjesztett aláírás megbízásokkal, állapot átmenetek)
     ↓
@@ -717,10 +725,10 @@ Transaction {
 3. Blokkonként plotonként legfeljebb egy visszavonás, és nem lehet ugyanabban a blokkban, mint az adott plot megbízása
 
 **Hatás:**
-- State transitions to REVOKING
-- After `nForgingRevocationDelay` blocks (720 mainnet, 8 regtest), transitions to REVOKED
-- Plot owner can forge again after revocation becomes effective
-- Can create new assignment afterward
+- Az állapot REVOKING-ra vált
+- `nForgingRevocationDelay` blokk után (720 mainnet, 8 regtest) REVOKED-ra vált
+- A plot tulajdonos újra kovácsolhat, miután a visszavonás hatályba lépett
+- Ezután új megbízás hozható létre
 
 ### Megbízás Validáció Bányászat Közben
 
@@ -758,7 +766,7 @@ if (pubkey_account != effective_signer) reject;
 ### Blokk Bejelentés
 
 **Szabványos Bitcoin P2P Protokoll:**
-1. Kovécsolt blokk beküldve `ProcessNewBlock()`-on keresztül
+1. Kovácsolt blokk beküldve `ProcessNewBlock()`-on keresztül
 2. Blokk validálva és lánchoz adva
 3. Hálózati értesítés: `m_options.signals->BlockConnected()`
 4. P2P réteg terjeszti a blokkot társaknak
@@ -812,7 +820,7 @@ B Szál: cs_wallet → cs_main
    - Minden validáció kovácsoló beküldés előtt
 
 2. **Kovácsoló:** Sor-alapú architektúra
-   - Egyetlen munkaszál (nincs szál csatlakozás)
+   - Egyetlen munkaszál (leállításkor join-nal bevárva)
    - Friss kontextus minden hozzáférésnél
    - A `cs_main` csak rövid csúcs-lekérdezésekhez van lefoglalva, soha nem a `cs_wallet` tartása közben
 
@@ -861,15 +869,15 @@ B Szál: cs_wallet → cs_main
 
 **Generációs Aláírás:**
 ```cpp
-SHA256(előző_generációs_aláírás || előző_bányász_pubkey_33bájt)
+dSHA256(prev_generation_signature || prev_account_id_20bytes)
 ```
 
 **Blokk Aláírás Hash:**
 ```cpp
-// Uses HashWriter (double-SHA256) with Bitcoin serialization (length-prefixed strings)
+// HashWriter-t használ (dupla SHA256) Bitcoin szerializációval (hossz-előtagos sztringek)
 HashWriter hasher{};
 hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
-hash = hasher.GetHash();  // double-SHA256
+hash = hasher.GetHash();  // dupla SHA256
 ```
 
 **Kompakt Aláírás Formátum:**
@@ -901,8 +909,8 @@ hash = hasher.GetHash();  // double-SHA256
 **Központi Implementációk:**
 - RPC Interfész: `src/pocx/rpc/mining.cpp`
 - Kovácsoló Sor: `src/pocx/mining/scheduler.cpp`
-- Konszenzus Validáció: `src/pocx/consensus/proof.cpp`
-- Bizonyíték Validáció: `src/pocx/consensus/signature.cpp`
+- Bizonyíték Validáció: `src/pocx/consensus/proof.cpp`
+- Aláírás Validáció: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Blokk Validáció: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Megbízás Logika: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -917,7 +925,7 @@ hash = hasher.GetHash();  // double-SHA256
 
 ## Függelék: Algoritmus Specifikációk
 
-### Time Bending Formula
+### Time Bending Képlet
 
 **Matematikai Definíció:**
 ```
@@ -958,13 +966,17 @@ ahol:
 3. Alap célérték arányos beállítása
 4. Korlátozás szélsőséges kilengések megakadályozására
 
-**Formula:**
+**Képlet:**
 ```
-avg_base_target = mozgó_átlag(legutóbbi alap célértékek)
-tényleges_időtartam = korlátoz(tényleges_időtartam, cél_időtartam / 2, cél_időtartam * 2)
-adjustment_factor = tényleges_időtartam / cél_időtartam
+avg_base_target = moving_average(legutóbbi alap célértékek)
+
+// Hibrid korrekció: a falióra szerinti idő a hajlított határidőkkel korrigálva
+actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
+adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
-new_base_target = korlátoz(new_base_target, min, max)
+new_base_target = clamp(new_base_target, a prev_base_target ±20%-a)
 new_base_target = min(new_base_target, genesis_base_target)   // soha nem könnyebb, mint a genezis
 new_base_target = max(new_base_target, 1)
 ```

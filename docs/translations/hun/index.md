@@ -3,7 +3,7 @@
 **Verzió**: 1.0
 **Bitcoin Core Alapverzió**: v31.3
 **Állapot**: Mainnet Élő (2026. május 3. óta)
-**Utolsó Frissítés**: 2025-12-25
+**Utolsó Frissítés**: 2026-06-08
 
 ---
 
@@ -93,13 +93,13 @@ Felhasználói útmutató a Bitcoin-PoCX Qt tárcához: kovácsolási megbízás
 → Olvassa végig az összes fejezetet sorrendben
 → Hivatkozzon a dokumentumokban szereplő implementációs fájlokra
 → Vizsgálja meg az `src/pocx/` könyvtárstruktúrát
-→ Készítsen kiadásokat a [GUIX](../bitcoin/contrib/guix/README.md) segítségével
+→ Készítsen kiadásokat a [GUIX](../../../bitcoin/contrib/guix/README.md) segítségével
 
 ---
 
 ## Dokumentációs Konvenciók
 
-**Fájl Hivatkozások**: Az implementációs részletek forrásfájlokra hivatkoznak mint `útvonal/fájl.cpp:sor`
+**Fájl Hivatkozások**: Az implementációs részletek forrásfájlokra hivatkoznak mint `path/to/file.cpp:line`
 
 **Kód Integráció**: Minden módosítás `#ifdef ENABLE_POCX` direktívával van védve
 
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Kiadási Buildek
 
-Reprodukálható kiadási binárisokhoz használja a GUIX build rendszert: Lásd [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Reprodukálható kiadási binárisokhoz használja a GUIX build rendszert: Lásd [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 

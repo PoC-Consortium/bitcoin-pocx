@@ -2,8 +2,8 @@
 
 **版本**：1.0
 **Bitcoin Core 基础版本**：v31.3
-**状态**：主网已上线（自 2026年5月3日）
-**最后更新**：2025-12-25
+**状态**：主网已上线（自 2026 年 5 月 3 日起）
+**最后更新**：2026-06-08
 
 ---
 
@@ -89,7 +89,7 @@ Bitcoin-PoCX Qt 钱包用户指南：锻造权委派对话框、交易历史、�
 → 按顺序阅读所有章节
 → 交叉参考文档中注明的实现文件
 → 查看 `src/pocx/` 目录结构
-→ 使用 [GUIX](../bitcoin/contrib/guix/README.md) 构建发布版本
+→ 使用 [GUIX](../../../bitcoin/contrib/guix/README.md) 构建发布版本
 
 ---
 
@@ -114,7 +114,7 @@ Bitcoin-PoCX Qt 钱包用户指南：锻造权委派对话框、交易历史、�
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# 配置
 cmake -B build
 
 # 构建
@@ -134,7 +134,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### 发布构建
 
-要获得可重现的发布二进制文件，请使用 GUIX 构建系统：参见 [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+要获得可重现的发布二进制文件，请使用 GUIX 构建系统：参见 [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -164,11 +164,11 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ## 项目状态
 
-**功能完整**：所有共识规则、挖矿、委派和钱包功能均已实现。
+**✅ 功能完整**：所有共识规则、挖矿、委派和钱包功能均已实现。
 
-**文档完整**：全部8章已完成并与代码库核对验证。
+**✅ 文档完整**：全部8章已完成并与代码库核对验证。
 
-**主网已上线**：主网自 2026年5月3日起已上线。
+**🚀 主网已上线**：主网自 2026 年 5 月 3 日起已上线。
 
 ---
 

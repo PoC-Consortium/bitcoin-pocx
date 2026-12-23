@@ -8,7 +8,7 @@
 
 本文書は、OP_RETURN専用アーキテクチャを使用した**実装済み**のPoCXフォージング割り当てシステムについて説明します。このシステムにより、プロット所有者はオンチェーントランザクションを通じてフォージング権限を別のアドレスに委譲でき、完全な再編成安全性とアトミックなデータベース操作を備えています。
 
-**ステータス:** 完全に実装され運用中
+**ステータス:** ✅ 完全に実装され運用中
 
 ## コア設計哲学
 
@@ -88,7 +88,7 @@ chainstate/ LevelDB:
 │
 └─ 割り当て状態（PoCX追加）
    └─ 'A'プレフィックス: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
-       └─ 完全な履歴: プロットごとのすべての割り当て
+       └─ 完全な履歴: プロットごとの全期間のすべての割り当て
 ```
 
 **実装:** `src/txdb.cpp`
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // P2WPKHのwitnessプログラムがプロットアドレスと一致するかチェック
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -296,7 +296,7 @@ consensus.nForgingRevocationDelay = 720;   // 取り消しアクティベーシ�
 
 チェーン状態アクセスなしで`src/consensus/tx_check.cpp`で実行:
 
-1. **最大1つのPoCX OP_RETURN:** トランザクションに複数のPOCX/XCOPマーカーを含めることはできない
+1. **最大1つのPOCX OP_RETURN:** トランザクションに複数のPOCX/XCOPマーカーを含めることはできない
 
 **実装:** `src/consensus/tx_check.cpp`
 
@@ -332,7 +332,7 @@ consensus.nForgingRevocationDelay = 720;   // 取り消しアクティベーシ�
 トランザクションブロードキャスト
        ↓
 CheckTransaction() [tx_check.cpp]
-  ✓ 最大1つのPoCX OP_RETURN
+  ✓ 最大1つのPOCX OP_RETURN
        ↓
 MemPoolAccept::PreChecks() [validation.cpp]
   ✓ プロット所有権を検証
@@ -679,11 +679,11 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 ```
 src/
-├── coins.h                        # ForgingAssignment構造体、CCoinsViewCacheメソッド [710行]
-├── coins.cpp                      # キャッシュ管理、バッチ書き込み [603行]
+├── coins.h                        # ForgingAssignment構造体、CCoinsViewCacheメソッド
+├── coins.cpp                      # キャッシュ管理、バッチ書き込み
 │
-├── txdb.h                         # CCoinsViewDB割り当てメソッド [90行]
-├── txdb.cpp                       # データベース読み書き [349行]
+├── txdb.h                         # CCoinsViewDB割り当てメソッド
+├── txdb.cpp                       # データベース読み書き
 │
 ├── undo.h                         # 再編成用ForgingUndo構造体
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN形式、解析、検証
-    │   ├── opcodes.cpp            # [259行] マーカー定義、OP_RETURN操作、所有権チェック
+    │   ├── opcodes.cpp            # マーカー定義、OP_RETURN操作、所有権チェック
     │   ├── assignment_state.h     # GetEffectiveSigner、GetAssignmentStateヘルパー
     │   ├── assignment_state.cpp   # 割り当て状態クエリ関数
     │   ├── replay.h               # 割り当て効果の再編成/リプレイ
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # ノードRPCコマンド（ウォレットなし）
-    │   ├── assignments.cpp        # get_assignment、list_assignments RPC
+    │   ├── assignments.cpp        # get_assignment RPC
     │   ├── assignments_wallet.h   # ウォレットRPCコマンド
     │   └── assignments_wallet.cpp # create_assignment、revoke_assignment RPC
     │

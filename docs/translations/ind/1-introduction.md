@@ -1,4 +1,4 @@
-[Daftar Isi](index.md) | [Berikutnya: Format Plot](2-plot-format.md)
+[📘 Daftar Isi](index.md) | [Berikutnya: Format Plot →](2-plot-format.md)
 
 ---
 
@@ -28,7 +28,7 @@ Proof of Capacity (PoC) adalah mekanisme konsensus di mana kekuatan penambangan 
 **Efisiensi Energi**: File plot dihasilkan sekali dan digunakan kembali tanpa batas. Penambangan mengonsumsi daya CPU minimal—terutama I/O disk.
 
 **Peningkatan PoCX**:
-- Memperbaiki serangan kompresi XOR-transpose (50% tradeoff waktu-memori di POC2)
+- Memperbaiki serangan kompresi XOR-transpose (tradeoff waktu–memori 50% di POC2)
 - Tata letak selaras 16-nonce untuk perangkat keras modern
 - Proof-of-work yang dapat diskalakan dalam pembuatan plot (tingkat penskalaan Xn)
 - Integrasi C++ native langsung ke Bitcoin Core
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Kompatibilitas Upstream**: Sinkronisasi reguler dengan pembaruan Bitcoin Core dipertahankan melalui titik integrasi yang terisolasi.
 
-**Implementasi C++ Native**: Algoritma kriptografis skalar (Shabal256, kalkulasi scoop, kompresi) diintegrasikan langsung ke Bitcoin Core untuk validasi konsensus.
+**Implementasi C++ Native**: Algoritma kriptografis yang dioptimalkan SIMD (Shabal256 dengan AVX2/SSE2, kalkulasi scoop, kompresi) diintegrasikan langsung ke Bitcoin Core untuk validasi konsensus.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Struktur Blok**: Field khusus PoCX menggantikan nonce PoW dan bit kesulitan
   - Tanda tangan generasi (entropi penambangan deterministik)
   - Base target (kebalikan dari kesulitan)
-  - Bukti PoCX (ID akun, seed, nonce)
+  - Bukti PoCX (ID akun, seed, nonce, kompresi, kualitas)
   - Tanda tangan blok (membuktikan kepemilikan plot)
 
 - **Validasi**: Alur validasi 5-tahap dari pemeriksaan header hingga koneksi blok
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Masalah**: Waktu blok PoC tradisional mengikuti distribusi eksponensial, menyebabkan blok panjang ketika tidak ada penambang yang menemukan solusi yang baik.
 
-**Solusi**: Transformasi distribusi dari eksponensial ke Weibull (bentuk k=3) menggunakan akar pangkat tiga: `Y = scale * (X^(1/3))`.
+**Solusi**: Transformasi distribusi dari eksponensial ke Weibull (bentuk k=3) menggunakan akar pangkat tiga: `Y = scale × (X^(1/3))` dengan `X = raw_quality / base_target`.
 
-**Efek**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Efek**: Blok yang sangat cepat ditunda dan blok yang sangat lambat dipersingkat, sehingga varians berkurang sementara waktu blok rata-rata tetap 120 detik.
 
 **Detail**: [Bab 3: Konsensus dan Penambangan](3-consensus-and-mining.md)
 
@@ -156,7 +156,7 @@ bitcoin-pocx/
 | **Proses Penambangan** | Temukan nonce dengan hash < target | Temukan nonce dengan deadline < waktu berlalu |
 | **Kesulitan** | Field `bits`, disesuaikan setiap 2016 blok | Field `base_target`, disesuaikan setiap blok |
 | **Waktu Blok** | ~10 menit (distribusi eksponensial) | 120 detik (time-bended, varians berkurang) |
-| **Subsidi** | 50 BTC - 25 - 12.5 - ... | 10 BTC - 5 - 2.5 - ... |
+| **Subsidi** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
 | **Perangkat Keras** | ASIC (khusus) | HDD (perangkat keras komoditas) |
 | **Identitas Penambangan** | Anonim | Pemilik plot atau delegasi |
 
@@ -169,7 +169,7 @@ bitcoin-pocx/
 **Sama dengan Bitcoin Core**:
 - **CPU**: Prosesor x86_64 modern
 - **Memori**: 4-8 GB RAM
-- **Penyimpanan**: Rantai baru, masih kecil (dapat tumbuh ~5x lebih cepat dari Bitcoin karena blok 2 menit dan database penugasan)
+- **Penyimpanan**: Rantai baru, masih kecil (dapat tumbuh ~5× lebih cepat dari Bitcoin karena blok 2 menit dan database penugasan)
 - **Jaringan**: Koneksi internet yang stabil
 - **Jam**: Sinkronisasi NTP direkomendasikan untuk operasi optimal
 
@@ -186,7 +186,7 @@ bitcoin-pocx/
 
 ## Memulai
 
-### 1. Build Bitcoin-PoCX
+### 1. Bangun Bitcoin-PoCX
 
 ```bash
 # Clone dengan submodule
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detail**: Lihat `bitcoin/doc/build-*.md` untuk petunjuk build khusus platform
 
 ### 2. Jalankan Node
 
@@ -256,7 +256,7 @@ Berbasis format POC2 (Burstcoin) dengan peningkatan:
 - **Waktu Blok**: 120 detik (semua jaringan: mainnet, testnet, regtest)
 - **Subsidi Blok**: 10 BTC awal, halving setiap 1050000 blok (~4 tahun)
 - **Total Pasokan**: ~21 juta BTC (sama dengan Bitcoin)
-- **Toleransi Masa Depan**: 15 detik (blok hingga 15 detik ke depan diterima)
+- **Toleransi Masa Depan**: 15 detik (blok hingga 15s ke depan diterima)
 - **Peringatan Jam**: 10 detik (memperingatkan operator tentang penyimpangan waktu)
 - **Penundaan Penugasan**: 30 blok (~1 jam)
 - **Penundaan Pencabutan**: 720 blok (~24 jam)
@@ -323,4 +323,4 @@ Berbasis format POC2 (Burstcoin) dengan peningkatan:
 
 ---
 
-[Daftar Isi](index.md) | [Berikutnya: Format Plot](2-plot-format.md)
+[📘 Daftar Isi](index.md) | [Berikutnya: Format Plot →](2-plot-format.md)

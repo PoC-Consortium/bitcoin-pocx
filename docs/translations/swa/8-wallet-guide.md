@@ -28,12 +28,17 @@ Mwongozo kamili wa pochi ya Bitcoin-PoCX Qt na usimamizi wa ugawaji wa kuunda.
 Pochi ya Bitcoin-PoCX Qt (`bitcoin-qt`) inatoa:
 - Utendaji wa kawaida wa pochi ya Bitcoin Core (kutuma, kupokea, usimamizi wa miamala)
 - **Meneja wa Ugawaji wa Kuunda**: GUI ya kuunda/kubatilisha ugawaji wa plot
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **Vipengele vya Uchimbaji**: RPC za uchimbaji na ugawaji wa kuunda zinapatikana daima inapojengwa na `ENABLE_POCX=ON`
 - **Historia ya Miamala**: Kuonyesha miamala ya ugawaji na kubatilisha
 
 ### Kuanzisha Pochi
 
-**Nodi Pekee**With RPC** (for external miners):
+**Nodi Pekee** (bila uchimbaji):
+```bash
+./build/bin/bitcoin-qt
+```
+
+**Na RPC** (kwa wachimbaji wa nje):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -46,7 +51,6 @@ Pochi ya Bitcoin-PoCX Qt (`bitcoin-qt`) inatoa:
 ### Mahitaji ya Uchimbaji
 
 **Kwa Operesheni za Uchimbaji**:
-- Bendera ya `` inahitajika
 - Pochi na anwani za P2WPKH na funguo za kibinafsi
 - Plotter wa nje (`pocx_plotter`) kwa uzalishaji wa plot
 - Miner wa nje (`pocx_miner`) kwa uchimbaji
@@ -70,7 +74,7 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
 | **satoshi** | 1 | 100000000 sat |
 
-**Mipangilio ya GUI**: Mipangilio → Chaguo… → Kuonyesha → Kitengo cha kuonyesha kiasi (macOS: Mapendeleo)
+**Mipangilio ya GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
@@ -78,8 +82,7 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 
 ### Kufikia Kisanduku cha Mazungumzo
 
-**Menyu**: `Pochi → Ugawaji wa Kuunda`
-**Toolbar**: Ikoni ya uchimbaji (inaonekana tu na bendera ya ``)
+**Kichupo cha Toolbar**: Ikoni ya uchimbaji katika toolbar kuu (inaonekana inapojengwa na `ENABLE_POCX=ON`)
 **Ukubwa wa Dirisha**: Pikseli 600×450
 
 ### Hali za Kisanduku cha Mazungumzo
@@ -100,10 +103,10 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 - Anwani ya plot ina UTXO zilizothibitishwa
 
 **Hatua**:
-1. Chagua hali ya "Unda Ugawaji"
+1. Chagua hali ya "Create Assignment" (Unda Ugawaji)
 2. Chagua anwani ya plot kutoka orodha au ingiza kwa mkono
 3. Ingiza anwani ya kuunda (dimbwi au mwakilishi)
-4. Bonyeza "Tuma Ugawaji" (kitufe kinawezeshwa wakati ingizo ni halali)
+4. Bonyeza "Send Assignment" (Tuma Ugawaji; kitufe kinawezeshwa wakati ingizo ni halali)
 5. Muamala unatangazwa mara moja
 6. Ugawaji unakuwa hai baada ya bloku `nForgingAssignmentDelay`:
    - Mainnet/Testnet: bloku 30 (~saa 1)
@@ -113,7 +116,7 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 
 **Muundo wa Muamala**:
 - Ingizo: UTXO kutoka anwani ya plot (inathibitisha umiliki)
-- Tokeo la OP_RETURN: Alama ya `POCX` + plot_address + forging_address (skripti ya byte 46, mzigo wa data wa byte 44)
+- Tokeo la OP_RETURN (skripti ya byte 46, mzigo wa data wa byte 44): alama ya `POCX` + plot_address + forging_address
 - Tokeo la chenji: Inarudi kwa pochi
 
 #### Hali ya 2: Batilisha Ugawaji
@@ -126,9 +129,9 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 - Anwani ya plot ina UTXO zilizothibitishwa
 
 **Hatua**:
-1. Chagua hali ya "Batilisha Ugawaji"
+1. Chagua hali ya "Revoke Assignment" (Batilisha Ugawaji)
 2. Chagua anwani ya plot
-3. Bonyeza "Tuma Kubatilisha"
+3. Bonyeza "Send Revocation" (Tuma Kubatilisha)
 4. Muamala unatangazwa mara moja
 5. Kubatilisha kunakuwa hai baada ya bloku `nForgingRevocationDelay`:
    - Mainnet/Testnet: bloku 720 (~saa 24)
@@ -141,7 +144,7 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 
 **Muundo wa Muamala**:
 - Ingizo: UTXO kutoka anwani ya plot (inathibitisha umiliki)
-- Tokeo la OP_RETURN: Alama ya `XCOP` + plot_address (skripti ya byte 26, mzigo wa data wa byte 24)
+- Tokeo la OP_RETURN (skripti ya byte 26, mzigo wa data wa byte 24): alama ya `XCOP` + plot_address
 - Tokeo la chenji: Inarudi kwa pochi
 
 #### Hali ya 3: Angalia Hali ya Ugawaji
@@ -151,50 +154,50 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 **Mahitaji**: Pochi iliyopakiwa (kusoma pekee, hakuna funguo za kibinafsi wala kufungua pochi kunakohitajika). Bila pochi tumia `bitcoin-cli get_assignment`.
 
 **Hatua**:
-1. Chagua hali ya "Angalia Hali ya Ugawaji"
+1. Chagua hali ya "Check Assignment Status" (Angalia Hali ya Ugawaji)
 2. Ingiza anwani ya plot
-3. Bonyeza "Angalia Hali"
+3. Bonyeza "Check Status" (Angalia Hali)
 4. Kisanduku cha hali kinaonyesha hali ya sasa na maelezo
 
 **Viashiria vya Hali** (vimepakwa rangi):
 
 **Kijivu - UNASSIGNED**
 ```
-UNASSIGNED - Hakuna ugawaji uliopo
+UNASSIGNED - No assignment exists
 ```
 
 **Machungwa - ASSIGNING**
 ```
-ASSIGNING - Ugawaji unasubiri uanzishaji
-Anwani ya Kuunda: pocx1qforger...
-Iliundwa katika urefu: 12000
-Inakuwa hai katika urefu: 12030 (bloku 5 zimebaki)
+ASSIGNING - Assignment pending activation
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Kijani - ASSIGNED**
 ```
-ASSIGNED - Ugawaji unaofanya kazi
-Anwani ya Kuunda: pocx1qforger...
-Iliundwa katika urefu: 12000
-Ilikuwa hai katika urefu: 12030
+ASSIGNED - Active assignment
+Forging Address: pocx1qforger...
+Created at height: 12000
+Activated at height: 12030
 ```
 
 **Machungwa-Nyekundu - REVOKING**
 ```
-REVOKING - Kubatilisha kunasubiri
-Anwani ya Kuunda: pocx1qforger... (bado inafanya kazi)
-Ugawaji uliundwa: 12000, ulikuwa hai: 12030
-Ulibatilishwa katika urefu: 12300
-Kubatilisha kunakuwa hai katika: 13020 (bloku 50 zimebaki)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Nyekundu - REVOKED**
 ```
-REVOKED - Ugawaji umebatilishwa
-Hapo awali ilikabidhiwa kwa: pocx1qforger...
-Ugawaji uliundwa: 12000, ulikuwa hai: 12030
-Ulibatilishwa katika urefu: 12300
-Kubatilisha kulikuwa hai: 13020
+REVOKED - Assignment revoked
+Previously assigned to: pocx1qforger...
+Assignment created: 12000, activated: 12030
+Revoked at height: 12300
+Revocation effective: 13020
 ```
 
 ---
@@ -203,7 +206,7 @@ Kubatilisha kulikuwa hai: 13020
 
 ### Kuonyesha Muamala wa Ugawaji
 
-**Aina**: "Ugawaji"
+**Aina**: "Assignment" (Ugawaji)
 **Ikoni**: Ikoni ya uchimbaji (sawa na bloku zilizochimbwa)
 
 **Safu ya Anwani**: Anwani ya plot (anwani ambayo haki zake za kuunda zinagawiwa)
@@ -213,14 +216,14 @@ Kubatilisha kulikuwa hai: 13020
 **Maelezo** (unapobonyeza):
 - Kitambulisho cha muamala
 - Anwani ya plot ya ugawaji
-- Anwani ya kuunda ya ugawaji (imechanaguliwa kutoka OP_RETURN)
-- Urefu wa uanzishaji wa ugawaji ("Inasubiri uthibitisho" hadi uthibitishwe)
+- Anwani ya kuunda ya ugawaji (imechanganuliwa kutoka OP_RETURN)
+- Urefu wa uanzishaji wa ugawaji ("Pending confirmation" hadi uthibitishwe)
 - Ada ya muamala
 - Muda
 
 ### Kuonyesha Muamala wa Kubatilisha
 
-**Aina**: "Kubatilisha"
+**Aina**: "Revocation" (Kubatilisha)
 **Ikoni**: Ikoni ya uchimbaji
 
 **Safu ya Anwani**: Anwani ya plot
@@ -237,23 +240,23 @@ Kubatilisha kulikuwa hai: 13020
 ### Kuchuja Miamala
 
 **Vichujio Vinavyopatikana**:
-- "Zote" (default, inajumuisha ugawaji/kubatilisha)
+- "All" (chaguo-msingi, inajumuisha ugawaji/kubatilisha)
 - Kipindi cha tarehe
 - Kiasi cha chini
 - Kutafuta kwa anwani
 - Kutafuta kwa kitambulisho cha muamala
 - Kutafuta kwa lebo (ikiwa anwani imepewa lebo)
 
-**Kumbuka**: Miamala ya Ugawaji/Kubatilisha kwa sasa inaonekana chini ya kichujio cha "Zote". Kichujio maalum cha aina bado hakijatekelezwa.
+**Kumbuka**: Miamala ya Ugawaji/Kubatilisha kwa sasa inaonekana chini ya kichujio cha "All". Kichujio maalum cha aina bado hakijatekelezwa.
 
 ### Kupanga Miamala
 
-**Mpangilio wa Kupanga** (kwa aina):
-- Ilizalishwa (aina 0)
-- Ilipokelewa (aina 1-3)
-- Ugawaji (aina 4)
-- Kubatilisha (aina 5)
-- Ilitumwa (aina 6+)
+**Mpangilio wa Kupanga** (kwa ufunguo wa kupanga wa UI):
+- Ilitumwa (SendToAddress, SendToOther)
+- Ilipokelewa (RecvWithAddress, RecvFromOther)
+- Ugawaji (PoCXAssignment)
+- Kubatilisha (PoCXRevocation)
+- Nyingine / Ilizalishwa
 
 ---
 
@@ -278,11 +281,11 @@ Kubatilisha kulikuwa hai: 13020
 **ComboBox ya Anwani ya Plot**:
 - Inajazwa moja kwa moja na anwani za kupokea za pochi
 - Inachuja anwani zisizo za P2WPKH
-- Inaonyesha muundo: "Lebo (anwani)" ikiwa imepewa lebo, vinginevyo anwani pekee
-- Kipengele cha kwanza: "-- Ingiza anwani ya desturi --" kwa kuingiza kwa mkono
+- Inaonyesha muundo: "Label (address)" ikiwa imepewa lebo, vinginevyo anwani pekee
+- Kipengele cha kwanza: "-- Enter custom address --" kwa kuingiza kwa mkono
 
 **Kuingiza kwa Mkono**:
-- Inathiditisha muundo inapoingizwa
+- Inathibitisha muundo inapoingizwa
 - Lazima iwe bech32 P2WPKH halali
 - Kitufe kimezimwa ikiwa muundo si sahihi
 
@@ -290,11 +293,11 @@ Kubatilisha kulikuwa hai: 13020
 
 **Makosa ya Kisanduku cha Mazungumzo**:
 - "Plot address must be segwit v0 (bech32)"
-- "Anwani ya kuunda lazima iwe P2WPKH (bech32)"
-- "Muundo wa anwani si sahihi"
-- "Hakuna sarafu zinazopatikana kwenye anwani ya plot. Haiwezi kuthibitisha umiliki."
-- "Haiwezi kuunda miamala na pochi ya kuangalia pekee"
-- "Pochi haipatikani"
+- Anwani batili ya kuunda inazima kitufe cha Send kimyakimya
+- "Invalid address format"
+- "No coins available at the plot address. Cannot prove ownership."
+- "Cannot create transactions with watch-only wallet"
+- "Wallet not available"
 - "Error: Please enter the wallet passphrase with walletpassphrase first." (kutoka RPC)
 
 ---
@@ -327,7 +330,7 @@ server=1
    pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Anzisha Nodi** na seva ya uchimbaji:
+2. **Anzisha Nodi** huku RPC ikiwa imewezeshwa:
    ```bash
    bitcoin-qt -server
    ```
@@ -346,18 +349,18 @@ server=1
    - Miner inaita `get_mining_info` kila bloku
    - Inachanganua plot kwa tarehe ya mwisho bora zaidi
    - Inaita `submit_nonce` suluhisho linapopatikana
-   - Nodi inathiditisha na kuunda bloku moja kwa moja
+   - Nodi inathibitisha na kuunda bloku moja kwa moja
 
 #### Uchimbaji wa Dimbwi
 
-1. **Zalisha Faili za Plot** (sawa na peke yako)
+1. **Zalisha Faili za Plot** (sawa na uchimbaji wa peke yako)
 
 2. **Unda Ugawaji wa Kuunda**:
    - Fungua Kisanduku cha Mazungumzo cha Ugawaji wa Kuunda
    - Chagua anwani ya plot
    - Ingiza anwani ya kuunda ya dimbwi
-   - Bonyeza "Tuma Ugawaji"
-   - Subiri ucheleweshaji wa uanzishaji (bloku 30 testnet)
+   - Bonyeza "Send Assignment"
+   - Subiri ucheleweshaji wa uanzishaji (bloku 30 mainnet/testnet)
 
 3. **Sanidi Miner**:
    - Elekeza kwa endpoint ya **dimbwi** (sio nodi ya ndani)
@@ -365,7 +368,7 @@ server=1
 
 4. **Operesheni ya Dimbwi**:
    - Pochi ya dimbwi ina funguo za kibinafsi za anwani ya kuunda
-   - Dimbwi linathiditisha uwasilishaji kutoka kwa wachimbaji
+   - Dimbwi linathibitisha uwasilishaji kutoka kwa wachimbaji
    - Dimbwi linaita `submit_nonce` kwa blockchain
    - Dimbwi linasambaza zawadi kulingana na sera ya dimbwi
 
@@ -391,19 +394,19 @@ server=1
 
 ### Matatizo ya Kawaida
 
-#### "Pochi haina ufunguo wa kibinafsi kwa anwani ya plot"
+#### "Cannot create transactions with watch-only wallet"
 
-**Sababu**: Pochi haimimiliki anwani
+**Sababu**: Pochi iliingiza anwani bila ufunguo wa kibinafsi
 **Suluhisho**:
 - Ingiza ufunguo wa kibinafsi kupitia RPC ya `importdescriptors` (k.m. descriptor ya `wpkh(<WIF>)`)
 - Au tumia anwani tofauti ya plot inayomilikiwa na pochi
 
-#### "Ugawaji tayari upo kwa plot hii"
+#### "Cannot create assignment: plot is in ... state"
 
-**Sababu**: Plot tayari imekabidhiwa kwa anwani nyingine
+**Sababu**: Plot haiko katika hali ya UNASSIGNED wala REVOKED
 **Suluhisho**:
 1. Batilisha ugawaji uliopo
-2. Subiri ucheleweshaji wa kubatilisha (bloku 720 testnet)
+2. Subiri ucheleweshaji wa kubatilisha (bloku 720 mainnet/testnet, bloku 8 regtest)
 3. Unda ugawaji mpya
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
@@ -420,30 +423,20 @@ server=1
 - Ongeza kigezo cha kiwango cha ada
 - Subiri mempool isafishwe
 
-#### "ASSIGNING - Ugawaji unasubiri uanzishaji"
+#### "ASSIGNING - Assignment pending activation"
 
 **Sababu**: Ucheleweshaji wa uanzishaji bado haujapita
 **Suluhisho**:
 - Angalia hali: bloku zilizobaki hadi uanzishaji
 - Subiri kipindi cha ucheleweshaji kikamilike
 
-#### "Hakuna sarafu zinazopatikana kwenye anwani ya plot"
+#### "No coins available at the plot address"
 
 **Sababu**: Anwani ya plot haina UTXO zilizothibitishwa
 **Suluhisho**:
 1. Tuma fedha kwa anwani ya plot
 2. Subiri uthibitisho 1
 3. Jaribu tena kuunda ugawaji
-
-#### "Haiwezi kuunda miamala na pochi ya kuangalia pekee"
-
-**Sababu**: Pochi iliingiza anwani bila ufunguo wa kibinafsi
-**Suluhisho**: Ingiza ufunguo kamili wa kibinafsi, si anwani pekee
-
-#### "Kichupo cha Ugawaji wa Kuunda hakionekani"
-
-**Sababu**: Nodi ilianzishwa bila bendera ya ``
-**Suluhisho**: Anzisha tena na `bitcoin-qt -server`
 
 ### Hatua za Utatuzi
 
@@ -516,26 +509,26 @@ server=1
 
 ### Ucheleweshaji wa Ugawaji
 
-**Ucheleweshaji wa Uanzishaji** (bloku 30 testnet):
+**Ucheleweshaji wa Uanzishaji** (bloku 30 mainnet/testnet):
 - Unazuia ugawaji upya wa haraka wakati wa fork za mtandao
 - Unaruhusu mtandao kufikia makubaliano
 - Hauwezi kupitwa
 
-**Ucheleweshaji wa Kubatilisha** (bloku 720 testnet):
+**Ucheleweshaji wa Kubatilisha** (bloku 720 mainnet/testnet):
 - Unatoa uthabiti kwa madimbwi ya uchimbaji
-- Unazuia mashambulizi ya "kusogea kwa ugawaji"
+- Unazuia mashambulizi ya usumbufu ("griefing") dhidi ya ugawaji
 - Anwani ya kuunda inabaki hai wakati wa ucheleweshaji
 
 ### Usimbaji wa Pochi
 
 **Wezesha Usimbaji**:
 ```bash
-bitcoin-cli encryptwallet "nywila_yako"
+bitcoin-cli encryptwallet "your_passphrase"
 ```
 
 **Fungua kwa Miamala**:
 ```bash
-bitcoin-cli walletpassphrase "nywila_yako" 300
+bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Mazoea Bora**:

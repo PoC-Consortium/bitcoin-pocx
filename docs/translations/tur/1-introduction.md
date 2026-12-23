@@ -1,4 +1,4 @@
-[İçindekiler](index.md) | [Sonraki: Plot Formatı →](2-plot-format.md)
+[📘 İçindekiler](index.md) | [Sonraki: Plot Formatı →](2-plot-format.md)
 
 ---
 
@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Üst Akış Uyumluluğu**: Bitcoin Core güncellemeleriyle düzenli senkronizasyon, izole entegrasyon noktaları aracılığıyla sürdürülür.
 
-**Yerel C++ Uygulaması**: Skaler kriptografik algoritmalar (Shabal256, scoop hesaplaması, sıkıştırma) konsensüs doğrulaması için doğrudan Bitcoin Core'a entegre edilmiştir.
+**Yerel C++ Uygulaması**: SIMD optimizeli kriptografik algoritmalar (AVX2/SSE2 ile Shabal256, scoop hesaplaması, sıkıştırma) konsensüs doğrulaması için doğrudan Bitcoin Core'a entegre edilmiştir.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Blok Yapısı**: PoW nonce ve zorluk bitlerinin yerini PoCX'e özgü alanlar alır
   - Üretim imzası (deterministik madencilik entropisi)
   - Temel hedef (zorluğun tersi)
-  - PoCX kanıtı (hesap kimliği, seed, nonce)
+  - PoCX kanıtı (hesap kimliği, seed, nonce, sıkıştırma, kalite)
   - Blok imzası (plot sahipliğini kanıtlar)
 
 - **Doğrulama**: Başlık kontrolünden blok bağlantısına kadar 5 aşamalı doğrulama hattı
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problem**: Geleneksel PoC blok süreleri üstel dağılım izler, hiçbir madenci iyi bir çözüm bulamadığında uzun bloklara yol açar.
 
-**Çözüm**: Küp kök kullanarak üstel dağılımdan Weibull (şekil parametresi k=3) dağılımına dönüşüm: `Y = ölçek × (X^(1/3))`.
+**Çözüm**: Küp kök kullanarak üstel dağılımdan Weibull (şekil parametresi k=3) dağılımına dönüşüm: `Y = scale × (X^(1/3))`; burada `X = raw_quality / base_target`.
 
-**Etki**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Etki**: Aşırı hızlı bloklar geciktirilir, aşırı yavaş bloklar kısaltılır; böylece ortalama blok süresi 120 saniyede korunurken varyans azalır.
 
 **Detaylar**: [Bölüm 3: Konsensüs ve Madencilik](3-consensus-and-mining.md)
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detaylar**: Platforma özel derleme talimatları için `bitcoin/doc/build-*.md` dosyalarına bakın
 
 ### 2. Düğüm Çalıştırma
 
@@ -256,7 +256,7 @@ POC2 formatına (Burstcoin) dayalı, geliştirmeler dahil:
 - **Blok Süresi**: 120 saniye (tüm ağlar: mainnet, testnet, regtest)
 - **Blok Sübvansiyonu**: 10 BTC başlangıç, her 1050000 blokta yarılanma (~4 yıl)
 - **Toplam Arz**: ~21 milyon BTC (Bitcoin ile aynı)
-- **Gelecek Toleransı**: 15 saniye (15 saniyeye kadar ileride olan bloklar kabul edilir)
+- **Gelecek Toleransı**: 15 saniye (15s'ye kadar ileride olan bloklar kabul edilir)
 - **Saat Uyarısı**: 10 saniye (operatörleri zaman sapması konusunda uyarır)
 - **Atama Gecikmesi**: 30 blok (~1 saat)
 - **İptal Gecikmesi**: 720 blok (~24 saat)
@@ -323,4 +323,4 @@ POC2 formatına (Burstcoin) dayalı, geliştirmeler dahil:
 
 ---
 
-[İçindekiler](index.md) | [Sonraki: Plot Formatı →](2-plot-format.md)
+[📘 İçindekiler](index.md) | [Sonraki: Plot Formatı →](2-plot-format.md)

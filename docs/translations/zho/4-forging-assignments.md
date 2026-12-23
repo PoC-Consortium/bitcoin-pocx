@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // 检查 P2WPKH 见证程序是否与绘图地址匹配
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # 节点 RPC 命令（无钱包）
-    │   ├── assignments.cpp        # get_assignment，list_assignments RPC
+    │   ├── assignments.cpp        # get_assignment RPC
     │   ├── assignments_wallet.h   # 钱包 RPC 命令
     │   └── assignments_wallet.cpp # create_assignment，revoke_assignment RPC
     │

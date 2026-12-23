@@ -1,4 +1,4 @@
-[← Önceki: Ağ Parametreleri](6-network-parameters.md) | [İçindekiler](index.md) | [Sonraki: Cüzdan Kılavuzu →](8-wallet-guide.md)
+[← Önceki: Ağ Parametreleri](6-network-parameters.md) | [📘 İçindekiler](index.md) | [Sonraki: Cüzdan Kılavuzu →](8-wallet-guide.md)
 
 ---
 
@@ -21,11 +21,15 @@ Madencilik RPC'leri, atama yönetimi ve değiştirilmiş blok zinciri RPC'leri d
 
 ## Yapılandırma
 
-### Mining RPCs
+### Madencilik RPC'leri
 
 `get_mining_info`, `ENABLE_POCX=ON` ile derlendiğinde her zaman kullanılabilir; `submit_nonce` ayrıca cüzdan desteğiyle derlenmiş bir sürüm (`ENABLE_WALLET`) gerektirir. Standart RPC kimlik doğrulaması gereklidir. Madencilik RPC'leri kuyruk kapasitesiyle hız sınırlamasına tabidir.
 
-**Implementation**: `src/pocx/rpc/mining.cpp`
+**Uygulama**: `src/pocx/rpc/mining.cpp`
+
+---
+
+## PoCX Madencilik RPC'leri
 
 ### get_mining_info
 
@@ -86,22 +90,22 @@ bitcoin-cli get_mining_info
 
 **Amaç**: Bir PoCX madencilik çözümü gönderir. Kanıtı doğrular, zaman bükülmüş dövme için kuyruğa alır ve planlanan zamanda otomatik olarak blok oluşturur.
 
-**Parameters**:
-1. `block_hash` (string hex, required) - Previous block hash
-2. `height` (numeric, required) - Block height
-3. `generation_signature` (string hex, required) - Generation signature (64 characters)
-4. `base_target` (numeric, required) - Base target for this block
-5. `account_id` (string hex, required) - Account ID (tam 40 hex karakter = 20 bayt; adres kabul edilmez)
-6. `seed` (string hex, required) - Plot seed (64 hex characters = 32 bytes)
-7. `nonce` (numeric, required) - Mining nonce
-8. `compression` (numeric, required) - Compression level used (1-6)
-9. `raw_quality` (numeric, required) - Raw quality from proof validation
+**Parametreler**:
+1. `block_hash` (string hex, gerekli) - Önceki blok hash'i
+2. `height` (sayısal, gerekli) - Blok yüksekliği
+3. `generation_signature` (string hex, gerekli) - Üretim imzası (64 karakter)
+4. `base_target` (sayısal, gerekli) - Bu blok için temel hedef
+5. `account_id` (string hex, gerekli) - Hesap kimliği (tam 40 hex karakter = 20 bayt; adres kabul edilmez)
+6. `seed` (string hex, gerekli) - Plot seed'i (64 hex karakter = 32 bayt)
+7. `nonce` (sayısal, gerekli) - Madencilik nonce'u
+8. `compression` (sayısal, gerekli) - Kullanılan sıkıştırma seviyesi (1-6)
+9. `raw_quality` (sayısal, gerekli) - Kanıt doğrulamasından gelen ham kalite
 10. `coinbase_outputs` (dizi, isteğe bağlı) - Havuz ödeme paylaşımı `[{"address": "...", "amount_sat": n}, ...]`; kalan (dağıtılmamış ödül ile tüm ücretler) etkin imzalayana gider. Verilmezse = etkin imzalayana tek çıktı
 
 **Dönüş Değerleri** (başarılı):
 ```json
 {
-  "raw_quality": 120,       // raw quality from proof validation
+  "raw_quality": 120,       // kanıt doğrulamasından gelen ham kalite
   "poc_time": 45            // zaman bükülmüş dövme süresi (saniye)
 }
 ```
@@ -113,10 +117,10 @@ bitcoin-cli get_mining_info
    - Hesap Kimliği: tam 40 hex karakter
    - Seed: tam 64 hex karakter
 2. **Bağlam Doğrulaması**:
-   - Block hash must match current tip
+   - Blok hash'i mevcut uç ile eşleşmeli
    - Yükseklik mevcut uç + 1 ile eşleşmeli
    - Üretim imzası mevcut ile eşleşmeli
-   - Base target must match current
+   - Temel hedef mevcut ile eşleşmeli
 3. **Cüzdan Doğrulaması**:
    - Etkin imzalayanı belirle (aktif atamaları kontrol et)
    - Cüzdanın etkin imzalayan için özel anahtara sahip olduğunu doğrula
@@ -301,7 +305,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Aktivasyon**:
 - Atama onayda ASSIGNING olur
-- `nForgingAssignmentDelay` bloktan sonra ACTIVE olur
+- `nForgingAssignmentDelay` bloktan sonra ASSIGNED olur
 - Gecikme, zincir çatalları sırasında hızlı yeniden atamayı önler
 
 **Hata Kodları**:
@@ -412,7 +416,7 @@ bitcoin-cli getdifficulty
 - `base_target` (sayısal) - PoCX zorluk temel hedefi
 - `generation_signature` (string hex) - Üretim imzası
 - `pocx_proof` (nesne):
-  - `account_id` (string hex) - Plot hesap kimliği (20 bayt)
+  - `account_id` (string) - bech32 adresi olarak plot hesabı
   - `seed` (string hex) - Plot seed'i (32 bayt)
   - `nonce` (sayısal) - Madencilik nonce'u
   - `compression` (sayısal) - Kullanılan ölçeklendirme seviyesi
@@ -426,7 +430,7 @@ bitcoin-cli getdifficulty
 
 **Örnek**:
 ```bash
-bitcoin-cli getblockheader <blokhash>
+bitcoin-cli getblockheader <blockhash>
 ```
 
 **Uygulama**: `src/rpc/blockchain.cpp`
@@ -439,8 +443,8 @@ bitcoin-cli getblockheader <blokhash>
 
 **Örnek**:
 ```bash
-bitcoin-cli getblock <blokhash>
-bitcoin-cli getblock <blokhash> 2  # işlem detaylarıyla ayrıntılı
+bitcoin-cli getblock <blockhash>
+bitcoin-cli getblock <blockhash> 2  # işlem detaylarıyla ayrıntılı
 ```
 
 **Uygulama**: `src/rpc/blockchain.cpp`
@@ -497,7 +501,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (sayısal) - Havuz madenciliği için
 
 **PoCX Kaldırılan Alanlar**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - Kaldırıldı (yerini `base_target` aldı)
 - `noncerange` - Kaldırıldı (PoW'a özgü)
 - `bits` - Kaldırıldı (PoW'a özgü)
 
@@ -528,10 +532,10 @@ Aşağıdaki PoW'a özgü RPC'ler PoCX modunda **devre dışıdır**:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Durum**: Gizli komutlar olarak kullanılabilir (`generatetoaddress`, `generatetodescriptor`, `generateblock` test için regtest'te işlevseldir; `generate`, Bitcoin Core'da olduğu gibi her zaman `RPC_METHOD_NOT_FOUND` döndüren bir taslaktır)
-- **Note**: In regtest PoCX mode, these commands scan for valid PoCX proofs on-the-fly
-- **Production**: Use external plotter + miner + `submit_nonce`
+- **Not**: Regtest PoCX modunda bu komutlar geçerli PoCX kanıtlarını anında tarar
+- **Üretim**: Harici plotter + madenci + `submit_nonce` kullanın
 
-**Implementation**: `src/rpc/mining.cpp`
+**Uygulama**: `src/rpc/mining.cpp`
 
 ---
 
@@ -564,7 +568,7 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    compression_bounds.nPoCXMinCompression = info["minimum_compression_level"]
+    min_compression = info["minimum_compression_level"]
     target_compression = info["target_compression_level"]
 
     # 2. Plot dosyalarını tara (harici uygulama)
@@ -583,10 +587,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"Çözüm kabul edildi! Kalite: {result['raw_quality']}, "
-              f"Dövme süresi: {result['poc_time']}s")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
     except JSONRPCError as e:
-        print(f"Reddedildi: {e}")
+        print(f"Rejected: {e}")
 
     # 4. Sonraki bloğu bekle
     time.sleep(10)  # Yoklama aralığı
@@ -679,7 +683,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "Etkin imzalayan için özel anahtar mevcut değil"
+  "message": "No private key available for effective signer"
 }
 ```
 **Çözüm**: Plot veya dövme adresi için anahtar içe aktar
@@ -717,4 +721,4 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ---
 
-[← Önceki: Ağ Parametreleri](6-network-parameters.md) | [İçindekiler](index.md) | [Sonraki: Cüzdan Kılavuzu →](8-wallet-guide.md)
+[← Önceki: Ağ Parametreleri](6-network-parameters.md) | [📘 İçindekiler](index.md) | [Sonraki: Cüzdan Kılavuzu →](8-wallet-guide.md)

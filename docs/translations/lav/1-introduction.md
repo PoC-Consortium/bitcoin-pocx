@@ -55,7 +55,7 @@ bitcoin-pocx/
 
 **Augšupēja saderība**: Regulāra sinhronizācija ar Bitcoin Core atjauninājumiem tiek uzturēta caur izolētiem integrācijas punktiem.
 
-**Vietēja C++ implementācija**: Skalāri kriptogrāfiskie algoritmi (Shabal256, scoopa aprēķins, kompresija) integrēti tieši Bitcoin Core konsensa validācijai.
+**Vietēja C++ implementācija**: SIMD optimizēti kriptogrāfiskie algoritmi (Shabal256 ar AVX2/SSE2, scoopa aprēķins, kompresija) integrēti tieši Bitcoin Core konsensa validācijai.
 
 ---
 
@@ -66,7 +66,7 @@ bitcoin-pocx/
 - **Bloka struktūra**: PoCX specifiskie lauki aizstāj PoW nonces un grūtības bitus
   - Ģenerēšanas paraksts (deterministiska kalnrūpniecības entropija)
   - Bāzes mērķis (grūtības apgrieztā vērtība)
-  - PoCX pierādījums (konta ID, sēkla, nonce)
+  - PoCX pierādījums (konta ID, sēkla, nonce, kompresija, kvalitāte)
   - Bloka paraksts (pierāda plotfaila īpašumtiesības)
 
 - **Validācija**: 5 posmu validācijas cauruļvads no galvenes pārbaudes līdz bloka savienošanai
@@ -77,9 +77,9 @@ bitcoin-pocx/
 
 **Problēma**: Tradicionālais PoC bloku laiki seko eksponenciālajam sadalījumam, kas noved pie gariem blokiem, kad neviens kalnracis neatrod labu risinājumu.
 
-**Risinājums**: Sadalījuma transformācija no eksponenciālā uz Weibull (forma k=3), izmantojot kubsakni: `Y = skala × (X^(1/3))`.
+**Risinājums**: Sadalījuma transformācija no eksponenciālā uz Weibull (forma k=3), izmantojot kubsakni: `Y = scale × (X^(1/3))`, kur `X = raw_quality / base_target`.
 
-**Efekts**: Extremely fast blocks are delayed and extremely slow blocks are shortened, reducing variance while preserving average block time at 120 seconds.
+**Efekts**: Ārkārtīgi ātri bloki tiek aizkavēti un ārkārtīgi lēni bloki tiek saīsināti, samazinot dispersiju un saglabājot vidējo bloka laiku 120 sekundes.
 
 **Detaļas**: [3. nodaļa: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md)
 
@@ -100,7 +100,7 @@ bitcoin-pocx/
 
 **Problēma**: Ātri pulksteņi varētu nodrošināt laika priekšrocības 15 sekunžu nākotnes tolerances ietvaros.
 
-**Risinājums**: Saņemot konkurējošu bloku tajā pašā augstumā, automātiski pārbauda lokālo kvalitāti. Ja labāka, nekavējoties kalš.
+**Risinājums**: Saņemot konkurējošu bloku tajā pašā augstumā, automātiski pārbauda lokālo kvalitāti. Ja labāka, nekavējoties kaļ.
 
 **Efekts**: Novērš stimulu pulksteņa manipulācijai — ātri pulksteņi palīdz tikai tad, ja jums jau ir labākais risinājums.
 
@@ -198,7 +198,7 @@ cmake -B build -DBUILD_GUI=ON
 cmake --build build
 ```
 
-**Details**: See `bitcoin/doc/build-*.md` for platform-specific build instructions
+**Detaļas**: Platformai specifiskas būvēšanas instrukcijas skatiet `bitcoin/doc/build-*.md`
 
 ### 2. Palaist mezglu
 

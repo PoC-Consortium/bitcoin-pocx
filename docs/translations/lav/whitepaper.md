@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energoefektīvs konsensuss Bitcoin Core platformai
 
-**Versija**: 2.0 melnraksts
-**Datums**: 2025. gada decembris
+**Versija**: 2.1
+**Datums**: 2026. gada decembris
 **Organizācija**: Proof of Capacity Consortium
 
 ---
@@ -233,9 +233,9 @@ Time Bending pārveido sadalījumu, pielietojot kubsaknes transformāciju:
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Mēroga faktors saglabā paredzamo bloka laiku (120 sekundes), vienlaikus dramatiski samazinot dispersiju. Īsie termiņi tiek paplašināti, uzlabojot bloku izplatīšanos un tīkla drošību. Garie termiņi tiek saspiesti, novēršot izņēmumus no ķēdes aizkavēšanas.
+Kur `scale = block_time / (block_time^(1/3) × Γ(4/3))` un `Γ(4/3) ≈ 0.893`. Gamma normalizācija nodrošina, ka paredzamais bloka laiks (120 sekundes) tiek saglabāts, vienlaikus dramatiski samazinot dispersiju. Īsie termiņi tiek paplašināti, uzlabojot bloku izplatīšanos un tīkla drošību. Garie termiņi tiek saspiesti, novēršot izņēmumus no ķēdes aizkavēšanas.
 
-![Bloka laika sadalījumi](blocktime_distributions.svg)
+![Bloka laika sadalījumi](../../blocktime_distributions.svg)
 
 Time Bending saglabā pamatā esošā apliecinājuma informatīvo saturu. Tas nemodificē konkurētspēju starp raktuvniekiem; tas tikai pārdala gaidīšanas laiku, lai radītu gludākus, prognozējamākus bloku intervālus. Implementācija izmanto fiksēta punkta aritmētiku (Q42 formāts) un 256 bitu veselus skaitļus, lai nodrošinātu deterministiskus rezultātus visās platformās.
 
@@ -243,7 +243,7 @@ Time Bending saglabā pamatā esošā apliecinājuma informatīvo saturu. Tas ne
 
 PoCX regulē bloku ražošanu, izmantojot bāzes mērķi — apgrieztu sarežģītības mēru. Paredzamais bloka laiks ir proporcionāls attiecībai `quality / base_target`, tāpēc bāzes mērķa palielināšana paātrina bloku veidošanu, bet tā samazināšana palēnina ķēdi.
 
-Sarežģītība tiek pielāgota katrā blokā, izmantojot izmērīto laiku starp nesenajiem blokiem salīdzinājumā ar mērķa intervālu. Šī biežā pielāgošana ir nepieciešama, jo krātuves ietilpību var pievienot vai noņemt ātri — atšķirībā no Bitcoin heš jaudas, kas mainās lēnāk.
+Sarežģītība tiek pielāgota katrā blokā, izmantojot 24 bloku slīdošo logu. Faktiskais laika posms tiek aprēķināts kā hibrīda korekcija: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, kompensējot Time Bending ietekmi uz novērotajiem bloku laikiem. Šī biežā pielāgošana ir nepieciešama, jo krātuves ietilpību var pievienot vai noņemt ātri — atšķirībā no Bitcoin heš jaudas, kas mainās lēnāk.
 
 Pielāgošana seko diviem vadošajiem ierobežojumiem: **Pakāpeniskums** — izmērītais laika posms tiek ierobežots robežās no puses līdz divkāršam mērķa laika posmam, un katram blokam izmaiņas ir ierobežotas (±20% maksimums), lai izvairītos no svārstībām vai manipulācijām; **Nostiprināšana** — bāzes mērķis nevar pārsniegt savu ģenēzes vērtību, novēršot tīkla sarežģītības pazemināšanu zem sākotnējiem drošības pieņēmumiem.
 
@@ -346,7 +346,7 @@ Nākamajās sadaļās detalizēti aplūkota katra galvenā uzbrukumu klase un ap
 
 Līdzīgi kā PoW, uzbrucējs ar vairākuma ietilpību var pārrakstīt vēsturi (51% uzbrukums). Lai to panāktu, nepieciešams iegūt fizisko krātuves apjomu, kas lielāks par godīgo tīklu — dārgs un loģistiski prasīgs pasākums. Kad aparatūra ir iegūta, darbības izmaksas ir zemas, bet sākotnējais ieguldījums rada spēcīgu ekonomisku stimulu uzvesties godīgi: ķēdes graušana sabojātu paša uzbrucēja aktīvu bāzes vērtību.
 
-PoC arī izvairās no problēmas "nekas nav likts uz spēles", kas saistīta ar PoS. Lai gan raktuvnieki var skenēt plotus pret vairākiem konkurējošiem sazarojumiem, katra skenēšana patērē reālu laiku — parasti desmitiem sekunžu uz ķēdi. Ar 120 sekunžu bloku intervālu tas būtiski ierobežo vairāku sazarojumu rakšanu, un mēģinājums rakst daudzos sazarojumos vienlaicīgi pasliktina veiktspēju visos. Tāpēc sazarojumu rakšana nav bezmaksas; to fundamentāli ierobežo I/O caurlaidspēja.
+PoC arī izvairās no problēmas "nekas nav likts uz spēles", kas saistīta ar PoS. Lai gan raktuvnieki var skenēt plotus pret vairākiem konkurējošiem sazarojumiem, katra skenēšana patērē reālu laiku — parasti desmitiem sekunžu uz ķēdi. Ar 120 sekunžu bloku intervālu tas būtiski ierobežo vairāku sazarojumu rakšanu, un mēģinājums rakt daudzos sazarojumos vienlaicīgi pasliktina veiktspēju visos. Tāpēc sazarojumu rakšana nav bezmaksas; to fundamentāli ierobežo I/O caurlaidspēja.
 
 Pat ja nākotnes aparatūra ļautu gandrīz tūlītēju plotu skenēšanu (piem., ātrgaitas SSD), uzbrucējam joprojām būtu nepieciešams būtisks fizisko resursu apjoms, lai kontrolētu tīkla ietilpības vairākumu, padarot 51% stila uzbrukumu dārgu un loģistiski sarežģītu.
 
@@ -364,7 +364,7 @@ Mēģinājumi manipulēt sarežģītību caur laika zīmogiem ir ierobežoti ar 
 
 ### 8.4 Laika-atmiņas kompromisa uzbrukumi
 
-Laika-atmiņas kompromisi mēģina samazināt krātuves prasības, pārrēķinot plota daļas pēc pieprasījuma. Iepriekšējās Proof of Capacity sistēmas bija neaizsargātas pret šādiem uzbrukumiem, īpaši POC1 scoop-nelīdzsvarotības kļūda un POC2 XOR-transponēšanas kompresijas uzbrukums (2.4. sadaļa). Abi izmantoja asimetrijas tajā, cik dārgi bija atjaunot noteiktas plota datu daļas, ļaujot pretiniekiem samazināt krātuvi, maksājot tikai nelielu skaitļošanas sodu. Arī alternatīvi plotu formāti PoC2 cieš no līdzīgām TMTO vājībām; izcils piemērs ir Chia, kuras plota formātu var patvaļīgi samazināt par faktoru, kas lielāks par 4.
+Laika-atmiņas kompromisi mēģina samazināt krātuves prasības, pārrēķinot plota daļas pēc pieprasījuma. Iepriekšējās Proof of Capacity sistēmas bija neaizsargātas pret šādiem uzbrukumiem, īpaši POC1 scoop-nelīdzsvarotības kļūda un POC2 XOR-transponēšanas kompresijas uzbrukums (2.4. sadaļa). Abi izmantoja asimetrijas tajā, cik dārgi bija atjaunot noteiktas plota datu daļas, ļaujot pretiniekiem samazināt krātuvi, maksājot tikai nelielu skaitļošanas sodu. Arī PoC2 alternatīvie plotu formāti cieš no līdzīgām TMTO vājībām; izcils piemērs ir Chia, kuras plota formātu var patvaļīgi samazināt par faktoru, kas lielāks par 4.
 
 PoCX pilnībā novērš šīs uzbrukuma virsmas caur savu nonce konstrukciju un warpa formātu. Katrā nonce beigu difūzijas solis hešē pilnībā aprēķināto buferi un veic XOR rezultātam pāri visiem baitiem, nodrošinot, ka katra bufera daļa ir atkarīga no katras citas daļas un to nevar saīsināt. Pēc tam PoC2 jaukšana apmaina katra scoop apakšējo un augšējo pusi, izlīdzinot jebkura scoop atgūšanas skaitļošanas izmaksas.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh protokola dokumentācija.* 2021.
 PoC Consortium. *PoCX ietvars.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX integrācija.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Izmaiņu vēsture
+
+### Versija 2.1 (2026. gada decembris)
+
+**Atvieglots ierobežojums: coinbase saņēmējs.** Versijā 2.0 bija teikts, ka derīgam blokam coinbase jāizmaksā uz efektīvā parakstītāja adresi. Šis ierobežojums ir atvieglots un vairs nav konsensusa noteikums. Efektīvajam parakstītājam joprojām ir jāparaksta bloks, taču viņš var izlemt, kur nonāk atlīdzība: pēc noklusējuma kalšanas mezgls maksā vienu izvadi efektīvajam parakstītājam, un pūls var norādīt izmaksu sadalījumu, kura atlikums nonāk pie efektīvā parakstītāja. Tas ļauj pūlam izmaksāt saviem dalībniekiem tieši coinbase darījumā. Attiecīgi ir mainīta 4.6. un 5.3. sadaļa.
+
+**Labojumi.** Turpmāk minētie apgalvojumi ir precizēti, lai tie atbilstu implementācijai; pats protokols nav mainīts:
+
+- 4.2. un 4.3. sadaļa: ģenerēšanas paraksts tiek iegūts no iepriekšējā bloka ģenerēšanas paraksta un plota konta neatkarīgi no kalšanas piešķiršanas.
+- 4.5. sadaļa: sarežģītības pielāgošanā izmantotais izmērītais laika posms tiek ierobežots robežās no puses līdz divkāršam mērķa laika posmam.
+- 4.6. un 6. sadaļa: pieņemtais mērogošanas līmenis ir tīkla minimums vai vienu līmeni virs tā.
+- 5.1. sadaļa: atsaukšana izbeidz kalšanas atslēgas pilnvaras, tiklīdz ir pagājusi atsaukšanas aizkave, nevis nekavējoties; piešķiršanu var atsaukt, tiklīdz tā ir aktīva.
+- 7.1. sadaļa: `get_mining_info` ziņo mērķa kvalitāti un pašreizējās ķēdes virsotnes hešu; `submit_nonce` atgriež aprēķināto kvalitāti un ar Time Bending pārveidoto termiņu.
+- 7.2. sadaļa: plānotājs saglabā labāko risinājumu pašreizējai ķēdes virsotnei.
+- 8.3. sadaļa: pulksteņa brīdinājums salīdzina lokālo pulksteni ar vienaudžu pulksteņu mediānu un ir tikai informatīvs.
+
+### Versija 2.0 (2025. gada decembris)
+
+Sākotnējā publikācija melnraksta veidā. Mainnet statuss tika pievienots pēc palaišanas 2026. gada 3. maijā.
 
 ---
 

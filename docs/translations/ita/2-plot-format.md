@@ -1,4 +1,4 @@
-[← Precedente: Introduzione](1-introduction.md) | [Indice](index.md) | [Successivo: Consenso e mining →](3-consensus-and-mining.md)
+[← Precedente: Introduzione](1-introduction.md) | [📘 Indice](index.md) | [Successivo: Consenso e mining →](3-consensus-and-mining.md)
 
 ---
 
@@ -80,7 +80,7 @@ Tutti i metadati del plot sono codificati nel nome del file usando questo format
    - Esempio: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
 2. **SEED** (64 caratteri esadecimali)
-   - Valore seed da 32 byte come hex minuscolo
+   - Valore seed da 32 byte come hex maiuscolo
    - **Novità in PoCX**: Seed random da 32 byte nel nome del file sostituisce la numerazione consecutiva dei nonce - previene le sovrapposizioni dei plot
    - Esempio: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
@@ -97,7 +97,7 @@ Tutti i metadati del plot sono codificati nel nome del file usando questo format
 
 ### Esempi di nomi file
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -218,7 +218,7 @@ Word2: [N0][N1][N2][N3]...[N15]
 - **X1**: Baseline XOR-transpose - primo formato rafforzato (1× lavoro)
 - **X2**: 2× lavoro X1 (XOR tra 2 warp)
 - **X3**: 4× lavoro X1 (XOR tra 4 warp)
-- **...**
+- **…**
 - **Xn**: 2^(n-1) × lavoro X1 incorporato
 
 ### Benefici
@@ -254,4 +254,4 @@ Il formato PoCX rappresenta lo stato dell'arte attuale nei formati plot Proof of
 
 ---
 
-[← Precedente: Introduzione](1-introduction.md) | [Indice](index.md) | [Successivo: Consenso e mining →](3-consensus-and-mining.md)
+[← Precedente: Introduzione](1-introduction.md) | [📘 Indice](index.md) | [Successivo: Consenso e mining →](3-consensus-and-mining.md)

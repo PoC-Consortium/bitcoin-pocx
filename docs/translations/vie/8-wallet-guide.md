@@ -28,7 +28,7 @@ Hướng dẫn đầy đủ cho ví Qt Bitcoin-PoCX và quản lý ủy quyền 
 Ví Qt Bitcoin-PoCX (`bitcoin-qt`) cung cấp:
 - Chức năng ví Bitcoin Core tiêu chuẩn (gửi, nhận, quản lý giao dịch)
 - **Quản lý Ủy quyền Forging**: GUI để tạo/thu hồi ủy quyền plot
-- **Mining Features**: Mining RPCs and forging assignments are always available when compiled with `ENABLE_POCX=ON`
+- **Tính năng Đào**: Các RPC đào và ủy quyền forging luôn khả dụng khi được biên dịch với `ENABLE_POCX=ON`
 - **Lịch sử Giao dịch**: Hiển thị giao dịch ủy quyền và thu hồi
 
 ### Khởi động Ví
@@ -38,7 +38,7 @@ Ví Qt Bitcoin-PoCX (`bitcoin-qt`) cung cấp:
 ./build/bin/bitcoin-qt
 ```
 
-**Với Đào** (bật hộp thoại ủy quyền):
+**Với RPC** (cho thợ đào bên ngoài):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -51,7 +51,6 @@ Ví Qt Bitcoin-PoCX (`bitcoin-qt`) cung cấp:
 ### Yêu cầu Đào
 
 **Cho Hoạt động Đào**:
-- Cờ `` bắt buộc
 - Ví với địa chỉ P2WPKH và khóa riêng
 - Plotter bên ngoài (`pocx_plotter`) để tạo plot
 - Miner bên ngoài (`pocx_miner`) để đào
@@ -83,7 +82,7 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 
 ### Truy cập Hộp thoại
 
-**Toolbar Tab**: Mining icon in the main toolbar (visible when compiled with `ENABLE_POCX=ON`)
+**Tab Thanh công cụ**: Biểu tượng đào trên thanh công cụ chính (hiển thị khi được biên dịch với `ENABLE_POCX=ON`)
 **Kích thước Cửa sổ**: 600×450 pixel
 
 ### Các Chế độ Hộp thoại
@@ -111,7 +110,7 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 5. Giao dịch phát sóng ngay lập tức
 6. Ủy quyền hoạt động sau `nForgingAssignmentDelay` khối:
    - Mainnet/Testnet: 30 khối (~1 giờ)
-   - Regtest: 4 khối (~8 phút với khoảng cách 120 giây)
+   - Regtest: 4 khối (~8 phút với khoảng cách 120s)
 
 **Phí Giao dịch**: Cố định ở 10× `minRelayFee` trong GUI; các RPC `create_assignment` / `revoke_assignment` chấp nhận `fee_rate` tùy chọn
 
@@ -136,7 +135,7 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 4. Giao dịch phát sóng ngay lập tức
 5. Thu hồi có hiệu lực sau `nForgingRevocationDelay` khối:
    - Mainnet/Testnet: 720 khối (~24 giờ)
-   - Regtest: 8 khối (~16 phút với khoảng cách 120 giây)
+   - Regtest: 8 khối (~16 phút với khoảng cách 120s)
 
 **Hiệu quả**:
 - Địa chỉ forging vẫn có thể forge trong khoảng độ trễ
@@ -164,20 +163,20 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 
 **Xám - UNASSIGNED**
 ```
-UNASSIGNED - Không có ủy quyền
+UNASSIGNED - No assignment exists
 ```
 
 **Cam - ASSIGNING**
 ```
-ASSIGNING - Ủy quyền đang chờ kích hoạt
+ASSIGNING - Assignment pending activation
 Forging Address: pocx1qforger...
 Created at height: 12000
-Activates at height: 12030 (còn 5 khối)
+Activates at height: 12030 (5 blocks remaining)
 ```
 
 **Xanh lá - ASSIGNED**
 ```
-ASSIGNED - Ủy quyền hoạt động
+ASSIGNED - Active assignment
 Forging Address: pocx1qforger...
 Created at height: 12000
 Activated at height: 12030
@@ -185,16 +184,16 @@ Activated at height: 12030
 
 **Đỏ-Cam - REVOKING**
 ```
-REVOKING - Thu hồi đang chờ
-Forging Address: pocx1qforger... (vẫn hoạt động)
+REVOKING - Revocation pending
+Forging Address: pocx1qforger... (still active)
 Assignment created: 12000, activated: 12030
 Revoked at height: 12300
-Revocation becomes effective at: 13020 (còn 50 khối)
+Revocation becomes effective at: 13020 (50 blocks remaining)
 ```
 
 **Đỏ - REVOKED**
 ```
-REVOKED - Ủy quyền đã thu hồi
+REVOKED - Assignment revoked
 Previously assigned to: pocx1qforger...
 Assignment created: 12000, activated: 12030
 Revoked at height: 12300
@@ -252,12 +251,12 @@ Revocation effective: 13020
 
 ### Sắp xếp Giao dịch
 
-**Thứ tự Sắp xếp** (theo loại):
-- Generated (loại 0)
-- Received (loại 1-3)
-- Assignment (loại 4)
-- Revocation (loại 5)
-- Sent (loại 6+)
+**Thứ tự Sắp xếp** (theo khóa sắp xếp của UI):
+- Đã gửi (SendToAddress, SendToOther)
+- Đã nhận (RecvWithAddress, RecvFromOther)
+- Ủy quyền (PoCXAssignment)
+- Thu hồi (PoCXRevocation)
+- Khác / Đã tạo (Generated)
 
 ---
 
@@ -294,7 +293,7 @@ Revocation effective: 13020
 
 **Lỗi Hộp thoại**:
 - "Plot address must be segwit v0 (bech32)"
-- Invalid forging address silently disables the Send button
+- Địa chỉ forging không hợp lệ sẽ âm thầm vô hiệu hóa nút Send
 - "Invalid address format"
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
@@ -331,7 +330,7 @@ server=1
    pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
    ```
 
-2. **Khởi động Node** với mining server:
+2. **Khởi động Node** với RPC được bật:
    ```bash
    bitcoin-qt -server
    ```
@@ -361,7 +360,7 @@ server=1
    - Chọn địa chỉ plot
    - Nhập địa chỉ forging của pool
    - Nhấp "Send Assignment"
-   - Chờ độ trễ kích hoạt (30 blocks mainnet/testnet))
+   - Chờ độ trễ kích hoạt (30 khối mainnet/testnet)
 
 3. **Cấu hình Miner**:
    - Trỏ đến endpoint **pool** (không phải node cục bộ)
@@ -395,16 +394,20 @@ server=1
 
 ### Vấn đề Phổ biến
 
+#### "Cannot create transactions with watch-only wallet"
+
+**Nguyên nhân**: Ví đã import địa chỉ mà không có khóa riêng
+**Giải pháp**:
 - Import khóa riêng qua RPC `importdescriptors` (ví dụ một descriptor `wpkh(<WIF>)`)
-- Or use different plot address owned by wallet
+- Hoặc sử dụng địa chỉ plot khác do ví sở hữu
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Cause**: Plot is not in UNASSIGNED or REVOKED state
-**Solution**:
-1. Revoke existing assignment
-2. Wait for revocation delay (720 blocks mainnet/testnet, 8 blocks regtest)
-3. Create new assignment
+**Nguyên nhân**: Plot không ở trạng thái UNASSIGNED hoặc REVOKED
+**Giải pháp**:
+1. Thu hồi ủy quyền hiện có
+2. Chờ độ trễ thu hồi (720 khối mainnet/testnet, 8 khối regtest)
+3. Tạo ủy quyền mới
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
@@ -496,8 +499,8 @@ server=1
 
 **Tầm quan trọng**:
 - Đồng thuận PoCX yêu cầu thời gian chính xác
-- Lệch đồng hồ >10 giây kích hoạt cảnh báo
-- Lệch đồng hồ >15 giây ngăn đào
+- Lệch đồng hồ >10s kích hoạt cảnh báo
+- Lệch đồng hồ >15s ngăn đào
 
 **Giải pháp**:
 - Giữ đồng hồ hệ thống đồng bộ với NTP
@@ -506,12 +509,12 @@ server=1
 
 ### Độ trễ Ủy quyền
 
-**Độ trễ Kích hoạt** (30 blocks mainnet/testnet)):
+**Độ trễ Kích hoạt** (30 khối mainnet/testnet):
 - Ngăn tái ủy quyền nhanh trong fork chuỗi
 - Cho phép mạng đạt đồng thuận
 - Không thể bỏ qua
 
-**Độ trễ Thu hồi** (720 blocks mainnet/testnet)):
+**Độ trễ Thu hồi** (720 khối mainnet/testnet):
 - Cung cấp ổn định cho pool đào
 - Ngăn tấn công "griefing" ủy quyền
 - Địa chỉ forging vẫn hoạt động trong độ trễ

@@ -1,7 +1,7 @@
-# Bitcoin-PoCX: Energie-efficiente consensus voor Bitcoin Core
+# Bitcoin-PoCX: Energie-efficiënte consensus voor Bitcoin Core
 
-**Versie**: 2.0 Concept
-**Datum**: December 2025
+**Versie**: 2.1
+**Datum**: December 2026
 **Organisatie**: Proof of Capacity Consortium
 
 ---
@@ -16,7 +16,7 @@ Onze implementatie introduceert verschillende belangrijke innovaties:
 (3) Een OP_RETURN-gebaseerd forging-toewijzingsmechanisme dat niet-custodiale pool-mining mogelijk maakt; en
 (4) Dynamische compressieschaling, die plotgeneratiemoeilijkheid verhoogt in lijn met halveringsschema's om langetermijn-veiligheidsmarges te behouden naarmate hardware verbetert.
 
-Bitcoin-PoCX behoudt de architectuur van Bitcoin Core door minimale, functievlag-gebaseerde wijzigingen, waarbij PoC-logica wordt geisoleerd van de bestaande consensuscode. Het systeem behoudt Bitcoin's monetaire beleid door te richten op een 120-seconden blokinterval en de bloksubsidie aan te passen naar 10 BTCX. De verminderde subsidie compenseert de vijfvoudige toename in blokfrequentie, waardoor de langetermijn-uitgiftesnelheid in lijn blijft met Bitcoin's oorspronkelijke schema en de ~21 miljoen maximum voorraad behouden blijft.
+Bitcoin-PoCX behoudt de architectuur van Bitcoin Core door minimale, functievlag-gebaseerde wijzigingen, waarbij PoC-logica wordt geïsoleerd van de bestaande consensuscode. Het systeem behoudt Bitcoin's monetaire beleid door te richten op een 120-seconden blokinterval en de bloksubsidie aan te passen naar 10 BTCX. De verminderde subsidie compenseert de vijfvoudige toename in blokfrequentie, waardoor de langetermijn-uitgiftesnelheid in lijn blijft met Bitcoin's oorspronkelijke schema en de ~21 miljoen maximum voorraad behouden blijft.
 
 ---
 
@@ -24,19 +24,19 @@ Bitcoin-PoCX behoudt de architectuur van Bitcoin Core door minimale, functievlag
 
 ### 1.1 Motivatie
 
-Bitcoin's Proof-of-Work (PoW) consensus is al meer dan tien jaar bewezen veilig, maar tegen aanzienlijke kosten: miners moeten continu rekenresources uitgeven, wat resulteert in hoog energieverbruik. Naast efficientiezorgen is er een bredere motivatie: het verkennen van alternatieve consensusmechanismen die beveiliging behouden terwijl de drempel tot deelname wordt verlaagd. PoC stelt vrijwel iedereen met standaard opslaghardware in staat effectief te minen, wat de centralisatiedruk vermindert die wordt gezien in ASIC-gedomineerde PoW-mining.
+Bitcoin's Proof-of-Work (PoW) consensus is al meer dan tien jaar bewezen veilig, maar tegen aanzienlijke kosten: miners moeten continu rekenresources uitgeven, wat resulteert in hoog energieverbruik. Naast efficiëntiezorgen is er een bredere motivatie: het verkennen van alternatieve consensusmechanismen die beveiliging behouden terwijl de drempel tot deelname wordt verlaagd. PoC stelt vrijwel iedereen met standaard opslaghardware in staat effectief te minen, wat de centralisatiedruk vermindert die wordt gezien in ASIC-gedomineerde PoW-mining.
 
 Proof of Capacity (PoC) bereikt dit door miningkracht af te leiden van opslagtoewijding in plaats van doorlopende berekening. Miners berekenen vooraf grote sets schijfopgeslagen hashes - plots - tijdens een eenmalige plotfase. Mining bestaat dan uit lichtgewicht opzoekingen, wat energieverbruik drastisch vermindert terwijl de beveiligingsaannames van resource-gebaseerde consensus behouden blijven.
 
 ### 1.2 Integratie met Bitcoin Core
 
-Bitcoin-PoCX integreert PoC-consensus in Bitcoin Core in plaats van een nieuwe blockchain te creeren. Deze aanpak maakt gebruik van Bitcoin Core's bewezen beveiliging, volwassen netwerkstack en breed geadopteerde tooling, terwijl wijzigingen minimaal en functievlag-gebaseerd blijven. PoC-logica is geisoleerd van bestaande consensuscode, wat ervoor zorgt dat kernfunctionaliteit - blokvalidatie, walletoperaties, transactieformaten - grotendeels ongewijzigd blijft.
+Bitcoin-PoCX integreert PoC-consensus in Bitcoin Core in plaats van een nieuwe blockchain te creëren. Deze aanpak maakt gebruik van Bitcoin Core's bewezen beveiliging, volwassen netwerkstack en breed geadopteerde tooling, terwijl wijzigingen minimaal en functievlag-gebaseerd blijven. PoC-logica is geïsoleerd van bestaande consensuscode, wat ervoor zorgt dat kernfunctionaliteit - blokvalidatie, walletoperaties, transactieformaten - grotendeels ongewijzigd blijft.
 
 ### 1.3 Ontwerpdoelen
 
 **Beveiliging**: Behoud Bitcoin-equivalente robuustheid; aanvallen vereisen meerderheidsopslagcapaciteit.
 
-**Efficientie**: Verminder doorlopende rekenbelasting tot schijf-I/O-niveaus.
+**Efficiëntie**: Verminder doorlopende rekenbelasting tot schijf-I/O-niveaus.
 
 **Toegankelijkheid**: Maak mining met standaardhardware mogelijk, verlaag drempels tot deelname.
 
@@ -48,7 +48,7 @@ Bitcoin-PoCX integreert PoC-consensus in Bitcoin Core in plaats van een nieuwe b
 
 ### 2.1 Geschiedenis
 
-Proof of Capacity (PoC) werd geintroduceerd door Burstcoin in 2014 als energie-efficient alternatief voor Proof-of-Work (PoW). Burstcoin demonstreerde dat miningkracht kon worden afgeleid van toegewezen opslag in plaats van continue real-time hashing: miners berekenden vooraf grote datasets ("plots") eenmalig en minden vervolgens door kleine, vaste delen ervan te lezen.
+Proof of Capacity (PoC) werd geïntroduceerd door Burstcoin in 2014 als energie-efficiënt alternatief voor Proof-of-Work (PoW). Burstcoin demonstreerde dat miningkracht kon worden afgeleid van toegewezen opslag in plaats van continue real-time hashing: miners berekenden vooraf grote datasets ("plots") eenmalig en minden vervolgens door kleine, vaste delen ervan te lezen.
 
 Vroege PoC-implementaties bewezen het concept haalbaar maar onthulden ook dat plotformaat en cryptografische structuur kritiek zijn voor beveiliging. Verschillende tijd-geheugen-afwegingen stelden aanvallers in staat effectief te minen met minder opslag dan eerlijke deelnemers. Dit benadrukte dat PoC-beveiliging afhangt van plotontwerp - niet alleen van het gebruiken van opslag als resource.
 
@@ -83,7 +83,7 @@ PoC-mining bestaat uit een eenmalige plotstap en een lichtgewichte per-blokrouti
 
 **Kwaliteitspijplijn:**
 - Ruwe kwaliteit: Hash elke scoop met de generatiehandtekening met Shabal256Lite om een 64-bit kwaliteitswaarde te verkrijgen (lager is beter).
-- Deadline: Converteer kwaliteit naar een deadline met de base target (een moeilijkheidsaangepaste parameter die ervoor zorgt dat het netwerk zijn doelblokinterval bereikt): `deadline = kwaliteit / base_target`
+- Deadline: Converteer kwaliteit naar een deadline met de base target (een moeilijkheidsaangepaste parameter die ervoor zorgt dat het netwerk zijn doelblokinterval bereikt): `deadline = quality / base_target`
 - Gebogen deadline: Pas de Time-Bending-transformatie toe om variantie te verminderen terwijl verwachte bloktijd behouden blijft.
 
 **Blok forgen:**
@@ -97,7 +97,7 @@ In tegenstelling tot PoW vindt vrijwel alle berekening plaats tijdens plotten; a
 Het originele Burstcoin POC1-formaat vertoonde een structurele bias: lage-index scoops waren significant goedkoper om on-the-fly te herberekenen dan hoge-index scoops. Dit introduceerde een niet-uniforme tijd-geheugen-afweging, waardoor aanvallers vereiste opslag voor die scoops konden verminderen en de aanname ondermijnden dat alle vooraf berekende gegevens even duur waren.
 
 **XOR-compressie-aanval (POC2):**
-In POC2 kan een aanvaller elke set van 8192 nonces nemen en deze partitioneren in twee blokken van 4096 nonces (A en B). In plaats van beide blokken op te slaan, slaat de aanvaller alleen een afgeleide structuur op: `A XOR transpose(B)`, waarbij de transpose scoop- en nonce-indices verwisselt - scoop S van nonce N in blok B wordt scoop N van nonce S.
+In POC2 kan een aanvaller elke set van 8192 nonces nemen en deze partitioneren in twee blokken van 4096 nonces (A en B). In plaats van beide blokken op te slaan, slaat de aanvaller alleen een afgeleide structuur op: `A ⊕ transpose(B)`, waarbij de transpose scoop- en nonce-indices verwisselt - scoop S van nonce N in blok B wordt scoop N van nonce S.
 
 Tijdens mining, wanneer scoop S van nonce N nodig is, reconstrueert de aanvaller het door:
 1. De opgeslagen XOR-waarde op positie (S, N) te lezen
@@ -121,7 +121,7 @@ De beperkingen van eerdere PoC-systemen maakten duidelijk dat veilige, eerlijke 
 
 Een nonce is een 256 KiB datastructuur deterministisch afgeleid van drie parameters: een 20-byte adreslading, een 32-byte seed, en een 64-bit nonce-index.
 
-Constructie begint met het combineren van deze invoer en het hashen ervan met Shabal256 om een initiele hash te produceren. Deze hash dient als startpunt voor een iteratief expansieproces: Shabal256 wordt herhaaldelijk toegepast, waarbij elke stap afhangt van eerder gegenereerde gegevens, totdat de volledige 256 KiB buffer is gevuld. Dit geketende proces vertegenwoordigt het rekenwerk dat tijdens plotten wordt uitgevoerd.
+Constructie begint met het combineren van deze invoer en het hashen ervan met Shabal256 om een initiële hash te produceren. Deze hash dient als startpunt voor een iteratief expansieproces: Shabal256 wordt herhaaldelijk toegepast, waarbij elke stap afhangt van eerder gegenereerde gegevens, totdat de volledige 256 KiB buffer is gevuld. Dit geketende proces vertegenwoordigt het rekenwerk dat tijdens plotten wordt uitgevoerd.
 
 Een laatste diffusiestap hasht de voltooide buffer en XORt het resultaat over alle bytes. Dit zorgt ervoor dat de volledige buffer is berekend en dat miners de berekening niet kunnen afkorten. De PoC2-shuffle wordt dan toegepast, waarbij de onderste en bovenste helften van elke scoop worden verwisseld om te garanderen dat alle scoops gelijkwaardige rekeninspanning vereisen.
 
@@ -129,7 +129,7 @@ De uiteindelijke nonce bestaat uit 4096 scoops van elk 64 bytes en vormt de fund
 
 ### 3.2 SIMD-uitgelijnde plotlayout
 
-Om doorvoer op moderne hardware te maximaliseren, organiseert PoCX noncegegevens op schijf om gevectoriseerde verwerking te vergemakkelijken. In plaats van elke nonce sequentieel op te slaan, lijnt PoCX overeenkomstige 4-byte woorden over meerdere opeenvolgende nonces aaneengesloten uit. Dit stelt een enkele geheugenophaling in staat om gegevens voor alle SIMD-lanes te leveren, waardoor cache-misses worden geminimaliseerd en scatter-gather-overhead wordt geelimineerd.
+Om doorvoer op moderne hardware te maximaliseren, organiseert PoCX noncegegevens op schijf om gevectoriseerde verwerking te vergemakkelijken. In plaats van elke nonce sequentieel op te slaan, lijnt PoCX overeenkomstige 4-byte woorden over meerdere opeenvolgende nonces aaneengesloten uit. Dit stelt een enkele geheugenophaling in staat om gegevens voor alle SIMD-lanes te leveren, waardoor cache-misses worden geminimaliseerd en scatter-gather-overhead wordt geëlimineerd.
 
 ```
 Traditionele layout:
@@ -169,11 +169,11 @@ Als gevolg hiervan wordt het opslaan van de volledige X1-warp de enige rekenkund
 
 ### 3.4 Schijflayout
 
-PoCX-plotbestanden bestaan uit vele opeenvolgende X1-warps. Om operationele efficientie tijdens mining te maximaliseren, zijn de gegevens binnen elk bestand georganiseerd per scoop: alle scoop 0-gegevens van elke warp worden sequentieel opgeslagen, gevolgd door alle scoop 1-gegevens, enzovoort, tot scoop 4095.
+PoCX-plotbestanden bestaan uit vele opeenvolgende X1-warps. Om operationele efficiëntie tijdens mining te maximaliseren, zijn de gegevens binnen elk bestand georganiseerd per scoop: alle scoop 0-gegevens van elke warp worden sequentieel opgeslagen, gevolgd door alle scoop 1-gegevens, enzovoort, tot scoop 4095.
 
-Deze **scoop-sequentiele ordening** stelt miners in staat om de volledige gegevens die nodig zijn voor een geselecteerde scoop te lezen in een enkele sequentiele schijftoegang, waardoor zoektijden worden geminimaliseerd en doorvoer op standaard opslagapparaten wordt gemaximaliseerd.
+Deze **scoop-sequentiële ordening** stelt miners in staat om de volledige gegevens die nodig zijn voor een geselecteerde scoop te lezen in een enkele sequentiële schijftoegang, waardoor zoektijden worden geminimaliseerd en doorvoer op standaard opslagapparaten wordt gemaximaliseerd.
 
-Gecombineerd met de XOR-transpose-codering van Sectie 3.3, zorgt deze layout ervoor dat het bestand zowel **structureel verhard** als **operationeel efficient** is: sequentiele scoop-ordening ondersteunt optimale schijf-I/O, terwijl SIMD-uitgelijnde geheugenlayouts (zie Sectie 3.2) hoge-doorvoer, geparallelliseerde scoop-evaluatie mogelijk maken.
+Gecombineerd met de XOR-transpose-codering van Sectie 3.3, zorgt deze layout ervoor dat het bestand zowel **structureel verhard** als **operationeel efficiënt** is: sequentiële scoop-ordening ondersteunt optimale schijf-I/O, terwijl SIMD-uitgelijnde geheugenlayouts (zie Sectie 3.2) hoge-doorvoer, geparallelliseerde scoop-evaluatie mogelijk maken.
 
 ### 3.5 Proof-of-Work-schaling (Xn)
 
@@ -181,15 +181,15 @@ PoCX implementeert schaalbare voorberekening via het concept van schaalniveaus, 
 
 Elk schaalniveau Xn verhoogt de proof-of-work ingebed in elke warp exponentieel ten opzichte van X1: het werk vereist op niveau Xn is 2^(n-1) keer dat van X1. Overgaan van Xn naar Xn+1 is operationeel gelijkwaardig aan het toepassen van een XOR over paren van aangrenzende warps, wat geleidelijk meer proof-of-work inbedt zonder de onderliggende plotgrootte te veranderen.
 
-Bestaande plotbestanden gecreeerd op lagere schaalniveaus kunnen nog steeds worden gebruikt voor mining, maar ze dragen proportioneel minder werk bij aan blokgeneratie, wat hun lagere ingebedde proof-of-work weerspiegelt. Dit mechanisme zorgt ervoor dat PoCX-plots veilig, flexibel en economisch gebalanceerd blijven na verloop van tijd.
+Bestaande plotbestanden gecreëerd op lagere schaalniveaus kunnen nog steeds worden gebruikt voor mining, maar ze dragen proportioneel minder werk bij aan blokgeneratie, wat hun lagere ingebedde proof-of-work weerspiegelt. Dit mechanisme zorgt ervoor dat PoCX-plots veilig, flexibel en economisch gebalanceerd blijven na verloop van tijd.
 
 ### 3.6 Seed-functionaliteit
 
-De seedparameter maakt meerdere niet-overlappende plots per adres mogelijk zonder handmatige coordinatie.
+De seedparameter maakt meerdere niet-overlappende plots per adres mogelijk zonder handmatige coördinatie.
 
 **Probleem (POC2)**: Miners moesten handmatig noncebereiken bijhouden over plotbestanden om overlap te voorkomen. Overlappende nonces verspillen opslag zonder miningkracht te verhogen.
 
-**Oplossing**: Elk `(adres, seed)`-paar definieert een onafhankelijke sleutelruimte. Plots met verschillende seeds overlappen nooit, ongeacht noncebereiken. Miners kunnen vrij plots creeren zonder coordinatie.
+**Oplossing**: Elk `(address, seed)`-paar definieert een onafhankelijke sleutelruimte. Plots met verschillende seeds overlappen nooit, ongeacht noncebereiken. Miners kunnen vrij plots creëren zonder coördinatie.
 
 ---
 
@@ -205,7 +205,7 @@ PoCX behoudt de vertrouwde Bitcoin-stijl blokheader maar introduceert aanvullend
 
 Op hoog niveau bevat een PoCX-blok: de blokhoogte, expliciet geregistreerd om contextuele validatie te vereenvoudigen; de generatiehandtekening, een bron van verse entropie die elk blok verbindt met zijn voorganger; de base target, die netwerkmoeilijkheid vertegenwoordigt in inverse vorm (hogere waarden komen overeen met makkelijker minen); het PoCX-bewijs, dat de plot van de miner identificeert, het compressieniveau gebruikt tijdens plotten, de geselecteerde nonce, en de kwaliteit die eruit is afgeleid; en een ondertekeningssleutel en handtekening, die controle bewijzen over de capaciteit die is gebruikt om het blok te forgen (of van een toegewezen forgingsleutel).
 
-Het bewijs bedt alle consensus-relevante informatie in die validators nodig hebben om de uitdaging te herberekenen, de gekozen scoop te verifieren, en de resulterende kwaliteit te bevestigen. Door uit te breiden in plaats van de blokstructuur te herontwerpen, blijft PoCX conceptueel afgestemd op Bitcoin terwijl een fundamenteel andere bron van miningwerk mogelijk wordt gemaakt.
+Het bewijs bedt alle consensus-relevante informatie in die validators nodig hebben om de uitdaging te herberekenen, de gekozen scoop te verifiëren, en de resulterende kwaliteit te bevestigen. Door uit te breiden in plaats van de blokstructuur te herontwerpen, blijft PoCX conceptueel afgestemd op Bitcoin terwijl een fundamenteel andere bron van miningwerk mogelijk wordt gemaakt.
 
 ### 4.2 Generatiehandtekeningketen
 
@@ -223,35 +223,35 @@ Mining in PoCX bestaat uit het transformeren van opgeslagen gegevens naar een be
 
 **Bewijsevaluatie (Kwaliteitsberekening):** Voor elke nonce in een plot haalt de miner de geselecteerde scoop op en hasht deze samen met de generatiehandtekening om een kwaliteit te verkrijgen - een 64-bit waarde waarvan de grootte de competitiviteit van de miner bepaalt. Lagere kwaliteit komt overeen met een beter bewijs.
 
-**Deadline-formatie (Time Bending):** De ruwe deadline is evenredig aan de kwaliteit en omgekeerd evenredig aan de base target. In legacy PoC-ontwerpen volgden deze deadlines een sterk scheve exponentiele verdeling, wat lange staartvertragingen produceerde die geen aanvullende beveiliging boden. PoCX transformeert de ruwe deadline met Time Bending (Sectie 4.4), waardoor variantie wordt verminderd en voorspelbare blokintervallen worden gegarandeerd. Zodra de gebogen deadline verstrijkt, forgt de miner een blok door het bewijs in te bedden en het te ondertekenen met de effectieve forgingsleutel.
+**Deadline-formatie (Time Bending):** De ruwe deadline is evenredig aan de kwaliteit en omgekeerd evenredig aan de base target. In legacy PoC-ontwerpen volgden deze deadlines een sterk scheve exponentiële verdeling, wat lange staartvertragingen produceerde die geen aanvullende beveiliging boden. PoCX transformeert de ruwe deadline met Time Bending (Sectie 4.4), waardoor variantie wordt verminderd en voorspelbare blokintervallen worden gegarandeerd. Zodra de gebogen deadline verstrijkt, forgt de miner een blok door het bewijs in te bedden en het te ondertekenen met de effectieve forgingsleutel.
 
 ### 4.4 Time Bending
 
-Proof of Capacity produceert exponentieel verdeelde deadlines. Na een korte periode - typisch enkele tientallen seconden - heeft elke miner al hun beste bewijs geidentificeerd, en elke extra wachttijd draagt alleen latentie bij, geen beveiliging.
+Proof of Capacity produceert exponentieel verdeelde deadlines. Na een korte periode - typisch enkele tientallen seconden - heeft elke miner al hun beste bewijs geïdentificeerd, en elke extra wachttijd draagt alleen latentie bij, geen beveiliging.
 
 Time Bending hervormt de verdeling door een kubusworteltransformatie toe te passen:
 
-`deadline_gebogen = schaal x (kwaliteit / base_target)^(1/3)`
+`deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-De schaalfactor behoudt de verwachte bloktijd (120 seconden) terwijl variantie dramatisch wordt verminderd. Korte deadlines worden uitgerekt, wat blokpropagatie en netwerkbeveiliging verbetert. Lange deadlines worden gecomprimeerd, wat voorkomt dat uitschieters de keten vertragen.
+Waarbij `scale = block_time / (block_time^(1/3) × Γ(4/3))` en `Γ(4/3) ≈ 0.893`. De Gamma-normalisatie zorgt ervoor dat de verwachte bloktijd (120 seconden) behouden blijft terwijl variantie dramatisch wordt verminderd. Korte deadlines worden uitgerekt, wat blokpropagatie en netwerkbeveiliging verbetert. Lange deadlines worden gecomprimeerd, wat voorkomt dat uitschieters de keten vertragen.
 
-![Bloktijdverdelingen](blocktime_distributions.svg)
+![Bloktijdverdelingen](../../blocktime_distributions.svg)
 
 Time Bending behoudt de informatieinhoud van het onderliggende bewijs. Het wijzigt competitiviteit tussen miners niet; het herverdeelt alleen wachttijd om soepelere, voorspelbaardere blokintervallen te produceren. De implementatie gebruikt fixed-point rekenkunde (Q42-formaat) en 256-bit integers om deterministische resultaten over alle platforms te garanderen.
 
 ### 4.5 Moeilijkheidsaanpassing
 
-PoCX reguleert blokproductie met de base target, een inverse moeilijkheidsmaat. De verwachte bloktijd is evenredig aan de verhouding `kwaliteit / base_target`, dus het verhogen van de base target versnelt blokcreatie terwijl het verlagen de keten vertraagt.
+PoCX reguleert blokproductie met de base target, een inverse moeilijkheidsmaat. De verwachte bloktijd is evenredig aan de verhouding `quality / base_target`, dus het verhogen van de base target versnelt blokcreatie terwijl het verlagen de keten vertraagt.
 
-Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times.
+De moeilijkheid wordt bij elk blok aangepast met een rollend venster van 24 blokken. De werkelijke tijdsduur wordt berekend als een hybride correctie: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, wat het effect van Time Bending op de waargenomen bloktijden compenseert. Deze frequente aanpassing is noodzakelijk omdat opslagcapaciteit snel kan worden toegevoegd of verwijderd - in tegenstelling tot de hashkracht van Bitcoin, die langzamer verandert.
 
-De aanpassing volgt twee leidende beperkingen: **Geleidelijkheid** - de gemeten tijdsduur wordt beperkt tot tussen de helft en het dubbele van zijn doelwaarde, en per-blokwijzigingen zijn begrensd (maximaal +-20%) om oscillaties of manipulatie te voorkomen; **Verharding** - de base target kan zijn genesiswaarde niet overschrijden, wat voorkomt dat het netwerk ooit moeilijkheid verlaagt onder de oorspronkelijke beveiligingsaannames.
+De aanpassing volgt twee leidende beperkingen: **Geleidelijkheid** - de gemeten tijdsduur wordt beperkt tot tussen de helft en het dubbele van zijn doelwaarde, en per-blokwijzigingen zijn begrensd (maximaal ±20%) om oscillaties of manipulatie te voorkomen; **Verharding** - de base target kan zijn genesiswaarde niet overschrijden, wat voorkomt dat het netwerk ooit moeilijkheid verlaagt onder de oorspronkelijke beveiligingsaannames.
 
 ### 4.6 Blokgeldigheid
 
 Een blok in PoCX is geldig wanneer het een verifieerbaar opslag-afgeleid bewijs presenteert consistent met de consensusstatus. Validators herberekenen onafhankelijk de scoopselectie, leiden de verwachte kwaliteit af uit de ingediende nonce en plotmetadata, passen de Time Bending-transformatie toe, en bevestigen dat de miner in aanmerking kwam om het blok te forgen op de gedeclareerde tijd.
 
-Specifiek vereist een geldig blok: de deadline is verstreken sinds het ouderblok; de ingediende kwaliteit komt overeen met de berekende kwaliteit voor het bewijs; het schaalniveau ligt binnen het geaccepteerde bereik (het netwerkminimum of een niveau daarboven); de generatiehandtekening komt overeen met de verwachte waarde; de base target komt overeen met de verwachte waarde; en de blokhandtekening komt van de effectieve ondertekenaar. De coinbase-bestemming maakt geen deel uit van deze regels: standaard betaalt de forgende node een enkele uitvoer aan de effectieve ondertekenaar, en een pool kan in plaats daarvan een uitbetalingsverdeling opgeven waarvan het restant naar de effectieve ondertekenaar gaat.
+Specifiek vereist een geldig blok: de deadline is verstreken sinds het ouderblok; de ingediende kwaliteit komt overeen met de berekende kwaliteit voor het bewijs; het schaalniveau ligt binnen het geaccepteerde bereik (het netwerkminimum of één niveau daarboven); de generatiehandtekening komt overeen met de verwachte waarde; de base target komt overeen met de verwachte waarde; en de blokhandtekening komt van de effectieve ondertekenaar. De coinbase-bestemming maakt geen deel uit van deze regels: standaard betaalt de forgende node een enkele uitvoer aan de effectieve ondertekenaar, en een pool kan in plaats daarvan een uitbetalingsverdeling opgeven waarvan het restant naar de effectieve ondertekenaar gaat.
 
 ---
 
@@ -263,7 +263,7 @@ Forging-toewijzingen stellen ploteigenaren in staat om blok-forgingautoriteit te
 
 Bij pool-mining kunnen ploteigenaren een pool autoriseren om blokken namens hen te forgen. De pool assembleert blokken en distribueert beloningen, maar krijgt nooit custody over de plots zelf. Delegatie is reversibel zodra de toewijzing actief is, en ploteigenaren blijven vrij om een pool te verlaten of configuraties te wijzigen zonder opnieuw te plotten.
 
-Toewijzingen ondersteunen ook een schone scheiding tussen koude en warme sleutels. De privesleutel die het plot controleert kan offline blijven, terwijl een aparte forgingsleutel - opgeslagen op een online machine - blokken produceert. Een compromittering van de forgingsleutel compromitteert daarom alleen forgingautoriteit, niet eigenaarschap. Het plot blijft veilig en de toewijzing kan worden ingetrokken, wat de autoriteit van de forgingsleutel beeindigt zodra de intrekkingsvertraging is verstreken.
+Toewijzingen ondersteunen ook een schone scheiding tussen koude en warme sleutels. De privésleutel die het plot controleert kan offline blijven, terwijl een aparte forgingsleutel - opgeslagen op een online machine - blokken produceert. Een compromittering van de forgingsleutel compromitteert daarom alleen forgingautoriteit, niet eigenaarschap. Het plot blijft veilig en de toewijzing kan worden ingetrokken, wat de autoriteit van de forgingsleutel beëindigt zodra de intrekkingsvertraging is verstreken.
 
 Forging-toewijzingen bieden dus operationele flexibiliteit terwijl het principe wordt gehandhaafd dat controle over opgeslagen capaciteit nooit moet worden overgedragen aan intermediairs.
 
@@ -273,7 +273,7 @@ Toewijzingen worden gedeclareerd via OP_RETURN-transacties om onnodige groei van
 
 Elke toewijzing doorloopt een reeks goed gedefinieerde statussen (UNASSIGNED, ASSIGNING, ASSIGNED, REVOKING, REVOKED). Nadat een toewijzingstransactie bevestigt, gaat het systeem een korte activeringsfase in. Deze vertraging - 30 blokken, ruwweg een uur - zorgt voor stabiliteit tijdens blokraces en voorkomt vijandige snelle wisseling van forgingidentiteiten. Zodra deze activeringsperiode verstrijkt, wordt de toewijzing actief en blijft zo tot de ploteigenaar een intrekking uitgeeft.
 
-Intrekkingen gaan over naar een langere vertragingsperiode van 720 blokken, ongeveer een dag. Gedurende deze tijd blijft het vorige forgingadres actief. Deze langere vertraging biedt operationele stabiliteit voor pools, voorkomt strategisch "toewijzingshoppen" en geeft infrastructuurproviders voldoende zekerheid om efficient te opereren. Nadat de intrekkingsvertraging verstrijkt, voltooit de intrekking, en de ploteigenaar is vrij om een nieuwe forgingsleutel aan te wijzen.
+Intrekkingen gaan over naar een langere vertragingsperiode van 720 blokken, ongeveer een dag. Gedurende deze tijd blijft het vorige forgingadres actief. Deze langere vertraging biedt operationele stabiliteit voor pools, voorkomt strategisch "toewijzingshoppen" en geeft infrastructuurproviders voldoende zekerheid om efficiënt te opereren. Nadat de intrekkingsvertraging verstrijkt, voltooit de intrekking, en de ploteigenaar is vrij om een nieuwe forgingsleutel aan te wijzen.
 
 De toewijzingsstatus wordt bijgehouden in een consensuslaagstructuur parallel aan de UTXO-set en ondersteunt undo-gegevens voor veilige afhandeling van ketenherschikkingen.
 
@@ -283,7 +283,7 @@ Voor elk blok bepalen validators de effectieve ondertekenaar - het adres dat het
 
 Als geen toewijzing bestaat of de toewijzing zijn activeringsfase nog niet heeft voltooid, blijft de ploteigenaar de effectieve ondertekenaar. Zodra een toewijzing actief wordt, moet het toegewezen forgingadres ondertekenen. Tijdens intrekking blijft het forgingadres ondertekenen tot de intrekkingsvertraging verstrijkt. Pas dan keert autoriteit terug naar de ploteigenaar.
 
-Validators handhaven dat de blokhandtekening wordt geproduceerd door de effectieve ondertekenaar en dat alle overgangen de voorgeschreven activerings- en intrekkingsvertragingen volgen. De coinbase-bestemming wordt niet door consensus afgedwongen: standaard betaalt de forgende node een enkele uitvoer aan de effectieve ondertekenaar, en een optionele uitbetalingsverdeling kan verdere uitvoer opgeven, waarbij een eventueel restant naar de effectieve ondertekenaar gaat. Alleen de ploteigenaar kan toewijzingen creeren of intrekken; forgingsleutels kunnen hun eigen machtigingen niet wijzigen of uitbreiden.
+Validators handhaven dat de blokhandtekening wordt geproduceerd door de effectieve ondertekenaar en dat alle overgangen de voorgeschreven activerings- en intrekkingsvertragingen volgen. De coinbase-bestemming wordt niet door consensus afgedwongen: standaard betaalt de forgende node een enkele uitvoer aan de effectieve ondertekenaar, en een optionele uitbetalingsverdeling kan verdere uitvoer opgeven, waarbij een eventueel restant naar de effectieve ondertekenaar gaat. Alleen de ploteigenaar kan toewijzingen creëren of intrekken; forgingsleutels kunnen hun eigen machtigingen niet wijzigen of uitbreiden.
 
 Forging-toewijzingen introduceren dus flexibele delegatie zonder vertrouwen. Eigenaarschap van de onderliggende capaciteit blijft altijd cryptografisch verankerd aan de ploteigenaar, terwijl forgingautoriteit kan worden gedelegeerd, gerouleerd of ingetrokken naarmate operationele behoeften evolueren.
 
@@ -299,24 +299,24 @@ Het schema is afgestemd op de economische prikkels van het netwerk, met name blo
 
 | Periode | Jaren | Halveringen | Min schaling | Plotwerk (t.o.v. POC2-basislijn) |
 |---------|-------|-------------|--------------|------------------------|
-| Epoch 0 | 0-4 | 0 | X1 | 2x POC2 |
-| Epoch 1 | 4-12 | 1-2 | X2 | 4x POC2 |
-| Epoch 2 | 12-28 | 3-6 | X3 | 8x POC2 |
-| Epoch 3 | 28-60 | 7-14 | X4 | 16x POC2 |
-| Epoch 4 | 60-124 | 15-30 | X5 | 32x POC2 |
-| Epoch 5 | 124+ | 31+ | X6 | 64x POC2 |
+| Epoch 0 | 0-4 | 0 | X1 | 2× POC2 |
+| Epoch 1 | 4-12 | 1-2 | X2 | 4× POC2 |
+| Epoch 2 | 12-28 | 3-6 | X3 | 8× POC2 |
+| Epoch 3 | 28-60 | 7-14 | X4 | 16× POC2 |
+| Epoch 4 | 60-124 | 15-30 | X5 | 32× POC2 |
+| Epoch 5 | 124+ | 31+ | X6 | 64× POC2 |
 
 De multiplicatorkolom wordt uitgedrukt ten opzichte van de niet-verharde **POC2**-basislijn. Aangezien het verharde X1-formaat al 2× het werk van POC2 inbedt, is niveau Xn gelijk aan 2ⁿ × POC2 — equivalent aan 2^(n-1) × X1, overeenkomstig de definitie per niveau in Sectie 3.5.
 
-Miners kunnen optioneel plots voorbereiden die het huidige minimum met een niveau overschrijden, waardoor ze vooruit kunnen plannen en onmiddellijke upgrades kunnen voorkomen wanneer het netwerk overgaat naar de volgende epoch. Deze optionele stap biedt geen aanvullend voordeel in termen van blokwaarschijnlijkheid - het staat alleen een soepelere operationele transitie toe.
+Miners kunnen optioneel plots voorbereiden die het huidige minimum met één niveau overschrijden, waardoor ze vooruit kunnen plannen en onmiddellijke upgrades kunnen voorkomen wanneer het netwerk overgaat naar de volgende epoch. Deze optionele stap biedt geen aanvullend voordeel in termen van blokwaarschijnlijkheid - het staat alleen een soepelere operationele transitie toe.
 
-Blokken die bewijzen bevatten onder het minimum schaalniveau voor hun hoogte, of meer dan een niveau daarboven, worden als ongeldig beschouwd. Validators controleren het gedeclareerde schaalniveau in het bewijs tegen de huidige netwerkvereiste tijdens consensusvalidatie, waardoor alle deelnemende miners aan de evoluerende beveiligingsverwachtingen voldoen.
+Blokken die bewijzen bevatten onder het minimum schaalniveau voor hun hoogte, of meer dan één niveau daarboven, worden als ongeldig beschouwd. Validators controleren het gedeclareerde schaalniveau in het bewijs tegen de huidige netwerkvereiste tijdens consensusvalidatie, waardoor alle deelnemende miners aan de evoluerende beveiligingsverwachtingen voldoen.
 
 ---
 
 ## 7. Miningarchitectuur
 
-PoCX scheidt consensus-kritieke operaties van de resource-intensieve taken van mining, wat zowel beveiliging als efficientie mogelijk maakt. De node onderhoudt de blockchain, valideert blokken, beheert de mempool, en stelt een RPC-interface beschikbaar. Externe miners handelen plotopslag, scoop-lezen, kwaliteitsberekening en deadline-beheer af. Deze scheiding houdt consensuslogica eenvoudig en auditeerbaar terwijl miners kunnen optimaliseren voor schijfdoorvoer.
+PoCX scheidt consensus-kritieke operaties van de resource-intensieve taken van mining, wat zowel beveiliging als efficiëntie mogelijk maakt. De node onderhoudt de blockchain, valideert blokken, beheert de mempool, en stelt een RPC-interface beschikbaar. Externe miners handelen plotopslag, scoop-lezen, kwaliteitsberekening en deadline-beheer af. Deze scheiding houdt consensuslogica eenvoudig en auditeerbaar terwijl miners kunnen optimaliseren voor schijfdoorvoer.
 
 ### 7.1 Mining RPC-interface
 
@@ -344,7 +344,7 @@ De volgende secties onderzoeken elke belangrijke aanvalsklasse in detail en besc
 
 ### 8.2 Capaciteitsaanvallen
 
-Net als PoW kan een aanvaller met meerderheidscapaciteit geschiedenis herschrijven (een 51%-aanval). Dit bereiken vereist het verwerven van een fysieke opslagvoetafdruk groter dan het eerlijke netwerk - een dure en logistiek veeleisende onderneming. Zodra de hardware is verkregen, zijn operationele kosten laag, maar de initiele investering creert een sterke economische prikkel om eerlijk te gedragen: het ondermijnen van de keten zou de waarde van de eigen activabasis van de aanvaller beschadigen.
+Net als PoW kan een aanvaller met meerderheidscapaciteit geschiedenis herschrijven (een 51%-aanval). Dit bereiken vereist het verwerven van een fysieke opslagvoetafdruk groter dan het eerlijke netwerk - een dure en logistiek veeleisende onderneming. Zodra de hardware is verkregen, zijn operationele kosten laag, maar de initiële investering creëert een sterke economische prikkel om eerlijk te gedragen: het ondermijnen van de keten zou de waarde van de eigen activabasis van de aanvaller beschadigen.
 
 PoC vermijdt ook het nothing-at-stake-probleem geassocieerd met PoS. Hoewel miners plots kunnen scannen tegen meerdere concurrerende vorken, verbruikt elke scan echte tijd - typisch in de orde van tientallen seconden per keten. Met een 120-seconden blokinterval beperkt dit inherent multi-fork mining, en proberen veel vorken tegelijk te minen verslechtert prestaties op allemaal. Fork-mining is daarom niet kosteloos; het is fundamenteel beperkt door I/O-doorvoer.
 
@@ -354,17 +354,17 @@ Ten slotte is capaciteit veel moeilijker te huren dan hashkracht. GPU-compute ka
 
 ### 8.3 Timingaanvallen
 
-Timing speelt een kritiekere rol in Proof of Capacity dan in Proof of Work. In PoW beinvloeden tijdstempels voornamelijk moeilijkheidsaanpassing; in PoC bepalen ze of de deadline van een miner is verstreken en dus of een blok in aanmerking komt voor forging. Deadlines worden gemeten ten opzichte van de tijdstempel van het ouderblok, maar de lokale klok van een node wordt gebruikt om te beoordelen of een binnenkomend blok te ver in de toekomst ligt. Om deze reden handhaaft PoCX een strakke tijdstempeltolerantie: blokken mogen niet meer dan 15 seconden afwijken van de lokale klok van de node (vergeleken met Bitcoin's 2-uur venster). Deze limiet werkt in beide richtingen - blokken te ver in de toekomst worden afgewezen, en nodes met trage klokken kunnen ten onrechte geldige binnenkomende blokken afwijzen.
+Timing speelt een kritiekere rol in Proof of Capacity dan in Proof of Work. In PoW beïnvloeden tijdstempels voornamelijk moeilijkheidsaanpassing; in PoC bepalen ze of de deadline van een miner is verstreken en dus of een blok in aanmerking komt voor forging. Deadlines worden gemeten ten opzichte van de tijdstempel van het ouderblok, maar de lokale klok van een node wordt gebruikt om te beoordelen of een binnenkomend blok te ver in de toekomst ligt. Om deze reden handhaaft PoCX een strakke tijdstempeltolerantie: blokken mogen niet meer dan 15 seconden afwijken van de lokale klok van de node (vergeleken met Bitcoin's 2-uur venster). Deze limiet werkt in beide richtingen - blokken te ver in de toekomst worden afgewezen, en nodes met trage klokken kunnen ten onrechte geldige binnenkomende blokken afwijzen.
 
 Nodes moeten daarom hun klokken synchroniseren met NTP of een equivalente tijdbron. PoCX vermijdt opzettelijk vertrouwen op netwerk-interne tijdbronnen om te voorkomen dat aanvallers waargenomen netwerktijd manipuleren. Nodes monitoren hun eigen verschuiving en geven een waarschuwing als de lokale klok meer dan 10 seconden afwijkt van de mediaan van de klokken van hun peers; deze vergelijking is uitsluitend adviserend en past de voor validatie gebruikte tijd nooit aan.
 
 Klokversnelling - een snelle lokale klok draaien om iets eerder te forgen - biedt slechts marginaal voordeel. Binnen de toegestane tolerantie zorgt defensief forgen (Sectie 7.3) ervoor dat een miner met een betere oplossing onmiddellijk zal publiceren bij het zien van een inferieur vroeg blok. Een snelle klok helpt een miner alleen een reeds-winnende oplossing een paar seconden eerder te publiceren; het kan een inferieur bewijs niet omzetten in een winnend bewijs.
 
-Pogingen om moeilijkheid te manipuleren via tijdstempels zijn begrensd door een +-20% per-blokaanpassingslimiet en een 24-blokken rollend venster, wat voorkomt dat miners moeilijkheid zinvol beinvloeden door kortetermijn-timingspellen.
+Pogingen om moeilijkheid te manipuleren via tijdstempels zijn begrensd door een aanpassingslimiet van ±20% per blok en een 24-blokken rollend venster, wat voorkomt dat miners moeilijkheid zinvol beïnvloeden door kortetermijn-timingspellen.
 
 ### 8.4 Tijd-geheugen-afwegingsaanvallen
 
-Tijd-geheugen-afwegingen proberen opslagvereisten te verminderen door delen van het plot op aanvraag te herberekenen. Eerdere Proof of Capacity-systemen waren kwetsbaar voor dergelijke aanvallen, met name de POC1 scoop-onevenwichtigheidsfout en de POC2 XOR-transpose compressie-aanval (Sectie 2.4). Beide maakten misbruik van asymmetrieen in hoe duur het was om bepaalde delen van plotgegevens te regenereren, waardoor tegenstanders opslag konden verminderen terwijl ze slechts een kleine rekenboete betaalden. Ook alternatieve plotformaten voor PoC2 lijden aan vergelijkbare TMTO-zwakheden; een prominent voorbeeld is Chia, waarvan het plotformaat willekeurig kan worden verminderd met een factor groter dan 4.
+Tijd-geheugen-afwegingen proberen opslagvereisten te verminderen door delen van het plot op aanvraag te herberekenen. Eerdere Proof of Capacity-systemen waren kwetsbaar voor dergelijke aanvallen, met name de POC1 scoop-onevenwichtigheidsfout en de POC2 XOR-transpose compressie-aanval (Sectie 2.4). Beide maakten misbruik van asymmetrieën in hoe duur het was om bepaalde delen van plotgegevens te regenereren, waardoor tegenstanders opslag konden verminderen terwijl ze slechts een kleine rekenboete betaalden. Ook alternatieve plotformaten voor PoC2 lijden aan vergelijkbare TMTO-zwakheden; een prominent voorbeeld is Chia, waarvan het plotformaat willekeurig kan worden verminderd met een factor groter dan 4.
 
 PoCX verwijdert deze aanvalsoppervlakken volledig via zijn nonceconstructie en warpformaat. Binnen elke nonce hasht de laatste diffusiestap de volledig berekende buffer en XORt het resultaat over alle bytes, waardoor elk deel van de buffer afhangt van elk ander deel en niet kan worden afgekort. Daarna verwisselt de PoC2-shuffle de onderste en bovenste helften van elke scoop, waardoor de rekenkosten van het herstellen van elke scoop worden gelijkgetrokken.
 
@@ -374,7 +374,7 @@ Als gevolg hiervan is het opslaan van het volledige plot de enige rekenkundig ha
 
 ### 8.5 Toewijzingsaanvallen
 
-PoCX gebruikt een deterministische toestandsmachine om alle plot-naar-forger toewijzingen te beheren. Elke toewijzing doorloopt goed gedefinieerde statussen - UNASSIGNED, ASSIGNING, ASSIGNED, REVOKING, REVOKED - met afgedwongen activerings- en intrekkingsvertragingen. Dit zorgt ervoor dat een miner niet onmiddellijk toewijzingen kan wijzigen om het systeem te bedriegen of snel forgingautoriteit kan wisselen.
+PoCX gebruikt een deterministische toestandsmachine om alle plot-naar-forger toewijzingen te beheren. Elke toewijzing doorloopt goed gedefinieerde statussen - UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED - met afgedwongen activerings- en intrekkingsvertragingen. Dit zorgt ervoor dat een miner niet onmiddellijk toewijzingen kan wijzigen om het systeem te bedriegen of snel forgingautoriteit kan wisselen.
 
 Omdat alle overgangen cryptografische bewijzen vereisen - specifiek handtekeningen door de ploteigenaar die verifieerbaar zijn tegen de invoer-UTXO - kan het netwerk de legitimiteit van elke toewijzing vertrouwen. Pogingen om de toestandsmachine te omzeilen of toewijzingen te vervalsen worden automatisch afgewezen tijdens consensusvalidatie. Replay-aanvallen worden eveneens voorkomen door standaard Bitcoin-stijl transactie-replay-beschermingen, waardoor elke toewijzingsactie uniek is gebonden aan een geldige, onbestede invoer.
 
@@ -392,19 +392,19 @@ Om denial-of-service-vectoren te beperken, zijn handtekening- en publieke sleute
 
 ## 9. Implementatie
 
-PoCX is geimplementeerd als modulaire extensie op Bitcoin Core, met alle relevante code in zijn eigen toegewijde subdirectory en geactiveerd via een functievlag. Dit ontwerp behoudt de integriteit van de originele code, waardoor PoCX schoon kan worden in- of uitgeschakeld, wat testen, auditen en synchroniseren met upstream-wijzigingen vereenvoudigt.
+PoCX is geïmplementeerd als modulaire extensie op Bitcoin Core, met alle relevante code in zijn eigen toegewijde subdirectory en geactiveerd via een functievlag. Dit ontwerp behoudt de integriteit van de originele code, waardoor PoCX schoon kan worden in- of uitgeschakeld, wat testen, auditen en synchroniseren met upstream-wijzigingen vereenvoudigt.
 
-De integratie raakt alleen de essentiele punten die nodig zijn om Proof of Capacity te ondersteunen. De blokheader is uitgebreid om PoCX-specifieke velden op te nemen, en consensusvalidatie is aangepast om opslag-gebaseerde bewijzen te verwerken naast traditionele Bitcoin-controles. Het forgingsysteem, verantwoordelijk voor het beheren van deadlines, scheduling en miner-indieningen, is volledig vervat in de PoCX-modules, terwijl RPC-extensies mining- en toewijzingsfunctionaliteit beschikbaar stellen aan externe clients. Voor gebruikers is de wallet-interface verbeterd om toewijzingen te beheren via OP_RETURN-transacties, wat naadloze interactie met de nieuwe consensusfuncties mogelijk maakt.
+De integratie raakt alleen de essentiële punten die nodig zijn om Proof of Capacity te ondersteunen. De blokheader is uitgebreid om PoCX-specifieke velden op te nemen, en consensusvalidatie is aangepast om opslag-gebaseerde bewijzen te verwerken naast traditionele Bitcoin-controles. Het forgingsysteem, verantwoordelijk voor het beheren van deadlines, scheduling en miner-indieningen, is volledig vervat in de PoCX-modules, terwijl RPC-extensies mining- en toewijzingsfunctionaliteit beschikbaar stellen aan externe clients. Voor gebruikers is de wallet-interface verbeterd om toewijzingen te beheren via OP_RETURN-transacties, wat naadloze interactie met de nieuwe consensusfuncties mogelijk maakt.
 
-Alle consensus-kritieke operaties zijn geimplementeerd in deterministisch C++ zonder externe afhankelijkheden, wat cross-platform consistentie garandeert. Shabal256 wordt gebruikt voor hashing, terwijl Time Bending en kwaliteitsberekening vertrouwen op fixed-point rekenkunde en 256-bit operaties. Cryptografische operaties zoals handtekeningverificatie benutten Bitcoin Core's bestaande secp256k1-bibliotheek.
+Alle consensus-kritieke operaties zijn geïmplementeerd in deterministisch C++ zonder externe afhankelijkheden, wat cross-platform consistentie garandeert. Shabal256 wordt gebruikt voor hashing, terwijl Time Bending en kwaliteitsberekening vertrouwen op fixed-point rekenkunde en 256-bit operaties. Cryptografische operaties zoals handtekeningverificatie benutten Bitcoin Core's bestaande secp256k1-bibliotheek.
 
-Door PoCX-functionaliteit op deze manier te isoleren, blijft de implementatie auditeerbaar, onderhoudbaar en volledig compatibel met doorlopende Bitcoin Core-ontwikkeling, wat demonstreert dat een fundamenteel nieuw opslag-gebonden consensusmechanisme kan coexisteren met een volwassen proof-of-work codebase zonder de integriteit of bruikbaarheid ervan te verstoren.
+Door PoCX-functionaliteit op deze manier te isoleren, blijft de implementatie auditeerbaar, onderhoudbaar en volledig compatibel met doorlopende Bitcoin Core-ontwikkeling, wat demonstreert dat een fundamenteel nieuw opslag-gebonden consensusmechanisme kan co-existeren met een volwassen proof-of-work codebase zonder de integriteit of bruikbaarheid ervan te verstoren.
 
 ---
 
 ## 10. Netwerkparameters
 
-PoCX bouwt voort op Bitcoin's netwerkinfrastructuur en hergebruikt het ketenparameterframework. Om capaciteitsgebaseerde mining, blokintervallen, toewijzingsafhandeling en plotschaling te ondersteunen, zijn verschillende parameters uitgebreid of overschreven. Dit omvat het bloktijddoel, initiele subsidie, halveringsschema, activerings- en intrekkingsvertragingen voor toewijzingen, evenals netwerkidentificatoren zoals magic bytes, poorten en Bech32-voorvoegsels. Testnet- en regtest-omgevingen passen deze parameters verder aan om snelle iteratie en lage-capaciteitstesten mogelijk te maken.
+PoCX bouwt voort op Bitcoin's netwerkinfrastructuur en hergebruikt het ketenparameterframework. Om capaciteitsgebaseerde mining, blokintervallen, toewijzingsafhandeling en plotschaling te ondersteunen, zijn verschillende parameters uitgebreid of overschreven. Dit omvat het bloktijddoel, initiële subsidie, halveringsschema, activerings- en intrekkingsvertragingen voor toewijzingen, evenals netwerkidentificatoren zoals magic bytes, poorten en Bech32-voorvoegsels. Testnet- en regtest-omgevingen passen deze parameters verder aan om snelle iteratie en lage-capaciteitstesten mogelijk te maken.
 
 De tabellen hieronder vatten de resulterende mainnet-, testnet- en regtest-instellingen samen, en benadrukken hoe PoCX Bitcoin's kernparameters aanpast aan een opslag-gebonden consensusmodel.
 
@@ -416,7 +416,7 @@ De tabellen hieronder vatten de resulterende mainnet-, testnet- en regtest-inste
 | Standaardpoort | 8338 |
 | Bech32 HRP | `pocx` |
 | Bloktijddoel | 120 seconden |
-| Initiele subsidie | 10 BTCX |
+| Initiële subsidie | 10 BTCX |
 | Halveringsinterval | 1050000 blokken (~4 jaar) |
 | Totale voorraad | ~21 miljoen BTCX |
 | Toewijzingsactivering | 30 blokken |
@@ -450,19 +450,19 @@ De tabellen hieronder vatten de resulterende mainnet-, testnet- en regtest-inste
 
 ## 11. Gerelateerd werk
 
-Door de jaren heen hebben verschillende blockchain- en consensusprojecten opslag-gebaseerde of hybride miningmodellen verkend. PoCX bouwt voort op deze lijn terwijl verbeteringen worden geintroduceerd in beveiliging, efficientie en compatibiliteit.
+Door de jaren heen hebben verschillende blockchain- en consensusprojecten opslag-gebaseerde of hybride miningmodellen verkend. PoCX bouwt voort op deze lijn terwijl verbeteringen worden geïntroduceerd in beveiliging, efficiëntie en compatibiliteit.
 
-**Burstcoin / Signum.** Burstcoin introduceerde het eerste praktische Proof-of-Capacity (PoC) systeem in 2014, en definieerde kernconcepten zoals plots, nonces, scoops en deadline-gebaseerde mining. Zijn opvolgers, met name Signum (voorheen Burstcoin), breidden het ecosysteem uit en evolueerden uiteindelijk naar wat bekend staat als Proof-of-Commitment (PoC+), dat opslagtoewijding combineert met optioneel staken om effectieve capaciteit te beinvloeden. PoCX erft de opslag-gebaseerde miningbasis van deze projecten, maar wijkt significant af via een verhard plotformaat (XOR-transpose-codering), dynamische plotwerk-schaling, deadline-afvlakking ("Time Bending"), en een flexibel toewijzingssysteem - dit alles terwijl het verankerd is in de Bitcoin Core-codebase in plaats van een zelfstandige netwerkfork te onderhouden.
+**Burstcoin / Signum.** Burstcoin introduceerde het eerste praktische Proof-of-Capacity (PoC) systeem in 2014, en definieerde kernconcepten zoals plots, nonces, scoops en deadline-gebaseerde mining. Zijn opvolgers, met name Signum (voorheen Burstcoin), breidden het ecosysteem uit en evolueerden uiteindelijk naar wat bekend staat als Proof-of-Commitment (PoC+), dat opslagtoewijding combineert met optioneel staken om effectieve capaciteit te beïnvloeden. PoCX erft de opslag-gebaseerde miningbasis van deze projecten, maar wijkt significant af via een verhard plotformaat (XOR-transpose-codering), dynamische plotwerk-schaling, deadline-afvlakking ("Time Bending"), en een flexibel toewijzingssysteem - dit alles terwijl het verankerd is in de Bitcoin Core-codebase in plaats van een zelfstandige netwerkfork te onderhouden.
 
 **Chia.** Chia implementeert Proof of Space and Time, dat schijf-gebaseerde opslagbewijzen combineert met een tijdcomponent afgedwongen via Verifiable Delay Functions (VDF's). Het ontwerp adresseert bepaalde zorgen over bewijshergebruik en verse uitdaginggeneratie, onderscheiden van klassieke PoC. PoCX adopteert dat tijd-verankerde bewijsmodel niet; in plaats daarvan handhaaft het een opslag-gebonden consensus met voorspelbare intervallen, geoptimaliseerd voor langetermijncompatibiliteit met UTXO-economie en Bitcoin-afgeleide tooling.
 
-**Spacemesh.** Spacemesh stelt een Proof-of-Space-Time (PoST) schema voor met een DAG-gebaseerde (mesh) netwerktopologie. In dit model moeten deelnemers periodiek bewijzen dat toegewezen opslag intact blijft na verloop van tijd, in plaats van te vertrouwen op een enkele vooraf berekende dataset. PoCX daarentegen verifieert alleen opslagtoewijding op bloktijd - met verharde plotformaten en rigoureuze bewijsvalidatie - wat de overhead van continue opslagbewijzen vermijdt terwijl efficientie en decentralisatie behouden blijven.
+**Spacemesh.** Spacemesh stelt een Proof-of-Space-Time (PoST) schema voor met een DAG-gebaseerde (mesh) netwerktopologie. In dit model moeten deelnemers periodiek bewijzen dat toegewezen opslag intact blijft na verloop van tijd, in plaats van te vertrouwen op een enkele vooraf berekende dataset. PoCX daarentegen verifieert alleen opslagtoewijding op bloktijd - met verharde plotformaten en rigoureuze bewijsvalidatie - wat de overhead van continue opslagbewijzen vermijdt terwijl efficiëntie en decentralisatie behouden blijven.
 
 ---
 
 ## 12. Conclusie
 
-Bitcoin-PoCX demonstreert dat energie-efficiente consensus kan worden geintegreerd in Bitcoin Core terwijl beveiligingseigenschappen en economisch model behouden blijven. Belangrijke bijdragen omvatten de XOR-transpose-codering (dwingt aanvallers 4096 nonces te berekenen per opzoekactie, wat de compressie-aanval elimineert), het Time Bending-algoritme (distributietransformatie vermindert bloktijdvariantie), het forging-toewijzingssysteem (OP_RETURN-gebaseerde delegatie maakt niet-custodiale pool-mining mogelijk), dynamische schaling (afgestemd op halveringen om veiligheidsmarges te behouden), en minimale integratie (functievlag-gebaseerde code geisoleerd in een toegewijde directory).
+Bitcoin-PoCX demonstreert dat energie-efficiënte consensus kan worden geïntegreerd in Bitcoin Core terwijl beveiligingseigenschappen en economisch model behouden blijven. Belangrijke bijdragen omvatten de XOR-transpose-codering (dwingt aanvallers 4096 nonces te berekenen per opzoekactie, wat de compressie-aanval elimineert), het Time Bending-algoritme (distributietransformatie vermindert bloktijdvariantie), het forging-toewijzingssysteem (OP_RETURN-gebaseerde delegatie maakt niet-custodiale pool-mining mogelijk), dynamische schaling (afgestemd op halveringen om veiligheidsmarges te behouden), en minimale integratie (functievlag-gebaseerde code geïsoleerd in een toegewijde directory).
 
 Het systeem is live op mainnet sinds 3 mei 2026. Miningkracht is afgeleid van opslagcapaciteit in plaats van hashrate, wat energieverbruik met ordes van grootte vermindert terwijl Bitcoin's bewezen economische model behouden blijft.
 
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Wijzigingsgeschiedenis
+
+### Versie 2.1 (december 2026)
+
+**Versoepelde beperking: coinbase-bestemming.** Versie 2.0 stelde dat een geldig blok zijn coinbase moet uitbetalen aan het adres van de effectieve ondertekenaar. Deze beperking is versoepeld en is niet langer een consensusregel. De effectieve ondertekenaar moet het blok nog steeds ondertekenen, maar mag bepalen waar de beloning naartoe gaat: standaard betaalt de forgende node een enkele uitvoer aan de effectieve ondertekenaar, en een pool kan een uitbetalingsverdeling opgeven waarvan het restant naar de effectieve ondertekenaar gaat. Hierdoor kan een pool zijn deelnemers rechtstreeks in de coinbase uitbetalen. Secties 4.6 en 5.3 zijn dienovereenkomstig gewijzigd.
+
+**Correcties.** De volgende uitspraken zijn nauwkeuriger geformuleerd om overeen te komen met de implementatie; het protocol zelf is ongewijzigd:
+
+- Secties 4.2 en 4.3: de generatiehandtekening wordt afgeleid van de generatiehandtekening en het plotaccount van het vorige blok, onafhankelijk van een eventuele forging-toewijzing.
+- Sectie 4.5: de gemeten tijdsduur die voor de moeilijkheidsaanpassing wordt gebruikt, wordt beperkt tot tussen de helft en het dubbele van zijn doelwaarde.
+- Secties 4.6 en 6: het geaccepteerde schaalniveau is het netwerkminimum of één niveau daarboven.
+- Sectie 5.1: een intrekking beëindigt de autoriteit van de forgingsleutel zodra de intrekkingsvertraging is verstreken, niet onmiddellijk; een toewijzing kan worden ingetrokken zodra zij actief is.
+- Sectie 7.1: `get_mining_info` meldt de doelkwaliteit en de hash van de huidige ketentip; `submit_nonce` retourneert de berekende kwaliteit en de time-bended deadline.
+- Sectie 7.2: de scheduler behoudt de beste oplossing voor de huidige ketentip.
+- Sectie 8.3: de klokwaarschuwing vergelijkt de lokale klok met de mediaan van de klokken van de peers en is uitsluitend adviserend.
+
+### Versie 2.0 (december 2025)
+
+Eerste publicatie, als concept. De mainnet-status is toegevoegd na de lancering op 3 mei 2026.
 
 ---
 

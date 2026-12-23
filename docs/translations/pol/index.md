@@ -3,7 +3,7 @@
 **Wersja**: 1.0
 **Baza Bitcoin Core**: v31.3
 **Status**: Mainnet uruchomiony (od 3 maja 2026)
-**Ostatnia aktualizacja**: 25.12.2025
+**Ostatnia aktualizacja**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@ Przewodnik użytkownika portfela Bitcoin-PoCX Qt: dialog przydziału kucia, hist
 → Przeczytaj wszystkie rozdziały po kolei
 → Korzystaj z odniesień do plików implementacji umieszczonych w całej dokumentacji
 → Zbadaj strukturę katalogu `src/pocx/`
-→ Buduj wydania przy użyciu [GUIX](../bitcoin/contrib/guix/README.md)
+→ Buduj wydania przy użyciu [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -118,7 +118,7 @@ Przewodnik użytkownika portfela Bitcoin-PoCX Qt: dialog przydziału kucia, hist
 git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
 cd bitcoin-pocx/bitcoin
 
-# Configure
+# Konfiguracja
 cmake -B build
 
 # Kompilacja
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Kompilacje wydaniowe
 
-Dla reprodukowalnych plików binarnych wydania użyj systemu kompilacji GUIX: Zobacz [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+Dla reprodukowalnych plików binarnych wydania użyj systemu kompilacji GUIX: Zobacz [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -168,9 +168,9 @@ Dla reprodukowalnych plików binarnych wydania użyj systemu kompilacji GUIX: Zo
 
 ## Status projektu
 
-**Funkcje ukończone**: Wszystkie reguły konsensusu, wydobycie, przydziały i funkcje portfela zaimplementowane.
+**✅ Funkcje ukończone**: Wszystkie reguły konsensusu, wydobycie, przydziały i funkcje portfela zaimplementowane.
 
-**Dokumentacja ukończona**: Wszystkie 8 rozdziałów ukończonych i zweryfikowanych względem bazy kodu.
+**✅ Dokumentacja ukończona**: Wszystkie 8 rozdziałów ukończonych i zweryfikowanych względem bazy kodu.
 
 **🚀 Mainnet uruchomiony**: Mainnet działa od 3 maja 2026.
 

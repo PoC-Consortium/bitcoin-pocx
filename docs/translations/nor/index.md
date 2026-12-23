@@ -3,7 +3,7 @@
 **Versjon**: 1.0
 **Bitcoin Core-grunnlag**: v31.3
 **Status**: Mainnet live (siden 3. mai 2026)
-**Sist oppdatert**: 2025-12-25
+**Sist oppdatert**: 2026-06-08
 
 ---
 
@@ -93,7 +93,7 @@ Brukerveiledning for Bitcoin-PoCX Qt-lommeboken: forging assignment-dialog, tran
 → Les alle kapitler i rekkefølge
 → Kryssreferér implementasjonsfiler som er notert gjennom hele dokumentasjonen
 → Undersøk `src/pocx/`-mappestrukturen
-→ Bygg utgivelser med [GUIX](../bitcoin/contrib/guix/README.md)
+→ Bygg utgivelser med [GUIX](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -138,7 +138,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Utgivelsesbygg
 
-For reproduserbare utgivelsesbinærfiler, bruk GUIX-byggesystemet: Se [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+For reproduserbare utgivelsesbinærfiler, bruk GUIX-byggesystemet: Se [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
 
 ---
 
@@ -168,9 +168,9 @@ For reproduserbare utgivelsesbinærfiler, bruk GUIX-byggesystemet: Se [bitcoin/c
 
 ## Prosjektstatus
 
-**Fullstendig funksjonalitet**: Alle konsensusregler, mining, tildelinger og lommebokfunksjoner er implementert.
+**✅ Fullstendig funksjonalitet**: Alle konsensusregler, mining, tildelinger og lommebokfunksjoner er implementert.
 
-**Dokumentasjon fullført**: Alle 8 kapitler er fullstendige og verifisert mot kodebasen.
+**✅ Dokumentasjon fullført**: Alle 8 kapitler er fullstendige og verifisert mot kodebasen.
 
 **🚀 Mainnet live**: Mainnet har vært live siden 3. mai 2026.
 

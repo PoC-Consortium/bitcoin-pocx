@@ -8,7 +8,7 @@
 
 Tài liệu này mô tả hệ thống ủy quyền forging PoCX **đã triển khai** sử dụng kiến trúc chỉ OP_RETURN. Hệ thống cho phép chủ sở hữu plot ủy quyền quyền forging cho các địa chỉ riêng biệt thông qua các giao dịch on-chain, với an toàn reorg đầy đủ và các hoạt động cơ sở dữ liệu nguyên tử.
 
-**Trạng thái:** Đã Triển khai và Hoạt động Đầy đủ
+**Trạng thái:** ✅ Đã Triển khai và Hoạt động Đầy đủ
 
 ## Triết lý Thiết kế Cốt lõi
 
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Kiểm tra witness program P2WPKH có khớp địa chỉ plot không
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -313,7 +313,7 @@ Thực hiện trong `src/validation.cpp` với truy cập đầy đủ trạng t
 #### Xác thực Thu hồi
 
 1. **Quyền sở hữu Plot:** Giao dịch phải được ký bởi chủ sở hữu plot (SIGHASH_ALL thuần)
-2. **Ủy quyền Hoạt động:** Plot phải ở trạng thái ASSIGNED (2) chỉ
+2. **Ủy quyền Hoạt động:** Plot chỉ được ở trạng thái ASSIGNED (2)
 3. **Xung đột Mempool:** Không có thu hồi khác cho plot này trong mempool (`revocation-conflict`), trừ khi giao dịch này thay thế nó qua RBF
 
 Các giao dịch ủy quyền và thu hồi do ví tạo đều báo hiệu RBF, nên một giao dịch bị kẹt có thể được tăng phí. Các package được kiểm tra theo cùng cách: hai giao dịch trong một package không được nhắm đến cùng một plot (`package-assignment-conflict`).
@@ -702,7 +702,7 @@ src/
     │
     ├── rpc/
     │   ├── assignments.h          # Lệnh RPC node (không cần ví)
-    │   ├── assignments.cpp        # RPC get_assignment, list_assignments
+    │   ├── assignments.cpp        # RPC get_assignment
     │   ├── assignments_wallet.h   # Lệnh RPC ví
     │   └── assignments_wallet.cpp # RPC create_assignment, revoke_assignment
     │
@@ -752,15 +752,15 @@ Trong đó n = số ủy quyền cho một plot (thường nhỏ, < 10)
 
 ### Các Test Đã Triển khai
 
-- Phân tích và xác thực OP_RETURN
-- Xác minh quyền sở hữu
-- Tạo ủy quyền ConnectBlock
-- Thu hồi ConnectBlock
-- Xử lý reorg DisconnectBlock
-- Hoạt động đọc/ghi cơ sở dữ liệu
-- Chuyển đổi trạng thái (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-- Lệnh RPC (get_assignment, create_assignment, revoke_assignment)
-- Tạo giao dịch ví
+- ✅ Phân tích và xác thực OP_RETURN
+- ✅ Xác minh quyền sở hữu
+- ✅ Tạo ủy quyền ConnectBlock
+- ✅ Thu hồi ConnectBlock
+- ✅ Xử lý reorg DisconnectBlock
+- ✅ Hoạt động đọc/ghi cơ sở dữ liệu
+- ✅ Chuyển đổi trạng thái (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Lệnh RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Tạo giao dịch ví
 
 ### Các Vùng Coverage Test
 
@@ -799,13 +799,13 @@ Trong đó n = số ủy quyền cho một plot (thường nhỏ, < 10)
 
 Hệ thống ủy quyền forging PoCX như đã triển khai cung cấp:
 
-- **Đơn giản:** Giao dịch Bitcoin tiêu chuẩn, không có UTXO đặc biệt
-- **Hiệu quả Chi phí:** Không yêu cầu dust, chỉ phí giao dịch
-- **An toàn Reorg:** Dữ liệu undo toàn diện khôi phục trạng thái đúng
-- **Cập nhật Nguyên tử:** Nhất quán cơ sở dữ liệu thông qua batch LevelDB
-- **Lịch sử Đầy đủ:** Dấu vết kiểm toán hoàn chỉnh của tất cả ủy quyền theo thời gian
-- **Kiến trúc Sạch:** Sửa đổi Bitcoin Core tối thiểu, mã PoCX cô lập
-- **Sẵn sàng Production:** Đã triển khai đầy đủ, tested và hoạt động
+- ✅ **Đơn giản:** Giao dịch Bitcoin tiêu chuẩn, không có UTXO đặc biệt
+- ✅ **Hiệu quả Chi phí:** Không yêu cầu dust, chỉ phí giao dịch
+- ✅ **An toàn Reorg:** Dữ liệu undo toàn diện khôi phục trạng thái đúng
+- ✅ **Cập nhật Nguyên tử:** Nhất quán cơ sở dữ liệu thông qua batch LevelDB
+- ✅ **Lịch sử Đầy đủ:** Dấu vết kiểm toán hoàn chỉnh của tất cả ủy quyền theo thời gian
+- ✅ **Kiến trúc Sạch:** Sửa đổi Bitcoin Core tối thiểu, mã PoCX cô lập
+- ✅ **Sẵn sàng Production:** Đã triển khai đầy đủ, tested và hoạt động
 
 ### Chất lượng Triển khai
 
@@ -816,11 +816,11 @@ Hệ thống ủy quyền forging PoCX như đã triển khai cung cấp:
 
 ### Quyết định Thiết kế Chính Đã Xác nhận
 
-1. Cách tiếp cận chỉ OP_RETURN (so với dựa trên UTXO)
-2. Lưu trữ cơ sở dữ liệu riêng (so với Coin extraData)
-3. Theo dõi lịch sử đầy đủ (so với chỉ hiện tại)
-4. Quyền sở hữu bằng chữ ký (so với chi tiêu UTXO)
-5. Độ trễ kích hoạt (ngăn tấn công reorg)
+1. ✅ Cách tiếp cận chỉ OP_RETURN (so với dựa trên UTXO)
+2. ✅ Lưu trữ cơ sở dữ liệu riêng (so với Coin extraData)
+3. ✅ Theo dõi lịch sử đầy đủ (so với chỉ hiện tại)
+4. ✅ Quyền sở hữu bằng chữ ký (so với chi tiêu UTXO)
+5. ✅ Độ trễ kích hoạt (ngăn tấn công reorg)
 
 Hệ thống thành công đạt được tất cả mục tiêu kiến trúc với triển khai sạch, dễ bảo trì.
 

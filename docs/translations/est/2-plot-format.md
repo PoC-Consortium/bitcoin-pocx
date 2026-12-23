@@ -1,4 +1,4 @@
-[<- Eelmine: Sissejuhatus](1-introduction.md) | [Sisukord](index.md) | [Järgmine: Konsensus ja kaevandamine ->](3-consensus-and-mining.md)
+[← Eelmine: Sissejuhatus](1-introduction.md) | [📘 Sisukord](index.md) | [Järgmine: Konsensus ja kaevandamine →](3-consensus-and-mining.md)
 
 ---
 
@@ -31,15 +31,15 @@ PoCX graafikufailid sisaldavad eelarvutatud Shabal256 räsiväärtusi, mis on ko
 **Paigutuse optimeerimine**: Põhiline järjestikune scoop paigutus HDD tõhususeks
 
 ### POC2 vorming (Burstcoin)
-- PoW jaotuse viga parandatud
-- XOR-transponeeri haavatavus jäi lappimata
+- ✅ **PoW jaotuse viga parandatud**
+- ❌ **XOR-transponeeri haavatavus jäi lappimata**
 - **Paigutus**: Säilitas järjestikuse scoop optimeerimise
 
 ### PoCX vorming (praegune)
-- **PoW jaotus parandatud** (päritud POC2-lt)
-- **XOR-transponeeri haavatavus parandatud** (PoCX-i ainuomane)
-- **Täiustatud SIMD/GPU paigutus** optimeeritud paralleeltöötluseks ja mälu koondamiseks
-- **Skaleeritav tööst tuletatud tõestus** takistab aja-mälu kompromisse arvutusvõimsuse kasvades (PoW tehakse ainult graafikufailide loomisel või uuendamisel)
+- ✅ **PoW jaotus parandatud** (päritud POC2-lt)
+- ✅ **XOR-transponeeri haavatavus parandatud** (PoCX-i ainuomane)
+- ✅ **Täiustatud SIMD/GPU paigutus** optimeeritud paralleeltöötluseks ja mälu koondamiseks
+- ✅ **Skaleeritav tööst tuletatud tõestus** takistab aja-mälu kompromisse arvutusvõimsuse kasvades (PoW tehakse ainult graafikufailide loomisel või uuendamisel)
 
 ## XOR-transponeeri kodeering
 
@@ -69,35 +69,35 @@ Selle tulemusena muutub täieliku X1 warp'i hoiustamine ainsaks arvutuslikult el
 Kõik graafikumetaandmed on kodeeritud failinimes täpselt selles vormingus:
 
 ```
-{KONTO_KOOREM}_{SEEME}_{WARP_ID}_{SKALEERIMINE}.pocx
+{ACCOUNT_PAYLOAD}_{SEED}_{WARPS}_{SCALING}.pocx
 ```
 
 ### Failinime komponendid
 
-1. **KONTO_KOOREM** (40 hex tähemärki)
+1. **ACCOUNT_PAYLOAD** (40 hex tähemärki)
    - Töötlemata 20-baidine konto koorem suurtähtedes hex-na
    - Võrgust sõltumatu (pole võrgu ID-d ega kontrollsummat)
    - Näide: `DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0`
 
-2. **SEEME** (64 hex tähemärki)
-   - 32-baidine seemeväärtus väiketähtedes hex-na
+2. **SEED** (64 hex tähemärki)
+   - 32-baidine seemeväärtus suurtähtedes hex-na
    - **PoCX-is uus**: Juhuslik 32-baidine seeme failinimes asendab järjestikuse nonce nummerdamise - takistab graafikute kattumist
    - Näide: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
-3. **WARP_ID** (kümnendnumber)
+3. **WARPS** (kümnendnumber)
    - **PoCX-is uus suurusühik**: Asendab nonce-põhist suurust POC1/POC2-st
    - **XOR-transponeeri vastupidav disain**: Iga warp = täpselt 4096 nonce (XOR-transponeeri vastupidava teisenduse jaoks nõutav partitsiooni suurus)
    - **Suurus**: 1 warp = 1073741824 baiti = 1 GiB (mugav ühik)
    - Näide: `1024` (1 TiB graafik = 1024 warp'i)
 
-4. **SKALEERIMINE** (X-prefiksiga kümnendnumber)
+4. **SCALING** (X-prefiksiga kümnendnumber)
    - Skaleerimistase kui `X{tase}`
    - Kõrgemad väärtused = rohkem tööst tuletatud tõestust nõutud
    - Näide: `X4` (2^4 = 16× POC2 raskus)
 
 ### Näidisfailinimed
 ```
-DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
+DEADBEEFCAFEBABE1337C0DEBADC0FFEE15DEAD0_C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D_1024_X4.pocx
 FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE1337C0FFEEBABEFACE5BAD1DEA50_2048_X1.pocx
 ```
 
@@ -126,7 +126,7 @@ Graafikufail (PÄIST POLE)
 | --------------- | ----------------------- | ----------------------------------------------- |
 | **HASH\_SIZE**  | 32 B                   | Ühe Shabal256 räsi väljund                      |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Räsipaar, mida loetakse kaevandamisringis       |
-| **NUM\_SCOOPS** | 4096 (2^12)            | Scoop'e nonce'i kohta; üks valitakse ringi kohta |
+| **NUM\_SCOOPS** | 4096 (2¹²)             | Scoop'e nonce'i kohta; üks valitakse ringi kohta |
 | **NONCE\_SIZE** | 262144 B (256 KiB)     | Kõik nonce'i scoop'id (PoC1/PoC2 väikseim ühik) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Väikseim ühik PoCX-is                           |
 
@@ -218,7 +218,7 @@ Sõna2: [N0][N1][N2][N3]...[N15]
 - **X1**: XOR-transponeeri baastase - esimene karastatud vorming (1× töö)
 - **X2**: 2× X1 töö (XOR 2 warp'i vahel)
 - **X3**: 4× X1 töö (XOR 4 warp'i vahel)
-- **...**
+- **…**
 - **Xn**: 2^(n-1) × X1 töö manustatud
 
 ### Eelised
@@ -237,12 +237,12 @@ Alternatiivselt võite jätkata oma praeguste graafikute kasutamist ilma uuendam
 
 | Omadus | POC1 | POC2 | PoCX |
 |--------|------|------|------|
-| PoW jaotus | Vigane | Parandatud | Parandatud |
-| XOR-transponeeri vastupanu | Haavatav | Haavatav | Parandatud |
-| SIMD optimeerimine | Puudub | Puudub | Täiustatud |
-| GPU optimeerimine | Puudub | Puudub | Optimeeritud |
-| Skaleeritav tööst tuletatud tõestus | Puudub | Puudub | Jah |
-| Seemne tugi | Puudub | Puudub | Jah |
+| PoW jaotus | ❌ Vigane | ✅ Parandatud | ✅ Parandatud |
+| XOR-transponeeri vastupanu | ❌ Haavatav | ❌ Haavatav | ✅ Parandatud |
+| SIMD optimeerimine | ❌ Puudub | ❌ Puudub | ✅ Täiustatud |
+| GPU optimeerimine | ❌ Puudub | ❌ Puudub | ✅ Optimeeritud |
+| Skaleeritav tööst tuletatud tõestus | ❌ Puudub | ❌ Puudub | ✅ Jah |
+| Seemne tugi | ❌ Puudub | ❌ Puudub | ✅ Jah |
 
 PoCX vorming esindab mahtutõestuse graafikuvormingute tipptaset, käsitledes kõiki teadaolevaid haavatavusi, pakkudes samal ajal olulisi jõudluse parandusi kaasaegsele riistvarale.
 
@@ -254,4 +254,4 @@ PoCX vorming esindab mahtutõestuse graafikuvormingute tipptaset, käsitledes k�
 
 ---
 
-[<- Eelmine: Sissejuhatus](1-introduction.md) | [Sisukord](index.md) | [Järgmine: Konsensus ja kaevandamine ->](3-consensus-and-mining.md)
+[← Eelmine: Sissejuhatus](1-introduction.md) | [📘 Sisukord](index.md) | [Järgmine: Konsensus ja kaevandamine →](3-consensus-and-mining.md)

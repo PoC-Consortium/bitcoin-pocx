@@ -14,7 +14,7 @@
 
 **Pagrindinis principas:** Priskyrimai yra leidimai, ne turtas
 
-- Jokių specialių UTXO sekamai ar išleisti
+- Jokių specialių UTXO, kuriuos reikėtų sekti ar išleisti
 - Priskyrimo būsena saugoma atskirai nuo UTXO rinkinio
 - Nuosavybė įrodoma transakcijos parašu, ne UTXO išleidimu
 - Pilnas istorijos sekimas išsamiam audito pėdsakui
@@ -32,7 +32,7 @@
 
 Išvestys:
   [0]: OP_RETURN (POCX žymeklis + grafiko adresas + kalimo adresas)
-       Formatas: OP_RETURN <0x2c> "POCX" <grafiko_adr_20> <kalimo_adr_20>
+       Formatas: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Dydis: 46 baitai iš viso (1 baitas OP_RETURN + 1 baitas ilgis + 44 baitai duomenų)
        Reikšmė: 0 BTC (neišleidžiamas, nepridedamas į UTXO rinkinį)
 
@@ -51,7 +51,7 @@ Išvestys:
 
 Išvestys:
   [0]: OP_RETURN (XCOP žymeklis + grafiko adresas)
-       Formatas: OP_RETURN <0x18> "XCOP" <grafiko_adr_20>
+       Formatas: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Dydis: 26 baitai iš viso (1 baitas OP_RETURN + 1 baitas ilgis + 24 baitai duomenų)
        Reikšmė: 0 BTC (neišleidžiamas, nepridedamas į UTXO rinkinį)
 
@@ -87,7 +87,7 @@ chainstate/ LevelDB:
 │  └─ 'C' prefiksas: COutPoint → Coin
 │
 └─ Priskyrimo būsena (PoCX papildymai)
-   └─ 'A' prefiksas: (grafiko_adresas, priskyrimo_aukštis, priskyrimo_txid) → ForgingAssignment
+   └─ 'A' prefiksas: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
        └─ Pilna istorija: visi priskyrimai kiekvienam grafikui per laiką
 ```
 
@@ -138,7 +138,7 @@ enum class ForgingState : uint8_t {
 
 ```cpp
 // Istorijos raktas: saugo pilną priskyrimo įrašą
-// Rakto formatas: (prefiksas, grafiko_adresas, priskyrimo_aukštis, priskyrimo_txid)
+// Rakto formatas: (prefix, plotAddress, assignment_height, assignment_txid)
 struct AssignmentHistoryKey {
     uint8_t prefix;                       // DB_ASSIGNMENT_HISTORY = 'A'
     std::array<uint8_t, 20> plotAddress;  // Grafiko adresas (20 baitų)
@@ -248,7 +248,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Patikrinti, ar P2WPKH liudytojo programa atitinka grafiko adresą
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -256,7 +256,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            // P2WPKH liudytojas yra <parašas> <pubkey>; paskutinis parašo
+            // P2WPKH liudytojas yra <signature> <pubkey>; paskutinis parašo
             // baitas yra maišos tipas. Patį parašą tikrina scenarijaus validacija.
             const auto& stack = input.scriptWitness.stack;
             if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
@@ -365,7 +365,7 @@ Bloko validacija lieka autoritetinga konsensusui.
 
 ```
 ┌─────────────────────────────────────────┐
-│   CCoinsViewCache (Atminties podėlis)   │  ← Priskyrimo pakeitimai sekomi atmintyje
+│   CCoinsViewCache (Atminties podėlis)   │  ← Priskyrimo pakeitimai sekami atmintyje
 │   - Coins: cacheCoins                   │
 │   - Assignments: pendingAssignments     │
 │   - Nešvarumų sekimas: dirtyPlots       │
@@ -679,11 +679,11 @@ Piniginės transakcijos kūrimo procesas:
 
 ```
 src/
-├── coins.h                        # ForgingAssignment struktūra, CCoinsViewCache metodai [710 eilučių]
-├── coins.cpp                      # Podėlio valdymas, paketiniai įrašai [603 eilutės]
+├── coins.h                        # ForgingAssignment struktūra, CCoinsViewCache metodai
+├── coins.cpp                      # Podėlio valdymas, paketiniai įrašai
 │
-├── txdb.h                         # CCoinsViewDB priskyrimo metodai [90 eilučių]
-├── txdb.cpp                       # Duomenų bazės skaitymas/rašymas [349 eilutės]
+├── txdb.h                         # CCoinsViewDB priskyrimo metodai
+├── txdb.cpp                       # Duomenų bazės skaitymas/rašymas
 │
 ├── undo.h                         # ForgingUndo struktūra reorganizacijoms
 │
@@ -692,7 +692,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN formatas, analizė, verifikacija
-    │   ├── opcodes.cpp            # [259 eilutės] Žymeklių apibrėžimai, OP_RETURN ops, nuosavybės tikrinimas
+    │   ├── opcodes.cpp            # Žymeklių apibrėžimai, OP_RETURN ops, nuosavybės tikrinimas
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState pagalbininkai
     │   ├── assignment_state.cpp   # Priskyrimo būsenos užklausų funkcijos
     │   ├── replay.h               # Priskyrimo efektų reorganizacija/pakartojimas
@@ -707,7 +707,7 @@ src/
     │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPC
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, genesis bazinis tikslas, suspaudimo grafikas
+        └── params.h               # PoCXCompressionBounds, pradinio bloko bazinis tikslas, suspaudimo grafikas
 ```
 
 > **Pastaba:** Priskyrimo atidėjimo konstantos `nForgingAssignmentDelay` / `nForgingRevocationDelay` yra Bitcoin Core `Consensus::Params` struktūroje (`src/consensus/params.h`) ir nustatomos pagal tinklą faile `src/kernel/chainparams.cpp` — ne `pocx/consensus/params.h`.
@@ -785,8 +785,8 @@ Kur n = priskyrimų skaičius grafikui (paprastai mažas, < 10)
 
 ### Aktyvacijos taisyklės
 
-- **Priskyrimo aktyvacija:** `priskyrimo_aukštis + nForgingAssignmentDelay`
-- **Atšaukimo aktyvacija:** `atšaukimo_aukštis + nForgingRevocationDelay`
+- **Priskyrimo aktyvacija:** `assignment_height + nForgingAssignmentDelay`
+- **Atšaukimo aktyvacija:** `revocation_height + nForgingRevocationDelay`
 - **Atidėjimai:** Konfigūruojami kiekvienam tinklui (pagrindinis/testinis tinklas: 30 blokų ≈ 1 valanda priskyrimams, 720 blokų ≈ 1 diena atšaukimams; regtest: 4 ir 8)
 
 ### Bloko validacija
@@ -812,7 +812,7 @@ PoCX kalimo priskyrimo sistema, kaip įgyvendinta, teikia:
 - **Kodo organizacija:** Puiki - aiškus atskyrimas tarp Bitcoin Core ir PoCX
 - **Klaidų tvarkymas:** Išsami konsensuso validacija
 - **Dokumentacija:** Kodo komentarai ir struktūra gerai dokumentuota
-- **Testavimas:** Pagrindinė funkcionalumas testuotas, integracija patikrinta
+- **Testavimas:** Pagrindinis funkcionalumas testuotas, integracija patikrinta
 
 ### Pagrindiniai projektavimo sprendimai patvirtinti
 
