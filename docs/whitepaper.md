@@ -490,7 +490,7 @@ PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bi
 
 ### Version 2.1 (December 2026)
 
-**Relaxed constraint: coinbase destination.** Version 2.0 stated that a valid block must pay its coinbase to the effective signer's address. This constraint has been relaxed and is no longer a consensus rule. The effective signer must still sign the block, but may decide where the reward goes: by default the forging node pays a single output to the effective signer, and a pool may specify a payout split whose remainder goes to the effective signer. This allows a pool to pay its participants directly in the coinbase. Sections 4.6 and 5.3 are changed accordingly.
+**Relaxed constraint: coinbase destination.** Version 2.0 stated that a valid block must pay its coinbase to the effective signer's address. This constraint was removed before the mainnet launch: the mainnet release v30.2 (3 May 2026) does not contain it, so it has never been a consensus rule on mainnet. The effective signer must still sign the block, but may decide where the reward goes: by default the forging node pays a single output to the effective signer, and since v30.2.2 (12 June 2026) a pool may specify a payout split whose remainder goes to the effective signer. This allows a pool to pay its participants directly in the coinbase. Sections 4.6 and 5.3 are changed accordingly.
 
 **Corrections.** The following statements were made more precise to match the implementation; the protocol itself is unchanged:
 
