@@ -1,20 +1,20 @@
 # Bitcoin-PoCX: Energy-Efficient Consensus for Bitcoin Core
 
-**Version**: 2.1
-**Date**: December 2026
-**Organization**: Proof of Capacity Consortium
+- **Version**: 2.1
+- **Date**: December 2026
+- **Organization**: Proof of Capacity Consortium
 
 ---
 
 ## Abstract
 
-Bitcoin's Proof-of-Work (PoW) consensus provides robust security but consumes substantial energy due to continuous real-time hash computation. We present Bitcoin-PoCX, a Bitcoin fork that replaces PoW with Proof of Capacity (PoC), where miners precompute and store large sets of disk-stored hashes during plotting and subsequently mine by performing lightweight lookups instead of ongoing hashing. By shifting computation from the mining phase to a one-time plotting phase, Bitcoin-PoCX drastically reduces energy consumption while enabling mining on commodity hardware, lowering the barrier to participation and mitigating centralization pressures inherent in ASIC-dominated PoW, all while preserving Bitcoin's security assumptions and economic behavior.
+Bitcoin's Proof-of-Work (PoW) consensus provides robust security but consumes substantial energy due to continuous real-time hash computation. We present Bitcoin-PoCX, a new chain built on a fork of Bitcoin Core that replaces PoW with Proof of Capacity (PoC), where miners precompute large sets of hashes and store them on disk during plotting and subsequently mine by performing lightweight lookups instead of ongoing hashing. By shifting computation from the mining phase to a one-time plotting phase, Bitcoin-PoCX drastically reduces energy consumption while enabling mining on commodity hardware, lowering the barrier to participation and mitigating centralization pressures inherent in ASIC-dominated PoW, all while preserving Bitcoin's security assumptions and economic behavior.
 
 Our implementation introduces several key innovations:
 (1) A hardened plot format that eliminates all known time–memory-tradeoff attacks in existing PoC systems, ensuring that effective mining power remains strictly proportional to committed storage capacity;
-(2) The Time-Bending algorithm, which transforms deadline distributions from exponential to Weibull (shape k=3), reducing block-time variance without altering the mean;
+(2) The Time Bending algorithm, which transforms deadline distributions from exponential to Weibull (shape k=3), reducing block-time variance without altering the mean;
 (3) An OP_RETURN-based forging-assignment mechanism enabling non-custodial pool mining; and
-(4) Dynamic compression scaling, which increases plot-generation difficulty in alignment with halving schedules to maintain long-term security margins as hardware improves.
+(4) Dynamic scaling, which increases plot-generation difficulty in alignment with halving schedules to maintain long-term security margins as hardware improves.
 
 Bitcoin-PoCX maintains Bitcoin Core's architecture through minimal, feature-flagged modifications, isolating PoC logic from the existing consensus code. The system preserves Bitcoin's monetary policy by targeting a 120-second block interval and adjusting the block subsidy to 10 BTCX. The reduced subsidy offsets the five-fold increase in block frequency, keeping the long-term issuance rate aligned with Bitcoin's original schedule and maintaining the ~21 million maximum supply.
 
@@ -26,11 +26,11 @@ Bitcoin-PoCX maintains Bitcoin Core's architecture through minimal, feature-flag
 
 Bitcoin's Proof-of-Work (PoW) consensus has proven secure over more than a decade, but at significant cost: miners must continuously expend computational resources, resulting in high energy consumption. Beyond efficiency concerns, there is a broader motivation: exploring alternative consensus mechanisms that maintain security while lowering the barrier to participation. PoC enables virtually anyone with commodity storage hardware to mine effectively, reducing the centralization pressures seen in ASIC-dominated PoW mining.
 
-Proof of Capacity (PoC) achieves this by deriving mining power from storage commitment rather than ongoing computation. Miners precompute large sets of disk-stored hashes—plots—during a one-time plotting phase. Mining then consists of lightweight lookups, drastically reducing energy use while preserving the security assumptions of resource-based consensus.
+Proof of Capacity (PoC) achieves this by deriving mining power from storage commitment rather than ongoing computation. Miners precompute large sets of hashes and store them on disk—as plots—during a one-time plotting phase. Mining then consists of lightweight lookups, drastically reducing energy use while preserving the security assumptions of resource-based consensus.
 
 ### 1.2 Integration with Bitcoin Core
 
-Bitcoin-PoCX integrates PoC consensus into Bitcoin Core rather than creating a new blockchain. This approach leverages Bitcoin Core's proven security, mature networking stack, and widely adopted tooling, while keeping modifications minimal and feature-flagged. PoC logic is isolated from existing consensus code, ensuring that core functionality—block validation, wallet operations, transaction formats—remains largely unchanged.
+Bitcoin-PoCX integrates PoC consensus into the Bitcoin Core software rather than building a new node implementation. It is a separate chain with its own genesis block. This approach leverages Bitcoin Core's proven security, mature networking stack, and widely adopted tooling, while keeping modifications minimal and feature-flagged. PoC logic is isolated from existing consensus code, ensuring that core functionality—block validation, wallet operations, transaction formats—remains largely unchanged.
 
 ### 1.3 Design Goals
 
@@ -62,7 +62,7 @@ PoC mining is based on large, precomputed plot files stored on disk. These plots
 The basic unit of plot data. Each nonce contains 4096 scoops (256 KiB total) generated via Shabal256 from the miner's address and nonce index.
 
 **Scoop:**
-A 64-byte segment inside a nonce. For each block, the network deterministically selects a scoop index (0–4095) based on the previous block's generation signature. Only this scoop per nonce must be read.
+A 64-byte segment inside a nonce. For each block, the network deterministically selects a scoop index (0–4095) based on the block's generation signature and height. Only this scoop per nonce must be read.
 
 **Generation Signature:**
 A 256-bit value derived from the prior block. It provides entropy for scoop selection and prevents miners from predicting future scoop indices.
@@ -84,7 +84,7 @@ PoC mining consists of a one-time plotting step and a lightweight per-block rout
 **Quality Pipeline:**
 - Raw quality: Hash each scoop with the generation signature using Shabal256Lite to obtain a 64-bit quality value (lower is better).
 - Deadline: Convert quality into a deadline using the base target (a difficulty-adjusted parameter ensuring the network reaches its targeted block interval): `deadline = quality / base_target`
-- Bended deadline: Apply the Time-Bending transformation to reduce variance while preserving expected block time.
+- Bended deadline: Apply the Time Bending transformation to reduce variance while preserving expected block time.
 
 **Block Forging:**
 The miner with the shortest (bended) deadline forges the next block once that time has elapsed.
@@ -97,12 +97,12 @@ Unlike PoW, nearly all computation happens during plotting; active mining is pri
 The original Burstcoin POC1 format exhibited a structural bias: low-index scoops were significantly cheaper to recompute on-the-fly than high-index scoops. This introduced a non-uniform time–memory tradeoff, allowing attackers to reduce required storage for those scoops and breaking the assumption that all precomputed data was equally expensive.
 
 **XOR Compression Attack (POC2):**
-In POC2, an attacker can take any set of 8192 nonces and partition them into two blocks of 4096 nonces (A and B). Instead of storing both blocks, the attacker stores only a derived structure: `A ⊕ transpose(B)`, where the transpose swaps scoop and nonce indices—scoop S of nonce N in block B becomes scoop N of nonce S.
+In POC2, an attacker can take any set of 8192 nonces and partition them into two groups of 4096 nonces (A and B). Instead of storing both groups, the attacker stores only a derived structure: `A ⊕ transpose(B)`, where the transpose swaps scoop and nonce indices—scoop S of nonce N in group B becomes scoop N of nonce S.
 
 During mining, when scoop S of nonce N is needed, the attacker reconstructs it by:
 1. Reading the stored XOR value at position (S, N)
-2. Computing nonce N from block A to obtain scoop S
-3. Computing nonce S from block B to obtain the transposed scoop N
+2. Computing nonce N from group A to obtain scoop S
+3. Computing nonce S from group B to obtain the transposed scoop N
 4. XORing all three values to recover the original 64-byte scoop
 
 This reduces storage by 50%, while requiring only two nonce computations per lookup—a cost far below the threshold needed to enforce full precomputation. The attack is viable because computing a row (one nonce, 4096 scoops) is inexpensive, whereas computing a column (a single scoop across 4096 nonces) would require regenerating all nonces. The transpose structure exposes this imbalance.
@@ -123,7 +123,7 @@ A nonce is a 256 KiB data structure derived deterministically from three paramet
 
 Construction begins by combining these inputs and hashing them with Shabal256 to produce an initial hash. This hash serves as the starting point for an iterative expansion process: Shabal256 is applied repeatedly, with each step depending on previously generated data, until the entire 256 KiB buffer is filled. This chained process represents the computational work performed during plotting.
 
-A final diffusion step hashes the completed buffer and XORs the result across all bytes. This ensures that the full buffer has been computed and that miners cannot shortcut the calculation. The PoC2 shuffle is then applied, swapping the lower and upper halves of each scoop to guarantee that all scoops require equivalent computational effort.
+A final diffusion step hashes the completed buffer and XORs the result across all bytes. This ensures that the full buffer has been computed and that miners cannot shortcut the calculation. The POC2 shuffle is then applied, swapping the lower and upper halves of each scoop to guarantee that all scoops require equivalent computational effort.
 
 The final nonce consists of 4096 scoops of 64 bytes each and forms the fundamental unit used in mining.
 
@@ -203,7 +203,7 @@ This chapter describes how PoCX structures block metadata, derives unpredictabil
 
 PoCX retains the familiar Bitcoin-style block header but introduces additional consensus fields required for capacity-based mining. These fields collectively bind the block to the miner's stored plot, the network's difficulty, and the cryptographic entropy that defines each mining challenge.
 
-At a high level, a PoCX block contains: the block height, recorded explicitly to simplify contextual validation; the generation signature, a source of fresh entropy linking each block to its predecessor; the base target, representing network difficulty in inverse form (higher values correspond to easier mining); the PoCX proof, identifying the miner's plot, the compression level used during plotting, the selected nonce, and the quality derived from it; and a signing key and signature, proving control of the capacity used to forge the block (or of an assigned forging key).
+At a high level, a PoCX block contains: the block height, recorded explicitly to simplify contextual validation; the generation signature, a source of fresh entropy linking each block to its predecessor; the base target, representing network difficulty in inverse form (higher values correspond to easier mining); the PoCX proof, identifying the miner's plot, the plot's scaling level, the selected nonce, and the quality derived from it; and a signing key and signature, proving control of the capacity used to forge the block (or of an assigned forging key).
 
 The proof embeds all consensus-relevant information needed by validators to recompute the challenge, verify the chosen scoop, and confirm the resulting quality. By extending rather than redesigning the block structure, PoCX remains conceptually aligned with Bitcoin while enabling a fundamentally different source of mining work.
 
@@ -243,7 +243,7 @@ Time Bending maintains the informational content of the underlying proof. It doe
 
 PoCX regulates block production using the base target, an inverse difficulty measure. The expected block time is proportional to the ratio `quality / base_target`, so increasing the base target accelerates block creation while decreasing it slows the chain down.
 
-Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensating for Time Bending's effect on observed block times. This frequent adjustment is necessary because storage capacity can be added or removed quickly—unlike Bitcoin's hashpower, which changes more slowly.
+Difficulty adjusts every block using a 24-block rolling window. The actual timespan is computed as a hybrid correction: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, where `quality_adj` is each block's raw deadline (`quality / base_target`), compensating for Time Bending's effect on observed block times. This frequent adjustment is necessary because storage capacity can be added or removed quickly—unlike Bitcoin's hashpower, which changes more slowly.
 
 The adjustment follows two guiding constraints: **Graduality**—the measured timespan is limited to between half and twice its target, and per-block changes are bounded (±20% maximum) to avoid oscillations or manipulation; **Hardening**—the base target cannot exceed its genesis value, preventing the network from ever lowering difficulty below the original security assumptions.
 
@@ -320,7 +320,7 @@ PoCX separates consensus-critical operations from the resource-intensive tasks o
 
 ### 7.1 Mining RPC Interface
 
-Miners interact with the node through a minimal set of RPC calls. The get_mining_info RPC provides the current block height, generation signature, base target, target quality, the hash of the current chain tip, and the acceptable range of plot scaling levels. Using this information, miners compute candidate nonces. The submit_nonce RPC allows miners to submit a proposed solution, including the plot identifier, nonce index, scaling level, and miner account. The node evaluates the submission and responds with the computed quality and time-bended deadline if the proof is valid.
+Miners interact with the node through a minimal set of RPC calls. The `get_mining_info` RPC provides the current block height, generation signature, base target, target quality, the hash of the current chain tip, and the acceptable range of plot scaling levels. Using this information, miners compute candidate nonces. The `submit_nonce` RPC allows miners to submit a proposed solution, including the account ID, plot seed, nonce, and scaling level. The node evaluates the submission and responds with the computed quality and time-bended deadline if the proof is valid.
 
 ### 7.2 Forging Scheduler
 
@@ -328,7 +328,7 @@ The node maintains a forging scheduler, which tracks incoming submissions and re
 
 ### 7.3 Defensive Forging
 
-To prevent timing attacks or incentives for clock manipulation, PoCX implements defensive forging. If a competing block arrives for the same height, the scheduler compares the local solution with the new block. If the local quality is superior, the node forges immediately rather than waiting for the original deadline. This ensures that miners cannot gain an advantage merely by adjusting local clocks; the best solution always prevails, preserving fairness and network security.
+To prevent timing attacks or incentives for clock manipulation, PoCX implements defensive forging. If a competing block built on the same parent arrives, the scheduler compares the local solution with the new block. If the local quality is superior, the node forges immediately rather than waiting for the original deadline. This ensures that miners cannot gain an advantage merely by adjusting local clocks; the best solution always prevails, preserving fairness and network security.
 
 ---
 
@@ -344,7 +344,7 @@ The sections that follow examine each major attack class in detail and describe 
 
 ### 8.2 Capacity Attacks
 
-Like PoW, an attacker with majority capacity can rewrite history (a 51% attack). Achieving this requires acquiring a physical storage footprint larger than the honest network—an expensive and logistically demanding undertaking. Once the hardware is obtained, operating costs are low, but the initial investment creates a strong economic incentive to behave honestly: undermining the chain would damage the value of the attacker's own asset base.
+As in PoW, an attacker with majority capacity can rewrite history (a 51% attack). Achieving this requires acquiring a physical storage footprint larger than the honest network—an expensive and logistically demanding undertaking. Once the hardware is obtained, operating costs are low, but the initial investment creates a strong economic incentive to behave honestly: undermining the chain would damage the value of the attacker's own asset base.
 
 PoC also avoids the nothing-at-stake issue associated with PoS. Although miners can scan plots against multiple competing forks, each scan consumes real time—typically on the order of tens of seconds per chain. With a 120-second block interval, this inherently limits multi-fork mining, and attempting to mine many forks simultaneously degrades performance on all of them. Fork mining is therefore not costless; it is fundamentally constrained by I/O throughput.
 
@@ -354,7 +354,7 @@ Finally, capacity attacks are far harder to rent than hashpower attacks. GPU com
 
 ### 8.3 Timing Attacks
 
-Timing plays a more critical role in Proof of Capacity than in Proof of Work. In PoW, timestamps primarily influence difficulty adjustment; in PoC, they determine whether a miner's deadline has elapsed and thus whether a block is eligible for forging. Deadlines are measured relative to the parent block's timestamp, but a node's local clock is used to judge whether an incoming block lies too far in the future. For this reason PoCX enforces a tight timestamp tolerance: blocks may not deviate more than 15 seconds from the node's local clock (compared to Bitcoin's 2-hour window). This limit works in both directions—blocks too far in the future are rejected, and nodes with slow clocks may incorrectly reject valid incoming blocks.
+Timing plays a more critical role in Proof of Capacity than in Proof of Work. In PoW, timestamps primarily influence difficulty adjustment; in PoC, they determine whether a miner's deadline has elapsed and thus whether a block is eligible for forging. Deadlines are measured relative to the parent block's timestamp, but a node's local clock is used to judge whether an incoming block lies too far in the future. For this reason PoCX enforces a tight timestamp tolerance: a block's timestamp may be at most 15 seconds ahead of the validating node's local clock (compared to Bitcoin's 2-hour window). The limit cuts both ways: blocks from a miner whose clock runs fast are rejected, and a node whose clock runs slow rejects valid incoming blocks.
 
 Nodes should therefore synchronize their clocks using NTP or an equivalent time source. PoCX deliberately avoids relying on network-internal time sources to prevent attackers from manipulating perceived network time. Nodes monitor their own drift and emit a warning if the local clock differs by more than 10 seconds from the median of their peers' clocks; this comparison is advisory only and never adjusts the time used for validation.
 
@@ -364,9 +364,9 @@ Attempts to manipulate difficulty via timestamps are bounded by a ±20% per-bloc
 
 ### 8.4 Time–Memory Tradeoff Attacks
 
-Time–memory tradeoffs attempt to reduce storage requirements by recomputing parts of the plot on demand. Prior Proof of Capacity systems were vulnerable to such attacks, most notably the POC1 scoop-imbalance flaw and the POC2 XOR-transpose compression attack (Section 2.4). Both exploited asymmetries in how expensive it was to regenerate certain portions of plot data, allowing adversaries to cut storage while paying only a small computational penalty. Also, alternative plot formats to PoC2 suffer from similar TMTO weaknesses; a prominent example is Chia, whose plot format can be arbitrarily reduced by a factor greater than 4.
+Time–memory tradeoffs attempt to reduce storage requirements by recomputing parts of the plot on demand. Prior Proof of Capacity systems were vulnerable to such attacks, most notably the POC1 scoop-imbalance flaw and the POC2 XOR-transpose compression attack (Section 2.4). Both exploited asymmetries in how expensive it was to regenerate certain portions of plot data, allowing adversaries to cut storage while paying only a small computational penalty. Formats outside the PoC family have similar time–memory tradeoff weaknesses; Chia's plot format, for example, can be reduced by a factor of more than 4.
 
-PoCX removes these attack surfaces entirely through its nonce construction and warp format. Within each nonce, the final diffusion step hashes the fully computed buffer and XORs the result across all bytes, ensuring that every part of the buffer depends on every other part and cannot be shortcut. Afterward, the PoC2 shuffle swaps the lower and upper halves of each scoop, equalizing the computational cost of recovering any scoop.
+PoCX removes these attack surfaces entirely through its nonce construction and warp format. Within each nonce, the final diffusion step hashes the fully computed buffer and XORs the result across all bytes, ensuring that every part of the buffer depends on every other part and cannot be shortcut. Afterward, the POC2 shuffle swaps the lower and upper halves of each scoop, equalizing the computational cost of recovering any scoop.
 
 PoCX further eliminates the POC2 XOR–transpose compression attack by deriving its hardened X1 format, where each scoop is the XOR of a direct and a transposed position across paired warps; this interlocks every scoop with an entire row and an entire column of underlying X0 data, making reconstruction require thousands of full nonces and thereby removing the asymmetric time–memory tradeoff entirely.
 
@@ -404,7 +404,7 @@ By isolating PoCX functionality in this way, the implementation remains auditabl
 
 ## 10. Network Parameters
 
-PoCX builds on Bitcoin's network infrastructure and reuses its chain parameter framework. To support capacity-based mining, block intervals, assignment handling, and plot scaling, several parameters have been extended or overridden. This includes the block time target, initial subsidy, halving schedule, assignment activation and revocation delays, as well as network identifiers such as magic bytes, ports, and Bech32 prefixes. Testnet and regtest environments further adjust these parameters to enable rapid iteration and low-capacity testing.
+PoCX builds on Bitcoin's network infrastructure and reuses its chain parameter framework. To support capacity-based mining, block intervals, assignment handling, and plot scaling, several parameters have been extended or overridden. This includes the block time target, initial subsidy, halving schedule, assignment activation and revocation delays, as well as network identifiers such as magic bytes, ports, and Bech32 prefixes. The regtest environment further adjusts these parameters to enable rapid iteration and low-capacity testing.
 
 The tables below summarize the resulting mainnet, testnet, and regtest settings, highlighting how PoCX adapts Bitcoin's core parameters to a storage-bound consensus model.
 
@@ -452,7 +452,7 @@ The tables below summarize the resulting mainnet, testnet, and regtest settings,
 
 Over the years, several blockchain and consensus projects have explored storage-based or hybrid mining models. PoCX builds on this lineage while introducing enhancements in security, efficiency, and compatibility.
 
-**Burstcoin / Signum.** Burstcoin introduced the first practical Proof-of-Capacity (PoC) system in 2014, defining core concepts such as plots, nonces, scoops, and deadline-based mining. Its successors, notably Signum (formerly Burstcoin), extended the ecosystem and eventually evolved into what is known as Proof-of-Commitment (PoC+), combining storage commitment with optional staking to influence effective capacity. PoCX inherits the storage-based mining foundation from these projects, but diverges significantly through a hardened plot format (XOR-transpose encoding), dynamic plot-work scaling, deadline smoothing ("Time Bending"), and a flexible assignment system—all while anchoring in the Bitcoin Core codebase rather than maintaining a standalone network fork.
+**Burstcoin / Signum.** Burstcoin introduced the first practical Proof-of-Capacity (PoC) system in 2014, defining core concepts such as plots, nonces, scoops, and deadline-based mining. Its successor Signum (the renamed Burstcoin) extended the ecosystem and eventually evolved into what is known as Proof-of-Commitment (PoC+), combining storage commitment with optional staking to influence effective capacity. PoCX inherits the storage-based mining foundation from these projects, but diverges significantly through a hardened plot format (XOR-transpose encoding), dynamic plot-work scaling, deadline smoothing ("Time Bending"), and a flexible assignment system—all while anchoring in the Bitcoin Core codebase rather than in a standalone codebase.
 
 **Chia.** Chia implements Proof of Space and Time, combining disk-based storage proofs with a time component enforced via Verifiable Delay Functions (VDFs). Its design addresses certain concerns about proof reuse and fresh challenge generation, distinct from classic PoC. PoCX does not adopt that time-anchored proof model; instead, it maintains a storage-bound consensus with predictable intervals, optimized for long-term compatibility with UTXO economics and Bitcoin-derived tooling.
 
@@ -462,7 +462,7 @@ Over the years, several blockchain and consensus projects have explored storage-
 
 ## 12. Conclusion
 
-Bitcoin-PoCX demonstrates that energy-efficient consensus can be integrated into Bitcoin Core while preserving security properties and economic model. Key contributions include the XOR-transpose encoding (forces attackers to compute 4096 nonces per lookup, eliminating the compression attack), the Time Bending algorithm (distribution transformation reduces block time variance), the forging assignment system (OP_RETURN-based delegation enables non-custodial pool mining), dynamic scaling (aligned with halvings to maintain security margins), and minimal integration (feature-flagged code isolated in a dedicated directory).
+Bitcoin-PoCX demonstrates that energy-efficient consensus can be integrated into Bitcoin Core while preserving Bitcoin's security properties and economic model. Key contributions include the XOR-transpose encoding (forces attackers to compute 4096 nonces per lookup, eliminating the compression attack), the Time Bending algorithm (distribution transformation reduces block time variance), the forging assignment system (OP_RETURN-based delegation enables non-custodial pool mining), dynamic scaling (aligned with halvings to maintain security margins), and minimal integration (feature-flagged code isolated in a dedicated directory).
 
 The system has been live on mainnet since 3 May 2026. Mining power derives from storage capacity rather than hash rate, reducing energy consumption by orders of magnitude while maintaining Bitcoin's proven economic model.
 
@@ -494,13 +494,18 @@ PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bi
 
 **Corrections.** The following statements were made more precise to match the implementation; the protocol itself is unchanged:
 
+- Abstract and Section 1: Bitcoin-PoCX is a separate chain with its own genesis block, built on a fork of the Bitcoin Core software.
+- Section 2.2: the scoop index is selected from the block's own generation signature and height.
 - Sections 4.2 and 4.3: the generation signature is derived from the previous block's generation signature and plot account, independent of any forging assignment.
-- Section 4.5: the measured timespan used for difficulty adjustment is limited to between half and twice its target.
+- Section 4.5: the measured timespan used for difficulty adjustment is limited to between half and twice its target; `quality_adj` is defined.
 - Sections 4.6 and 6: the accepted scaling level is the network minimum or one level above it.
 - Section 5.1: a revocation ends the forging key's authority once the revocation delay has passed, not immediately; an assignment can be revoked once it is active.
-- Section 7.1: `get_mining_info` reports the target quality and the hash of the current chain tip; `submit_nonce` returns the computed quality and the time-bended deadline.
+- Section 7.1: `get_mining_info` reports the target quality and the hash of the current chain tip; `submit_nonce` takes the account ID, plot seed, nonce and scaling level, and returns the computed quality and the time-bended deadline.
 - Section 7.2: the scheduler keeps the best solution for the current chain tip.
-- Section 8.3: the clock warning compares the local clock with the median of the peers' clocks and is advisory only.
+- Section 7.3: defensive forging is triggered by a competing block built on the same parent.
+- Section 8.3: a block's timestamp may be at most 15 seconds ahead of the validating node's clock; there is no separate limit towards the past beyond the parent's timestamp. The clock warning compares the local clock with the median of the peers' clocks and is advisory only.
+- Section 8.4: the remark on plot formats outside the PoC family is worded more carefully.
+- Section 10: only the regtest environment adjusts the parameters for rapid iteration.
 
 ### Version 2.0 (December 2025)
 
@@ -508,6 +513,6 @@ Initial publication, as a draft. The mainnet status was added after the launch o
 
 ---
 
-**License**: MIT
-**Organization**: Proof of Capacity Consortium
-**Status**: Mainnet Live (since 3 May 2026)
+- **License**: MIT
+- **Organization**: Proof of Capacity Consortium
+- **Status**: Mainnet Live (since 3 May 2026)

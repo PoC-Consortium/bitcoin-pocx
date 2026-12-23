@@ -16,7 +16,8 @@ Complete reference for Bitcoin-PoCX network configuration across all network typ
 4. [Coinbase and Block Rewards](#coinbase-and-block-rewards)
 5. [Dynamic Scaling](#dynamic-scaling)
 6. [Network Configuration](#network-configuration)
-7. [Data Directory Structure](#data-directory-structure)
+7. [P2P Protocol Configuration](#p2p-protocol-configuration)
+8. [Data Directory Structure](#data-directory-structure)
 
 ---
 
@@ -63,9 +64,9 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconds
 
 **Block Rewards**:
-- **Initial Subsidy**: `10 BTC`
+- **Initial Subsidy**: `10 BTCX`
 - **Halving Interval**: `1050000` blocks (~4 years)
-- **Halving Count**: 64 halvings maximum
+- **Halving Count**: subsidy reaches zero at halving 30 (1 satoshi during halving 29)
 
 **Difficulty Adjustment**:
 - **Rolling Window**: `24` blocks
@@ -94,7 +95,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **Allow Min Difficulty**: `true`
 
 **Block Rewards**:
-- **Initial Subsidy**: `10 BTC`
+- **Initial Subsidy**: `10 BTCX`
 - **Halving Interval**: `1050000` blocks
 
 **Difficulty Adjustment**:
@@ -122,7 +123,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconds
 
 **Block Rewards**:
-- **Initial Subsidy**: `10 BTC`
+- **Initial Subsidy**: `10 BTCX`
 - **Halving Interval**: `500` blocks
 
 **Difficulty Adjustment**:
@@ -147,7 +148,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconds
 
 **Block Rewards**:
-- **Initial Subsidy**: `10 BTC`
+- **Initial Subsidy**: `10 BTCX`
 - **Halving Interval**: `1050000` blocks
 
 **Difficulty Adjustment**:
@@ -169,8 +170,7 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 - No enforcement, informational only
 
 **Block Time Targets**:
-- Mainnet/Testnet/Signet: `120` seconds
-- Regtest: `120` seconds
+- All networks: `120` seconds
 
 **TIMESTAMP_WINDOW**: `15` seconds (equals MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 ### Difficulty Adjustment Parameters
 
 **Rolling Window Size**: `24` blocks (all networks)
-- Weighted moving average of recent block times (Burstcoin-style)
+- Weighted moving average of recent base targets (Burstcoin-style), scaled by the measured timespan of the window
 - Every-block adjustment
 - Responsive to capacity changes
 
-**Implementation**: `src/consensus/params.h`, difficulty logic in block creation
+**Implementation**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Assignment System Parameters
 
@@ -209,23 +209,23 @@ Each network has its own genesis message. See `src/kernel/chainparams.cpp` for d
 
 ### Block Subsidy Schedule
 
-**Initial Subsidy**: `10 BTC` (all networks)
+**Initial Subsidy**: `10 BTCX` (all networks)
 
 **Halving Schedule**:
 - Every `1050000` blocks (mainnet/testnet)
 - Every `500` blocks (regtest)
-- Continues for 64 halvings maximum
+- Subsidy reaches zero at halving 30 (block 31500000 on mainnet/testnet)
 
 **Halving Progression**:
 ```
-Halving 0: 10.00000000 BTC  (blocks 0 - 1049999)
-Halving 1:  5.00000000 BTC  (blocks 1050000 - 2099999)
-Halving 2:  2.50000000 BTC  (blocks 2100000 - 3149999)
-Halving 3:  1.25000000 BTC  (blocks 3150000 - 4199999)
+Halving 0: 10.00000000 BTCX (blocks 0 - 1049999)
+Halving 1:  5.00000000 BTCX (blocks 1050000 - 2099999)
+Halving 2:  2.50000000 BTCX (blocks 2100000 - 3149999)
+Halving 3:  1.25000000 BTCX (blocks 3150000 - 4199999)
 ...
 ```
 
-**Total Supply**: ~21 million BTC (same as Bitcoin)
+**Total Supply**: ~21 million BTCX (same as Bitcoin)
 
 ### Coinbase Output Rules
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Scaling Increase Schedule
 
-Scaling levels increase on **exponential schedule** based on halving intervals:
+Scaling levels increase on an **exponentially spaced schedule** based on halving intervals:
 
 | Time Period | Block Height | Halvings | Min | Target |
 |-------------|--------------|----------|-----|--------|
@@ -300,9 +300,8 @@ Scaling levels increase on **exponential schedule** based on halving intervals:
 ### Plot Validation
 
 **Validation Rules**:
-- Submitted proofs must have scaling level ≥ minimum
-- Proofs with scaling > target: rejected (`bad-pocx-compression`); accepted range is [minimum, target]
-- Proofs below minimum: rejected (insufficient PoW)
+- Accepted range: minimum ≤ scaling level ≤ target
+- Anything outside that range is rejected (`bad-pocx-compression`)
 
 **Bounds Retrieval**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Block Files**:
 - Standard Bitcoin block format
-- **PoCX Addition**: Extended with PoCX proof fields (account_id, seed, nonce, signature, pubkey)
+- **PoCX Addition**: Extended with PoCX proof fields (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Configuration File Example
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Block time target (informational, consensus enforced)
-# 120 seconds for mainnet/testnet
 ```
 
 ---
 
 ## Code References
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Consensus Parameters**: `src/consensus/params.h`
-**Compression Bounds**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genesis Base Target Calculation**: `src/pocx/consensus/params.cpp`
-**Coinbase Payment Logic**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Assignment State Storage**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache extensions)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Consensus Parameters**: `src/consensus/params.h`
+- **Compression Bounds**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Genesis Base Target Calculation**: `src/pocx/consensus/params.cpp`
+- **Coinbase Payment Logic**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Assignment State Storage**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache extensions)
 
 ---
 

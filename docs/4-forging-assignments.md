@@ -6,9 +6,7 @@
 
 ## Executive Summary
 
-This document describes the **implemented** PoCX forging assignment system using an OP_RETURN-only architecture. The system enables plot owners to delegate forging rights to separate addresses through on-chain transactions, with full reorg safety and atomic database operations.
-
-**Status:** ✅ Fully Implemented and Operational
+This document describes the PoCX forging assignment system using an OP_RETURN-only architecture. The system enables plot owners to delegate forging rights to separate addresses through on-chain transactions, with full reorg safety and atomic database operations.
 
 ## Core Design Philosophy
 
@@ -31,10 +29,10 @@ Inputs:
   The wallet places this input first; further inputs may cover fees.
 
 Outputs:
-  [0]: OP_RETURN (POCX marker + plot address + forge address)
+  [0]: OP_RETURN (POCX marker + plot address + forging address)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Size: 46 bytes total (1 byte OP_RETURN + 1 byte length + 44 bytes data)
-       Value: 0 BTC (unspendable, not added to UTXO set)
+       Value: 0 BTCX (unspendable, not added to UTXO set)
 
   [1]: Change back to user (optional, standard P2WPKH)
 ```
@@ -53,7 +51,7 @@ Outputs:
   [0]: OP_RETURN (XCOP marker + plot address)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Size: 26 bytes total (1 byte OP_RETURN + 1 byte length + 24 bytes data)
-       Value: 0 BTC (unspendable, not added to UTXO set)
+       Value: 0 BTCX (unspendable, not added to UTXO set)
 
   [1]: Change back to user (optional, standard P2WPKH)
 ```
@@ -72,7 +70,7 @@ Outputs:
 - Standard Bitcoin transactions (no protocol changes)
 - OP_RETURN outputs are provably unspendable (never added to UTXO set)
 - Plot ownership proven by a SIGHASH_ALL signature on any input spending from the plot address
-- Low cost (~200 bytes, typically <0.0001 BTC fee)
+- Low cost (~200 bytes, typically <0.0001 BTCX fee)
 - Wallet automatically selects largest UTXO from plot address to prove ownership
 
 ## Database Architecture
@@ -273,10 +271,10 @@ Only plain `SIGHASH_ALL` authorizes the marker: `NONE` and `SINGLE` do not commi
 
 ### Activation Delays
 
-Assignments and revocations have configurable activation delays to prevent reorg attacks:
+Assignments and revocations have fixed, per-network activation delays to prevent rapid reassignment during block races and forks:
 
 ```cpp
-// Consensus parameters (configurable per network)
+// Consensus parameters (fixed per network)
 // Mainnet/testnet values (2-minute block time); regtest uses 4 and 8
 consensus.nForgingAssignmentDelay = 30;    // Assignment activation delay (~1 hour)
 consensus.nForgingRevocationDelay = 720;   // Revocation activation delay (~1 day)
@@ -658,7 +656,7 @@ If the local mempool does not accept the transaction (for example `plot-not-avai
 
 The wallet transaction creation process:
 
-```cpp
+```
 1. Parse and validate addresses (must be P2WPKH bech32)
 2. Build the OP_RETURN output
 3. Resolve the fee rate; only confirmed coins are used
@@ -692,7 +690,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN format, parsing, verification
-    │   ├── opcodes.cpp            #Marker definitions, OP_RETURN ops, ownership check
+    │   ├── opcodes.cpp            # Marker definitions, OP_RETURN ops, ownership check
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState helpers
     │   ├── assignment_state.cpp   # Assignment state query functions
     │   ├── replay.h               # Reorg/replay of assignment effects
@@ -744,23 +742,21 @@ Where n = number of assignments for a plot (typically small, < 10)
 
 **Impact:** ~200 bytes per assignment forever
 
-**Future:** Optional pruning of fully-revoked assignments older than N blocks
-
 **Note:** Unlikely to be needed - even 1 million assignments = 200 MB
 
 ## Testing Status
 
 ### Implemented Tests
 
-✅ OP_RETURN parsing and validation
-✅ Ownership verification
-✅ ConnectBlock assignment creation
-✅ ConnectBlock revocation
-✅ DisconnectBlock reorg handling
-✅ Database read/write operations
-✅ State transitions (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC commands (get_assignment, create_assignment, revoke_assignment)
-✅ Wallet transaction creation
+- ✅ OP_RETURN parsing and validation
+- ✅ Ownership verification
+- ✅ ConnectBlock assignment creation
+- ✅ ConnectBlock revocation
+- ✅ DisconnectBlock reorg handling
+- ✅ Database read/write operations
+- ✅ State transitions (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC commands (get_assignment, create_assignment, revoke_assignment)
+- ✅ Wallet transaction creation
 
 ### Test Coverage Areas
 
@@ -787,7 +783,7 @@ Where n = number of assignments for a plot (typically small, < 10)
 
 - **Assignment activation:** `assignment_height + nForgingAssignmentDelay`
 - **Revocation activation:** `revocation_height + nForgingRevocationDelay`
-- **Delays:** Configurable per network (mainnet/testnet: 30 blocks ≈ 1 hour for assignments, 720 blocks ≈ 1 day for revocations; regtest: 4 and 8)
+- **Delays:** Fixed per network (mainnet/testnet: 30 blocks ≈ 1 hour for assignments, 720 blocks ≈ 1 day for revocations; regtest: 4 and 8)
 
 ### Block Validation
 
@@ -799,30 +795,12 @@ Where n = number of assignments for a plot (typically small, < 10)
 
 The PoCX forging assignment system as implemented provides:
 
-✅ **Simplicity:** Standard Bitcoin transactions, no special UTXOs
-✅ **Cost-Effective:** No dust requirement, only transaction fees
-✅ **Reorg Safety:** Comprehensive undo data restores correct state
-✅ **Atomic Updates:** Database consistency through LevelDB batches
-✅ **Full History:** Complete audit trail of all assignments over time
-✅ **Clean Architecture:** Minimal Bitcoin Core modifications, isolated PoCX code
-✅ **Production Ready:** Fully implemented, tested, and operational
-
-### Implementation Quality
-
-- **Code organization:** Excellent - clear separation between Bitcoin Core and PoCX
-- **Error handling:** Comprehensive consensus validation
-- **Documentation:** Code comments and structure well-documented
-- **Testing:** Core functionality tested, integration verified
-
-### Key Design Decisions Validated
-
-1. ✅ OP_RETURN-only approach (vs UTXO-based)
-2. ✅ Separate database storage (vs Coin extraData)
-3. ✅ Full history tracking (vs current-only)
-4. ✅ Ownership by signature (vs UTXO spending)
-5. ✅ Activation delays (prevents reorg attacks)
-
-The system successfully achieves all architectural goals with a clean, maintainable implementation.
+- ✅ **Simplicity:** Standard Bitcoin transactions, no special UTXOs
+- ✅ **Cost-Effective:** No dust requirement, only transaction fees
+- ✅ **Reorg Safety:** Comprehensive undo data restores correct state
+- ✅ **Atomic Updates:** Database consistency through LevelDB batches
+- ✅ **Full History:** Complete audit trail of all assignments over time
+- ✅ **Clean Architecture:** Minimal Bitcoin Core modifications, isolated PoCX code
 
 ---
 

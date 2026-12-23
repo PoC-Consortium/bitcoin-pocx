@@ -23,6 +23,7 @@ PoCX consensus requires precise time synchronization across the network. This ch
 3. [Defensive Forging Mechanism](#defensive-forging-mechanism)
 4. [Security Threat Analysis](#security-threat-analysis)
 5. [Best Practices for Node Operators](#best-practices-for-node-operators)
+6. [Design Decisions and Rationale](#design-decisions-and-rationale)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 seconds
 
 **Block Timestamp Validation** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monotonic check: timestamp >= previous block timestamp
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Future check: timestamp <= now + 15 seconds
+// 1. Future check: timestamp <= now + 15 seconds
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monotonic check: timestamp >= previous block timestamp
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Deadline check: elapsed time >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Clock Offset | Can Sync? | Can Mine? | Validation Status | Competitive Effect |
 |--------------|-----------|-----------|-------------------|-------------------|
-| -30s slow | ❌ NO - Future check fails | N/A | **DEAD NODE** 💀 | Cannot participate |
+| -30s slow | ❌ NO - Future check fails | N/A | Node isolated | Cannot participate |
 | -14s slow | ✅ Yes | ✅ Yes | Late forging, passes validation | Loses races |
 | 0s perfect | ✅ Yes | ✅ Yes | Optimal | Optimal |
 | +14s fast | ✅ Yes | ✅ Yes | Early forging, passes validation | Wins races ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Time Bending algorithm (detailed in [Chapter 3](3-consensus-and-mining.md#step-7-time-bending-calculation)) transforms raw deadlines using cube root:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interaction with Clock Drift**:
-- Better solutions forge sooner (cube root amplifies quality differences)
+- Better solutions still forge first (the transformation is monotonic), but very short deadlines are stretched and long ones compressed
 - Clock drift affects forging time relative to network
 - Defensive forging ensures quality-based competition despite timing variance
 
@@ -116,7 +117,7 @@ Bitcoin-PoCX monitors time offset between local node and network peers.
 
 ### What It Is
 
-Defensive forging is a standard miner behavior in Bitcoin-PoCX that eliminates timing-based advantages in block production. When your miner receives a competing block at the same height, it automatically checks if you have a better solution. If so, it immediately forges your block, ensuring quality-based competition rather than clock-manipulation-based competition.
+Defensive forging is a standard node behavior in Bitcoin-PoCX that eliminates timing-based advantages in block production. When your node receives a competing block built on the same parent (same height, same tip), it automatically checks if you have a better solution. If so, it immediately forges your block, ensuring quality-based competition rather than clock-manipulation-based competition.
 
 ### The Problem
 
@@ -137,7 +138,7 @@ Bitcoin-PoCX monitors time offset between your node and network peers. If your c
 
 #### Layer 2: Defensive Forging (Reactive)
 
-When another miner publishes a block at the same height you're mining:
+When another miner publishes a block on the same parent you're mining on:
 
 1. **Detection**: Your node identifies same-height competition
 2. **Validation**: Extracts and validates the competing block's quality
@@ -188,7 +189,7 @@ Your mining height 100, competitor publishes block 99
 
 **Network Security**
 - Resistant to timing-based gaming strategies
-- No consensus changes required - pure miner behavior
+- No consensus changes required - pure node behavior
 
 **Fully Automatic**
 - No configuration needed
@@ -209,23 +210,12 @@ Your mining height 100, competitor publishes block 99
 
 ### Technical Details
 
-**Performance Impact:** Negligible
 - Triggered only on same-height competition
 - Uses in-memory data (no disk I/O)
 - Validation completes in milliseconds
-
-**Resource Usage:** Minimal
 - Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
 - Reuses existing validation infrastructure
 - Two short mutex acquisitions
-
-**Compatibility:** Full
-- No consensus rule changes
-- Works with all Bitcoin Core features
-- Optional monitoring via debug logs
-
-**Status**: Active in all Bitcoin-PoCX releases
-**First Introduced**: 2025-10-10
 
 ---
 
@@ -235,7 +225,7 @@ Your mining height 100, competitor publishes block 99
 
 **Attack Vector**:
 A miner with a clock **+14s ahead** can:
-1. Receive blocks normally (appear old to them)
+1. Receive blocks normally (their timestamps look old to the attacker's clock)
 2. Forge blocks immediately when deadline passes
 3. Broadcast blocks that appear 14s "early" to the network
 4. **Blocks are accepted** (within 15s tolerance)
@@ -254,7 +244,7 @@ The advantage is limited to 14.9 seconds (not enough to skip significant PoC wor
 ### Slow Clock Failure (Critical)
 
 **Failure Mode**:
-A node **>15s behind** is catastrophic:
+A clock more than 15 s behind isolates the node:
 - Cannot validate incoming blocks (future check fails)
 - Becomes isolated from network
 - Cannot mine or sync
@@ -294,7 +284,7 @@ A node **>15s behind** is catastrophic:
 ### For Miners
 
 **No Action Required**:
-- Feature is always active
+- Defensive forging is always active
 - Operates automatically
 - Just keep your system clock accurate
 
@@ -304,8 +294,8 @@ A node **>15s behind** is catastrophic:
 - Address warnings promptly if they appear
 
 **Expected Behavior**:
-- Solo mining: Defensive forging rarely triggers (no competition)
-- Network mining: Protects against clock manipulation attempts
+- Private or single-miner network: never triggers (no competing blocks)
+- Public network: triggers only when a worse competing block arrives before your deadline
 - Transparent operation: Most miners never notice it
 
 ### Troubleshooting
@@ -332,7 +322,6 @@ A node **>15s behind** is catastrophic:
 ### Why 15-Second Tolerance?
 
 **Rationale**:
-- Bitcoin-PoCX variable deadline timing is less time-critical than fixed-timing consensus
 - 15s provides adequate protection while preventing network fragmentation
 
 **Trade-offs**:
@@ -362,8 +351,7 @@ A node **>15s behind** is catastrophic:
 ### Why No Intra-Network Time Synchronization?
 
 **Security Reasoning**:
-- Modern Bitcoin Core removed peer-based time adjustment
-- Vulnerable to Sybil attacks on perceived network time
+- Peer-based time adjustment is vulnerable to Sybil attacks on perceived network time; Bitcoin Core has removed it
 - PoCX deliberately avoids relying on network-internal time sources
 - System clock is more trustworthy than peer consensus
 - Operators should synchronize using NTP or equivalent external time source
@@ -383,12 +371,6 @@ A node **>15s behind** is catastrophic:
 **Related Documentation**:
 - Time Bending algorithm: [Chapter 3: Consensus and Mining](3-consensus-and-mining.md#step-7-time-bending-calculation)
 - Block validation: [Chapter 3: Block Validation](3-consensus-and-mining.md#block-validation)
-
----
-
-**Generated**: 2025-10-10
-**Status**: Complete Implementation
-**Coverage**: Time synchronization requirements, clock drift handling, defensive forging
 
 ---
 

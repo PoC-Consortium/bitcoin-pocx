@@ -2,9 +2,9 @@
 
 Bitcoin Core with Proof of Capacity neXt generation (PoCX) consensus integration.
 
-**Status**: Mainnet Live (since 3 May 2026)
-**Organization**: Proof of Capacity Consortium
-**License**: MIT
+- **Status**: Mainnet Live (since 3 May 2026)
+- **Organization**: Proof of Capacity Consortium
+- **License**: MIT
 
 ---
 
@@ -48,7 +48,7 @@ cmake --build build -j$(nproc)
 ./build/bin/bitcoin-qt -server
 ```
 
-**Build Requirements**: Standard Bitcoin Core dependencies ([see Bitcoin Core docs](bitcoin/doc/build-unix.md))
+**Build Requirements**: Standard Bitcoin Core dependencies ([see Bitcoin Core docs](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/doc/build-unix.md))
 
 ---
 
@@ -78,13 +78,13 @@ Bitcoin-PoCX integrates Proof of Capacity consensus into Bitcoin Core as a compl
 **Key Features**:
 - Energy-efficient Proof of Capacity consensus
 - 120-second block time (2 minutes)
-- 10 BTC initial subsidy, halving every 1,050,000 blocks (~4 years)
-- ~21 million BTC total supply
+- 10 BTCX initial subsidy, halving every 1,050,000 blocks (~4 years)
+- ~21 million BTCX total supply
 - Native C++ implementation in `/src/pocx/`
 - Feature-flagged integration (`#ifdef ENABLE_POCX`)
 - Time Bending algorithm for reduced block time variance
 - Forging assignment system (OP_RETURN-based delegation)
-- Dynamic compression scaling
+- Dynamic scaling (plot scaling levels rise with the halving schedule)
 
 **Network Status**:
 - Mainnet: Live (since 3 May 2026)
@@ -107,17 +107,11 @@ See [Chapter 3: Consensus and Mining](docs/3-consensus-and-mining.md) and [Chapt
 
 ## Development
 
-### Build Commands
+### Tests
+
+Build as shown in [Quick Start](#quick-start), then run from `bitcoin-pocx/bitcoin`:
 
 ```bash
-# Clone with submodules
-git clone --recursive https://github.com/PoC-Consortium/bitcoin-pocx.git
-
-# Build Bitcoin Core with PoCX
-cd bitcoin-pocx/bitcoin
-cmake -B build -DBUILD_GUI=ON
-cmake --build build -j$(nproc)
-
 # Run tests (see bitcoin/test/pocx/README.md)
 ctest --test-dir build
 ./build/test/functional/test_runner.py
@@ -147,30 +141,30 @@ cmake --build build-win --target deploy -j$(nproc)
 
 ### Developer Resources
 
-- **[PoCX tests](bitcoin/test/pocx/README.md)** - How the unit, functional and fuzz tests are organised
+- **[PoCX tests](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/test/pocx/README.md)** - How the unit, functional and fuzz tests are organised
 - **[Documentation](docs/index.md)** - Complete technical reference
-- **[Bitcoin Core docs](bitcoin/doc/)** - Upstream Bitcoin Core documentation
+- **[Bitcoin Core docs](https://github.com/PoC-Consortium/bitcoin/tree/pocx-31.x/doc)** - Upstream Bitcoin Core documentation
 
 ---
 
 ## Project Information
 
-**Bitcoin Core Base**: v31.3
-**PoCX Framework**: [github.com/PoC-Consortium/pocx](https://github.com/PoC-Consortium/pocx)
-**Integration Repository**: [github.com/PoC-Consortium/bitcoin-pocx](https://github.com/PoC-Consortium/bitcoin-pocx)
+- **Bitcoin Core Base**: v31.3
+- **PoCX Framework**: [github.com/PoC-Consortium/pocx](https://github.com/PoC-Consortium/pocx)
+- **Integration Repository**: [github.com/PoC-Consortium/bitcoin-pocx](https://github.com/PoC-Consortium/bitcoin-pocx)
 
 **Attribution**:
 - Plot format based on POC2 (Burstcoin) with security enhancements
 - Miner based on [scavenger](https://github.com/PoC-Consortium/scavenger)
 - Plotter based on [engraver](https://github.com/PoC-Consortium/engraver)
 
-Full attribution in [Chapter 2: Plot Format](docs/2-plot-format.md).
+Attribution details in [Chapter 1](docs/1-introduction.md#attribution).
 
 ---
 
 ## License
 
-Bitcoin-PoCX inherits Bitcoin Core's MIT license. See [COPYING](bitcoin/COPYING) for details.
+Bitcoin-PoCX inherits Bitcoin Core's MIT license. See [COPYING](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/COPYING) for details.
 
 ---
 
@@ -178,7 +172,6 @@ Bitcoin-PoCX inherits Bitcoin Core's MIT license. See [COPYING](bitcoin/COPYING)
 
 - **Documentation**: [docs/index.md](docs/index.md)
 - **Issues**: [GitHub Issues](https://github.com/PoC-Consortium/bitcoin-pocx/issues)
-- **Technical Questions**: See comprehensive documentation chapters
 
 ---
 

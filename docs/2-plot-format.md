@@ -32,14 +32,14 @@ PoCX plot files contain pre-computed Shabal256 hash values organized for efficie
 
 ### POC2 Format (Burstcoin)
 - ✅ **Fixed PoW distribution flaw**
-- ❌ **XOR-transpose vulnerability remained unpatched**
+- ❌ **XOR compression attack still possible**
 - **Layout**: Maintained sequential scoop optimization
 
 ### PoCX Format (Current)
 - ✅ **Fixed PoW distribution** (inherited from POC2)
-- ✅ **Patched XOR-transpose vulnerability** (unique to PoCX)
+- ✅ **Closed the XOR compression attack** (unique to PoCX)
 - ✅ **Enhanced SIMD/GPU layout** optimized for parallel processing and memory coalescing
-- ✅ **Scalable proof-of-work** prevents time–memory tradeoffs as computation power grows (PoW is performed only when creating or upgrading plotfiles)
+- ✅ **Scalable proof-of-work** prevents time–memory tradeoffs as computation power grows (PoW is performed only when creating or upgrading plot files)
 
 ## XOR-Transpose Encoding
 
@@ -49,7 +49,7 @@ In POC1/POC2 formats, attackers could exploit the mathematical relationship betw
 
 ### The Solution: XOR-Transpose Hardening
 
-PoCX derives its mining format (X1) by applying XOR-transpose encoding to pairs of base warps (X0):
+PoCX derives its mining format (X1) by applying XOR-transpose encoding to pairs of base warps (X0). A warp is a group of 4096 nonces (1 GiB):
 
 **To construct scoop S of nonce N in an X1 warp:**
 1. Take scoop S of nonce N from the first X0 warp (direct position)
@@ -81,12 +81,12 @@ All plot metadata is encoded in the filename using this exact format:
 
 2. **SEED** (64 hex characters)  
    - 32-byte seed value as uppercase hex
-   - **New in PoCX**: Random 32-byte seed in filename replaces consecutive nonce numbering — preventing plot overlaps
+   - Random 32-byte seed in filename replaces consecutive nonce numbering — preventing plot overlaps
    - Example: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (decimal number)
-   - **NEW size unit in PoCX**: Replaces nonce-based sizing from POC1/POC2
-   - **XOR-transpose resistant design**: Each warp = exactly 4096 nonces (partition size required for XOR-transpose resistant transformation)
+   - Plot size in warps; replaces the nonce count used by POC1/POC2
+   - 1 warp = 4096 nonces, the block on which the XOR-transpose encoding operates
    - **Size**: 1 warp = 1073741824 bytes = 1 GiB (convenient unit)
    - Example: `1024` (1 TiB plot = 1024 warps)
 
@@ -127,7 +127,7 @@ Plot File (NO HEADER)
 | **HASH\_SIZE**  | 32 B                   | Single Shabal256 hash output                    |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Hash pair read in a mining round                |
 | **NUM\_SCOOPS** | 4096 (2¹²)             | Scoops per nonce; one selected per round        |
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | All scoops of a nonce (PoC1/PoC2 smallest unit) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | All scoops of a nonce (POC1/POC2 smallest unit) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Smallest unit in PoCX                           |
 
 ### SIMD-Optimized Plot File Layout
@@ -161,7 +161,7 @@ Scatter-gather access reduces throughput.
 
 #### PoCX SIMD-Optimized Layout
 
-PoCX stores **word positions across 16 nonces** contiguously:
+PoCX stores the same 4-byte word of 16 consecutive nonces contiguously:
 
 ```
 Cache Line (64 bytes):
@@ -217,9 +217,9 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Scaling Levels
 - **X0**: Base nonces without XOR-transpose encoding (theoretical, not used for mining)
-- **X1**: XOR-transpose baseline—first hardened format (1× work)
-- **X2**: 2× X1 work (XOR across 2 warps)
-- **X3**: 4× X1 work (XOR across 4 warps)
+- **X1**: XOR-transpose baseline, the first hardened format (1× work; 2× the work of a POC2 plot, since each X1 warp is built from two X0 warps)
+- **X2**: 2× X1 work (XOR of 2 X1 warps = 4 X0 warps)
+- **X3**: 4× X1 work (XOR of 4 X1 warps = 8 X0 warps)
 - **…**
 - **Xn**: 2^(n-1) × X1 work embedded
 
@@ -229,24 +229,20 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Plot Upgrade / Backward Compatibility
 
-When the network increases the PoW (Proof of Work) scale by 1, existing plots require an upgrade to maintain the same effective plot size. Essentially, you now need twice the PoW in your plot files to achieve the same contribution to your account.
+When the network raises the minimum scaling level by one, a plot needs twice the proof-of-work to count for the same capacity. The work already in the plot is kept: an upgrade adds the missing work to the existing file, so no replot is needed.
 
-The good news is that the PoW you have already completed when creating your plot files is not lost—you simply need to add additional PoW to the existing files. No need to replot. 
-
-Alternatively, you may continue using your current plots without upgrading, but note that they will now only contribute 50% of their previous effective size toward your account. Your mining software can scale a plotfile on-the-fly.
+A plot that is not upgraded can still be mined, because mining software can scale it on the fly, but it then counts for only 50% of its previous effective size.
 
 ## Comparison with Legacy Formats
 
 | Feature | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | PoW Distribution | ❌ Flawed | ✅ Fixed | ✅ Fixed |
-| XOR-Transpose Resistance | ❌ Vulnerable | ❌ Vulnerable | ✅ Fixed |
+| XOR Compression Attack | ❌ Vulnerable | ❌ Vulnerable | ✅ Fixed |
 | SIMD Optimization | ❌ None | ❌ None | ✅ Advanced |
 | GPU Optimization | ❌ None | ❌ None | ✅ Optimized |
 | Scalable Proof-of-Work | ❌ None | ❌ None | ✅ Yes |
 | Seed Support | ❌ None | ❌ None | ✅ Yes |
-
-The PoCX format represents the current state-of-the-art in Proof of Capacity plot formats, addressing all known vulnerabilities while providing significant performance improvements for modern hardware.
 
 ## References and Further Reading
 

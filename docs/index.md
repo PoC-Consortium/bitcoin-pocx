@@ -1,9 +1,9 @@
 # Bitcoin-PoCX Technical Documentation
 
-**Version**: 1.0
-**Bitcoin Core Base**: v31.3
-**Status**: Mainnet Live (since 3 May 2026)
-**Last Updated**: 2026-06-08
+- **Version**: 1.0
+- **Bitcoin Core Base**: v31.3
+- **Status**: Mainnet Live (since 3 May 2026)
+- **Last Updated**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 This is the complete technical documentation for Bitcoin-PoCX, a Bitcoin Core integration that adds Proof of Capacity neXt generation (PoCX) consensus support. The documentation is organized as a browseable guide with interconnected chapters covering all aspects of the system.
 
 **Target Audiences**:
-- **Node Operators**: Chapters 1, 5, 6, 8
+- **Node Operators**: Chapters 1, 6, 8
 - **Miners**: Chapters 2, 3, 7
+- **Pool Operators**: Chapters 4, 7
 - **Developers**: All chapters
 - **Researchers**: Chapters 3, 4, 5
 
@@ -72,6 +73,16 @@ User guide for Bitcoin-PoCX Qt wallet: forging assignment dialog, transaction hi
 
 ---
 
+### Further Documents
+
+**[Whitepaper](whitepaper.md)**
+Design rationale and security analysis.
+
+**[Rebuilding Regtest](rebuilding-regtest.md)**
+Design note on how regtest blocks are produced (English only).
+
+---
+
 ## Quick Navigation
 
 ### For Node Operators
@@ -93,13 +104,13 @@ User guide for Bitcoin-PoCX Qt wallet: forging assignment dialog, transaction hi
 → Read all chapters sequentially
 → Cross-reference implementation files noted throughout
 → Examine `src/pocx/` directory structure
-→ Build releases with [GUIX](../bitcoin/contrib/guix/README.md)
+→ Build releases with [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Documentation Conventions
 
-**File References**: Implementation details reference source files as `path/to/file.cpp:line`
+**File References**: Implementation details reference source files as `path/to/file.cpp:FunctionName()`
 
 **Code Integration**: All changes are feature-flagged with `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Release Builds
 
-For reproducible release binaries, use the GUIX build system: See [bitcoin/contrib/guix/README.md](../bitcoin/contrib/guix/README.md)
+For reproducible release binaries, use the Guix build system; see [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -162,18 +173,6 @@ For reproducible release binaries, use the GUIX build system: See [bitcoin/contr
 
 **Browser Navigation**: Open `index.md` in a markdown viewer or browser. All internal links are relative and work offline.
 
-**PDF Export**: This documentation can be concatenated into a single PDF for offline reading.
-
----
-
-## Project Status
-
-**✅ Feature Complete**: All consensus rules, mining, assignments, and wallet features implemented.
-
-**✅ Documentation Complete**: All 8 chapters complete and verified against codebase.
-
-**🚀 Mainnet Live**: Mainnet has been live since 3 May 2026.
-
 ---
 
 ## Contributing
@@ -181,7 +180,7 @@ For reproducible release binaries, use the GUIX build system: See [bitcoin/contr
 Contributions to documentation are welcome. Please maintain:
 - Technical accuracy over verbosity
 - Brief, to-the-point explanations
-- No code or pseudo-code in documentation (reference source files instead)
+- Short code excerpts only; mark simplified pseudo-code as such
 - As-implemented only (no speculative features)
 
 ---
@@ -190,7 +189,7 @@ Contributions to documentation are welcome. Please maintain:
 
 Bitcoin-PoCX inherits Bitcoin Core's MIT license. See `bitcoin/COPYING` in repository root.
 
-PoCX core framework attribution documented in [Chapter 2: Plot Format](2-plot-format.md).
+PoCX core framework attribution documented in [Chapter 1: Introduction](1-introduction.md#attribution).
 
 ---
 
