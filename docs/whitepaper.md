@@ -1,7 +1,7 @@
 # Bitcoin-PoCX: Energy-Efficient Consensus for Bitcoin Core
 
-**Version**: 2.0 Draft
-**Date**: December 2025
+**Version**: 2.1
+**Date**: December 2026
 **Organization**: Proof of Capacity Consortium
 
 ---
@@ -483,6 +483,28 @@ Spacemesh. *Spacemesh Protocol Documentation.* 2021.
 PoC Consortium. *PoCX Framework.* https://github.com/PoC-Consortium/pocx
 
 PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bitcoin-pocx
+
+---
+
+## Change History
+
+### Version 2.1 (December 2026)
+
+**Relaxed constraint: coinbase destination.** Version 2.0 stated that a valid block must pay its coinbase to the effective signer's address. This constraint has been relaxed and is no longer a consensus rule. The effective signer must still sign the block, but may decide where the reward goes: by default the forging node pays a single output to the effective signer, and a pool may specify a payout split whose remainder goes to the effective signer. This allows a pool to pay its participants directly in the coinbase. Sections 4.6 and 5.3 are changed accordingly.
+
+**Corrections.** The following statements were made more precise to match the implementation; the protocol itself is unchanged:
+
+- Sections 4.2 and 4.3: the generation signature is derived from the previous block's generation signature and plot account, independent of any forging assignment.
+- Section 4.5: the measured timespan used for difficulty adjustment is limited to between half and twice its target.
+- Sections 4.6 and 6: the accepted scaling level is the network minimum or one level above it.
+- Section 5.1: a revocation ends the forging key's authority once the revocation delay has passed, not immediately; an assignment can be revoked once it is active.
+- Section 7.1: `get_mining_info` reports the target quality and the hash of the current chain tip; `submit_nonce` returns the computed quality and the time-bended deadline.
+- Section 7.2: the scheduler keeps the best solution for the current chain tip.
+- Section 8.3: the clock warning compares the local clock with the median of the peers' clocks and is advisory only.
+
+### Version 2.0 (December 2025)
+
+Initial publication, as a draft. The mainnet status was added after the launch on 3 May 2026.
 
 ---
 
