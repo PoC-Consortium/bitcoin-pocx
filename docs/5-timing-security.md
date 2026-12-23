@@ -74,7 +74,7 @@ if (poc_time > elapsed_time) {
 
 ### Time Bending Integration
 
-Time Bending algorithm (detailed in [Chapter 3](3-consensus-and-mining.md#time-bending-calculation)) transforms raw deadlines using cube root:
+Time Bending algorithm (detailed in [Chapter 3](3-consensus-and-mining.md#step-7-time-bending-calculation)) transforms raw deadlines using cube root:
 
 ```
 time_bended_deadline = scale × (deadline_seconds)^(1/3)
@@ -381,7 +381,7 @@ A node **>15s behind** is catastrophic:
 - Defensive forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Related Documentation**:
-- Time Bending algorithm: [Chapter 3: Consensus and Mining](3-consensus-and-mining.md#time-bending-calculation)
+- Time Bending algorithm: [Chapter 3: Consensus and Mining](3-consensus-and-mining.md#step-7-time-bending-calculation)
 - Block validation: [Chapter 3: Block Validation](3-consensus-and-mining.md#block-validation)
 
 ---
