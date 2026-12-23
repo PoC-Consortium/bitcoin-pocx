@@ -14,8 +14,9 @@
 2. [PoCX 채굴 RPC](#pocx-채굴-rpc)
 3. [할당 RPC](#할당-rpc)
 4. [수정된 블록체인 RPC](#수정된-블록체인-rpc)
-5. [비활성화된 RPC](#비활성화된-rpc)
+5. [비활성화 및 제한된 RPC](#비활성화-및-제한된-rpc)
 6. [통합 예제](#통합-예제)
+7. [오류 처리](#오류-처리)
 
 ---
 
@@ -23,7 +24,7 @@
 
 ### 채굴 RPC
 
-`get_mining_info`는 `ENABLE_POCX=ON`으로 컴파일하면 항상 사용할 수 있으며, `submit_nonce`는 추가로 지갑이 활성화된 빌드(`ENABLE_WALLET`)가 필요합니다. 표준 RPC 인증이 필요합니다. 채굴 RPC는 큐 용량으로 속도가 제한됩니다.
+`get_mining_info`는 `ENABLE_POCX=ON`으로 컴파일하면 항상 사용할 수 있으며, `submit_nonce`는 추가로 지갑이 활성화된 빌드(`ENABLE_WALLET`)가 필요합니다. 표준 RPC 인증이 필요합니다. `submit_nonce`는 제출 큐(1000개 항목)에 의해서만 제한됩니다. 큐가 가득 차면 호출이 실패하며 채굴자는 다시 시도해야 합니다.
 
 **구현**: `src/pocx/rpc/mining.cpp`
 
@@ -34,14 +35,15 @@
 ### get_mining_info
 
 **카테고리**: mining
+
 **지갑 필요**: 아니오
 
-**목적**: 외부 마이너가 플롯 파일을 스캔하고 데드라인을 계산하는 데 필요한 현재 채굴 매개변수를 반환합니다.
+**목적**: 외부 채굴자가 플롯 파일을 스캔하고 데드라인을 계산하는 데 필요한 현재 채굴 매개변수를 반환합니다.
 
 **매개변수**: 없음
 
 **반환값**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // 숫자, 현재 블록 높이
   "currentblockweight": 4000,                // 숫자, 선택 (마지막으로 조립된 블록)
@@ -53,7 +55,7 @@
   "generation_signature": "abc123...",       // 16진수, 64자
   "base_target": 36650387592,                // 숫자
   "height": 12345,                           // 숫자, 다음 블록 높이
-  "block_hash": "def456...",                 // 16진수, 이전 블록
+  "block_hash": "def456...",                 // 16진수, 현재 체인 팁
   "target_quality": 18446744073709551615,    // uint64_max (모든 솔루션 허용)
   "minimum_compression_level": 1,            // 숫자
   "target_compression_level": 2,             // 숫자
@@ -65,11 +67,11 @@
 - `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: 일반 노드 필드, Bitcoin Core의 `getmininginfo`와 동일
 - `generation_signature`: 이 블록 높이에 대한 결정론적 채굴 엔트로피
 - `base_target`: 현재 난이도 (높을수록 쉬움)
-- `height`: 마이너가 목표로 해야 할 블록 높이
-- `block_hash`: 이전 블록 해시 (정보 제공용)
+- `height`: 채굴자가 목표로 해야 할 블록 높이
+- `block_hash`: 현재 체인 팁의 해시 (채굴 중인 블록의 부모). `submit_nonce`에 변경 없이 그대로 다시 전달해야 하며, 불일치하면 무효화된 것으로 거부됨
 - `target_quality`: 품질 임계값 (현재 uint64_max, 필터링 없음)
-- `minimum_compression_level`: 검증에 필요한 최소 압축
-- `target_compression_level`: 최적 채굴을 위한 권장 압축
+- `minimum_compression_level`: 허용되는 최소 스케일링 레벨
+- `target_compression_level`: 권장 스케일링 레벨
 
 **오류 코드**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: 노드가 블록을 가져오거나 재인덱싱하는 중 (일반적인 네트워크 동기화 중에는 발생하지 않음)
@@ -86,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **카테고리**: mining
+
 **지갑 필요**: 예 (개인키용)
 
 **목적**: PoCX 채굴 솔루션을 제출합니다. 증명을 검증하고, 시간 왜곡 포징을 위해 큐에 넣고, 예정된 시간에 자동으로 블록을 생성합니다.
 
 **매개변수**:
-1. `block_hash` (문자열 16진수, 필수) - 이전 블록 해시
-2. `height` (숫자, 필수) - 블록 높이
+1. `block_hash` (문자열 16진수, 필수) - 현재 체인 팁의 해시 (`get_mining_info`의 `block_hash`)
+2. `height` (숫자, 필수) - 채굴 중인 블록의 높이 (`get_mining_info`의 `height`)
 3. `generation_signature` (문자열 16진수, 필수) - 생성 서명 (64자)
 4. `base_target` (숫자, 필수) - 이 블록의 기본 목표
 5. `account_id` (문자열 16진수, 필수) - 계정 ID (정확히 40 16진수 문자 = 20 바이트; 주소는 허용되지 않음)
 6. `seed` (문자열 16진수, 필수) - 플롯 시드 (64 16진수 문자 = 32 바이트)
 7. `nonce` (숫자, 필수) - 채굴 논스
-8. `compression` (숫자, 필수) - 사용된 압축 레벨 (1-6)
-9. `raw_quality` (숫자, 필수) - 증명 검증에서 나온 원시 품질
+8. `compression` (숫자, 필수) - 플롯의 스케일링 레벨; `get_mining_info`의 `minimum_compression_level`..`target_compression_level` 범위 안이어야 함 (현재 1-2)
+9. `raw_quality` (숫자, 필수) - 채굴자가 계산한 품질 (참고용; 노드가 다시 계산함)
 10. `coinbase_outputs` (배열, 선택) - 풀 지급 분할 `[{"address": "...", "amount_sat": n}, ...]`; 나머지(배분되지 않은 보상과 모든 수수료)는 유효 서명자에게 지급됨. 생략 시 = 유효 서명자에게 단일 출력
 
 **반환값** (성공):
-```json
+```jsonc
 {
   "raw_quality": 120,       // 증명 검증에서 나온 원시 품질
   "poc_time": 45            // 시간 왜곡된 포징 시간 (초)
@@ -140,7 +143,7 @@ bitcoin-cli get_mining_info
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: 제출 큐 가득 참
 - `RPC_INTERNAL_ERROR`: PoCX 스케줄러 초기화 실패
 
-**증명 검증 오류 코드**:
+**증명 검증 오류 코드** (`RPC_VERIFY_REJECTED` 오류의 메시지 `PoCX validation failed: ...`에 들어 있는 `error_code`; `-2`, `-107`, `-108`은 블록 검증에서만 발생하며 `submit_nonce`에서는 발생하지 않음):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -179,6 +182,7 @@ bitcoin-cli submit_nonce \
 ### get_assignment
 
 **카테고리**: mining
+
 **지갑 필요**: 아니오
 
 **목적**: 플롯 주소에 대한 포징 할당 상태를 조회합니다. 읽기 전용, 지갑 필요 없음.
@@ -213,7 +217,7 @@ bitcoin-cli submit_nonce \
 }
 ```
 
-**반환값** (취소 중):
+**반환값** (철회 중):
 ```json
 {
   "plot_address": "pocx1qplot...",
@@ -247,14 +251,14 @@ bitcoin-cli submit_nonce \
 }
 ```
 
-`pending`은 `height`가 지정되지 않았고 멤풀에 해당 플롯에 대한 미확인 할당 또는 취소가 있을 때만 나타납니다. `type`은 `"assignment"` 또는 `"revocation"`이며, `forging_address`는 할당의 경우에만 존재합니다. 다른 모든 필드는 확인된 상태를 그대로 나타냅니다.
+`pending`은 `height`가 지정되지 않았고 멤풀에 해당 플롯에 대한 미확인 할당 또는 철회가 있을 때만 나타납니다. `type`은 `"assignment"` 또는 `"revocation"`이며, `forging_address`는 할당의 경우에만 존재합니다. 다른 모든 필드는 확인된 상태를 그대로 나타냅니다.
 
 **할당 상태**:
 - `UNASSIGNED`: 할당이 존재하지 않음
 - `ASSIGNING`: 할당 tx 확인됨, 활성화 지연 진행 중
 - `ASSIGNED`: 할당 활성, 포징 권한 위임됨
-- `REVOKING`: 취소 tx 확인됨, 지연 경과까지 여전히 활성
-- `REVOKED`: 취소 완료, 포징 권한이 플롯 소유자에게 반환됨
+- `REVOKING`: 철회 tx 확인됨, 지연 경과까지 여전히 활성
+- `REVOKED`: 철회 완료, 포징 권한이 플롯 소유자에게 반환됨
 
 **오류 코드**:
 - `RPC_INVALID_ADDRESS_OR_KEY`: 잘못된 주소 또는 P2WPKH (bech32) 아님
@@ -272,6 +276,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 ### create_assignment
 
 **카테고리**: wallet
+
 **지갑 필요**: 예 (로드되고 잠금 해제되어야 함)
 
 **목적**: 다른 주소(예: 채굴 풀)에 포징 권한을 위임하는 포징 할당 트랜잭션을 생성합니다.
@@ -296,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - 지갑에 plot_address의 개인키 있음
 - 두 주소 모두 P2WPKH (bech32 형식: 메인넷 pocx1q..., 테스트넷 tpocx1q...)
 - 플롯 주소에 확인된 UTXO 있음 (소유권 증명)
-- 플롯에 활성 할당 없음 (먼저 취소 필요)
+- 플롯이 UNASSIGNED 또는 REVOKED 상태여야 함 (ASSIGNING, ASSIGNED 또는 REVOKING 상태의 플롯은 거부됨; 먼저 철회하고 철회 지연이 지나기를 기다려야 함)
 
 **트랜잭션 구조**:
 - 입력: 플롯 주소의 UTXO (소유권 증명)
@@ -329,9 +334,10 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 ### revoke_assignment
 
 **카테고리**: wallet
+
 **지갑 필요**: 예 (로드되고 잠금 해제되어야 함)
 
-**목적**: 기존 포징 할당을 취소하고 포징 권한을 플롯 소유자에게 반환합니다.
+**목적**: 기존 포징 할당을 철회하고 포징 권한을 플롯 소유자에게 반환합니다.
 
 **매개변수**:
 1. `plot_address` (문자열, 필수) - 플롯 주소 (개인키 소유 필수, P2WPKH bech32)
@@ -358,11 +364,11 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - 출력: 지갑에 반환되는 잔돈
 
 **효과**:
-- 취소가 확인되면 상태가 REVOKING으로 전환 (그때까지 `get_assignment`는 이를 `pending`으로 보고)
+- 철회가 확인되면 상태가 REVOKING으로 전환 (그때까지 `get_assignment`는 이를 `pending`으로 보고)
 - 지연 기간 동안 포징 주소가 여전히 포징 가능
 - `nForgingRevocationDelay` 블록 후 REVOKED 상태가 됨
-- 취소 유효 후 플롯 소유자가 포징 가능
-- 취소 완료 후 새 할당 생성 가능
+- 철회 유효 후 플롯 소유자가 포징 가능
+- 철회 완료 후 새 할당 생성 가능
 
 **오류 코드**:
 - `RPC_WALLET_NOT_FOUND`: 사용 가능한 지갑 없음
@@ -379,8 +385,8 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **참고**:
-- ASSIGNED 상태의 플롯만 취소할 수 있음; 다른 상태에서는 호출이 `RPC_TRANSACTION_REJECTED`로 실패하고 트랜잭션은 포기됨
-- 취소가 제출되면 취소 불가
+- ASSIGNED 상태의 플롯만 철회할 수 있음; 다른 상태에서는 호출이 `RPC_TRANSACTION_REJECTED`로 실패하고 트랜잭션은 포기됨
+- 철회가 제출되면 되돌릴 수 없음
 
 **구현**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
 
@@ -501,7 +507,7 @@ bitcoin-cli getblockchaininfo
 - `base_target` (숫자) - 풀 채굴용
 
 **PoCX 제거 필드**:
-- `target` - Removed (replaced by `base_target`)
+- `target` - 제거됨 (`base_target`으로 대체)
 - `noncerange` - 제거됨 (PoW 전용)
 - `bits` - 제거됨 (PoW 전용)
 
@@ -518,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## 비활성화된 RPC
+### submitblock
 
-다음 PoW 전용 RPC는 PoCX 모드에서 **비활성화**됩니다:
+**PoCX 수정사항**:
+- 제출된 블록에 서명이 없으면, 노드가 유효 서명자의 지갑 키로 그 자리에서 서명함 (해당 키를 보유한 지갑이 로드되고 잠금 해제되어 있어야 함)
+- 이미 서명된 블록은 그대로 처리됨
+- 블록에 서명할 수 없으면 `RPC_INVALID_ADDRESS_OR_KEY`가 던져짐
+
+**구현**: `src/rpc/mining.cpp`
+
+---
+
+## 비활성화 및 제한된 RPC
+
+다음 PoW 전용 RPC는 PoCX 모드에서 비활성화되거나 제한됩니다:
 
 ### getnetworkhashps
 - **이유**: 해시율이 용량 증명에 적용되지 않음
@@ -532,8 +549,8 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **상태**: 숨겨진 명령으로 사용 가능 (`generatetoaddress`, `generatetodescriptor`, `generateblock`은 테스트용으로 regtest에서 작동; `generate`는 Bitcoin Core에서와 같이 항상 `RPC_METHOD_NOT_FOUND`를 반환하는 스텁)
-- **참고**: regtest PoCX 모드에서 이 명령들은 유효한 PoCX 증명을 즉석에서 스캔함
-- **프로덕션**: 외부 플로터 + 마이너 + `submit_nonce` 사용
+- **참고**: regtest에서 이 명령들은 내장 regtest 계정이 서명한 결정론적 합성 증명으로 블록을 포징하며, 플롯 파일도 지갑도 관여하지 않음. mocktime이 설정되어 있으면 (`-mocktime` / `setmocktime`) 시계가 포징 시간으로 앞당겨지고, 그렇지 않으면 데드라인이 경과할 때까지 호출이 "block not yet forgeable"로 실패함. [Regtest 재구축](../../rebuilding-regtest.md) 참조
+- **프로덕션**: 외부 플로터 + 채굴 소프트웨어 + `submit_nonce` 사용
 
 **구현**: `src/rpc/mining.cpp`
 
@@ -541,7 +558,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ## 통합 예제
 
-### 외부 마이너 통합
+### 외부 채굴자 통합
 
 **기본 채굴 루프**:
 ```python
@@ -557,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # 채굴 루프
 while True:
@@ -568,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. 플롯 파일 스캔 (외부 구현)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. 최적의 솔루션 제출 (거부 시 JSONRPCError 발생)
+    # 3. 최적의 솔루션 제출 (거부 시 rpc_call이 RuntimeError를 발생시킴)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -589,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. 다음 블록 대기
@@ -601,16 +618,16 @@ while True:
 ### 풀 통합 패턴
 
 **풀 서버 워크플로우**:
-1. 마이너가 풀 주소에 포징 할당 생성
+1. 채굴자가 풀 주소에 포징 할당 생성
 2. 풀이 포징 주소 키가 있는 지갑 실행
-3. 풀이 `get_mining_info` 호출하고 마이너에게 배포
-4. 마이너가 풀을 통해 솔루션 제출 (체인에 직접 아님)
+3. 풀이 `get_mining_info` 호출하고 채굴자에게 배포
+4. 채굴자가 풀을 통해 솔루션 제출 (체인에 직접 아님)
 5. 풀이 검증하고 풀의 키로 `submit_nonce` 호출
 6. 풀이 풀 정책에 따라 보상 분배
 
 **할당 관리**:
 ```bash
-# 마이너가 할당 생성 (마이너 지갑에서)
+# 채굴자가 할당 생성 (채굴자 지갑에서)
 bitcoin-cli create_assignment "pocx1qminer_plot..." "pocx1qpool..."
 
 # 활성화 대기 (메인넷 30 블록)
@@ -642,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -683,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **해결책**: 플롯 또는 포징 주소의 키 가져오기
@@ -702,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## 코드 참조
 
-**채굴 RPC**: `src/pocx/rpc/mining.cpp`
-**할당 RPC**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**블록체인 RPC**: `src/rpc/blockchain.cpp`
-**증명 검증**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**할당 상태**: `src/pocx/assignments/assignment_state.cpp`
-**트랜잭션 생성**: `src/pocx/assignments/transactions.cpp`
+- **채굴 RPC**: `src/pocx/rpc/mining.cpp`
+- **할당 RPC**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **블록체인 RPC**: `src/rpc/blockchain.cpp`
+- **증명 검증**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **할당 상태**: `src/pocx/assignments/assignment_state.cpp`
+- **트랜잭션 생성**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

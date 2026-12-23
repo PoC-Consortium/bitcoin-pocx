@@ -1,9 +1,9 @@
 # Bitcoin-PoCX Teknik Dokümantasyonu
 
-**Sürüm**: 1.0
-**Bitcoin Core Temeli**: v31.3
-**Durum**: Ana Ağ Yayında (3 Mayıs 2026'dan beri)
-**Son Güncelleme**: 2026-06-08
+- **Sürüm**: 1.0
+- **Bitcoin Core Temeli**: v31.3
+- **Durum**: Ana Ağ Yayında (3 Mayıs 2026'dan beri)
+- **Son Güncelleme**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Bu, Bitcoin-PoCX için kapsamlı teknik dokümantasyondur. Bitcoin-PoCX, Bitcoin Core'a Yeni Nesil Kapasite Kanıtı (PoCX) konsensüs desteği ekleyen bir entegrasyondur. Dokümantasyon, sistemin tüm yönlerini kapsayan birbirine bağlı bölümlerden oluşan, gezinilebilir bir kılavuz olarak düzenlenmiştir.
 
 **Hedef Kitle**:
-- **Düğüm Operatörleri**: Bölüm 1, 5, 6, 8
+- **Düğüm Operatörleri**: Bölüm 1, 6, 8
 - **Madenciler**: Bölüm 2, 3, 7
+- **Havuz Operatörleri**: Bölüm 4, 7
 - **Geliştiriciler**: Tüm bölümler
 - **Araştırmacılar**: Bölüm 3, 4, 5
 
@@ -68,6 +69,16 @@ Bitcoin-PoCX Qt cüzdanı kullanım kılavuzu: dövme atama penceresi, işlem ge
 
 ---
 
+### Diğer Belgeler
+
+**[Whitepaper](whitepaper.md)**
+Tasarım gerekçeleri ve güvenlik analizi.
+
+**[Regtest'in Yeniden Yapılandırılması](../../rebuilding-regtest.md)**
+Regtest bloklarının nasıl üretildiğine dair tasarım notu (yalnızca İngilizce).
+
+---
+
 ## Hızlı Gezinme
 
 ### Düğüm Operatörleri İçin
@@ -89,13 +100,13 @@ Bitcoin-PoCX Qt cüzdanı kullanım kılavuzu: dövme atama penceresi, işlem ge
 → Tüm bölümleri sırasıyla okuyun
 → Dokümantasyonda belirtilen kaynak dosyalarını inceleyin
 → `src/pocx/` dizin yapısını araştırın
-→ Sürümleri [GUIX](../../../bitcoin/contrib/guix/README.md) ile oluşturun
+→ Sürümleri [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md) ile oluşturun
 
 ---
 
 ## Dokümantasyon Kuralları
 
-**Dosya Referansları**: Uygulama detayları, kaynak dosyalarına `dizin/alt_dizin/dosya.cpp:satır` formatında referans verir
+**Dosya Referansları**: Uygulama detayları, kaynak dosyalarına `dizin/alt_dizin/dosya.cpp:FonksiyonAdı()` formatında referans verir
 
 **Kod Entegrasyonu**: Tüm değişiklikler `#ifdef ENABLE_POCX` ile özellik işaretlidir
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Sürüm Derlemeleri
 
-Yeniden üretilebilir sürüm dosyaları için GUIX derleme sistemini kullanın: [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md) dosyasına bakın
+Yeniden üretilebilir sürüm dosyaları için Guix derleme sistemini kullanın; [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md) dosyasına bakın
 
 ---
 
@@ -158,18 +169,6 @@ Yeniden üretilebilir sürüm dosyaları için GUIX derleme sistemini kullanın:
 
 **Tarayıcı Gezinmesi**: `index.md` dosyasını bir markdown görüntüleyicide veya tarayıcıda açın. Tüm dahili bağlantılar görecelidir ve çevrimdışı çalışır.
 
-**PDF Dışa Aktarımı**: Bu dokümantasyon, çevrimdışı okuma için tek bir PDF halinde birleştirilebilir.
-
----
-
-## Proje Durumu
-
-**✅ Özellikler Tamamlandı**: Tüm konsensüs kuralları, madencilik, atamalar ve cüzdan özellikleri uygulandı.
-
-**✅ Dokümantasyon Tamamlandı**: Tüm 8 bölüm tamamlandı ve kod tabanına göre doğrulandı.
-
-**🚀 Ana Ağ Yayında**: Ana ağ 3 Mayıs 2026'dan beri yayında.
-
 ---
 
 ## Katkıda Bulunma
@@ -177,7 +176,7 @@ Yeniden üretilebilir sürüm dosyaları için GUIX derleme sistemini kullanın:
 Dokümantasyona katkılar kabul edilmektedir. Lütfen aşağıdakileri koruyun:
 - Ayrıntıdan ziyade teknik doğruluk
 - Kısa ve öz açıklamalar
-- Dokümantasyonda kod veya sözde kod yok (bunun yerine kaynak dosyalarına referans verin)
+- Yalnızca kısa kod alıntıları; sadeleştirilmiş sözde kodu açıkça belirtin
 - Yalnızca uygulanmış özellikler (spekülatif özellikler yok)
 
 ---
@@ -186,7 +185,7 @@ Dokümantasyona katkılar kabul edilmektedir. Lütfen aşağıdakileri koruyun:
 
 Bitcoin-PoCX, Bitcoin Core'un MIT lisansını devralır. Depo kök dizinindeki `bitcoin/COPYING` dosyasına bakın.
 
-PoCX çekirdek çatısı atfı [Bölüm 2: Plot Formatı](2-plot-format.md)'nda belgelenmiştir.
+PoCX çekirdek çatısı atfı [Bölüm 1: Giriş](1-introduction.md#atıf) bölümünde belgelenmiştir.
 
 ---
 

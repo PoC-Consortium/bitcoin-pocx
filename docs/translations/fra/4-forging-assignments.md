@@ -6,9 +6,7 @@
 
 ## Résumé exécutif
 
-Ce document décrit le système d'assignation de forge PoCX **implémenté** utilisant une architecture OP_RETURN uniquement. Le système permet aux propriétaires de plots de déléguer les droits de forge à des adresses séparées via des transactions on-chain, avec une sécurité complète face aux réorganisations et des opérations de base de données atomiques.
-
-**Statut :** ✅ Entièrement implémenté et opérationnel
+Ce document décrit le système d'assignation de forge PoCX utilisant une architecture OP_RETURN uniquement. Le système permet aux propriétaires de plots de déléguer les droits de forge à des adresses séparées via des transactions on-chain, avec une sécurité complète face aux réorganisations et des opérations de base de données atomiques.
 
 ## Philosophie de conception fondamentale
 
@@ -34,7 +32,7 @@ Sorties :
   [0] : OP_RETURN (marqueur POCX + adresse de plot + adresse de forge)
        Format : OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Taille : 46 octets au total (1 octet OP_RETURN + 1 octet longueur + 44 octets données)
-       Valeur : 0 BTC (non dépensable, non ajouté à l'ensemble UTXO)
+       Valeur : 0 BTCX (non dépensable, non ajouté à l'ensemble UTXO)
 
   [1] : Rendu de monnaie à l'utilisateur (optionnel, P2WPKH standard)
 ```
@@ -53,7 +51,7 @@ Sorties :
   [0] : OP_RETURN (marqueur XCOP + adresse de plot)
        Format : OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Taille : 26 octets au total (1 octet OP_RETURN + 1 octet longueur + 24 octets données)
-       Valeur : 0 BTC (non dépensable, non ajouté à l'ensemble UTXO)
+       Valeur : 0 BTCX (non dépensable, non ajouté à l'ensemble UTXO)
 
   [1] : Rendu de monnaie à l'utilisateur (optionnel, P2WPKH standard)
 ```
@@ -71,8 +69,8 @@ Sorties :
 
 - Transactions Bitcoin standard (pas de changements de protocole)
 - Les sorties OP_RETURN sont prouvablement non dépensables (jamais ajoutées à l'ensemble UTXO)
-- Propriété du plot prouvée par une signature SIGHASH_ALL sur n'importe quelle entrée dépensant depuis l'adresse du plot
-- Faible coût (~200 octets, typiquement <0.0001 BTC de frais)
+- Propriété du plot prouvée par une signature SIGHASH_ALL sur n'importe quelle entrée dépensant depuis l'adresse de plot
+- Faible coût (~200 octets, typiquement <0.0001 BTCX de frais)
 - Le portefeuille sélectionne automatiquement le plus grand UTXO de l'adresse de plot pour prouver la propriété
 
 ## Architecture de base de données
@@ -98,8 +96,8 @@ chainstate/ LevelDB :
 ```cpp
 struct ForgingAssignment {
     // Identité
-    std::array<uint8_t, 20> plotAddress;      // Propriétaire du plot (hash P2WPKH de 20 octets)
-    std::array<uint8_t, 20> forgingAddress;   // Détenteur des droits de forge (hash P2WPKH de 20 octets)
+    std::array<uint8_t, 20> plotAddress;      // Propriétaire du plot (hachage P2WPKH de 20 octets)
+    std::array<uint8_t, 20> forgingAddress;   // Détenteur des droits de forge (hachage P2WPKH de 20 octets)
 
     // Cycle de vie de l'assignation
     uint256 assignment_txid;                   // Transaction qui a créé l'assignation
@@ -273,10 +271,10 @@ Seul un `SIGHASH_ALL` simple autorise le marqueur : `NONE` et `SINGLE` n'engagen
 
 ### Délais d'activation
 
-Les assignations et révocations ont des délais d'activation configurables pour empêcher les attaques de réorg :
+Les assignations et révocations ont des délais d'activation fixes, propres à chaque réseau, pour empêcher les réassignations rapides pendant les courses de blocs et les forks :
 
 ```cpp
-// Paramètres de consensus (configurables par réseau)
+// Paramètres de consensus (fixes par réseau)
 // Valeurs mainnet/testnet (temps de bloc de 2 minutes) ; regtest utilise 4 et 8
 consensus.nForgingAssignmentDelay = 30;    // Délai d'activation d'assignation (~1 heure)
 consensus.nForgingRevocationDelay = 720;   // Délai d'activation de révocation (~1 jour)
@@ -658,7 +656,7 @@ Si le mempool local n'accepte pas la transaction (par exemple `plot-not-availabl
 
 Le processus de création de transaction portefeuille :
 
-```cpp
+```
 1. Parser et valider les adresses (doivent être P2WPKH bech32)
 2. Construire la sortie OP_RETURN
 3. Déterminer le taux de frais ; seuls les coins confirmés sont utilisés
@@ -744,23 +742,21 @@ Où n = nombre d'assignations pour un plot (typiquement petit, < 10)
 
 **Impact :** ~200 octets par assignation pour toujours
 
-**Futur :** Élagage optionnel des assignations entièrement révoquées plus anciennes que N blocs
-
 **Note :** Peu probable d'être nécessaire - même 1 million d'assignations = 200 MB
 
 ## Statut des tests
 
 ### Tests implémentés
 
-✅ Parsing et validation OP_RETURN
-✅ Vérification de propriété
-✅ Création d'assignation ConnectBlock
-✅ Révocation ConnectBlock
-✅ Gestion des réorgs DisconnectBlock
-✅ Opérations de lecture/écriture base de données
-✅ Transitions d'état (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ Commandes RPC (get_assignment, create_assignment, revoke_assignment)
-✅ Création de transaction portefeuille
+- ✅ Parsing et validation OP_RETURN
+- ✅ Vérification de propriété
+- ✅ Création d'assignation ConnectBlock
+- ✅ Révocation ConnectBlock
+- ✅ Gestion des réorgs DisconnectBlock
+- ✅ Opérations de lecture/écriture base de données
+- ✅ Transitions d'état (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Commandes RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Création de transaction portefeuille
 
 ### Domaines de couverture de tests
 
@@ -787,7 +783,7 @@ Où n = nombre d'assignations pour un plot (typiquement petit, < 10)
 
 - **Activation d'assignation :** `assignment_height + nForgingAssignmentDelay`
 - **Activation de révocation :** `revocation_height + nForgingRevocationDelay`
-- **Délais :** Configurables par réseau (mainnet/testnet : 30 blocs ≈ 1 heure pour les assignations, 720 blocs ≈ 1 jour pour les révocations ; regtest : 4 et 8)
+- **Délais :** Fixes par réseau (mainnet/testnet : 30 blocs ≈ 1 heure pour les assignations, 720 blocs ≈ 1 jour pour les révocations ; regtest : 4 et 8)
 
 ### Validation de bloc
 
@@ -799,30 +795,12 @@ Où n = nombre d'assignations pour un plot (typiquement petit, < 10)
 
 Le système d'assignation de forge PoCX tel qu'implémenté fournit :
 
-✅ **Simplicité :** Transactions Bitcoin standard, pas d'UTXOs spéciaux
-✅ **Économique :** Pas d'exigence de dust, seulement des frais de transaction
-✅ **Sécurité face aux réorgs :** Données d'annulation complètes restaurent l'état correct
-✅ **Mises à jour atomiques :** Cohérence de base de données via les lots LevelDB
-✅ **Historique complet :** Piste d'audit complète de toutes les assignations au fil du temps
-✅ **Architecture propre :** Modifications minimales de Bitcoin Core, code PoCX isolé
-✅ **Prêt pour la production :** Entièrement implémenté, testé et opérationnel
-
-### Qualité d'implémentation
-
-- **Organisation du code :** Excellente - séparation claire entre Bitcoin Core et PoCX
-- **Gestion des erreurs :** Validation de consensus complète
-- **Documentation :** Commentaires de code et structure bien documentés
-- **Tests :** Fonctionnalités principales testées, intégration vérifiée
-
-### Décisions de conception clés validées
-
-1. ✅ Approche OP_RETURN uniquement (vs basée sur UTXO)
-2. ✅ Stockage de base de données séparé (vs extraData Coin)
-3. ✅ Suivi d'historique complet (vs actuel uniquement)
-4. ✅ Propriété par signature (vs dépense d'UTXO)
-5. ✅ Délais d'activation (empêche les attaques de réorg)
-
-Le système atteint avec succès tous les objectifs architecturaux avec une implémentation propre et maintenable.
+- ✅ **Simplicité :** Transactions Bitcoin standard, pas d'UTXOs spéciaux
+- ✅ **Économique :** Pas d'exigence de dust, seulement des frais de transaction
+- ✅ **Sécurité face aux réorgs :** Données d'annulation complètes restaurent l'état correct
+- ✅ **Mises à jour atomiques :** Cohérence de base de données via les lots LevelDB
+- ✅ **Historique complet :** Piste d'audit complète de toutes les assignations au fil du temps
+- ✅ **Architecture propre :** Modifications minimales de Bitcoin Core, code PoCX isolé
 
 ---
 

@@ -6,9 +6,7 @@
 
 ## Shrnutí
 
-Tento dokument popisuje **implementovaný** systém forging přiřazení PoCX používající architekturu pouze s OP_RETURN. Systém umožňuje vlastníkům plotů delegovat práva na forging na oddělené adresy prostřednictvím on-chain transakcí, s plnou bezpečností vůči reorgům a atomickými databázovými operacemi.
-
-**Stav:** ✅ Plně implementováno a funkční
+Tento dokument popisuje systém forging přiřazení PoCX používající architekturu pouze s OP_RETURN. Systém umožňuje vlastníkům plotů delegovat práva na forging na oddělené adresy prostřednictvím on-chain transakcí, s plnou bezpečností vůči reorgům a atomickými databázovými operacemi.
 
 ## Základní filozofie návrhu
 
@@ -34,7 +32,7 @@ Výstupy:
   [0]: OP_RETURN (POCX marker + adresa plotu + forging adresa)
        Formát: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Velikost: 46 bajtů celkem (1 bajt OP_RETURN + 1 bajt délka + 44 bajtů data)
-       Hodnota: 0 BTC (neutratitelné, nepřidáno do UTXO setu)
+       Hodnota: 0 BTCX (neutratitelné, nepřidáno do UTXO setu)
 
   [1]: Vrácení zbytku uživateli (volitelné, standardní P2WPKH)
 ```
@@ -53,7 +51,7 @@ Výstupy:
   [0]: OP_RETURN (XCOP marker + adresa plotu)
        Formát: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Velikost: 26 bajtů celkem (1 bajt OP_RETURN + 1 bajt délka + 24 bajtů data)
-       Hodnota: 0 BTC (neutratitelné, nepřidáno do UTXO setu)
+       Hodnota: 0 BTCX (neutratitelné, nepřidáno do UTXO setu)
 
   [1]: Vrácení zbytku uživateli (volitelné, standardní P2WPKH)
 ```
@@ -72,7 +70,7 @@ Výstupy:
 - Standardní Bitcoin transakce (žádné změny protokolu)
 - Výstupy OP_RETURN jsou prokazatelně neutratitelné (nikdy nepřidány do UTXO setu)
 - Vlastnictví plotu prokázáno podpisem SIGHASH_ALL na kterémkoliv vstupu utrácejícím z adresy plotu
-- Nízké náklady (~200 bajtů, typicky <0.0001 BTC poplatek)
+- Nízké náklady (~200 bajtů, typicky <0.0001 BTCX poplatek)
 - Peněženka automaticky vybírá největší UTXO z adresy plotu pro prokázání vlastnictví
 
 ## Architektura databáze
@@ -125,7 +123,7 @@ struct ForgingAssignment {
 ```cpp
 enum class ForgingState : uint8_t {
     UNASSIGNED = 0,  // Přiřazení neexistuje
-    ASSIGNING = 1,   // Přiřazení vytvořeno, čeká na aktivační zpoždění
+    ASSIGNING = 1,   // Přiřazení vytvořeno, čeká na zpoždění aktivace
     ASSIGNED = 2,    // Přiřazení aktivní, forging povolen
     REVOKING = 3,    // Revokováno, ale stále aktivní během období zpoždění
     REVOKED = 4      // Plně revokováno, již není aktivní
@@ -203,7 +201,7 @@ for (const auto& tx : block.vtx) {
             if (!VerifyPlotOwnership(tx, plot_addr, view))
                 return state.Invalid("bad-revocation-ownership");
 
-            // Získat aktuální přiřazení - musí být ve stavu ASSIGNED pro zrušení
+            // Získat aktuální přiřazení - musí být ve stavu ASSIGNED pro revokaci
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
@@ -248,7 +246,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Zkontrolovat, zda P2WPKH witness program odpovídá adrese plotu
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -271,12 +269,12 @@ Marker autorizuje pouze prostý `SIGHASH_ALL`: `NONE` a `SINGLE` se nezavazují 
 
 **Implementace:** `src/pocx/assignments/opcodes.cpp:VerifyPlotOwnership()`
 
-### Aktivační zpoždění
+### Zpoždění aktivace
 
-Přiřazení a revokace mají konfigurovatelná aktivační zpoždění pro prevenci útoků pomocí reorgů:
+Přiřazení a revokace mají pevná, pro každou síť daná zpoždění aktivace, která zabraňují rychlému přeřazování během závodů o bloky a forků:
 
 ```cpp
-// Konsensuální parametry (konfigurovatelné pro každou síť)
+// Konsensuální parametry (pevné pro každou síť)
 // Hodnoty pro mainnet/testnet (2minutový čas bloku); regtest používá 4 a 8
 consensus.nForgingAssignmentDelay = 30;    // Zpoždění aktivace přiřazení (~1 hodina)
 consensus.nForgingRevocationDelay = 720;   // Zpoždění aktivace revokace (~1 den)
@@ -658,7 +656,7 @@ Pokud lokální mempool transakci nepřijme (například `plot-not-available-for
 
 Proces vytváření transakcí v peněžence:
 
-```cpp
+```
 1. Parsovat a validovat adresy (musí být P2WPKH bech32)
 2. Sestavit výstup OP_RETURN
 3. Určit sazbu poplatku; používají se pouze potvrzené coiny
@@ -692,7 +690,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Formát OP_RETURN, parsování, ověření
-    │   ├── opcodes.cpp            #Definice markerů, operace OP_RETURN, kontrola vlastnictví
+    │   ├── opcodes.cpp            # Definice markerů, operace OP_RETURN, kontrola vlastnictví
     │   ├── assignment_state.h     # Helpery GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Funkce pro dotazování stavu přiřazení
     │   ├── replay.h               # Reorg/přehrání efektů přiřazení
@@ -744,23 +742,21 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 **Dopad:** ~200 bajtů na přiřazení navždy
 
-**Budoucnost:** Volitelné prořezávání plně revokovaných přiřazení starších než N bloků
-
 **Poznámka:** Pravděpodobně nebude potřeba - i 1 milion přiřazení = 200 MB
 
 ## Stav testování
 
 ### Implementované testy
 
-✅ Parsování a validace OP_RETURN
-✅ Ověření vlastnictví
-✅ Vytvoření přiřazení v ConnectBlock
-✅ Revokace v ConnectBlock
-✅ Zpracování reorgu v DisconnectBlock
-✅ Operace čtení/zápisu databáze
-✅ Přechody stavů (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC příkazy (get_assignment, create_assignment, revoke_assignment)
-✅ Vytváření transakcí v peněžence
+- ✅ Parsování a validace OP_RETURN
+- ✅ Ověření vlastnictví
+- ✅ Vytvoření přiřazení v ConnectBlock
+- ✅ Revokace v ConnectBlock
+- ✅ Zpracování reorgu v DisconnectBlock
+- ✅ Operace čtení/zápisu databáze
+- ✅ Přechody stavů (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC příkazy (get_assignment, create_assignment, revoke_assignment)
+- ✅ Vytváření transakcí v peněžence
 
 ### Oblasti pokrytí testy
 
@@ -787,7 +783,7 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 - **Aktivace přiřazení:** `assignment_height + nForgingAssignmentDelay`
 - **Aktivace revokace:** `revocation_height + nForgingRevocationDelay`
-- **Zpoždění:** Konfigurovatelné pro každou síť (mainnet/testnet: 30 bloků ≈ 1 hodina pro přiřazení, 720 bloků ≈ 1 den pro revokace; regtest: 4 a 8)
+- **Zpoždění:** Pevné pro každou síť (mainnet/testnet: 30 bloků ≈ 1 hodina pro přiřazení, 720 bloků ≈ 1 den pro revokace; regtest: 4 a 8)
 
 ### Validace bloku
 
@@ -799,30 +795,12 @@ Kde n = počet přiřazení pro plot (typicky malý, < 10)
 
 Systém forging přiřazení PoCX v implementované podobě poskytuje:
 
-✅ **Jednoduchost:** Standardní Bitcoin transakce, žádná speciální UTXO
-✅ **Nákladová efektivita:** Žádný požadavek na dust, pouze transakční poplatky
-✅ **Bezpečnost vůči reorgům:** Komplexní undo data obnovují správný stav
-✅ **Atomické aktualizace:** Konzistence databáze prostřednictvím dávek LevelDB
-✅ **Kompletní historie:** Úplný audit trail všech přiřazení v čase
-✅ **Čistá architektura:** Minimální modifikace Bitcoin Core, izolovaný PoCX kód
-✅ **Připravenost na produkci:** Plně implementováno, testováno a funkční
-
-### Kvalita implementace
-
-- **Organizace kódu:** Výborná - jasné oddělení mezi Bitcoin Core a PoCX
-- **Zpracování chyb:** Komplexní validace konsenzu
-- **Dokumentace:** Komentáře v kódu a struktura dobře zdokumentovány
-- **Testování:** Testována základní funkcionalita, ověřena integrace
-
-### Validovaná klíčová designová rozhodnutí
-
-1. ✅ Přístup pouze s OP_RETURN (vs založeno na UTXO)
-2. ✅ Oddělené databázové úložiště (vs Coin extraData)
-3. ✅ Kompletní sledování historie (vs pouze aktuální)
-4. ✅ Vlastnictví podpisem (vs utrácením UTXO)
-5. ✅ Aktivační zpoždění (zabraňuje útokům pomocí reorgů)
-
-Systém úspěšně dosahuje všech architektonických cílů s čistou, udržovatelnou implementací.
+- ✅ **Jednoduchost:** Standardní Bitcoin transakce, žádná speciální UTXO
+- ✅ **Nákladová efektivita:** Žádný požadavek na dust, pouze transakční poplatky
+- ✅ **Bezpečnost vůči reorgům:** Komplexní undo data obnovují správný stav
+- ✅ **Atomické aktualizace:** Konzistence databáze prostřednictvím dávek LevelDB
+- ✅ **Kompletní historie:** Úplný audit trail všech přiřazení v čase
+- ✅ **Čistá architektura:** Minimální modifikace Bitcoin Core, izolovaný PoCX kód
 
 ---
 

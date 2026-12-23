@@ -57,7 +57,7 @@ Portfel Qt Bitcoin-PoCX (`bitcoin-qt`) zapewnia:
 
 **Do wydobycia w puli**:
 - Utwórz przydział kucia na adres puli
-- Portfel nie wymagany na serwerze puli (pula zarządza kluczami)
+- Na maszynie wydobywającej portfel nie jest potrzebny; klucz kucia przechowuje w swoim portfelu węzeł puli
 
 ---
 
@@ -67,12 +67,12 @@ Portfel Qt Bitcoin-PoCX (`bitcoin-qt`) zapewnia:
 
 Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 
-| Jednostka | Satoshi | Wyświetlanie |
+| Jednostka | Satoshi | 1 BTCX wyświetlane jako |
 |-----------|---------|--------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Ustawienia GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 
 ### Dostęp do dialogu
 
-**Karta paska narzędzi**: Ikona wydobycia na głównym pasku narzędzi (widoczna po skompilowaniu z `ENABLE_POCX=ON`)
-**Rozmiar okna**: 600×450 pikseli
+- **Karta paska narzędzi**: "Forging Assignment" na głównym pasku narzędzi (widoczna po skompilowaniu z `ENABLE_POCX=ON`). Najpierw musi być załadowany portfel: przy pierwszym uruchomieniu kliknij "Create a new wallet", a następnie utwórz adres plotu w zakładce Receive z typem adresu "Bech32 (SegWit)".
+- **Rozmiar okna**: 600×450 pikseli
 
 ### Tryby dialogu
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 **Wymagania**:
 - Adres plotu (P2WPKH bech32, musi posiadać klucz prywatny)
 - Adres kucia (P2WPKH bech32, inny niż adres plotu)
-- Portfel odblokowany (jeśli zaszyfrowany)
+- Portfel odblokowany (jeśli zaszyfrowany). Dialog nie pyta o hasło: najpierw odblokuj portfel w Window → Console poleceniem `walletpassphrase "your_passphrase" 300`
 - Adres plotu ma potwierdzone UTXO
 
 **Kroki**:
 1. Wybierz tryb "Create Assignment" (Utwórz przydział)
 2. Wybierz adres plotu z listy rozwijanej lub wprowadź ręcznie
 3. Wprowadź adres kucia (pula lub delegat)
-4. Kliknij "Send Assignment" (Wyślij przydział; przycisk jest aktywny, gdy dane wejściowe są prawidłowe)
+4. Kliknij "Send Assignment" (Wyślij przydział; do czasu wybrania trybu przycisk ma etykietę "Send Transaction"; jest aktywny, gdy dane wejściowe są prawidłowe)
 5. Transakcja rozgłaszana natychmiast
 6. Przydział aktywny po `nForgingAssignmentDelay` blokach:
    - Mainnet/Testnet: 30 bloków (~1 godzina)
@@ -125,7 +125,8 @@ Bitcoin-PoCX używa jednostki waluty **BTCX** (nie BTC):
 
 **Wymagania**:
 - Adres plotu (musi posiadać klucz prywatny)
-- Portfel odblokowany (jeśli zaszyfrowany)
+- Plot jest w stanie ASSIGNED (plotu w stanie ASSIGNING nie można cofnąć, dopóki przydział się nie aktywuje; w przeciwnym razie: "Cannot revoke assignment: plot is in ... state")
+- Portfel odblokowany (jeśli zaszyfrowany); odblokuj go tak, jak opisano w Trybie 1
 - Adres plotu ma potwierdzone UTXO
 
 **Kroki**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Wyświetlanie transakcji przydziału
 
-**Typ**: "Assignment" (Przydział)
-**Ikona**: Ikona wydobycia (taka sama jak wykute bloki)
-
-**Kolumna adresu**: Adres plotu (adres którego prawa kucia są przydzielane)
-**Kolumna kwoty**: Opłata transakcyjna (ujemna, transakcja wychodząca)
-**Kolumna statusu**: Liczba potwierdzeń (0-6+)
+- **Typ**: "Assignment" (Przydział)
+- **Ikona**: Ikona wydobycia (taka sama jak wykute bloki)
+- **Kolumna adresu**: Adres plotu (adres którego prawa kucia są przydzielane)
+- **Kolumna kwoty**: Opłata transakcyjna (ujemna, transakcja wychodząca)
+- **Kolumna statusu**: Liczba potwierdzeń (0-6+)
 
 **Szczegóły** (po kliknięciu):
 - ID transakcji
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Wyświetlanie transakcji cofnięcia
 
-**Typ**: "Revocation" (Cofnięcie)
-**Ikona**: Ikona wydobycia
-
-**Kolumna adresu**: Adres plotu
-**Kolumna kwoty**: Opłata transakcyjna (ujemna)
-**Kolumna statusu**: Liczba potwierdzeń
+- **Typ**: "Revocation" (Cofnięcie)
+- **Ikona**: Ikona wydobycia
+- **Kolumna adresu**: Adres plotu
+- **Kolumna kwoty**: Opłata transakcyjna (ujemna)
+- **Kolumna statusu**: Liczba potwierdzeń
 
 **Szczegóły** (po kliknięciu):
 - ID transakcji
@@ -274,7 +273,7 @@ Revocation effective: 13020
 - P2SH (opakowany SegWit, zaczynający się od "d" na mainnecie)
 - P2TR (Taproot, zaczynający się od "pocx1p")
 
-**Uzasadnienie**: Sygnatury bloków PoCX wymagają specyficznego formatu witness v0 do walidacji dowodów.
+**Uzasadnienie**: Podpisy bloków PoCX wymagają specyficznego formatu witness v0 do walidacji dowodów.
 
 ### Filtrowanie listy rozwijanej adresów
 
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (z RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (portfel jest zablokowany; RPC zgłaszają zamiast tego "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Wymagania konfiguracji
 
 **Konfiguracja węzła**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Wymagania portfela**:
 - Adresy P2WPKH dla własności plotu
-- Klucze prywatne do wydobycia (lub adres kucia jeśli używane przydziały)
+- Klucz prywatny adresu plotu (lub adresu kucia, dopóki przydział jest aktywny)
 - Potwierdzone UTXO do tworzenia transakcji
 
 **Zewnętrzne narzędzia**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Wygeneruj pliki plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Opcjonalny parametr `-x <scaling_level>` ustawia poziom skalowania plotu (domyślnie: 1).
 
 2. **Uruchom węzeł** z włączonym RPC:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Skonfiguruj górnika**:
-   - Wskaż endpoint RPC węzła
-   - Określ katalogi plików plot
-   - Skonfiguruj ID konta (z adresu plotu)
+3. **Skonfiguruj górnika** w `miner_config.yaml`:
+   - W sekcji `chains:` ustaw endpoint RPC węzła (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), uwierzytelnianie plikiem cookie (`rpc_auth` z `type: cookie` oraz `cookie_path` wskazującym plik `.cookie` w katalogu danych węzła) i `submission_mode: wallet`
+   - Wymień katalogi plików plot w sekcji `plot_dirs:`
 
 4. **Uruchom wydobycie**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Monitoruj**:
@@ -383,6 +382,8 @@ server=1
 - Pula otrzymuje nagrody
 - Górnik otrzymuje udział od puli
 
+Jest to domyślne zachowanie węzła. Pula może wypłacać uczestnikom bezpośrednio przez parametr `coinbase_outputs` polecenia `submit_nonce`, a miejsce docelowe coinbase nie jest wymuszane przez konsensus.
+
 **Harmonogram nagród**:
 - Początkowe: 10 BTCX na blok
 - Halving: Co 1050000 bloków (~4 lata)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Przyczyna**: Portfel zaimportował adres bez klucza prywatnego
-**Rozwiązanie**:
-- Zaimportuj klucz prywatny przez RPC `importdescriptors` (np. deskryptor `wpkh(<WIF>)`)
-- Lub użyj innego adresu plotu będącego własnością portfela
+- **Przyczyna**: Załadowany portfel został utworzony z wyłączonymi kluczami prywatnymi
+- **Rozwiązanie**: Otwórz lub utwórz portfel z włączonymi kluczami prywatnymi (File → Create Wallet…, pozostaw "Disable Private Keys" niezaznaczone), zaimportuj do niego klucz plotu przez RPC `importdescriptors` (np. deskryptor `wpkh(<WIF>)`) i wybierz ten portfel
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Przyczyna**: Plot nie jest w stanie UNASSIGNED ani REVOKED
-**Rozwiązanie**:
+- **Przyczyna**: Plot nie jest w stanie UNASSIGNED ani REVOKED
+- **Rozwiązanie**:
+
 1. Cofnij istniejący przydział
 2. Poczekaj na opóźnienie cofnięcia (720 bloków mainnet/testnet, 8 bloków regtest)
 3. Utwórz nowy przydział
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Przyczyna**: Adres nie jest P2WPKH bech32
-**Rozwiązanie**:
-- Używaj adresów zaczynających się od "pocx1q" (mainnet) lub "tpocx1q" (testnet)
-- Wygeneruj nowy adres jeśli potrzeba: `getnewaddress "" "bech32"`
+- **Przyczyna**: Adres nie jest P2WPKH bech32
+- **Rozwiązanie**:
+  - Używaj adresów zaczynających się od "pocx1q" (mainnet) lub "tpocx1q" (testnet)
+  - Wygeneruj nowy adres jeśli potrzeba: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Przyczyna**: Zatłoczenie mempoola sieci lub opłata za niska do przekazania
-**Rozwiązanie**:
-- Zwiększ parametr stawki opłaty
-- Poczekaj na opróżnienie mempoola
+- **Przyczyna**: Zatłoczenie mempoola sieci lub opłata za niska do przekazania
+- **Rozwiązanie**:
+  - Użyj RPC `create_assignment` / `revoke_assignment` z wyższym `fee_rate` (opłata w dialogu jest stała)
+  - Poczekaj na opróżnienie mempoola
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Przyczyna**: Opóźnienie aktywacji jeszcze nie upłynęło
-**Rozwiązanie**:
-- Sprawdź status: bloków pozostałych do aktywacji
-- Poczekaj na zakończenie okresu opóźnienia
+- **Przyczyna**: Opóźnienie aktywacji jeszcze nie upłynęło
+- **Rozwiązanie**:
+  - Sprawdź status: bloków pozostałych do aktywacji
+  - Poczekaj na zakończenie okresu opóźnienia
 
 #### "No coins available at the plot address"
 
-**Przyczyna**: Adres plotu nie ma potwierdzonych UTXO
-**Rozwiązanie**:
+- **Przyczyna**: Adres plotu nie ma potwierdzonych UTXO
+- **Rozwiązanie**:
+
 1. Wyślij środki na adres plotu
 2. Poczekaj na 1 potwierdzenie
 3. Spróbuj ponownie utworzyć przydział
@@ -475,7 +476,7 @@ server=1
 
 **Zarządzanie kluczami**:
 - Przechowuj klucze prywatne adresu plotu bezpiecznie
-- Transakcje przydziału dowodzą własności przez sygnaturę
+- Transakcje przydziału dowodzą własności przez podpis
 - Tylko właściciel plotu może tworzyć/cofać przydziały
 
 **Kopia zapasowa**:
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Najlepsze praktyki**:
 - Używaj silnego hasła (20+ znaków)
 - Nie przechowuj hasła w zwykłym tekście
-- Zablokuj portfel po utworzeniu przydziałów
+- Zablokuj portfel po utworzeniu przydziałów, chyba że ten węzeł wydobywa solo: podpisywanie bloków wymaga odblokowanego portfela. Węzeł wydobywający solo musi pozostać odblokowany (`walletpassphrase "your_passphrase" <seconds>` z limitem czasu obejmującym sesję wydobycia); w przeciwnym razie `submit_nonce` kończy się błędem "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Odniesienia do kodu
 
-**Dialog przydziału kucia**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Wyświetlanie transakcji**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Parsowanie transakcji**: `src/qt/transactionrecord.cpp`
-**Integracja portfela**: `src/pocx/assignments/transactions.cpp`
-**RPC przydziałów**: `src/pocx/rpc/assignments_wallet.cpp`
-**Główne GUI**: `src/qt/bitcoingui.cpp`
+- **Dialog przydziału kucia**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Wyświetlanie transakcji**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Parsowanie transakcji**: `src/qt/transactionrecord.cpp`
+- **Integracja portfela**: `src/pocx/assignments/transactions.cpp`
+- **RPC przydziałów**: `src/pocx/rpc/assignments_wallet.cpp`
+- **Główne GUI**: `src/qt/bitcoingui.cpp`
 
 ---
 

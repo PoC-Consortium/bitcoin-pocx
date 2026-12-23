@@ -16,7 +16,8 @@ Referensi lengkap untuk konfigurasi jaringan Bitcoin-PoCX di semua tipe jaringan
 4. [Coinbase dan Hadiah Blok](#coinbase-dan-hadiah-blok)
 5. [Penskalaan Dinamis](#penskalaan-dinamis)
 6. [Konfigurasi Jaringan](#konfigurasi-jaringan)
-7. [Struktur Direktori Data](#struktur-direktori-data)
+7. [Konfigurasi Protokol P2P](#konfigurasi-protokol-p2p)
+8. [Struktur Direktori Data](#struktur-direktori-data)
 
 ---
 
@@ -63,9 +64,9 @@ Setiap jaringan memiliki pesan genesisnya sendiri. Lihat `src/kernel/chainparams
 - **MAX_FUTURE_BLOCK_TIME**: `15` detik
 
 **Hadiah Blok**:
-- **Subsidi Awal**: `10 BTC`
+- **Subsidi Awal**: `10 BTCX`
 - **Interval Halving**: `1050000` blok (~4 tahun)
-- **Jumlah Halving**: maksimum 64 halving
+- **Jumlah Halving**: subsidi mencapai nol pada halving 30 (1 satoshi selama halving 29)
 
 **Penyesuaian Kesulitan**:
 - **Jendela Bergulir**: `24` blok
@@ -94,7 +95,7 @@ Setiap jaringan memiliki pesan genesisnya sendiri. Lihat `src/kernel/chainparams
 - **Izinkan Kesulitan Minimum**: `true`
 
 **Hadiah Blok**:
-- **Subsidi Awal**: `10 BTC`
+- **Subsidi Awal**: `10 BTCX`
 - **Interval Halving**: `1050000` blok
 
 **Penyesuaian Kesulitan**:
@@ -122,7 +123,7 @@ Setiap jaringan memiliki pesan genesisnya sendiri. Lihat `src/kernel/chainparams
 - **MAX_FUTURE_BLOCK_TIME**: `15` detik
 
 **Hadiah Blok**:
-- **Subsidi Awal**: `10 BTC`
+- **Subsidi Awal**: `10 BTCX`
 - **Interval Halving**: `500` blok
 
 **Penyesuaian Kesulitan**:
@@ -147,7 +148,7 @@ Setiap jaringan memiliki pesan genesisnya sendiri. Lihat `src/kernel/chainparams
 - **MAX_FUTURE_BLOCK_TIME**: `15` detik
 
 **Hadiah Blok**:
-- **Subsidi Awal**: `10 BTC`
+- **Subsidi Awal**: `10 BTCX`
 - **Interval Halving**: `1050000` blok
 
 **Penyesuaian Kesulitan**:
@@ -169,8 +170,7 @@ Setiap jaringan memiliki pesan genesisnya sendiri. Lihat `src/kernel/chainparams
 - Tidak ada penegakan, hanya informasional
 
 **Target Waktu Blok**:
-- Mainnet/Testnet/Signet: `120` detik
-- Regtest: `120` detik
+- Semua jaringan: `120` detik
 
 **TIMESTAMP_WINDOW**: `15` detik (sama dengan MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Setiap jaringan memiliki pesan genesisnya sendiri. Lihat `src/kernel/chainparams
 ### Parameter Penyesuaian Kesulitan
 
 **Ukuran Jendela Bergulir**: `24` blok (semua jaringan)
-- Rata-rata bergerak tertimbang dari waktu blok terbaru (gaya Burstcoin)
+- Rata-rata bergerak tertimbang dari base target terbaru (gaya Burstcoin), diskalakan dengan rentang waktu jendela yang terukur
 - Penyesuaian setiap blok
 - Responsif terhadap perubahan kapasitas
 
-**Implementasi**: `src/consensus/params.h`, logika kesulitan dalam pembuatan blok
+**Implementasi**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Parameter Sistem Penugasan
 
@@ -209,23 +209,23 @@ Setiap jaringan memiliki pesan genesisnya sendiri. Lihat `src/kernel/chainparams
 
 ### Jadwal Subsidi Blok
 
-**Subsidi Awal**: `10 BTC` (semua jaringan)
+**Subsidi Awal**: `10 BTCX` (semua jaringan)
 
 **Jadwal Halving**:
 - Setiap `1050000` blok (mainnet/testnet)
 - Setiap `500` blok (regtest)
-- Berlanjut untuk maksimum 64 halving
+- Subsidi mencapai nol pada halving 30 (blok 31500000 di mainnet/testnet)
 
 **Progresi Halving**:
 ```
-Halving 0: 10.00000000 BTC  (blok 0 - 1049999)
-Halving 1:  5.00000000 BTC  (blok 1050000 - 2099999)
-Halving 2:  2.50000000 BTC  (blok 2100000 - 3149999)
-Halving 3:  1.25000000 BTC  (blok 3150000 - 4199999)
+Halving 0: 10.00000000 BTCX (blok 0 - 1049999)
+Halving 1:  5.00000000 BTCX (blok 1050000 - 2099999)
+Halving 2:  2.50000000 BTCX (blok 2100000 - 3149999)
+Halving 3:  1.25000000 BTCX (blok 3150000 - 4199999)
 ...
 ```
 
-**Total Pasokan**: ~21 juta BTC (sama dengan Bitcoin)
+**Total Pasokan**: ~21 juta BTCX (sama dengan Bitcoin)
 
 ### Aturan Output Coinbase
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Jadwal Peningkatan Penskalaan
 
-Tingkat penskalaan meningkat pada **jadwal eksponensial** berdasarkan interval halving:
+Tingkat penskalaan meningkat pada **jadwal berjarak eksponensial** berdasarkan interval halving:
 
 | Periode Waktu | Tinggi Blok | Halving | Min | Target |
 |---------------|-------------|---------|-----|--------|
@@ -300,9 +300,8 @@ Tingkat penskalaan meningkat pada **jadwal eksponensial** berdasarkan interval h
 ### Validasi Plot
 
 **Aturan Validasi**:
-- Bukti yang dikirim harus memiliki tingkat penskalaan ≥ minimum
-- Bukti dengan penskalaan > target: ditolak (`bad-pocx-compression`); rentang yang diterima adalah [minimum, target]
-- Bukti di bawah minimum: ditolak (PoW tidak cukup)
+- Rentang yang diterima: minimum ≤ tingkat penskalaan ≤ target
+- Apa pun di luar rentang itu ditolak (`bad-pocx-compression`)
 
 **Pengambilan Batas**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **File Blok**:
 - Format blok Bitcoin standar
-- **Tambahan PoCX**: Diperluas dengan field bukti PoCX (account_id, seed, nonce, tanda tangan, pubkey)
+- **Tambahan PoCX**: Diperluas dengan field bukti PoCX (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Contoh File Konfigurasi
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Target waktu blok (informasional, ditegakkan konsensus)
-# 120 detik untuk mainnet/testnet
 ```
 
 ---
 
 ## Referensi Kode
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Parameter Konsensus**: `src/consensus/params.h`
-**Batas Kompresi**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Kalkulasi Base Target Genesis**: `src/pocx/consensus/params.cpp`
-**Logika Pembayaran Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Penyimpanan Status Penugasan**: `src/coins.h`, `src/coins.cpp` (ekstensi CCoinsViewCache)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Parameter Konsensus**: `src/consensus/params.h`
+- **Batas Kompresi**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Kalkulasi Base Target Genesis**: `src/pocx/consensus/params.cpp`
+- **Logika Pembayaran Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Penyimpanan Status Penugasan**: `src/coins.h`, `src/coins.cpp` (ekstensi CCoinsViewCache)
 
 ---
 

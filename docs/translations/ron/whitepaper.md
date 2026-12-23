@@ -1,20 +1,20 @@
 # Bitcoin-PoCX: Consens eficient energetic pentru Bitcoin Core
 
-**Versiune**: 2.1
-**Dată**: Decembrie 2026
-**Organizație**: Proof of Capacity Consortium
+- **Versiune**: 2.1
+- **Dată**: Decembrie 2026
+- **Organizație**: Proof of Capacity Consortium
 
 ---
 
 ## Rezumat
 
-Consensul Proof-of-Work (PoW) al Bitcoin oferă securitate robustă, dar consumă energie substanțială din cauza calculului hash-urilor în timp real în mod continuu. Prezentăm Bitcoin-PoCX, un fork Bitcoin care înlocuiește PoW cu Proof of Capacity (PoC), unde minerii precalculează și stochează seturi mari de hash-uri stocate pe disc în timpul creării plot-urilor și ulterior minează prin căutări ușoare în loc de hashing continuu. Prin mutarea calculului din faza de minerit într-o fază unică de creare a plot-urilor, Bitcoin-PoCX reduce drastic consumul de energie permițând în același timp mineritul pe hardware de uz general, reducând barierele de participare și atenuând presiunile de centralizare inerente în PoW dominat de ASIC-uri, toate acestea păstrând ipotezele de securitate și comportamentul economic al Bitcoin.
+Consensul Proof-of-Work (PoW) al Bitcoin oferă securitate robustă, dar consumă energie substanțială din cauza calculului hash-urilor în timp real în mod continuu. Prezentăm Bitcoin-PoCX, un lanț nou construit pe un fork al Bitcoin Core, care înlocuiește PoW cu Proof of Capacity (PoC), unde minerii precalculează seturi mari de hash-uri și le stochează pe disc în timpul creării plot-urilor și ulterior minează prin căutări ușoare în loc de hashing continuu. Prin mutarea calculului din faza de minerit într-o fază unică de creare a plot-urilor, Bitcoin-PoCX reduce drastic consumul de energie permițând în același timp mineritul pe hardware de uz general, reducând barierele de participare și atenuând presiunile de centralizare inerente în PoW dominat de ASIC-uri, toate acestea păstrând ipotezele de securitate și comportamentul economic al Bitcoin.
 
 Implementarea noastră introduce mai multe inovații cheie:
 (1) Un format de plot întărit care elimină toate atacurile cunoscute de compromis timp-memorie din sistemele PoC existente, asigurând că puterea efectivă de minerit rămâne strict proporțională cu capacitatea de stocare angajată;
-(2) Algoritmul Time-Bending, care transformă distribuțiile deadline-urilor din exponențiale în Weibull (parametru de formă k=3), reducând varianța timpului de bloc fără a modifica media;
-(3) Un mecanism de atribuire a forjării bazat pe OP_RETURN care permite mineritul în pool non-custodial; și
-(4) Scalarea dinamică a compresiei, care crește dificultatea generării plot-urilor în aliniere cu calendarele de înjumătățire pentru a menține marjele de securitate pe termen lung pe măsură ce hardware-ul se îmbunătățește.
+(2) Algoritmul Time Bending, care transformă distribuțiile deadline-urilor din exponențiale în Weibull (parametru de formă k=3), reducând varianța timpului de bloc fără a modifica media;
+(3) Un mecanism de atribuiri de forjare bazat pe OP_RETURN care permite mineritul în pool non-custodial; și
+(4) Scalarea dinamică, care crește dificultatea generării plot-urilor în aliniere cu calendarele de înjumătățire pentru a menține marjele de securitate pe termen lung pe măsură ce hardware-ul se îmbunătățește.
 
 Bitcoin-PoCX menține arhitectura Bitcoin Core prin modificări minime, marcate cu flag-uri de funcționalitate, izolând logica PoC de codul de consens existent. Sistemul păstrează politica monetară a Bitcoin prin țintirea unui interval de bloc de 120 de secunde și ajustarea subvenției de bloc la 10 BTCX. Subvenția redusă compensează creșterea de cinci ori a frecvenței blocurilor, păstrând rata de emisie pe termen lung aliniată cu calendarul original al Bitcoin și menținând oferta maximă de ~21 milioane.
 
@@ -26,11 +26,11 @@ Bitcoin-PoCX menține arhitectura Bitcoin Core prin modificări minime, marcate 
 
 Consensul Proof-of-Work (PoW) al Bitcoin s-a dovedit sigur de mai bine de un deceniu, dar la un cost semnificativ: minerii trebuie să cheltuiască continuu resurse computaționale, rezultând un consum ridicat de energie. Dincolo de preocupările legate de eficiență, există o motivație mai largă: explorarea mecanismelor de consens alternative care mențin securitatea în timp ce reduc barierele de participare. PoC permite practic oricui are hardware de stocare de uz general să mineze eficient, reducând presiunile de centralizare observate în mineritul PoW dominat de ASIC-uri.
 
-Proof of Capacity (PoC) realizează acest lucru prin derivarea puterii de minerit din angajamentul de stocare mai degrabă decât din calculul continuu. Minerii precalculează seturi mari de hash-uri stocate pe disc - plot-uri - într-o fază unică de creare a plot-urilor. Mineritul constă apoi în căutări ușoare, reducând drastic consumul de energie păstrând în același timp ipotezele de securitate ale consensului bazat pe resurse.
+Proof of Capacity (PoC) realizează acest lucru prin derivarea puterii de minerit din angajamentul de stocare mai degrabă decât din calculul continuu. Minerii precalculează seturi mari de hash-uri și le stochează pe disc - ca plot-uri - într-o fază unică de creare a plot-urilor. Mineritul constă apoi în căutări ușoare, reducând drastic consumul de energie păstrând în același timp ipotezele de securitate ale consensului bazat pe resurse.
 
 ### 1.2 Integrarea cu Bitcoin Core
 
-Bitcoin-PoCX integrează consensul PoC în Bitcoin Core mai degrabă decât crearea unui blockchain nou. Această abordare valorifică securitatea dovedită a Bitcoin Core, stiva de rețea matură și instrumentele larg adoptate, păstrând în același timp modificările minime și marcate cu flag-uri de funcționalitate. Logica PoC este izolată de codul de consens existent, asigurând că funcționalitatea de bază - validarea blocurilor, operațiunile portofelului, formatele tranzacțiilor - rămâne în mare parte neschimbată.
+Bitcoin-PoCX integrează consensul PoC în software-ul Bitcoin Core, în loc să construiască o nouă implementare de nod. Este un lanț separat, cu propriul bloc genesis. Această abordare valorifică securitatea dovedită a Bitcoin Core, stiva de rețea matură și instrumentele larg adoptate, păstrând în același timp modificările minime și marcate cu flag-uri de funcționalitate. Logica PoC este izolată de codul de consens existent, asigurând că funcționalitatea de bază - validarea blocurilor, operațiunile portofelului, formatele tranzacțiilor - rămâne în mare parte neschimbată.
 
 ### 1.3 Obiective de design
 
@@ -62,7 +62,7 @@ Mineritul PoC se bazează pe fișiere plot mari, precalculate, stocate pe disc. 
 Unitatea de bază a datelor plot. Fiecare nonce conține 4096 scoop-uri (256 KiB în total) generate prin Shabal256 din adresa minerului și indexul nonce-ului.
 
 **Scoop:**
-Un segment de 64 de octeți din interiorul unui nonce. Pentru fiecare bloc, rețeaua selectează determinist un index de scoop (0-4095) bazat pe semnătura de generare a blocului anterior. Doar acest scoop per nonce trebuie citit.
+Un segment de 64 de octeți din interiorul unui nonce. Pentru fiecare bloc, rețeaua selectează determinist un index de scoop (0-4095) bazat pe semnătura de generare și înălțimea blocului. Doar acest scoop per nonce trebuie citit.
 
 **Semnătura de generare:**
 O valoare de 256 de biți derivată din blocul anterior. Furnizează entropia pentru selecția scoop-ului și previne minerii să anticipeze indicii de scoop viitori.
@@ -84,7 +84,7 @@ Mineritul PoC constă într-un pas unic de creare a plot-ului și o rutină ușo
 **Fluxul de calitate:**
 - Calitate brută: Hash-uiți fiecare scoop cu semnătura de generare folosind Shabal256Lite pentru a obține o valoare de calitate pe 64 de biți (mai mică este mai bună).
 - Deadline: Convertiți calitatea într-un deadline folosind ținta de bază (un parametru ajustat la dificultate care asigură că rețeaua atinge intervalul de bloc țintit): `deadline = quality / base_target`
-- Deadline bended: Aplicați transformarea Time-Bending pentru a reduce varianța păstrând în același timp timpul de bloc așteptat.
+- Deadline bended: Aplicați transformarea Time Bending pentru a reduce varianța păstrând în același timp timpul de bloc așteptat.
 
 **Forjarea blocului:**
 Minerul cu deadline-ul (bended) cel mai scurt forjează următorul bloc odată ce acel timp a trecut.
@@ -97,12 +97,12 @@ Spre deosebire de PoW, aproape tot calculul are loc în timpul creării plot-ulu
 Formatul original Burstcoin POC1 a prezentat o părtinire structurală: scoop-urile cu indici mici erau semnificativ mai ieftine de recalculat din mers decât scoop-urile cu indici mari. Aceasta a introdus un compromis timp-memorie neuniform, permițând atacatorilor să reducă stocarea necesară pentru acele scoop-uri și încălcând presupunerea că toate datele precalculate erau la fel de costisitoare.
 
 **Atacul de compresie XOR (POC2):**
-În POC2, un atacator poate lua orice set de 8192 nonce-uri și le poate partiționa în două blocuri de 4096 nonce-uri (A și B). În loc să stocheze ambele blocuri, atacatorul stochează doar o structură derivată: `A ⊕ transpose(B)`, unde transpunerea schimbă indicii scoop și nonce - scoop-ul S al nonce-ului N din blocul B devine scoop-ul N al nonce-ului S.
+În POC2, un atacator poate lua orice set de 8192 nonce-uri și le poate partiționa în două grupuri de 4096 nonce-uri (A și B). În loc să stocheze ambele grupuri, atacatorul stochează doar o structură derivată: `A ⊕ transpose(B)`, unde transpunerea schimbă indicii scoop și nonce - scoop-ul S al nonce-ului N din grupul B devine scoop-ul N al nonce-ului S.
 
 În timpul mineritului, când este nevoie de scoop-ul S al nonce-ului N, atacatorul îl reconstruiește prin:
 1. Citirea valorii XOR stocate la poziția (S, N)
-2. Calculul nonce-ului N din blocul A pentru a obține scoop-ul S
-3. Calculul nonce-ului S din blocul B pentru a obține scoop-ul N transpus
+2. Calculul nonce-ului N din grupul A pentru a obține scoop-ul S
+3. Calculul nonce-ului S din grupul B pentru a obține scoop-ul N transpus
 4. XOR-area tuturor celor trei valori pentru a recupera scoop-ul original de 64 de octeți
 
 Aceasta reduce stocarea cu 50%, necesitând doar două calcule de nonce per căutare - un cost mult sub pragul necesar pentru a impune precalcularea completă. Atacul este viabil deoarece calculul unui rând (un nonce, 4096 scoop-uri) este ieftin, în timp ce calculul unei coloane (un singur scoop de la 4096 nonce-uri) ar necesita regenerarea tuturor nonce-urilor. Structura transpunerii expune acest dezechilibru.
@@ -123,7 +123,7 @@ Un nonce este o structură de date de 256 KiB derivată determinist din trei par
 
 Construcția începe prin combinarea acestor intrări și hash-uirea lor cu Shabal256 pentru a produce un hash inițial. Acest hash servește ca punct de plecare pentru un proces de expansiune iterativă: Shabal256 este aplicat repetat, fiecare pas depinzând de datele generate anterior, până când întregul buffer de 256 KiB este umplut. Acest proces înlănțuit reprezintă munca computațională efectuată în timpul creării plot-ului.
 
-Un pas final de difuzie hash-uiește buffer-ul completat și XOR-ează rezultatul pe toți octeții. Aceasta asigură că întregul buffer a fost calculat și că minerii nu pot scurtcircuita calculul. Amestecarea PoC2 este apoi aplicată, interschimbând jumătățile inferioară și superioară ale fiecărui scoop pentru a garanta că toate scoop-urile necesită efort computațional echivalent.
+Un pas final de difuzie hash-uiește buffer-ul completat și XOR-ează rezultatul pe toți octeții. Aceasta asigură că întregul buffer a fost calculat și că minerii nu pot scurtcircuita calculul. Amestecarea POC2 este apoi aplicată, interschimbând jumătățile inferioară și superioară ale fiecărui scoop pentru a garanta că toate scoop-urile necesită efort computațional echivalent.
 
 Nonce-ul final constă din 4096 scoop-uri de 64 de octeți fiecare și formează unitatea fundamentală folosită în minerit.
 
@@ -203,7 +203,7 @@ Acest capitol descrie modul în care PoCX structurează metadatele blocului, der
 
 PoCX păstrează header-ul de bloc în stil Bitcoin familiar, dar introduce câmpuri de consens suplimentare necesare pentru mineritul bazat pe capacitate. Aceste câmpuri leagă colectiv blocul de plot-ul stocat al minerului, de dificultatea rețelei și de entropia criptografică care definește fiecare provocare de minerit.
 
-La nivel înalt, un bloc PoCX conține: înălțimea blocului, înregistrată explicit pentru a simplifica validarea contextuală; semnătura de generare, o sursă de entropie proaspătă care leagă fiecare bloc de predecesorul său; ținta de bază, reprezentând dificultatea rețelei în formă inversă (valori mai mari corespund unui minerit mai ușor); dovada PoCX, identificând plot-ul minerului, nivelul de compresie folosit în timpul creării plot-ului, nonce-ul selectat și calitatea derivată din acesta; și o cheie de semnare și semnătură, demonstrând controlul asupra capacității folosite pentru a forja blocul (sau al unei chei de forjare atribuite).
+La nivel înalt, un bloc PoCX conține: înălțimea blocului, înregistrată explicit pentru a simplifica validarea contextuală; semnătura de generare, o sursă de entropie proaspătă care leagă fiecare bloc de predecesorul său; ținta de bază, reprezentând dificultatea rețelei în formă inversă (valori mai mari corespund unui minerit mai ușor); dovada PoCX, identificând plot-ul minerului, nivelul de scalare al plot-ului, nonce-ul selectat și calitatea derivată din acesta; și o cheie de semnare și semnătură, demonstrând controlul asupra capacității folosite pentru a forja blocul (sau al unei chei de forjare atribuite).
 
 Dovada încorporează toate informațiile relevante pentru consens necesare validatorilor pentru a recalcula provocarea, a verifica scoop-ul ales și a confirma calitatea rezultată. Prin extinderea mai degrabă decât reproiectarea structurii blocului, PoCX rămâne aliniat conceptual cu Bitcoin permițând în același timp o sursă fundamental diferită de muncă de minerit.
 
@@ -243,7 +243,7 @@ Time Bending menține conținutul informațional al dovezii subiacente. Nu modif
 
 PoCX reglează producția de blocuri folosind ținta de bază, o măsură inversă a dificultății. Timpul de bloc așteptat este proporțional cu raportul `quality / base_target`, deci creșterea țintei de bază accelerează crearea blocurilor în timp ce scăderea ei încetinește lanțul.
 
-Dificultatea se ajustează la fiecare bloc folosind o fereastră rulantă de 24 de blocuri. Intervalul de timp real este calculat ca o corecție hibridă: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensând efectul Time Bending asupra timpilor de bloc observați. Această ajustare frecventă este necesară deoarece capacitatea de stocare poate fi adăugată sau eliminată rapid - spre deosebire de puterea de hash a Bitcoin, care se schimbă mai lent.
+Dificultatea se ajustează la fiecare bloc folosind o fereastră rulantă de 24 de blocuri. Intervalul de timp real este calculat ca o corecție hibridă: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, unde `quality_adj` este deadline-ul brut al fiecărui bloc (`quality / base_target`), compensând efectul Time Bending asupra timpilor de bloc observați. Această ajustare frecventă este necesară deoarece capacitatea de stocare poate fi adăugată sau eliminată rapid - spre deosebire de puterea de hash a Bitcoin, care se schimbă mai lent.
 
 Ajustarea urmează două constrângeri directoare: **Gradualitate** - intervalul de timp măsurat este limitat între jumătate și dublul țintei sale, iar modificările per-bloc sunt limitate (maximum ±20%) pentru a evita oscilațiile sau manipularea; **Întărire** - ținta de bază nu poate depăși valoarea sa genesis, prevenind rețeaua să scadă vreodată dificultatea sub ipotezele de securitate originale.
 
@@ -269,7 +269,7 @@ Atribuirile de forjare oferă astfel flexibilitate operațională menținând î
 
 ### 5.2 Protocolul de atribuire
 
-Atribuirile sunt declarate prin tranzacții OP_RETURN pentru a evita creșterea inutilă a setului UTXO. O tranzacție de atribuire specifică adresa plot-ului și adresa de forjare autorizată să producă blocuri folosind capacitatea acelui plot. O tranzacție de revocare conține doar adresa plot-ului. În ambele cazuri, proprietarul plot-ului demonstrează controlul prin semnarea intrării de cheltuire a tranzacției.
+Atribuirile sunt declarate prin tranzacții OP_RETURN pentru a evita creșterea inutilă a setului UTXO. O tranzacție de atribuire specifică adresa de plot și adresa de forjare autorizată să producă blocuri folosind capacitatea acelui plot. O tranzacție de revocare conține doar adresa de plot. În ambele cazuri, proprietarul plot-ului demonstrează controlul prin semnarea intrării de cheltuire a tranzacției.
 
 Fiecare atribuire progresează printr-o secvență de stări bine definite (UNASSIGNED, ASSIGNING, ASSIGNED, REVOKING, REVOKED). După ce o tranzacție de atribuire confirmă, sistemul intră într-o scurtă fază de activare. Această întârziere - 30 blocuri, aproximativ o oră - asigură stabilitatea în timpul curselor de blocuri și previne comutarea rapidă adversarială a identităților de forjare. Odată ce această perioadă de activare expiră, atribuirea devine activă și rămâne astfel până când proprietarul plot-ului emite o revocare.
 
@@ -320,7 +320,7 @@ PoCX separă operațiunile critice pentru consens de sarcinile intensive de resu
 
 ### 7.1 Interfața RPC de minerit
 
-Minerii interacționează cu nodul printr-un set minimal de apeluri RPC. RPC-ul get_mining_info furnizează înălțimea curentă a blocului, semnătura de generare, ținta de bază, calitatea țintă, hash-ul vârfului curent al lanțului și intervalul acceptabil al nivelurilor de scalare a plot-urilor. Folosind aceste informații, minerii calculează nonce-urile candidate. RPC-ul submit_nonce permite minerilor să trimită o soluție propusă, incluzând identificatorul plot-ului, indexul nonce-ului, nivelul de scalare și contul minerului. Nodul evaluează trimiterea și răspunde cu calitatea calculată și deadline-ul time-bended dacă dovada este validă.
+Minerii interacționează cu nodul printr-un set minimal de apeluri RPC. RPC-ul `get_mining_info` furnizează înălțimea curentă a blocului, semnătura de generare, ținta de bază, calitatea țintă, hash-ul vârfului curent al lanțului și intervalul acceptabil al nivelurilor de scalare a plot-urilor. Folosind aceste informații, minerii calculează nonce-urile candidate. RPC-ul `submit_nonce` permite minerilor să trimită o soluție propusă, incluzând ID-ul de cont, seed-ul plot-ului, nonce-ul și nivelul de scalare. Nodul evaluează trimiterea și răspunde cu calitatea calculată și deadline-ul time-bended dacă dovada este validă.
 
 ### 7.2 Planificatorul de forjare
 
@@ -328,7 +328,7 @@ Nodul menține un planificator de forjare, care urmărește trimiterile primite 
 
 ### 7.3 Forjare defensivă
 
-Pentru a preveni atacurile de sincronizare sau stimulentele pentru manipularea ceasului, PoCX implementează forjarea defensivă. Dacă un bloc concurent sosește pentru aceeași înălțime, planificatorul compară soluția locală cu noul bloc. Dacă calitatea locală este superioară, nodul forjează imediat mai degrabă decât să aștepte deadline-ul original. Aceasta asigură că minerii nu pot câștiga un avantaj doar prin ajustarea ceasurilor locale; cea mai bună soluție prevalează întotdeauna, păstrând echitatea și securitatea rețelei.
+Pentru a preveni atacurile de sincronizare sau stimulentele pentru manipularea ceasului, PoCX implementează forjarea defensivă. Dacă sosește un bloc concurent construit pe același bloc părinte, planificatorul compară soluția locală cu noul bloc. Dacă calitatea locală este superioară, nodul forjează imediat mai degrabă decât să aștepte deadline-ul original. Aceasta asigură că minerii nu pot câștiga un avantaj doar prin ajustarea ceasurilor locale; cea mai bună soluție prevalează întotdeauna, păstrând echitatea și securitatea rețelei.
 
 ---
 
@@ -344,7 +344,7 @@ Secțiunile următoare examinează în detaliu fiecare clasă majoră de atac ș
 
 ### 8.2 Atacuri de capacitate
 
-Ca și PoW, un atacator cu capacitate majoritară poate rescrie istoria (un atac de 51%). Realizarea acestui lucru necesită achiziționarea unei amprente fizice de stocare mai mari decât rețeaua onestă - o întreprindere costisitoare și dificilă din punct de vedere logistic. Odată ce hardware-ul este obținut, costurile operaționale sunt scăzute, dar investiția inițială creează un stimulent economic puternic de a se comporta onest: subminarea lanțului ar afecta valoarea propriei baze de active a atacatorului.
+Ca și în PoW, un atacator cu capacitate majoritară poate rescrie istoria (un atac de 51%). Realizarea acestui lucru necesită achiziționarea unei amprente fizice de stocare mai mari decât rețeaua onestă - o întreprindere costisitoare și dificilă din punct de vedere logistic. Odată ce hardware-ul este obținut, costurile operaționale sunt scăzute, dar investiția inițială creează un stimulent economic puternic de a se comporta onest: subminarea lanțului ar afecta valoarea propriei baze de active a atacatorului.
 
 PoC evită de asemenea problema „nothing-at-stake" asociată cu PoS. Deși minerii pot scana plot-urile contra mai multor fork-uri concurente, fiecare scanare consumă timp real - de obicei de ordinul zecilor de secunde per lanț. Cu un interval de bloc de 120 de secunde, aceasta limitează inerent mineritul pe mai multe fork-uri, iar încercarea de a mina multe fork-uri simultan degradează performanța pe toate. Mineritul pe fork-uri nu este astfel fără cost; este fundamental constrâns de throughput-ul I/O.
 
@@ -354,7 +354,7 @@ Chiar dacă hardware-ul viitor ar permite scanarea aproape instantanee a plot-ur
 
 ### 8.3 Atacuri de sincronizare
 
-Sincronizarea joacă un rol mai critic în Proof of Capacity decât în Proof of Work. În PoW, timestamp-urile influențează în principal ajustarea dificultății; în PoC, ele determină dacă deadline-ul unui miner a trecut și astfel dacă un bloc este eligibil pentru forjare. Deadline-urile sunt măsurate relativ la timestamp-ul blocului părinte, dar ceasul local al unui nod este folosit pentru a judeca dacă un bloc primit este prea mult în viitor. Din acest motiv, PoCX impune o toleranță strictă a timestamp-ului: blocurile nu pot devia mai mult de 15 secunde de la ceasul local al nodului (comparativ cu fereastra de 2 ore a Bitcoin). Această limită funcționează în ambele direcții - blocurile prea mult în viitor sunt respinse, iar nodurile cu ceasuri lente pot respinge incorect blocurile primite valide.
+Sincronizarea joacă un rol mai critic în Proof of Capacity decât în Proof of Work. În PoW, timestamp-urile influențează în principal ajustarea dificultății; în PoC, ele determină dacă deadline-ul unui miner a trecut și astfel dacă un bloc este eligibil pentru forjare. Deadline-urile sunt măsurate relativ la timestamp-ul blocului părinte, dar ceasul local al unui nod este folosit pentru a judeca dacă un bloc primit este prea mult în viitor. Din acest motiv, PoCX impune o toleranță strictă a timestamp-ului: timestamp-ul unui bloc poate fi cu cel mult 15 secunde înaintea ceasului local al nodului care validează (comparativ cu fereastra de 2 ore a Bitcoin). Limita acționează în ambele sensuri: blocurile unui miner al cărui ceas merge înainte sunt respinse, iar un nod al cărui ceas rămâne în urmă respinge blocuri primite valide.
 
 Nodurile ar trebui astfel să-și sincronizeze ceasurile folosind NTP sau o sursă de timp echivalentă. PoCX evită în mod deliberat să se bazeze pe surse de timp interne rețelei pentru a preveni atacatorii să manipuleze timpul perceput al rețelei. Nodurile își monitorizează propria derivă și emit o avertizare dacă ceasul local diferă cu mai mult de 10 secunde de mediana ceasurilor peer-ilor lor; această comparație este doar orientativă și nu ajustează niciodată timpul folosit pentru validare.
 
@@ -364,9 +364,9 @@ Accelerarea ceasului - rularea unui ceas local rapid pentru a forja puțin mai d
 
 ### 8.4 Atacuri de compromis timp-memorie
 
-Compromisurile timp-memorie încearcă să reducă cerințele de stocare prin recalcularea părților din plot la cerere. Sistemele Proof of Capacity anterioare erau vulnerabile la astfel de atacuri, mai ales defectul de dezechilibru al scoop-urilor POC1 și atacul de compresie XOR-transpose POC2 (Secțiunea 2.4). Ambele exploatau asimetrii în cât de costisitor era să regenereze anumite porțiuni ale datelor plot-ului, permițând adversarilor să reducă stocarea plătind doar o penalizare computațională mică. De asemenea, formatele de plot alternative la PoC2 suferă de slăbiciuni TMTO similare; un exemplu proeminent este Chia, al cărui format de plot poate fi redus arbitrar cu un factor mai mare de 4.
+Compromisurile timp-memorie încearcă să reducă cerințele de stocare prin recalcularea părților din plot la cerere. Sistemele Proof of Capacity anterioare erau vulnerabile la astfel de atacuri, mai ales defectul de dezechilibru al scoop-urilor POC1 și atacul de compresie XOR-transpose POC2 (Secțiunea 2.4). Ambele exploatau asimetrii în cât de costisitor era să regenereze anumite porțiuni ale datelor plot-ului, permițând adversarilor să reducă stocarea plătind doar o penalizare computațională mică. Formatele din afara familiei PoC au slăbiciuni similare de compromis timp-memorie; formatul de plot al Chia, de exemplu, poate fi redus cu un factor mai mare de 4.
 
-PoCX elimină complet aceste suprafețe de atac prin construcția sa de nonce și formatul warp. În cadrul fiecărui nonce, pasul final de difuzie hash-uiește buffer-ul complet calculat și XOR-ează rezultatul pe toți octeții, asigurând că fiecare parte a buffer-ului depinde de fiecare altă parte și nu poate fi scurtcircuitată. După aceea, amestecarea PoC2 schimbă jumătățile inferioară și superioară ale fiecărui scoop, egalizând costul computațional al recuperării oricărui scoop.
+PoCX elimină complet aceste suprafețe de atac prin construcția sa de nonce și formatul warp. În cadrul fiecărui nonce, pasul final de difuzie hash-uiește buffer-ul complet calculat și XOR-ează rezultatul pe toți octeții, asigurând că fiecare parte a buffer-ului depinde de fiecare altă parte și nu poate fi scurtcircuitată. După aceea, amestecarea POC2 schimbă jumătățile inferioară și superioară ale fiecărui scoop, egalizând costul computațional al recuperării oricărui scoop.
 
 PoCX elimină în continuare atacul de compresie XOR-transpose POC2 prin derivarea formatului său X1 întărit, unde fiecare scoop este XOR-ul unei poziții directe și a uneia transpuse peste warp-uri pereche; aceasta interconectează fiecare scoop cu un rând întreg și o coloană întreagă de date X0 subiacente, făcând reconstrucția să necesite mii de nonce-uri complete și eliminând astfel complet compromisul timp-memorie asimetric.
 
@@ -404,7 +404,7 @@ Prin izolarea funcționalității PoCX în acest mod, implementarea rămâne aud
 
 ## 10. Parametri de rețea
 
-PoCX construiește pe infrastructura de rețea a Bitcoin și reutilizează framework-ul său de parametri de lanț. Pentru a suporta mineritul bazat pe capacitate, intervalele de bloc, gestionarea atribuirilor și scalarea plot-urilor, mai mulți parametri au fost extinși sau suprascriși. Aceasta include ținta timpului de bloc, subvenția inițială, calendarul de înjumătățire, întârzierile de activare și revocare a atribuirilor, precum și identificatorii de rețea cum ar fi octeții magici, porturile și prefixele Bech32. Mediile testnet și regtest ajustează în continuare acești parametri pentru a permite iterație rapidă și testare cu capacitate redusă.
+PoCX construiește pe infrastructura de rețea a Bitcoin și reutilizează framework-ul său de parametri de lanț. Pentru a suporta mineritul bazat pe capacitate, intervalele de bloc, gestionarea atribuirilor și scalarea plot-urilor, mai mulți parametri au fost extinși sau suprascriși. Aceasta include ținta timpului de bloc, subvenția inițială, calendarul de înjumătățire, întârzierile de activare și revocare a atribuirilor, precum și identificatorii de rețea cum ar fi octeții magici, porturile și prefixele Bech32. Mediul regtest ajustează în plus acești parametri pentru a permite iterație rapidă și testare cu capacitate redusă.
 
 Tabelele de mai jos rezumă setările rezultate pentru mainnet, testnet și regtest, evidențiind modul în care PoCX adaptează parametrii de bază ai Bitcoin la un model de consens legat de stocare.
 
@@ -452,7 +452,7 @@ Tabelele de mai jos rezumă setările rezultate pentru mainnet, testnet și regt
 
 De-a lungul anilor, mai multe proiecte blockchain și de consens au explorat modele de minerit bazate pe stocare sau hibride. PoCX construiește pe această linie introducând în același timp îmbunătățiri în securitate, eficiență și compatibilitate.
 
-**Burstcoin / Signum.** Burstcoin a introdus primul sistem practic Proof-of-Capacity (PoC) în 2014, definind concepte de bază precum plot-uri, nonce-uri, scoop-uri și minerit bazat pe deadline. Succesorii săi, în special Signum (fostul Burstcoin), au extins ecosistemul și în cele din urmă au evoluat în ceea ce este cunoscut ca Proof-of-Commitment (PoC+), combinând angajamentul de stocare cu staking opțional pentru a influența capacitatea efectivă. PoCX moștenește fundația de minerit bazată pe stocare de la aceste proiecte, dar diverge semnificativ prin format de plot întărit (codificare XOR-transpose), scalare dinamică a muncii de plot, netezirea deadline-urilor („Time Bending") și un sistem flexibil de atribuiri - toate acestea ancorate în baza de cod Bitcoin Core mai degrabă decât menținerea unui fork de rețea independent.
+**Burstcoin / Signum.** Burstcoin a introdus primul sistem practic Proof-of-Capacity (PoC) în 2014, definind concepte de bază precum plot-uri, nonce-uri, scoop-uri și minerit bazat pe deadline. Succesorul său, Signum (Burstcoin redenumit), a extins ecosistemul și în cele din urmă a evoluat în ceea ce este cunoscut ca Proof-of-Commitment (PoC+), combinând angajamentul de stocare cu staking opțional pentru a influența capacitatea efectivă. PoCX moștenește fundația de minerit bazată pe stocare de la aceste proiecte, dar diverge semnificativ prin format de plot întărit (codificare XOR-transpose), scalare dinamică a muncii de plot, netezirea deadline-urilor („Time Bending") și un sistem flexibil de atribuiri - toate acestea ancorate în baza de cod Bitcoin Core, nu într-o bază de cod de sine stătătoare.
 
 **Chia.** Chia implementează Proof of Space and Time, combinând dovezile de stocare bazate pe disc cu o componentă temporală impusă prin Verifiable Delay Functions (VDF-uri). Design-ul său abordează anumite preocupări legate de reutilizarea dovezilor și generarea de provocări proaspete, distincte de PoC clasic. PoCX nu adoptă acel model de dovadă ancorat temporal; în schimb, menține un consens legat de stocare cu intervale previzibile, optimizat pentru compatibilitate pe termen lung cu economia UTXO și instrumentele derivate din Bitcoin.
 
@@ -462,7 +462,7 @@ De-a lungul anilor, mai multe proiecte blockchain și de consens au explorat mod
 
 ## 12. Concluzie
 
-Bitcoin-PoCX demonstrează că consensul eficient energetic poate fi integrat în Bitcoin Core păstrând proprietățile de securitate și modelul economic. Contribuțiile cheie includ codificarea XOR-transpose (forțează atacatorii să calculeze 4096 nonce-uri per căutare, eliminând atacul de compresie), algoritmul Time Bending (transformarea distribuției reduce varianța timpului de bloc), sistemul de atribuire a forjării (delegarea bazată pe OP_RETURN permite mineritul în pool non-custodial), scalarea dinamică (aliniată cu înjumătățirile pentru a menține marjele de securitate) și integrarea minimă (cod marcat cu flag-uri de funcționalitate izolat într-un director dedicat).
+Bitcoin-PoCX demonstrează că consensul eficient energetic poate fi integrat în Bitcoin Core păstrând proprietățile de securitate și modelul economic ale Bitcoin. Contribuțiile cheie includ codificarea XOR-transpose (forțează atacatorii să calculeze 4096 nonce-uri per căutare, eliminând atacul de compresie), algoritmul Time Bending (transformarea distribuției reduce varianța timpului de bloc), sistemul de atribuiri de forjare (delegarea bazată pe OP_RETURN permite mineritul în pool non-custodial), scalarea dinamică (aliniată cu înjumătățirile pentru a menține marjele de securitate) și integrarea minimă (cod marcat cu flag-uri de funcționalitate izolat într-un director dedicat).
 
 Sistemul este activ pe mainnet din 3 mai 2026. Puterea de minerit derivă din capacitatea de stocare mai degrabă decât din rata de hash, reducând consumul de energie cu ordine de mărime păstrând în același timp modelul economic dovedit al Bitcoin.
 
@@ -490,17 +490,22 @@ PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bi
 
 ### Versiunea 2.1 (decembrie 2026)
 
-**Constrângere relaxată: destinația coinbase.** Versiunea 2.0 afirma că un bloc valid trebuie să își plătească coinbase-ul către adresa semnatarului efectiv. Această constrângere a fost relaxată și nu mai este o regulă de consens. Semnatarul efectiv trebuie în continuare să semneze blocul, dar poate decide unde merge recompensa: implicit, nodul care forjează plătește o singură ieșire către semnatarul efectiv, iar un pool poate specifica o împărțire a plăților al cărei rest merge către semnatarul efectiv. Aceasta permite unui pool să își plătească participanții direct în coinbase. Secțiunile 4.6 și 5.3 au fost modificate în consecință.
+**Constrângere relaxată: destinația coinbase.** Versiunea 2.0 afirma că un bloc valid trebuie să își plătească coinbase-ul către adresa semnatarului efectiv. Această constrângere a fost eliminată înainte de lansarea mainnet: versiunea mainnet v30.2 (3 mai 2026) nu o conține, deci nu a fost niciodată o regulă de consens pe mainnet. Semnatarul efectiv trebuie în continuare să semneze blocul, dar poate decide unde merge recompensa: implicit, nodul care forjează plătește o singură ieșire către semnatarul efectiv, iar începând cu v30.2.2 (12 iunie 2026) un pool poate specifica o împărțire a plăților al cărei rest merge către semnatarul efectiv. Aceasta permite unui pool să își plătească participanții direct în coinbase. Secțiunile 4.6 și 5.3 au fost modificate în consecință.
 
 **Corecții.** Următoarele afirmații au fost formulate mai precis pentru a corespunde implementării; protocolul în sine este neschimbat:
 
+- Rezumat și Secțiunea 1: Bitcoin-PoCX este un lanț separat, cu propriul bloc genesis, construit pe un fork al software-ului Bitcoin Core.
+- Secțiunea 2.2: indexul scoop-ului este selectat din semnătura de generare și înălțimea blocului însuși.
 - Secțiunile 4.2 și 4.3: semnătura de generare este derivată din semnătura de generare și contul de plot ale blocului anterior, independent de orice atribuire de forjare.
-- Secțiunea 4.5: intervalul de timp măsurat folosit pentru ajustarea dificultății este limitat între jumătate și dublul țintei sale.
+- Secțiunea 4.5: intervalul de timp măsurat folosit pentru ajustarea dificultății este limitat între jumătate și dublul țintei sale; `quality_adj` este definit.
 - Secțiunile 4.6 și 6: nivelul de scalare acceptat este minimul rețelei sau un nivel peste acesta.
 - Secțiunea 5.1: o revocare pune capăt autorității cheii de forjare odată ce întârzierea de revocare a trecut, nu imediat; o atribuire poate fi revocată odată ce este activă.
-- Secțiunea 7.1: `get_mining_info` raportează calitatea țintă și hash-ul vârfului curent al lanțului; `submit_nonce` returnează calitatea calculată și deadline-ul time-bended.
+- Secțiunea 7.1: `get_mining_info` raportează calitatea țintă și hash-ul vârfului curent al lanțului; `submit_nonce` primește ID-ul de cont, seed-ul plot-ului, nonce-ul și nivelul de scalare și returnează calitatea calculată și deadline-ul time-bended.
 - Secțiunea 7.2: planificatorul păstrează cea mai bună soluție pentru vârful curent al lanțului.
-- Secțiunea 8.3: avertizarea privind ceasul compară ceasul local cu mediana ceasurilor peer-ilor și este doar orientativă.
+- Secțiunea 7.3: forjarea defensivă este declanșată de un bloc concurent construit pe același bloc părinte.
+- Secțiunea 8.3: timestamp-ul unui bloc poate fi cu cel mult 15 secunde înaintea ceasului nodului care validează; nu există o limită separată spre trecut dincolo de timestamp-ul blocului părinte. Avertizarea privind ceasul compară ceasul local cu mediana ceasurilor peer-ilor și este doar orientativă.
+- Secțiunea 8.4: observația privind formatele de plot din afara familiei PoC este formulată mai atent.
+- Secțiunea 10: doar mediul regtest ajustează parametrii pentru iterație rapidă.
 
 ### Versiunea 2.0 (decembrie 2025)
 
@@ -508,6 +513,6 @@ Publicare inițială, ca versiune preliminară (draft). Starea mainnet a fost ad
 
 ---
 
-**Licență**: MIT
-**Organizație**: Proof of Capacity Consortium
-**Stare**: Mainnet activ (din 3 mai 2026)
+- **Licență**: MIT
+- **Organizație**: Proof of Capacity Consortium
+- **Stare**: Mainnet activ (din 3 mai 2026)

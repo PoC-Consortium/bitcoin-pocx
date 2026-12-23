@@ -16,7 +16,8 @@ Teljes referencia a Bitcoin-PoCX hálózati konfigurációhoz minden hálózatt�
 4. [Coinbase és Blokkjutalmak](#coinbase-és-blokkjutalmak)
 5. [Dinamikus Skálázás](#dinamikus-skálázás)
 6. [Hálózati Konfiguráció](#hálózati-konfiguráció)
-7. [Adatkönyvtár Struktúra](#adatkönyvtár-struktúra)
+7. [P2P Protokoll Konfiguráció](#p2p-protokoll-konfiguráció)
+8. [Adatkönyvtár Struktúra](#adatkönyvtár-struktúra)
 
 ---
 
@@ -63,9 +64,9 @@ Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/ker
 - **MAX_FUTURE_BLOCK_TIME**: `15` másodperc
 
 **Blokkjutalmak**:
-- **Kezdeti Jutalom**: `10 BTC`
+- **Kezdeti Jutalom**: `10 BTCX`
 - **Felezési Intervallum**: `1050000` blokk (~4 év)
-- **Felezések Száma**: Maximum 64 felezés
+- **Felezések Száma**: a jutalom a 30. felezésnél éri el a nullát (a 29. felezés alatt 1 satoshi)
 
 **Nehézség Beállítás**:
 - **Gördülő Ablak**: `24` blokk
@@ -94,7 +95,7 @@ Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/ker
 - **Min Nehézség Engedélyezése**: `true`
 
 **Blokkjutalmak**:
-- **Kezdeti Jutalom**: `10 BTC`
+- **Kezdeti Jutalom**: `10 BTCX`
 - **Felezési Intervallum**: `1050000` blokk
 
 **Nehézség Beállítás**:
@@ -117,12 +118,12 @@ Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/ker
 - SECRET_KEY: `239`
 
 **Blokk Időzítés**:
-- **Blokk Idő Cél**: `120` másodperc (igény szerint bányászva a `generatetoaddress`-szel regteszten)
+- **Blokk Idő Cél**: `120` másodperc (igény szerint bányászva a `generatetoaddress`-szel regtesten)
 - **Cél Időtartam**: `86400` másodperc (1 nap)
 - **MAX_FUTURE_BLOCK_TIME**: `15` másodperc
 
 **Blokkjutalmak**:
-- **Kezdeti Jutalom**: `10 BTC`
+- **Kezdeti Jutalom**: `10 BTCX`
 - **Felezési Intervallum**: `500` blokk
 
 **Nehézség Beállítás**:
@@ -132,8 +133,8 @@ Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/ker
 - **Alacsony Kapacitás Kalibráció**: `true` (64-nonce kalibrációt ≈ 16 MiB használ 1 TiB helyett)
 
 **Megbízás Késleltetések**:
-- **Aktiválás**: `4` blokk (~8 perc 120mp-es ütemezésnél)
-- **Visszavonás**: `8` blokk (~16 perc 120mp-es ütemezésnél)
+- **Aktiválás**: `4` blokk (~8 perc 120mp-es blokkidőnél)
+- **Visszavonás**: `8` blokk (~16 perc 120mp-es blokkidőnél)
 
 ### Signet Paraméterek
 
@@ -147,7 +148,7 @@ Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/ker
 - **MAX_FUTURE_BLOCK_TIME**: `15` másodperc
 
 **Blokkjutalmak**:
-- **Kezdeti Jutalom**: `10 BTC`
+- **Kezdeti Jutalom**: `10 BTCX`
 - **Felezési Intervallum**: `1050000` blokk
 
 **Nehézség Beállítás**:
@@ -169,8 +170,7 @@ Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/ker
 - Nincs kényszerítés, csak tájékoztató jellegű
 
 **Blokk Idő Célok**:
-- Mainnet/Testnet/Signet: `120` másodperc
-- Regtest: `120` másodperc
+- Minden hálózat: `120` másodperc
 
 **TIMESTAMP_WINDOW**: `15` másodperc (megegyezik MAX_FUTURE_BLOCK_TIME-mal)
 
@@ -179,26 +179,26 @@ Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/ker
 ### Nehézség Beállítási Paraméterek
 
 **Gördülő Ablak Méret**: `24` blokk (minden hálózat)
-- Súlyozott mozgóátlag a legutóbbi blokkidőkből (Burstcoin-stílusú)
+- Súlyozott mozgóátlag a legutóbbi alap célértékekből (Burstcoin-stílusú), az ablak mért időtartamával skálázva
 - Minden-blokk beállítás
 - Reagál a kapacitásváltozásokra
 
-**Implementáció**: `src/consensus/params.h`, nehézség logika a blokk létrehozásban
+**Implementáció**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Megbízási Rendszer Paraméterek
 
 **nForgingAssignmentDelay** (aktiválási késleltetés):
 - Mainnet: `30` blokk (~1 óra)
 - Testnet: `30` blokk (~1 óra)
-- Regtest: `4` blokk (~8 perc 120mp-es ütemezésnél)
+- Regtest: `4` blokk (~8 perc 120mp-es blokkidőnél)
 
 **nForgingRevocationDelay** (visszavonási késleltetés):
 - Mainnet: `720` blokk (~24 óra)
 - Testnet: `720` blokk (~24 óra)
-- Regtest: `8` blokk (~16 perc 120mp-es ütemezésnél)
+- Regtest: `8` blokk (~16 perc 120mp-es blokkidőnél)
 
 **Indoklás**:
-- Aktiválási késleltetés megakadályozza a gyors újrahozzárendelést blokkversenyek során
+- Aktiválási késleltetés megakadályozza a megbízások gyors váltogatását blokkversenyek során
 - Visszavonási késleltetés stabilitást biztosít és megakadályozza a visszaélést
 
 **Implementáció**: `src/consensus/params.h`
@@ -209,23 +209,23 @@ Minden hálózatnak saját genezis üzenete van. A részleteket lásd a `src/ker
 
 ### Blokk Jutalom Ütemterv
 
-**Kezdeti Jutalom**: `10 BTC` (minden hálózat)
+**Kezdeti Jutalom**: `10 BTCX` (minden hálózat)
 
 **Felezési Ütemterv**:
 - Minden `1050000` blokk (mainnet/testnet)
 - Minden `500` blokk (regtest)
-- Maximum 64 felezésig folytatódik
+- A jutalom a 30. felezésnél éri el a nullát (mainneten/testneten a 31500000. blokk)
 
 **Felezési Progresszió**:
 ```
-0. Felezés: 10.00000000 BTC  (0 - 1049999 blokkok)
-1. Felezés:  5.00000000 BTC  (1050000 - 2099999 blokkok)
-2. Felezés:  2.50000000 BTC  (2100000 - 3149999 blokkok)
-3. Felezés:  1.25000000 BTC  (3150000 - 4199999 blokkok)
+0. Felezés: 10.00000000 BTCX (0 - 1049999 blokkok)
+1. Felezés:  5.00000000 BTCX (1050000 - 2099999 blokkok)
+2. Felezés:  2.50000000 BTCX (2100000 - 3149999 blokkok)
+3. Felezés:  1.25000000 BTCX (3150000 - 4199999 blokkok)
 ...
 ```
 
-**Teljes Kínálat**: ~21 millió BTC (megegyezik a Bitcoin-nal)
+**Teljes Kínálat**: ~21 millió BTCX (megegyezik a Bitcoin-nal)
 
 ### Coinbase Kimenet Szabályok
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Skálázás Növelési Ütemterv
 
-A skálázási szintek **exponenciális ütemterv** szerint növekednek a felezési intervallumok alapján:
+A skálázási szintek **exponenciálisan növekvő időközű ütemterv** szerint növekednek a felezési intervallumok alapján:
 
 | Időszak | Blokk Magasság | Felezések | Min | Cél |
 |---------|----------------|-----------|-----|-----|
@@ -300,9 +300,8 @@ A skálázási szintek **exponenciális ütemterv** szerint növekednek a felez�
 ### Plot Validáció
 
 **Validációs Szabályok**:
-- Beküldött bizonyítékoknak skálázási szint ≥ minimum kell legyen
-- A célnál magasabb skálázású bizonyítékok: elutasítva (`bad-pocx-compression`); az elfogadott tartomány [minimum, cél]
-- Minimum alatti bizonyítékok: elutasítva (elégtelen PoW)
+- Elfogadott tartomány: minimum ≤ skálázási szint ≤ cél
+- Minden, ami ezen a tartományon kívül esik, elutasításra kerül (`bad-pocx-compression`)
 
 **Határok Lekérése**:
 ```cpp
@@ -375,7 +374,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 .bitcoin-pocx/
 ├── blocks/              # Blokk adatok
 │   ├── blk*.dat        # Blokk fájlok
-│   ├── rev*.dat        # Visszavonási adatok
+│   ├── rev*.dat        # Undo adatok
 │   └── index/          # Blokk index (LevelDB)
 ├── chainstate/         # UTXO halmaz + kovácsolási megbízások (LevelDB)
 ├── wallets/            # Tárca fájlok
@@ -393,11 +392,11 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 - Szabványos: UTXO halmaz
 - **PoCX Kiegészítés**: Kovácsolási megbízás állapot
 - Atomi frissítések: UTXO + megbízások együtt frissítve
-- Reorg-biztos visszavonási adatok megbízásokhoz
+- Reorg-biztos undo adatok megbízásokhoz
 
 **Blokk Fájlok**:
 - Szabványos Bitcoin blokk formátum
-- **PoCX Kiegészítés**: PoCX bizonyíték mezőkkel kibővítve (account_id, seed, nonce, aláírás, pubkey)
+- **PoCX Kiegészítés**: PoCX bizonyíték mezőkkel kibővítve (account_id, seed, nonce, compression, quality, aláírás, pubkey)
 
 ### Konfigurációs Fájl Példa
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Blokk idő cél (tájékoztató, konszenzus által érvényesített)
-# 120 másodperc mainnet/testnet-hez
 ```
 
 ---
 
 ## Kód Hivatkozások
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Konszenzus Paraméterek**: `src/consensus/params.h`
-**Tömörítési Határok**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genezis Alap Célérték Számítás**: `src/pocx/consensus/params.cpp`
-**Coinbase Fizetési Logika**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Megbízás Állapot Tárolás**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache kiterjesztések)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Konszenzus Paraméterek**: `src/consensus/params.h`
+- **Tömörítési Határok**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Genezis Alap Célérték Számítás**: `src/pocx/consensus/params.cpp`
+- **Coinbase Fizetési Logika**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Megbízás Állapot Tárolás**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache kiterjesztések)
 
 ---
 

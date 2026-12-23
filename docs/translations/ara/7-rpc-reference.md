@@ -14,8 +14,9 @@
 2. [RPCs تعدين PoCX](#rpcs-تعدين-pocx)
 3. [RPCs التعيين](#rpcs-التعيين)
 4. [RPCs سلسلة الكتل المُعدّلة](#rpcs-سلسلة-الكتل-المُعدّلة)
-5. [RPCs المُعطّلة](#rpcs-المُعطّلة)
+5. [RPCs المُعطّلة والمُقيّدة](#rpcs-المُعطّلة-والمُقيّدة)
 6. [أمثلة التكامل](#أمثلة-التكامل)
+7. [معالجة الأخطاء](#معالجة-الأخطاء)
 
 ---
 
@@ -23,7 +24,7 @@
 
 ### RPCs التعدين
 
-`get_mining_info` متاح دائماً عند التجميع مع `ENABLE_POCX=ON`؛ أما `submit_nonce` فيتطلب إضافةً بناءً مُفعّلة فيه المحفظة (`ENABLE_WALLET`). مصادقة RPC القياسية مطلوبة. RPCs التعدين محدودة المعدل بسعة الطابور.
+`get_mining_info` متاح دائماً عند التجميع مع `ENABLE_POCX=ON`؛ أما `submit_nonce` فيتطلب إضافةً بناءً مُفعّلة فيه المحفظة (`ENABLE_WALLET`). مصادقة RPC القياسية مطلوبة. لا يحدّ `submit_nonce` سوى طابور الإرسال (1000 مدخلة)؛ عند امتلاء الطابور يفشل الاستدعاء وعلى المُعدّن إعادة المحاولة.
 
 **التنفيذ**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@
 **المعلمات**: لا شيء
 
 **القيم المُرجعة**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // رقمي، ارتفاع الكتلة الحالي
   "currentblockweight": 4000,                // رقمي، اختياري (آخر كتلة مُجمّعة)
@@ -54,7 +55,7 @@
   "generation_signature": "abc123...",       // hex، 64 حرف
   "base_target": 36650387592,                // رقمي
   "height": 12345,                           // رقمي، ارتفاع الكتلة التالية
-  "block_hash": "def456...",                 // hex، الكتلة السابقة
+  "block_hash": "def456...",                 // hex، رأس السلسلة الحالي
   "target_quality": 18446744073709551615,    // uint64_max (جميع الحلول مقبولة)
   "minimum_compression_level": 1,            // رقمي
   "target_compression_level": 2,             // رقمي
@@ -67,10 +68,10 @@
 - `generation_signature`: إنتروبيا التعدين الحتمية لارتفاع الكتلة هذا
 - `base_target`: الصعوبة الحالية (أعلى = أسهل)
 - `height`: ارتفاع الكتلة الذي يجب أن يستهدفه المُعدّنون
-- `block_hash`: تجزئة الكتلة السابقة (معلوماتي)
+- `block_hash`: تجزئة رأس السلسلة الحالي (الكتلة الأم للكتلة الجاري تعدينها). يجب إعادتها دون تغيير إلى `submit_nonce`؛ عدم التطابق يُرفض باعتباره قديماً
 - `target_quality`: عتبة الجودة (حالياً uint64_max، لا تصفية)
-- `minimum_compression_level`: الحد الأدنى للضغط المطلوب للتحقق
-- `target_compression_level`: الضغط الموصى به للتعدين الأمثل
+- `minimum_compression_level`: الحد الأدنى المقبول لمستوى التحجيم
+- `target_compression_level`: مستوى التحجيم الموصى به
 
 **رموز الخطأ**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: العقدة تستورد الكتل أو تعيد فهرستها (لا يُطرح أثناء مزامنة الشبكة العادية)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **الفئة**: mining
+
 **يتطلب محفظة**: نعم (للمفاتيح الخاصة)
 
-**الغرض**: إرسال حل تعدين PoCX. يتحقق من الإثبات، يضعه في طابور للصياغة المثنية للوقت، ويُنشئ الكتلة تلقائياً في الوقت المجدول.
+**الغرض**: إرسال حل تعدين PoCX. يتحقق من الإثبات، يضعه في طابور للصياغة المثنية، ويُنشئ الكتلة تلقائياً في الوقت المجدول.
 
 **المعلمات**:
-1. `block_hash` (سلسلة hex، مطلوب) - تجزئة الكتلة السابقة
-2. `height` (رقمي، مطلوب) - ارتفاع الكتلة
+1. `block_hash` (سلسلة hex، مطلوب) - تجزئة رأس السلسلة الحالي (`block_hash` من `get_mining_info`)
+2. `height` (رقمي، مطلوب) - ارتفاع الكتلة الجاري تعدينها (`height` من `get_mining_info`)
 3. `generation_signature` (سلسلة hex، مطلوب) - توقيع التوليد (64 حرف)
 4. `base_target` (رقمي، مطلوب) - الهدف الأساسي لهذه الكتلة
 5. `account_id` (سلسلة hex، مطلوب) - معرف الحساب (بالضبط 40 حرف hex = 20 بايت؛ العنوان غير مقبول)
 6. `seed` (سلسلة hex، مطلوب) - بذرة الرسم (64 حرف hex = 32 بايت)
 7. `nonce` (رقمي، مطلوب) - nonce التعدين
-8. `compression` (رقمي، مطلوب) - مستوى الضغط المستخدم (1-6)
-9. `raw_quality` (رقمي، مطلوب) - الجودة الخام من التحقق من الإثبات
+8. `compression` (رقمي، مطلوب) - مستوى تحجيم الرسم؛ يجب أن يقع ضمن `minimum_compression_level`..`target_compression_level` من `get_mining_info` (حالياً 1-2)
+9. `raw_quality` (رقمي، مطلوب) - الجودة التي حسبها المُعدّن (استرشادية؛ العقدة تعيد حسابها)
 10. `coinbase_outputs` (مصفوفة، اختياري) - تقسيم مدفوعات المجمع `[{"address": "...", "amount_sat": n}, ...]`؛ الباقي (المكافأة غير المخصصة مع جميع الرسوم) يذهب للمُوقّع الفعال. عند حذفه = مخرج واحد للمُوقّع الفعال
 
 **القيم المُرجعة** (النجاح):
-```json
+```jsonc
 {
   "raw_quality": 120,       // الجودة الخام من التحقق من الإثبات
   "poc_time": 45            // وقت الصياغة المثني بالثواني
@@ -115,11 +117,11 @@ bitcoin-cli get_mining_info
 
 **خطوات التحقق**:
 1. **التحقق من الصيغة** (فشل سريع):
-   - Account ID: بالضبط 40 حرف hex
-   - Seed: بالضبط 64 حرف hex
+   - معرف الحساب: بالضبط 40 حرف hex
+   - البذرة: بالضبط 64 حرف hex
 2. **التحقق من السياق**:
-   - تجزئة الكتلة يجب أن تطابق الرأس الحالي
-   - الارتفاع يجب أن يطابق الرأس الحالي + 1
+   - تجزئة الكتلة يجب أن تطابق رأس السلسلة الحالي
+   - الارتفاع يجب أن يطابق رأس السلسلة الحالي + 1
    - توقيع التوليد يجب أن يطابق الحالي
    - الهدف الأساسي يجب أن يطابق الحالي
 3. **التحقق من المحفظة**:
@@ -128,8 +130,8 @@ bitcoin-cli get_mining_info
 4. **التحقق من الإثبات** (مكلف):
    - التحقق من إثبات PoCX مع حدود الضغط
    - حساب الجودة الخام
-5. **إرسال للمجدول**:
-   - وضع nonce في الطابور للصياغة المثنية للوقت
+5. **إرسال للمُجدول**:
+   - وضع nonce في الطابور للصياغة المثنية
    - الكتلة ستُنشأ تلقائياً عند forge_time
 
 **رموز الخطأ** (تُطرح كـ `JSONRPCError`):
@@ -139,9 +141,9 @@ bitcoin-cli get_mining_info
 - `RPC_TYPE_ERROR`: `amount_sat` خارج النطاق في `coinbase_outputs`
 - `RPC_WALLET_UNLOCK_NEEDED`: المحفظة التي تحمل مفتاح المُوقّع الفعال مقفلة (افتحها بـ `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: طابور الإرسال ممتلئ
-- `RPC_INTERNAL_ERROR`: فشل تهيئة مجدول PoCX
+- `RPC_INTERNAL_ERROR`: فشل تهيئة مُجدول PoCX
 
-**رموز خطأ التحقق من الإثبات**:
+**رموز خطأ التحقق من الإثبات** (`error_code` في الرسالة `PoCX validation failed: ...` لخطأ `RPC_VERIFY_REJECTED`؛ الرموز `-2` و`-107` و`-108` تظهر في التحقق من الكتلة فقط، ولا تصدر أبداً عن `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -187,7 +189,7 @@ bitcoin-cli submit_nonce \
 
 **المعلمات**:
 1. `plot_address` (سلسلة، مطلوب) - عنوان الرسم (صيغة P2WPKH bech32)
-2. `height` (رقمي، اختياري) - ارتفاع الكتلة للاستعلام (افتراضي: الرأس الحالي)
+2. `height` (رقمي، اختياري) - ارتفاع الكتلة للاستعلام (افتراضي: رأس السلسلة الحالي)
 
 **القيم المُرجعة** (لا تعيين):
 ```json
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - المفتاح الخاص لـ plot_address في المحفظة
 - كلا العنوانين يجب أن يكونا P2WPKH (صيغة bech32: pocx1q... mainnet، tpocx1q... testnet)
 - عنوان الرسم يجب أن يملك UTXOs مؤكدة (يثبت الملكية)
-- الرسم يجب ألا يملك تعيين نشط (استخدم إلغاء أولاً)
+- الرسم يجب أن يكون UNASSIGNED أو REVOKED (يُرفض الرسم في حالة ASSIGNING أو ASSIGNED أو REVOKING؛ ألغِ التعيين أولاً وانتظر انقضاء تأخير الإلغاء)
 
 **هيكل المعاملة**:
 - المدخل: UTXO من عنوان الرسم (يثبت الملكية)
@@ -384,7 +386,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 
 **ملاحظات**:
 - لا يمكن إلغاء سوى رسم في حالة ASSIGNED؛ في أي حالة أخرى يفشل الاستدعاء بـ `RPC_TRANSACTION_REJECTED` ويُتخلى عن المعاملة
-- لا يمكن إلغاء الإلغاء بمجرد إرساله
+- لا يمكن التراجع عن الإلغاء بمجرد إرساله
 
 **التنفيذ**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
 
@@ -423,7 +425,7 @@ bitcoin-cli getdifficulty
   - `account_id` (سلسلة) - حساب الرسم كعنوان bech32
   - `seed` (سلسلة hex) - بذرة الرسم (32 بايت)
   - `nonce` (رقمي) - nonce التعدين
-  - `compression` (رقمي) - مستوى المقياس المستخدم
+  - `compression` (رقمي) - مستوى التحجيم المستخدم
   - `quality` (رقمي) - قيمة الجودة المُدّعاة
 - `pubkey` (سلسلة hex) - المفتاح العام لموقّع الكتلة (33 بايت)
 - `signer_address` (سلسلة، اختياري) - عنوان موقّع الكتلة (موجود فقط إذا كان pubkey صالحاً)
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## RPCs المُعطّلة
+### submitblock
 
-RPCs التالية الخاصة بـ PoW **مُعطّلة** في وضع PoCX:
+**تعديلات PoCX**:
+- إذا كانت الكتلة المُرسلة لا تحمل توقيعاً، توقّعها العقدة في مكانها بمفتاح المحفظة الخاص بالمُوقّع الفعال (يجب أن تكون المحفظة التي تحمل ذلك المفتاح مُحمّلة ومفتوحة)
+- الكتلة الموقّعة مسبقاً تُعالج كما هي
+- يُطرح `RPC_INVALID_ADDRESS_OR_KEY` إذا تعذّر توقيع الكتلة
+
+**التنفيذ**: `src/rpc/mining.cpp`
+
+---
+
+## RPCs المُعطّلة والمُقيّدة
+
+RPCs التالية الخاصة بـ PoW مُعطّلة أو مُقيّدة في وضع PoCX:
 
 ### getnetworkhashps
 - **السبب**: معدل التجزئة غير قابل للتطبيق على إثبات السعة
@@ -536,7 +549,7 @@ RPCs التالية الخاصة بـ PoW **مُعطّلة** في وضع PoCX:
 
 ### generate، generatetoaddress، generatetodescriptor، generateblock
 - **الحالة**: متاحة كأوامر مخفية (`generatetoaddress` و`generatetodescriptor` و`generateblock` تعمل في regtest للاختبار؛ أما `generate` فمجرد stub يُرجع دائماً `RPC_METHOD_NOT_FOUND`، كما في Bitcoin Core)
-- **ملاحظة**: في وضع PoCX على regtest، تمسح هذه الأوامر بحثاً عن إثباتات PoCX صالحة أثناء التنفيذ
+- **ملاحظة**: على regtest تصوغ هذه الأوامر الكتل بإثبات اصطناعي حتمي موقّع بحساب regtest المدمج؛ دون ملفات رسم ودون محفظة. عند ضبط mocktime (`-mocktime` / `setmocktime`) تُقدَّم الساعة إلى وقت الصياغة؛ وإلا يفشل الاستدعاء بـ "block not yet forgeable" حتى ينقضي الموعد النهائي. راجع [إعادة بناء Regtest](../../rebuilding-regtest.md)
 - **الإنتاج**: استخدم راسم خارجي + مُعدّن + `submit_nonce`
 
 **التنفيذ**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # حلقة التعدين
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. مسح ملفات الرسم (تنفيذ خارجي)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. إرسال أفضل حل (يطرح JSONRPCError عند الرفض)
+    # 3. إرسال أفضل حل (rpc_call تطرح RuntimeError عند الرفض)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. انتظار الكتلة التالية
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **الحل**: استورد المفتاح لعنوان الرسم أو عنوان الصياغة
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## مراجع الكود
 
-**RPCs التعدين**: `src/pocx/rpc/mining.cpp`
-**RPCs التعيين**: `src/pocx/rpc/assignments.cpp`، `src/pocx/rpc/assignments_wallet.cpp`
-**RPCs سلسلة الكتل**: `src/rpc/blockchain.cpp`
-**التحقق من الإثبات**: `src/pocx/consensus/proof.cpp`، `src/pocx/consensus/signature.cpp`
-**حالة التعيين**: `src/pocx/assignments/assignment_state.cpp`
-**إنشاء المعاملة**: `src/pocx/assignments/transactions.cpp`
+- **RPCs التعدين**: `src/pocx/rpc/mining.cpp`
+- **RPCs التعيين**: `src/pocx/rpc/assignments.cpp`، `src/pocx/rpc/assignments_wallet.cpp`
+- **RPCs سلسلة الكتل**: `src/rpc/blockchain.cpp`
+- **التحقق من الإثبات**: `src/pocx/consensus/proof.cpp`، `src/pocx/consensus/signature.cpp`
+- **حالة التعيين**: `src/pocx/assignments/assignment_state.cpp`
+- **إنشاء المعاملة**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

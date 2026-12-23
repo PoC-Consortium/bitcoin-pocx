@@ -1,4 +1,4 @@
-[← Forrige: Forging assignments](4-forging-assignments.md) | [Innholdsfortegnelse](index.md) | [Neste: Nettverksparametere →](6-network-parameters.md)
+[← Forrige: Forging-tildelinger](4-forging-assignments.md) | [Innholdsfortegnelse](index.md) | [Neste: Nettverksparametere →](6-network-parameters.md)
 
 ---
 
@@ -23,6 +23,7 @@ PoCX-konsensus krever presis tidssynkronisering på tvers av nettverket. Dette k
 3. [Defensiv forging-mekanisme](#defensiv-forging-mekanisme)
 4. [Sikkerhetsstrussel-analyse](#sikkerhetsstrussel-analyse)
 5. [Beste praksis for nodeoperatører](#beste-praksis-for-nodeoperatører)
+6. [Designbeslutninger og begrunnelse](#designbeslutninger-og-begrunnelse)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 sekunder
 
 **Blokktidsstempel-validering** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monoton sjekk: tidsstempel >= forrige blokks tidsstempel
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Fremtidssjekk: tidsstempel <= nå + 15 sekunder
+// 1. Fremtidssjekk: tidsstempel <= nå + 15 sekunder
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monoton sjekk: tidsstempel >= forrige blokks tidsstempel
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Deadline-sjekk: forløpt tid >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Klokkeavvik | Kan synkronisere? | Kan mine? | Valideringsstatus | Konkurranseeffekt |
 |-------------|-------------------|-----------|-------------------|-------------------|
-| -30s treg | ❌ NEI - Fremtidssjekk feiler | N/A | **DØD NODE** 💀 | Kan ikke delta |
+| -30s treg | ❌ NEI - Fremtidssjekk feiler | N/A | Node isolert | Kan ikke delta |
 | -14s treg | ✅ Ja | ✅ Ja | Sen forging, passerer validering | Taper konkurranser |
 | 0s perfekt | ✅ Ja | ✅ Ja | Optimal | Optimal |
 | +14s rask | ✅ Ja | ✅ Ja | Tidlig forging, passerer validering | Vinner konkurranser ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Time Bending-algoritmen (detaljert i [Kapittel 3](3-consensus-and-mining.md#trinn-7-time-bending-beregning)) transformerer rå deadlines ved bruk av kubikkrot:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interaksjon med klokkeavvik**:
-- Bedre løsninger forger tidligere (kubikkrot forsterker kvalitetsforskjeller)
+- Bedre løsninger forger fortsatt først (transformasjonen er monoton), men svært korte deadlines strekkes og lange komprimeres
 - Klokkeavvik påvirker forgetid relativt til nettverk
 - Defensiv forging sikrer kvalitetsbasert konkurranse til tross for tidsvarians
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX overvåker tidsavvik mellom lokal node og nettverkspeers.
 
 ### Hva det er
 
-Defensiv forging er en standard mineroppførsel i Bitcoin-PoCX som eliminerer tidsbaserte fordeler i blokkproduksjon. Når mineren din mottar en konkurrerende blokk på samme høyde, sjekker den automatisk om du har en bedre løsning. I så fall forger den blokken din umiddelbart, noe som sikrer kvalitetsbasert konkurranse i stedet for klokkemanipulasjonsbasert konkurranse.
+Defensiv forging er en standard nodeoppførsel i Bitcoin-PoCX som eliminerer tidsbaserte fordeler i blokkproduksjon. Når noden din mottar en konkurrerende blokk bygget på samme forelder (samme høyde, samme tipp), sjekker den automatisk om du har en bedre løsning. I så fall forger den blokken din umiddelbart, noe som sikrer kvalitetsbasert konkurranse i stedet for klokkemanipulasjonsbasert konkurranse.
 
 ### Problemet
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX overvåker tidsavvik mellom noden din og nettverkspeers. Hvis klokk
 
 #### Lag 2: Defensiv forging (reaktiv)
 
-Når en annen miner publiserer en blokk på samme høyde du miner:
+Når en annen miner publiserer en blokk på samme forelder som du miner på:
 
 1. **Deteksjon**: Noden din identifiserer samme-høyde-konkurranse
 2. **Validering**: Trekker ut og validerer den konkurrerende blokkens kvalitet
@@ -190,7 +191,7 @@ Din mininghøyde 100, konkurrent publiserer blokk 99
 
 **Nettverkssikkerhet**
 - Motstandsdyktig mot tidsbaserte spillstrategier
-- Ingen konsensusendringer påkrevd - ren mineroppførsel
+- Ingen konsensusendringer påkrevd - ren nodeoppførsel
 
 **Fullstendig automatisk**
 - Ingen konfigurasjon nødvendig
@@ -211,23 +212,12 @@ Din mininghøyde 100, konkurrent publiserer blokk 99
 
 ### Tekniske detaljer
 
-**Ytelsespåvirkning:** Ubetydelig
 - Utløses kun ved samme-høyde-konkurranse
 - Bruker data i minne (ingen disk-I/O)
 - Validering fullføres i løpet av millisekunder
-
-**Ressursbruk:** Minimal
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Kompakt implementasjon i `scheduler.cpp` og `defensive_forge.cpp`
 - Gjenbruker eksisterende valideringsinfrastruktur
 - To korte mutex-anskaffelser
-
-**Kompatibilitet:** Full
-- Ingen konsensusregelendringer
-- Fungerer med alle Bitcoin Core-funksjoner
-- Valgfri overvåking via feilsøkingslogger
-
-**Status**: Aktiv i alle Bitcoin-PoCX-utgivelser
-**Først introdusert**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Din mininghøyde 100, konkurrent publiserer blokk 99
 
 **Angrepsvektor**:
 En miner med en klokke **+14s foran** kan:
-1. Motta blokker normalt (virker gamle for dem)
+1. Motta blokker normalt (tidsstemplene deres ser gamle ut for angriperens klokke)
 2. Forge blokker umiddelbart når deadline passerer
 3. Kringkaste blokker som virker 14s «tidlige» for nettverket
 4. **Blokker aksepteres** (innenfor 15s toleranse)
@@ -256,7 +246,7 @@ Fordelen er begrenset til 14.9 sekunder (ikke nok til å hoppe over betydelig Po
 ### Treg klokke-feil (kritisk)
 
 **Feilmodus**:
-En node **>15s bak** er katastrofalt:
+En klokke som ligger mer enn 15 s bak, isolerer noden:
 - Kan ikke validere innkommende blokker (fremtidssjekk feiler)
 - Blir isolert fra nettverk
 - Kan ikke mine eller synkronisere
@@ -296,7 +286,7 @@ En node **>15s bak** er katastrofalt:
 ### For minere
 
 **Ingen handling påkrevd**:
-- Funksjonen er alltid aktiv
+- Defensiv forging er alltid aktiv
 - Opererer automatisk
 - Bare hold systemklokken nøyaktig
 
@@ -306,8 +296,8 @@ En node **>15s bak** er katastrofalt:
 - Adresser advarsler umiddelbart hvis de dukker opp
 
 **Forventet oppførsel**:
-- Solomining: Defensiv forging utløses sjelden (ingen konkurranse)
-- Nettverksmining: Beskytter mot klokkemanipulasjonsforsøk
+- Privat nettverk eller nettverk med én miner: utløses aldri (ingen konkurrerende blokker)
+- Offentlig nettverk: utløses bare når en dårligere konkurrerende blokk ankommer før deadlinen din
 - Transparent operasjon: De fleste minere legger aldri merke til det
 
 ### Feilsøking
@@ -334,7 +324,6 @@ En node **>15s bak** er katastrofalt:
 ### Hvorfor 15-sekunders toleranse?
 
 **Begrunnelse**:
-- Bitcoin-PoCX variable deadline-timing er mindre tidskritisk enn konsensus med fast timing
 - 15s gir tilstrekkelig beskyttelse samtidig som nettverksfragmentering forebygges
 
 **Avveininger**:
@@ -364,8 +353,7 @@ En node **>15s bak** er katastrofalt:
 ### Hvorfor ingen intern nettverkstidssynkronisering?
 
 **Sikkerhetsbegrunnelse**:
-- Moderne Bitcoin Core fjernet peer-basert tidsjustering
-- Sårbar for Sybil-angrep på oppfattet nettverkstid
+- Peer-basert tidsjustering er sårbar for Sybil-angrep på oppfattet nettverkstid; Bitcoin Core har fjernet den
 - PoCX unngår bevisst å stole på nettverks-interne tidskilder
 - Systemklokke er mer pålitelig enn peer-konsensus
 - Operatører bør synkronisere ved bruk av NTP eller tilsvarende ekstern tidskilde
@@ -388,10 +376,4 @@ En node **>15s bak** er katastrofalt:
 
 ---
 
-**Generert**: 2025-10-10
-**Status**: Fullstendig implementasjon
-**Dekning**: Tidssynkroniseringskrav, klokkeavvikhåndtering, defensiv forging
-
----
-
-[← Forrige: Forging assignments](4-forging-assignments.md) | [Innholdsfortegnelse](index.md) | [Neste: Nettverksparametere →](6-network-parameters.md)
+[← Forrige: Forging-tildelinger](4-forging-assignments.md) | [Innholdsfortegnelse](index.md) | [Neste: Nettverksparametere →](6-network-parameters.md)

@@ -17,6 +17,7 @@ Spesifikasi teknis lengkap mekanisme konsensus dan proses penambangan PoCX (Proo
 5. [Sistem Penugasan](#sistem-penugasan)
 6. [Propagasi Jaringan](#propagasi-jaringan)
 7. [Detail Teknis](#detail-teknis)
+8. [Lampiran: Spesifikasi Algoritma](#lampiran-spesifikasi-algoritma)
 
 ---
 
@@ -26,13 +27,13 @@ Bitcoin-PoCX mengimplementasikan mekanisme konsensus Proof of Capacity murni seb
 
 **Properti Utama:**
 - **Hemat Energi:** Penambangan menggunakan file plot yang sudah dihasilkan sebelumnya daripada hashing komputasi
-- **Deadline Time Bended:** Transformasi distribusi (eksponensial→Weibull, bentuk k=3) mengurangi blok panjang, meningkatkan rata-rata waktu blok
+- **Deadline Time-Bended:** Transformasi distribusi (eksponensial→Weibull, bentuk k=3) mengurangi varians waktu blok sambil mempertahankan rata-rata 120 detik
 - **Dukungan Penugasan:** Pemilik plot dapat mendelegasikan hak forging ke alamat lain
 - **Integrasi C++ Native:** Algoritma kriptografis diimplementasikan dalam C++ untuk validasi konsensus
 
 **Alur Penambangan:**
 ```
-Miner Eksternal → get_mining_info → Hitung Nonce → submit_nonce ->
+Penambang Eksternal → get_mining_info → Hitung Nonce → submit_nonce ->
 Antrian Forger → Tunggu Deadline → Forging Blok → Propagasi Jaringan ->
 Validasi Blok → Ekstensi Rantai
 ```
@@ -49,7 +50,7 @@ Blok PoCX memperluas struktur blok Bitcoin dengan field konsensus tambahan:
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed plot (32 byte)
     std::array<uint8_t, 20> account_id;       // Alamat plot (hash160 20-byte)
-    uint32_t compression;                     // Tingkat penskalaan (1-6)
+    uint32_t compression;                     // Tingkat penskalaan; harus berada dalam [min, target] untuk tinggi blok (saat ini 1-2, paling tinggi 7)
     uint64_t nonce;                           // Nonce penambangan (64-bit)
     uint64_t quality;                         // Kualitas yang diklaim (output hash PoC)
 };
@@ -110,6 +111,8 @@ Base target adalah kebalikan dari kesulitan - nilai lebih tinggi berarti penamba
 
 PoCX mendukung proof-of-work yang dapat diskalakan dalam file plot melalui tingkat penskalaan (Xn).
 
+Dalam kode, field RPC, dan nama kesalahan, tingkat penskalaan disebut *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Kedua kata itu berarti hal yang sama.
+
 **Batas Dinamis:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Jadwal Peningkatan Penskalaan:**
-- Interval eksponensial: Tahun 4, 12, 28, 60, 124 (halving 1, 3, 7, 15, 31)
-- Tingkat penskalaan minimum meningkat 1
-- Tingkat penskalaan target meningkat 1
+- Pada halving 1, 3, 7, 15, dan 31 (kira-kira tahun 4, 12, 28, 60, dan 124), tingkat minimum dan tingkat target masing-masing naik 1
 - Mempertahankan margin keamanan antara pembuatan plot dan biaya pencarian
 - Tingkat penskalaan maksimum: 7 (target = min + 1, dengan min dibatasi pada 6)
 
@@ -164,7 +165,7 @@ Hanya field khusus PoCX yang ditampilkan. Respons juga memuat field `getminingin
 
 ### 2. Penambangan Eksternal
 
-**Tanggung jawab miner eksternal:**
+**Tanggung jawab penambang eksternal:**
 1. Baca file plot dari disk
 2. Hitung scoop berdasarkan tanda tangan generasi dan tinggi
 3. Temukan nonce dengan deadline terbaik
@@ -174,7 +175,7 @@ Hanya field khusus PoCX yang ditampilkan. Respons juga memuat field `getminingin
 - Berbasis format POC2 (Burstcoin)
 - Ditingkatkan dengan perbaikan keamanan dan peningkatan skalabilitas
 
-**Implementasi Miner:** Eksternal (contoh, berbasis Scavenger)
+**Implementasi Penambang:** Eksternal (contoh, berbasis Scavenger)
 
 ### 3. Pengiriman dan Validasi Nonce
 
@@ -195,7 +196,7 @@ coinbase_outputs (opsional)
 
 #### Langkah 1: Validasi Format Cepat
 ```cpp
-// Account ID: 40 karakter hex = 20 byte
+// ID akun: 40 karakter hex = 20 byte
 if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
 // Seed: 64 karakter hex = 32 byte
@@ -271,12 +272,12 @@ bool success = pocx_validate_block(
 
 #### Langkah 7: Kalkulasi Time Bending
 ```cpp
-// Deadline yang disesuaikan kesulitan mentah (detik)
-uint64_t deadline_seconds = quality / base_target;
+// Deadline mentah yang disesuaikan kesulitan (detik)
+uint64_t raw_deadline = quality / base_target;
 
-// Waktu forge Time Bended (detik)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Deadline time-bended (detik), dikembalikan ke penambang sebagai poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 di mana:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Tujuan:** Mengubah distribusi eksponensial ke Weibull (bentuk k=3). Solusi yang sangat baik di-forge lebih lambat (jaringan punya waktu untuk memindai disk), solusi buruk ditingkatkan. Mengurangi blok panjang, mempertahankan rata-rata 120s.
+**Tujuan:** Mengubah distribusi eksponensial ke Weibull (bentuk k=3). Solusi yang sangat baik di-forge lebih lambat (jaringan punya waktu untuk memindai disknya) dan solusi buruk di-forge lebih cepat. Ini memperpendek blok panjang sambil mempertahankan rata-rata 120 detik.
 
 **Implementasi:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Defensive Forging:** Ketika blok pesaing untuk tip yang sama tiba, validasi memanggil `TryDefensiveForge()` melalui callback yang terdaftar. Jika solusi lokal memiliki kualitas yang lebih baik (lebih rendah), thread pekerja langsung mem-forge alih-alih menunggu deadline-nya, dan blok yang masuk ditolak dengan `"pocx-defensive-forge"`. Lihat [Bab 5: Sinkronisasi Waktu dan Keamanan](5-timing-security.md#mekanisme-defensive-forging).
 
 **Logika ProcessSubmission:**
-```cpp
+```
 1. Dapatkan konteks segar: GetNewBlockContext(*chainman)
 
 2. Pemeriksaan keusangan (buang diam-diam):
    - block_hash tidak cocok → buang (mencakup tinggi, gen_sig, dan reorg)
 
 3. Hitung deadline Time Bended:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Perbandingan kualitas (lebih rendah = lebih baik):
    - Jika quality >= current_best untuk tip yang sama → buang
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Perbarui status forging:
    - Batalkan forging yang ada (jika lebih baik ditemukan)
    - Simpan: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Hitung: forge_time = block_time + deadline_seconds
+   - Hitung: forge_time = tip_block_time + deadline
    - Simpan hash tip untuk deteksi reorg
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Ketika Deadline Tercapai - Validasi Konteks Segar:**
-```cpp
+```
 1. Dapatkan konteks saat ini: GetNewBlockContext(*chainman)
 
 2. Validasi hash tip (mencakup tinggi, gen_sig, dan reorg):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Kasus tepi base target:
    if (forging_base_target != current_base_target) {
        // Hitung ulang deadline dengan base target baru
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Tunggu lagi
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Proses ForgeBlock:**
 
-```cpp
+```
 1. Tentukan penanda tangan efektif (dukungan penugasan):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Tahap 5: Aktivasi Rantai
 
 **Alur ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Validasi dan simpan ke disk
     2. ActivateBestChain → Perbarui chain tip jika ini rantai terbaik
     3. Beritahu jaringan tentang blok baru
-}
 ```
 
 **Implementasi:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Format Transaksi:**
 ```cpp
 Transaction {
-    inputs: [any]  // Membuktikan kepemilikan alamat plot
+    inputs: [...]  // setidaknya satu input P2WPKH dari alamat plot (membuktikan kepemilikan)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // satu push 44 byte (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Format Transaksi:**
 ```cpp
 Transaction {
-    inputs: [any]  // Membuktikan kepemilikan alamat plot
+    inputs: [...]  // setidaknya satu input P2WPKH dari alamat plot (membuktikan kepemilikan)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // satu push 24 byte (REVOCATION_MARKER)
     ]
@@ -727,7 +723,7 @@ Transaction {
 **Efek:**
 - Status bertransisi ke REVOKING
 - Setelah `nForgingRevocationDelay` blok (720 mainnet, 8 regtest), bertransisi ke REVOKED
-- Pemilik plot dapat melakukan forge lagi setelah pencabutan berlaku efektif
+- Pemilik plot dapat melakukan forging lagi setelah pencabutan berlaku efektif
 - Dapat membuat penugasan baru setelahnya
 
 ### Validasi Penugasan Selama Penambangan
@@ -831,7 +827,7 @@ Thread B: cs_wallet → cs_main
 ### Optimasi Kinerja
 
 **Validasi Gagal-Cepat:**
-```cpp
+```
 1. Pemeriksaan format (segera)
 2. Validasi konteks (ringan)
 3. Verifikasi dompet (lokal)
@@ -885,22 +881,15 @@ hash = hasher.GetHash();  // double-SHA256
 - Memungkinkan pemulihan kunci publik
 - Digunakan untuk efisiensi ruang
 
-**Account ID:**
+**ID Akun:**
 - HASH160 20-byte dari kunci publik terkompresi
-- Cocok dengan format alamat Bitcoin (P2PKH, P2WPKH)
+- Hash kunci 20-byte yang sama dengan witness program P2WPKH; PoCX hanya menerima alamat P2WPKH (bech32)
 
-### Peningkatan Masa Depan
+### Batasan yang Diketahui
 
-**Batasan yang Didokumentasikan:**
 1. Tidak ada metrik kinerja (tingkat pengiriman, distribusi deadline)
 2. Tidak ada kategorisasi kesalahan detail untuk penambang
 3. Kueri status forger terbatas (deadline saat ini, kedalaman antrian)
-
-**Potensi Peningkatan:**
-- RPC untuk status forger
-- Metrik untuk efisiensi penambangan
-- Logging yang ditingkatkan untuk debugging
-- Dukungan protokol pool
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Definisi Matematis:**
 ```
-deadline_seconds = quality / base_target  (mentah)
+raw_deadline = quality / base_target  (mentah)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 di mana:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ di mana:
 ### Kalkulasi Kualitas
 
 **Proses:**
-1. Hasilkan scoop dari tanda tangan generasi dan tinggi
-2. Baca data plot untuk scoop yang dihitung
+1. Turunkan indeks scoop (0–4095) dari tanda tangan generasi dan tinggi
+2. Dapatkan scoop tersebut dari nonce pada tingkat penskalaan yang diklaim: penambang membacanya dari plot, validator menghasilkannya kembali (XOR dari 2^level nonce dasar)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Hasilkan scoop pada tingkat penskalaan yang diklaim (XOR dari 2^level nonce dasar)
-5. Kembalikan kualitasnya
+4. Hasilnya adalah kualitas (lebih rendah lebih baik)
 
 **Penskalaan:**
 - Level X0: Baseline POC2 (teoritis)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(base target terbaru)
 
 // Koreksi hibrida: waktu jam dinding disesuaikan dengan deadline bended
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target dari setiap blok dalam jendela (deadline mentahnya, tanpa bending)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ Blok setelah genesis menggunakan base target genesis tanpa perubahan.
 
 ---
 
-*Dokumentasi ini mencerminkan implementasi konsensus PoCX lengkap per Oktober 2025.*
+*Dokumentasi ini mencerminkan implementasi konsensus PoCX per v31.3.1-pocx (Desember 2026).*
 
 ---
 

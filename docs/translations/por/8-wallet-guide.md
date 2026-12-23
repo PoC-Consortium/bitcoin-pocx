@@ -57,7 +57,7 @@ A carteira Qt do Bitcoin-PoCX (`bitcoin-qt`) fornece:
 
 **Para Mineração em Pool**:
 - Criar atribuição de forja para endereço do pool
-- Carteira não necessária no servidor do pool (pool gerencia chaves)
+- Nenhuma carteira é necessária na máquina de mineração; o nó do pool guarda a chave de forja em sua carteira
 
 ---
 
@@ -67,12 +67,12 @@ A carteira Qt do Bitcoin-PoCX (`bitcoin-qt`) fornece:
 
 O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 
-| Unidade | Satoshis | Exibição |
+| Unidade | Satoshis | 1 BTCX exibido como |
 |---------|----------|----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Configurações da GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 
 ### Acessando o Diálogo
 
-**Aba da Barra de Ferramentas**: Ícone de mineração na barra de ferramentas principal (visível quando compilado com `ENABLE_POCX=ON`)
-**Tamanho da Janela**: 600×450 pixels
+- **Aba da Barra de Ferramentas**: "Forging Assignment" (Atribuição de Forja) na barra de ferramentas principal (visível quando compilado com `ENABLE_POCX=ON`). Uma carteira precisa estar carregada antes: na primeira inicialização, clique em "Create a new wallet" (criar uma nova carteira) e depois crie um endereço do plot em Receive com o tipo de endereço "Bech32 (SegWit)".
+- **Tamanho da Janela**: 600×450 pixels
 
 ### Modos do Diálogo
 
@@ -99,14 +99,14 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 **Requisitos**:
 - Endereço do plot (P2WPKH bech32, deve possuir chave privada)
 - Endereço de forja (P2WPKH bech32, diferente do endereço do plot)
-- Carteira desbloqueada (se criptografada)
+- Carteira desbloqueada (se criptografada). O diálogo não solicita a frase secreta: desbloqueie antes em Window → Console com `walletpassphrase "your_passphrase" 300`
 - Endereço do plot tem UTXOs confirmados
 
 **Passos**:
 1. Selecione o modo "Create Assignment" (Criar Atribuição)
 2. Escolha o endereço do plot no dropdown ou insira manualmente
 3. Insira o endereço de forja (pool ou delegado)
-4. Clique em "Send Assignment" (Enviar Atribuição; botão habilitado quando inputs válidos)
+4. Clique em "Send Assignment" (Enviar Atribuição; o botão exibe "Send Transaction" até que um modo seja selecionado e é habilitado quando os dados inseridos são válidos)
 5. Transação transmitida imediatamente
 6. Atribuição ativa após `nForgingAssignmentDelay` blocos:
    - Mainnet/Testnet: 30 blocos (~1 hora)
@@ -125,7 +125,8 @@ O Bitcoin-PoCX usa a unidade de moeda **BTCX** (não BTC):
 
 **Requisitos**:
 - Endereço do plot (deve possuir chave privada)
-- Carteira desbloqueada (se criptografada)
+- Plot está no estado ASSIGNED (um plot ASSIGNING não pode ser revogado até ser ativado; caso contrário: "Cannot revoke assignment: plot is in ... state")
+- Carteira desbloqueada (se criptografada); desbloqueie como descrito no Modo 1
 - Endereço do plot tem UTXOs confirmados
 
 **Passos**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Exibição de Transação de Atribuição
 
-**Tipo**: "Assignment" (Atribuição)
-**Ícone**: Ícone de mineração (mesmo que blocos minerados)
-
-**Coluna de Endereço**: Endereço do plot (endereço cujos direitos de forja estão sendo atribuídos)
-**Coluna de Valor**: Taxa de transação (negativo, transação de saída)
-**Coluna de Status**: Contagem de confirmações (0-6+)
+- **Tipo**: "Assignment" (Atribuição)
+- **Ícone**: Ícone de mineração (mesmo que blocos minerados)
+- **Coluna de Endereço**: Endereço do plot (endereço cujos direitos de forja estão sendo atribuídos)
+- **Coluna de Valor**: Taxa de transação (negativo, transação de saída)
+- **Coluna de Status**: Contagem de confirmações (0-6+)
 
 **Detalhes** (quando clicado):
 - ID da transação
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Exibição de Transação de Revogação
 
-**Tipo**: "Revocation" (Revogação)
-**Ícone**: Ícone de mineração
-
-**Coluna de Endereço**: Endereço do plot
-**Coluna de Valor**: Taxa de transação (negativo)
-**Coluna de Status**: Contagem de confirmações
+- **Tipo**: "Revocation" (Revogação)
+- **Ícone**: Ícone de mineração
+- **Coluna de Endereço**: Endereço do plot
+- **Coluna de Valor**: Taxa de transação (negativo)
+- **Coluna de Status**: Contagem de confirmações
 
 **Detalhes** (quando clicado):
 - ID da transação
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (do RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (a carteira está bloqueada; os RPCs reportam, em vez disso, "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Requisitos de Configuração
 
 **Configuração do Nó**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Requisitos de Carteira**:
 - Endereços P2WPKH para propriedade de plot
-- Chaves privadas para mineração (ou endereço de forja se usando atribuições)
+- Chave privada do endereço do plot (ou do endereço de forja enquanto uma atribuição estiver ativa)
 - UTXOs confirmados para criação de transação
 
 **Ferramentas Externas**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Gerar Arquivos de Plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. O parâmetro opcional `-x <scaling_level>` define o nível de escala do plot (padrão: 1).
 
 2. **Iniciar Nó** com RPC habilitado:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Configurar Minerador**:
-   - Apontar para endpoint RPC do nó
-   - Especificar diretórios de arquivos de plot
-   - Configurar account ID (do endereço do plot)
+3. **Configurar Minerador** em `miner_config.yaml`:
+   - Em `chains:`, definir o endpoint RPC do nó (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), a autenticação por cookie (`rpc_auth` com `type: cookie` e `cookie_path` apontando para o arquivo `.cookie` no diretório de dados do nó) e `submission_mode: wallet`
+   - Listar os diretórios de arquivos de plot em `plot_dirs:`
 
 4. **Iniciar Mineração**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Monitorar**:
@@ -383,6 +382,8 @@ server=1
 - Pool recebe recompensas
 - Minerador recebe parte do pool
 
+Esse é o comportamento padrão do nó. Um pool pode pagar os participantes diretamente por meio do parâmetro `coinbase_outputs` de `submit_nonce`, e o destino da coinbase não é imposto pelo consenso.
+
 **Cronograma de Recompensa**:
 - Inicial: 10 BTCX por bloco
 - Halving: A cada 1050000 blocos (~4 anos)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Causa**: Carteira importou endereço sem chave privada
-**Solução**:
-- Importar chave privada via RPC `importdescriptors` (ex: um descritor `wpkh(<WIF>)`)
-- Ou usar endereço de plot diferente que a carteira possui
+- **Causa**: A carteira carregada foi criada com chaves privadas desabilitadas
+- **Solução**: Abrir ou criar uma carteira com chaves privadas habilitadas (File → Create Wallet…, deixar "Disable Private Keys" desmarcado), importar nela a chave do plot com o RPC `importdescriptors` (ex: um descritor `wpkh(<WIF>)`) e selecionar essa carteira
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Causa**: Plot não está no estado UNASSIGNED ou REVOKED
-**Solução**:
+- **Causa**: Plot não está no estado UNASSIGNED ou REVOKED
+- **Solução**:
+
 1. Revogar atribuição existente
 2. Aguardar atraso de revogação (720 blocos mainnet/testnet, 8 blocos regtest)
 3. Criar nova atribuição
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Causa**: Endereço não é P2WPKH bech32
-**Solução**:
-- Usar endereços começando com "pocx1q" (mainnet) ou "tpocx1q" (testnet)
-- Gerar novo endereço se necessário: `getnewaddress "" "bech32"`
+- **Causa**: Endereço não é P2WPKH bech32
+- **Solução**:
+  - Usar endereços começando com "pocx1q" (mainnet) ou "tpocx1q" (testnet)
+  - Gerar novo endereço se necessário: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Causa**: Congestionamento do mempool de rede ou taxa muito baixa para relay
-**Solução**:
-- Aumentar parâmetro de taxa
-- Aguardar limpeza do mempool
+- **Causa**: Congestionamento do mempool de rede ou taxa muito baixa para relay
+- **Solução**:
+  - Usar o RPC `create_assignment` / `revoke_assignment` com um `fee_rate` mais alto (a taxa do diálogo é fixa)
+  - Aguardar limpeza do mempool
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Causa**: Atraso de ativação ainda não expirou
-**Solução**:
-- Verificar status: blocos restantes até ativação
-- Aguardar período de atraso completar
+- **Causa**: Atraso de ativação ainda não expirou
+- **Solução**:
+  - Verificar status: blocos restantes até ativação
+  - Aguardar período de atraso completar
 
 #### "No coins available at the plot address"
 
-**Causa**: Endereço do plot não tem UTXOs confirmados
-**Solução**:
+- **Causa**: Endereço do plot não tem UTXOs confirmados
+- **Solução**:
+
 1. Enviar fundos para endereço do plot
 2. Aguardar 1 confirmação
 3. Tentar novamente criação de atribuição
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Melhores Práticas**:
 - Usar frase secreta forte (20+ caracteres)
 - Não armazenar frase secreta em texto simples
-- Bloquear carteira após criar atribuições
+- Bloquear a carteira após criar atribuições, a menos que este nó faça mineração solo: a assinatura de blocos precisa da carteira desbloqueada. Um nó de mineração solo deve permanecer desbloqueado (`walletpassphrase "your_passphrase" <seconds>` com um timeout que cubra a sessão de mineração); caso contrário, `submit_nonce` falha com "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Referências de Código
 
-**Diálogo de Atribuição de Forja**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Exibição de Transação**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Parsing de Transação**: `src/qt/transactionrecord.cpp`
-**Integração de Carteira**: `src/pocx/assignments/transactions.cpp`
-**RPCs de Atribuição**: `src/pocx/rpc/assignments_wallet.cpp`
-**Main da GUI**: `src/qt/bitcoingui.cpp`
+- **Diálogo de Atribuição de Forja**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Exibição de Transação**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Parsing de Transação**: `src/qt/transactionrecord.cpp`
+- **Integração de Carteira**: `src/pocx/assignments/transactions.cpp`
+- **RPCs de Atribuição**: `src/pocx/rpc/assignments_wallet.cpp`
+- **Main da GUI**: `src/qt/bitcoingui.cpp`
 
 ---
 

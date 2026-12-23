@@ -1,9 +1,9 @@
 # Bitcoin-PoCX techninė dokumentacija
 
-**Versija**: 1.0
-**Bitcoin Core pagrindas**: v31.3
-**Būsena**: Pagrindinis tinklas veikia (nuo 2026 m. gegužės 3 d.)
-**Paskutinis atnaujinimas**: 2026-06-08
+- **Versija**: 1.0
+- **Bitcoin Core pagrindas**: v31.3
+- **Būsena**: Pagrindinis tinklas veikia (nuo 2026 m. gegužės 3 d.)
+- **Paskutinis atnaujinimas**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Tai išsami Bitcoin-PoCX techninė dokumentacija - Bitcoin Core integracijos su Proof of Capacity neXt generation (PoCX) konsensuso palaikymu. Dokumentacija organizuota kaip naršomas vadovas su tarpusavyje susietais skyriais, apimančiais visus sistemos aspektus.
 
 **Tikslinės auditorijos**:
-- **Mazgų operatoriai**: 1, 5, 6, 8 skyriai
+- **Mazgų operatoriai**: 1, 6, 8 skyriai
 - **Kasėjai**: 2, 3, 7 skyriai
+- **Baseinų operatoriai**: 4, 7 skyriai
 - **Kūrėjai**: Visi skyriai
 - **Tyrėjai**: 3, 4, 5 skyriai
 
@@ -41,8 +42,8 @@ Tai išsami Bitcoin-PoCX techninė dokumentacija - Bitcoin Core integracijos su 
 **[1 skyrius: Įvadas ir apžvalga](1-introduction.md)**
 Projekto apžvalga, architektūra, projektavimo filosofija, pagrindinės funkcijos ir kuo PoCX skiriasi nuo Proof of Work.
 
-**[2 skyrius: Grafiko failo formatas](2-plot-format.md)**
-Išsami PoCX grafiko formato specifikacija, įskaitant SIMD optimizavimą, darbo įrodymo mastelio keitimą ir formato evoliuciją nuo POC1/POC2.
+**[2 skyrius: Ploto failo formatas](2-plot-format.md)**
+Išsami PoCX ploto formato specifikacija, įskaitant SIMD optimizavimą, darbo įrodymo mastelio keitimą ir formato evoliuciją nuo POC1/POC2.
 
 **[3 skyrius: Konsensusas ir kasimas](3-consensus-and-mining.md)**
 Išsami PoCX konsensuso mechanizmo techninė specifikacija: bloko struktūra, generavimo parašai, bazinio tikslo koregavimas, kasimo procesas, validacijos konvejeris ir laiko lenkimo algoritmas.
@@ -72,6 +73,16 @@ Bitcoin-PoCX Qt piniginės naudotojo vadovas: kalimo priskyrimo dialogas, transa
 
 ---
 
+### Kiti dokumentai
+
+**[Baltoji knyga (whitepaper)](whitepaper.md)**
+Projektavimo pagrindimas ir saugumo analizė.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Projektavimo pastaba apie tai, kaip kuriami regtest blokai (tik anglų kalba).
+
+---
+
 ## Greita navigacija
 
 ### Mazgų operatoriams
@@ -80,7 +91,7 @@ Bitcoin-PoCX Qt piniginės naudotojo vadovas: kalimo priskyrimo dialogas, transa
 → Sukonfigūruokite kasimą su [8 skyriumi: Piniginės vadovas](8-wallet-guide.md)
 
 ### Kasėjams
-→ Supraskite [2 skyrių: Grafiko formatas](2-plot-format.md)
+→ Supraskite [2 skyrių: Ploto formatas](2-plot-format.md)
 → Išmokite procesą [3 skyriuje: Konsensusas ir kasimas](3-consensus-and-mining.md)
 → Integruokite naudodami [7 skyrių: RPC informacija](7-rpc-reference.md)
 
@@ -93,13 +104,13 @@ Bitcoin-PoCX Qt piniginės naudotojo vadovas: kalimo priskyrimo dialogas, transa
 → Skaitykite visus skyrius eilės tvarka
 → Sekite kryžmines nuorodas į įgyvendinimo failus, minimus visoje dokumentacijoje
 → Išnagrinėkite `src/pocx/` katalogo struktūrą
-→ Kurkite leidimus su [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Kurkite leidimus su [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Dokumentacijos konvencijos
 
-**Failų nuorodos**: Įgyvendinimo detalės nurodo pirminius failus kaip `kelias/iki/failo.cpp:eilutė`
+**Failų nuorodos**: Įgyvendinimo detalės nurodo pirminius failus kaip `kelias/iki/failo.cpp:FunkcijosPavadinimas()`
 
 **Kodo integracija**: Visi pakeitimai pažymėti funkcijos vėliavėle `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Leidimų versijos
 
-Atkuriamoms leidimų dvejetainėms rinkmenoms naudokite GUIX kompiliavimo sistemą: Žr. [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Atkuriamoms leidimų dvejetainėms rinkmenoms naudokite Guix kompiliavimo sistemą; žr. [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -149,7 +160,7 @@ Atkuriamoms leidimų dvejetainėms rinkmenoms naudokite GUIX kompiliavimo sistem
 **PoCX Core karkasas**: [https://github.com/PoC-Consortium/pocx](https://github.com/PoC-Consortium/pocx)
 
 **Susiję projektai**:
-- Grafikų kūrėjas: Paremtas [engraver](https://github.com/PoC-Consortium/engraver)
+- Ploteris: Paremtas [engraver](https://github.com/PoC-Consortium/engraver)
 - Kasėjas: Paremtas [scavenger](https://github.com/PoC-Consortium/scavenger)
 
 ---
@@ -162,18 +173,6 @@ Atkuriamoms leidimų dvejetainėms rinkmenoms naudokite GUIX kompiliavimo sistem
 
 **Naršyklės navigacija**: Atidarykite `index.md` markdown peržiūros programoje arba naršyklėje. Visos vidinės nuorodos yra santykinės ir veikia neprisijungus.
 
-**PDF eksportas**: Ši dokumentacija gali būti sujungta į vieną PDF failą skaitymui neprisijungus.
-
----
-
-## Projekto būsena
-
-**✅ Funkcijos užbaigtos**: Visos konsensuso taisyklės, kasimas, priskyrimai ir piniginės funkcijos įgyvendintos.
-
-**✅ Dokumentacija užbaigta**: Visi 8 skyriai užbaigti ir patikrinti pagal kodų bazę.
-
-**🚀 Pagrindinis tinklas veikia**: Pagrindinis tinklas veikia nuo 2026 m. gegužės 3 d.
-
 ---
 
 ## Prisidėjimas
@@ -181,7 +180,7 @@ Atkuriamoms leidimų dvejetainėms rinkmenoms naudokite GUIX kompiliavimo sistem
 Prisidėjimai prie dokumentacijos laukiami. Prašome laikytis:
 - Techninis tikslumas virš daugiažodžiavimo
 - Trumpi, tiesioginiai paaiškinimai
-- Jokio kodo ar pseudokodo dokumentacijoje (nurodykite pirminius failus)
+- Tik trumpos kodo ištraukos; supaprastintą pseudokodą pažymėkite kaip tokį
 - Tik įgyvendintos funkcijos (jokių spekuliatyvių funkcijų)
 
 ---
@@ -190,7 +189,7 @@ Prisidėjimai prie dokumentacijos laukiami. Prašome laikytis:
 
 Bitcoin-PoCX paveldi Bitcoin Core MIT licenciją. Žr. `bitcoin/COPYING` saugyklos šaknyje.
 
-PoCX pagrindinio karkaso autorystė dokumentuota [2 skyriuje: Grafiko formatas](2-plot-format.md).
+PoCX pagrindinio karkaso autorystė dokumentuota [1 skyriuje: Įvadas](1-introduction.md#autorystė).
 
 ---
 

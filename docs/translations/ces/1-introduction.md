@@ -6,7 +6,7 @@
 
 ## Co je Bitcoin-PoCX?
 
-Bitcoin-PoCX je integrace do Bitcoin Core, která přidává podporu konsenzu **Proof of Capacity neXt generation (PoCX)**. Zachovává stávající architekturu Bitcoin Core a zároveň umožňuje energeticky úspornou alternativu těžby Proof of Capacity jako úplnou náhradu za Proof of Work.
+Bitcoin-PoCX je integrace do Bitcoin Core, která přidává podporu konsenzu **Proof of Capacity neXt generation (PoCX)**. Zachovává architekturu Bitcoin Core a Proof of Work zcela nahrazuje energeticky úspornou těžbou Proof of Capacity.
 
 **Klíčový rozdíl**: Jedná se o **nový řetězec** bez zpětné kompatibility s Bitcoin PoW. PoCX bloky jsou záměrně nekompatibilní s PoW uzly.
 
@@ -28,11 +28,19 @@ Proof of Capacity (PoC) je konsensuální mechanismus, kde je těžební výkon 
 **Energetická účinnost**: Plot soubory se generují jednou a používají se neomezeně dlouho. Těžba spotřebovává minimální výkon CPU — především diskové I/O operace.
 
 **Vylepšení PoCX**:
-- Opravený útok XOR-transpose komprese (50% časově-paměťový kompromis v POC2)
-- Rozložení zarovnané na 16 nonces pro moderní hardware
+- Opravený útok XOR kompresí (50% časově-paměťový kompromis v POC2)
+- Rozložení zarovnané na 16 nonce pro moderní hardware
 - Škálovatelný proof-of-work při generování plotů (úrovně škálování Xn)
 - Nativní C++ integrace přímo do Bitcoin Core
 - Algoritmus Time Bending pro vylepšenou distribuci času bloků
+
+### Pojmy používané v této dokumentaci
+
+- **Plot**: soubor předpočítaných hashů vázaný na jednu adresu. **Nonce**: jedna jednotka plotu o velikosti 256 KiB, tvořená 4096 **scoopy** po 64 bajtech. **Warp**: 4096 nonce (1 GiB).
+- **Adresa plotu**: P2WPKH adresa, na kterou je plot vázán. **Account ID** (také *account payload*): 20bajtový hash klíče uvnitř této adresy, zapsaný jako 40 hex znaků.
+- **Úroveň škálování** (Xn): množství proof-of-work vloženého do plotu. Kód, RPC pole a názvy chyb ji označují jako *compression* (komprese).
+- **Kvalita**: 64bitové číslo, které nonce dává pro aktuální blok; nižší je lepší. **Base target**: inverzní hodnota obtížnosti. **Deadline**: čekací doba odvozená z kvality a base target.
+- **Forging**: vytvoření a podepsání bloku po uplynutí deadline. **Efektivní podpisující**: adresa, která musí blok podepsat: adresa plotu, nebo forging adresa, dokud je přiřazení aktivní.
 
 ---
 
@@ -55,7 +63,7 @@ bitcoin-pocx/
 
 **Kompatibilita s upstreamem**: Pravidelná synchronizace s aktualizacemi Bitcoin Core udržovaná prostřednictvím izolovaných integračních bodů.
 
-**Nativní C++ implementace**: Kryptografické algoritmy optimalizované pro SIMD (Shabal256 s AVX2/SSE2, výpočet scoop, komprese) integrované přímo do Bitcoin Core pro validaci konsenzu.
+**Nativní C++ implementace**: Kryptografické algoritmy optimalizované pro SIMD (Shabal256 s AVX2/SSE2, výpočet scoopů, komprese) integrované přímo do Bitcoin Core pro validaci konsenzu.
 
 ---
 
@@ -71,7 +79,7 @@ bitcoin-pocx/
 
 - **Validace**: 5-stupňová validační pipeline od kontroly hlavičky po připojení bloku
 
-- **Úprava obtížnosti**: Úprava při každém bloku pomocí klouzavého průměru nedávných base targets
+- **Úprava obtížnosti**: Úprava při každém bloku pomocí klouzavého průměru nedávných base targetů
 
 ### 2. Algoritmus Time Bending
 
@@ -85,7 +93,7 @@ bitcoin-pocx/
 
 ### 3. Systém forging přiřazení
 
-**Schopnost**: Vlastníci plotů mohou delegovat práva na vytváření bloků na jiné adresy při zachování vlastnictví plotů.
+**Schopnost**: Vlastníci plotů mohou delegovat práva na forging na jiné adresy při zachování vlastnictví plotů.
 
 **Případy použití**:
 - Poolová těžba (ploty přiřazeny k adrese poolu)
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Problém**: Rychlé hodiny by mohly poskytnout časovou výhodu v rámci 15sekundové tolerance budoucnosti.
 
-**Řešení**: Při přijetí konkurenčního bloku ve stejné výšce automaticky zkontroluje lokální kvalitu. Pokud je lepší, okamžitě vytvoří blok.
+**Řešení**: Při přijetí konkurenčního bloku pro stejnou výšku (postaveného na stejném rodiči) se automaticky zkontroluje lokální kvalita. Pokud je lepší, uzel forguje okamžitě.
 
 **Efekt**: Eliminuje motivaci k manipulaci s hodinami — rychlé hodiny pomáhají pouze tehdy, pokud již máte nejlepší řešení.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Dynamické škálování komprese
 
-**Ekonomické sladění**: Požadavky na úroveň škálování se zvyšují podle exponenciálního harmonogramu (roky 4, 12, 28, 60, 124 = halvings 1, 3, 7, 15, 31).
+**Ekonomické sladění**: Požadavky na úroveň škálování se zvyšují podle harmonogramu s exponenciálně rostoucími rozestupy (roky 4, 12, 28, 60, 124 = halvingy 1, 3, 7, 15, 31).
 
 **Efekt**: Jak se odměny za bloky snižují, obtížnost generování plotů se zvyšuje. Udržuje bezpečnostní marži mezi náklady na vytvoření plotu a vyhledávání.
 
@@ -142,7 +150,7 @@ bitcoin-pocx/
 ### Bezpečnost reorganizací
 
 - Kompletní undo data pro změny stavu přiřazení
-- Reset stavu forgingu při změnách špičky řetězce
+- Reset stavu forgingu při změnách tipu řetězce
 - Detekce zastarání ve všech bodech validace
 
 ---
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Proces těžby** | Najít nonce s hashem < target | Najít nonce s deadline < uplynulý čas |
 | **Obtížnost** | Pole `bits`, upravováno každých 2016 bloků | Pole `base_target`, upravováno každý blok |
 | **Čas bloku** | ~10 minut (exponenciální distribuce) | 120 sekund (time-bended, snížená variance) |
-| **Subsidy** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Subsidy** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Hardware** | ASIC (specializovaný) | HDD (běžný hardware) |
 | **Identita těžby** | Anonymní | Vlastník plotu nebo delegát |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Stejné jako Bitcoin Core**:
 - **CPU**: Moderní x86_64 procesor
 - **Paměť**: 4-8 GB RAM
-- **Úložiště**: Nový řetězec, zatím malý (může růst ~5× rychleji než Bitcoin kvůli 2minutovým blokům a databázi přiřazení)
+- **Úložiště**: Může růst ~5× rychleji než řetězec Bitcoinu (2minutové bloky, databáze přiřazení)
 - **Síť**: Stabilní internetové připojení
 - **Hodiny**: Doporučena NTP synchronizace pro optimální provoz
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Spusťte uzel
 
-**Pouze uzel**:
 ```bash
-./build/bin/bitcoind
-# nebo
-./build/bin/bitcoin-qt
-```
-
-**Pro těžbu** (povoluje RPC přístup pro externí těžaře):
-```bash
-./build/bin/bitcoind
-# nebo
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # RPC server je ve výchozím nastavení zapnutý
+./build/bin/bitcoin-qt -server   # GUI; -server povoluje RPC pro externí těžaře
 ```
 
 **Podrobnosti**: [Kapitola 6: Síťové parametry](6-network-parameters.md)
@@ -237,7 +236,7 @@ Použijte `pocx_miner` (referenční implementace) k připojení k RPC rozhraní
 ### Formát plotů
 
 Založeno na formátu POC2 (Burstcoin) s vylepšeními:
-- Opravena bezpečnostní chyba (útok XOR-transpose komprese)
+- Opravena bezpečnostní chyba (útok XOR kompresí)
 - Škálovatelný proof-of-work
 - Rozložení optimalizované pro SIMD
 - Funkce seed
@@ -247,20 +246,18 @@ Založeno na formátu POC2 (Burstcoin) s vylepšeními:
 - **pocx_miner**: Referenční implementace založená na [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Referenční implementace založená na [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Úplná atribuce**: [Kapitola 2: Formát plotů](2-plot-format.md)
-
 ---
 
 ## Souhrn technických specifikací
 
 - **Čas bloku**: 120 sekund (všechny sítě: mainnet, testnet, regtest)
-- **Subsidy bloku**: 10 BTC počáteční, halving každých 1050000 bloků (~4 roky)
-- **Celková nabídka**: ~21 milionů BTC (stejně jako Bitcoin)
+- **Subsidy bloku**: 10 BTCX počáteční, halving každých 1050000 bloků (~4 roky)
+- **Celková nabídka**: ~21 milionů BTCX (stejně jako Bitcoin)
 - **Tolerance budoucnosti**: 15 sekund (bloky až 15s dopředu akceptovány)
-- **Upozornění na hodiny**: 10 sekund (upozorňuje operátory na časový drift)
+- **Upozornění na hodiny**: 10 sekund (upozorňuje provozovatele na časový drift)
 - **Zpoždění přiřazení**: 30 bloků (~1 hodina)
 - **Zpoždění revokace**: 720 bloků (~24 hodin)
-- **Formát adresy**: Pouze P2WPKH (bech32, pocx1q...) pro PoCX těžební operace a forging přiřazení
+- **Formát adresy**: Těžba PoCX a forging přiřazení přijímají pouze P2WPKH adresy (bech32, pocx1q...)
 
 ---
 
@@ -277,7 +274,7 @@ Založeno na formátu POC2 (Burstcoin) s vylepšeními:
 ### Časová bezpečnost
 
 - 15sekundová tolerance budoucnosti zabraňuje fragmentaci sítě
-- 10sekundový práh upozornění varuje operátory před driftem hodin
+- 10sekundový práh upozornění varuje provozovatele před driftem hodin
 - Obranný forging eliminuje motivaci k manipulaci s hodinami
 - Time Bending snižuje dopad variance časování
 
@@ -305,9 +302,9 @@ Založeno na formátu POC2 (Burstcoin) s vylepšeními:
 
 ## Stav sítě
 
-**Mainnet**: Aktivní (od 3. května 2026)
-**Testnet**: K dispozici pro testování
-**Regtest**: Plně funkční pro vývoj
+- **Mainnet**: Aktivní (od 3. května 2026)
+- **Testnet**: K dispozici pro testování
+- **Regtest**: Plně funkční pro vývoj
 
 **Parametry genesis bloku**: [Kapitola 6: Síťové parametry](6-network-parameters.md)
 

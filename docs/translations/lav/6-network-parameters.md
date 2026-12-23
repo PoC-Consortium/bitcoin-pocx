@@ -16,7 +16,8 @@ Pilnīga atsauce Bitcoin-PoCX tīkla konfigurācijai visos tīkla tipos.
 4. [Coinbase un bloku atlīdzības](#coinbase-un-bloku-atlīdzības)
 5. [Dinamiskā mērogošana](#dinamiskā-mērogošana)
 6. [Tīkla konfigurācija](#tīkla-konfigurācija)
-7. [Datu direktorijas struktūra](#datu-direktorijas-struktūra)
+7. [P2P protokola konfigurācija](#p2p-protokola-konfigurācija)
+8. [Datu direktorijas struktūra](#datu-direktorijas-struktūra)
 
 ---
 
@@ -28,14 +29,14 @@ Pilnīga atsauce Bitcoin-PoCX tīkla konfigurācijai visos tīkla tipos.
 
 **Pamatojums**:
 - Katra nonce pārstāv 256 KiB (64 baiti × 4096 scoopi)
-- 1 TiB = 2^22 nonces (pieņemtā sākuma tīkla jauda)
+- 1 TiB = 2^22 nonces (pieņemtā sākuma tīkla ietilpība)
 - Paredzamā minimālā kvalitāte n noncēm ≈ 2^64 / n
 - 1 TiB: E(kvalitāte) = 2^64 / 2^22 = 2^42
 - Tāpēc: base_target = 2^42 / block_time
 
 **Aprēķinātās vērtības**:
 - Mainnet/Testnet/Signet (120s): `36650387592`
-- Regtest (120s): Izmanto zemas jaudas kalibrācijas režīmu (base_power 2^58)
+- Regtest (120s): Izmanto zemas ietilpības kalibrācijas režīmu (base_power 2^58)
 
 ### Ģenēzes ziņojums
 
@@ -63,9 +64,9 @@ Katram tīklam ir savs ģenēzes ziņojums. Sīkāku informāciju skatiet `src/k
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekundes
 
 **Bloku atlīdzības**:
-- **Sākotnējā subsīdija**: `10 BTC`
-- **Dalīšanas intervāls**: `1050000` bloki (~4 gadi)
-- **Dalīšanu skaits**: Maksimums 64 dalīšanas
+- **Sākotnējā subsīdija**: `10 BTCX`
+- **Halvinga intervāls**: `1050000` bloki (~4 gadi)
+- **Halvingu skaits**: subsīdija sasniedz nulli 30. halvingā (29. halvinga laikā — 1 satoši)
 
 **Grūtības pielāgošana**:
 - **Ritošais logs**: `24` bloki
@@ -94,8 +95,8 @@ Katram tīklam ir savs ģenēzes ziņojums. Sīkāku informāciju skatiet `src/k
 - **Atļaut minimālo grūtību**: `true`
 
 **Bloku atlīdzības**:
-- **Sākotnējā subsīdija**: `10 BTC`
-- **Dalīšanas intervāls**: `1050000` bloki
+- **Sākotnējā subsīdija**: `10 BTCX`
+- **Halvinga intervāls**: `1050000` bloki
 
 **Grūtības pielāgošana**:
 - **Ritošais logs**: `24` bloki
@@ -117,19 +118,19 @@ Katram tīklam ir savs ģenēzes ziņojums. Sīkāku informāciju skatiet `src/k
 - SECRET_KEY: `239`
 
 **Bloku laiks**:
-- **Bloka laika mērķis**: `120` sekundes (raktais pēc pieprasījuma ar `generatetoaddress` regtest režīmā)
+- **Bloka laika mērķis**: `120` sekundes (bloki tiek rakti pēc pieprasījuma ar `generatetoaddress` regtest režīmā)
 - **Mērķa laika posms**: `86400` sekundes (1 diena)
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekundes
 
 **Bloku atlīdzības**:
-- **Sākotnējā subsīdija**: `10 BTC`
-- **Dalīšanas intervāls**: `500` bloki
+- **Sākotnējā subsīdija**: `10 BTCX`
+- **Halvinga intervāls**: `500` bloki
 
 **Grūtības pielāgošana**:
 - **Ritošais logs**: `24` bloki
 - **Atļaut minimālo grūtību**: `true`
 - **Nav atkārtotas mērķēšanas**: `true`
-- **Zemas jaudas kalibrācija**: `true` (izmanto 64 nonču kalibrāciju ≈ 16 MiB, nevis 1 TiB)
+- **Zemas ietilpības kalibrācija**: `true` (izmanto 64 nonču kalibrāciju ≈ 16 MiB, nevis 1 TiB)
 
 **Piešķīrumu aizkaves**:
 - **Aktivizācija**: `4` bloki (~8 minūtes pie 120s intervāla)
@@ -147,8 +148,8 @@ Katram tīklam ir savs ģenēzes ziņojums. Sīkāku informāciju skatiet `src/k
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekundes
 
 **Bloku atlīdzības**:
-- **Sākotnējā subsīdija**: `10 BTC`
-- **Dalīšanas intervāls**: `1050000` bloki
+- **Sākotnējā subsīdija**: `10 BTCX`
+- **Halvinga intervāls**: `1050000` bloki
 
 **Grūtības pielāgošana**:
 - **Ritošais logs**: `24` bloki
@@ -169,8 +170,7 @@ Katram tīklam ir savs ģenēzes ziņojums. Sīkāku informāciju skatiet `src/k
 - Nav izpildes, tikai informatīvs
 
 **Bloku laika mērķi**:
-- Mainnet/Testnet/Signet: `120` sekundes
-- Regtest: `120` sekundes
+- Visi tīkli: `120` sekundes
 
 **TIMESTAMP_WINDOW**: `15` sekundes (vienāds ar MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Katram tīklam ir savs ģenēzes ziņojums. Sīkāku informāciju skatiet `src/k
 ### Grūtības pielāgošanas parametri
 
 **Ritošā loga izmērs**: `24` bloki (visi tīkli)
-- Svērtais mainīgais vidējais no nesenajiem bloku laikiem (Burstcoin stils)
+- Svērtais mainīgais vidējais no nesenajiem bāzes mērķiem (Burstcoin stils), mērogots ar izmērīto loga laika posmu
 - Pielāgošana katru bloku
-- Reaģē uz jaudas izmaiņām
+- Reaģē uz ietilpības izmaiņām
 
-**Implementācija**: `src/consensus/params.h`, grūtības loģika bloku izveidē
+**Implementācija**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Piešķīrumu sistēmas parametri
 
@@ -209,28 +209,28 @@ Katram tīklam ir savs ģenēzes ziņojums. Sīkāku informāciju skatiet `src/k
 
 ### Bloku subsīdijas grafiks
 
-**Sākotnējā subsīdija**: `10 BTC` (visi tīkli)
+**Sākotnējā subsīdija**: `10 BTCX` (visi tīkli)
 
-**Dalīšanas grafiks**:
+**Halvingu grafiks**:
 - Ik `1050000` blokus (mainnet/testnet)
 - Ik `500` blokus (regtest)
-- Turpinās maksimums 64 dalīšanas
+- Subsīdija sasniedz nulli 30. halvingā (bloks 31500000 mainnet/testnet tīklā)
 
-**Dalīšanas progresija**:
+**Halvingu progresija**:
 ```
-Dalīšana 0: 10.00000000 BTC  (bloki 0 - 1049999)
-Dalīšana 1:  5.00000000 BTC  (bloki 1050000 - 2099999)
-Dalīšana 2:  2.50000000 BTC  (bloki 2100000 - 3149999)
-Dalīšana 3:  1.25000000 BTC  (bloki 3150000 - 4199999)
+Halvings 0: 10.00000000 BTCX (bloki 0 - 1049999)
+Halvings 1:  5.00000000 BTCX (bloki 1050000 - 2099999)
+Halvings 2:  2.50000000 BTCX (bloki 2100000 - 3149999)
+Halvings 3:  1.25000000 BTCX (bloki 3150000 - 4199999)
 ...
 ```
 
-**Kopējais piedāvājums**: ~21 miljons BTC (tāpat kā Bitcoin)
+**Kopējais piedāvājums**: ~21 miljons BTCX (tāpat kā Bitcoin)
 
 ### Coinbase izvades noteikumi
 
 **Maksājuma adresāts**:
-- **Bez piešķīruma**: Coinbase maksā plotfaila adresei (proof.account_id)
+- **Bez piešķīruma**: Coinbase maksā plota adresei (proof.account_id)
 - **Ar piešķīrumu**: Coinbase maksā kalšanas adresei (efektīvais parakstītājs)
 
 **Izvades formāts**: Pēc noklusējuma P2WPKH
@@ -252,7 +252,7 @@ coinbase_script = P2WPKH(effective_signer);
 
 ### Mērogošanas robežas
 
-**Mērķis**: Palielināt plotfailu ģenerēšanas grūtību, tīklam nobriedot, lai novērstu jaudas inflāciju
+**Mērķis**: Palielināt plotu ģenerēšanas grūtību, tīklam nobriedot, lai novērstu ietilpības inflāciju
 
 **Struktūra**:
 ```cpp
@@ -266,9 +266,9 @@ struct PoCXCompressionBounds {
 
 ### Mērogošanas palielināšanas grafiks
 
-Mērogošanas līmeņi palielinās pēc **eksponenciāla grafika**, balstoties uz dalīšanas intervāliem:
+Mērogošanas līmeņi palielinās pēc **grafika ar eksponenciāli augošiem intervāliem**, balstoties uz halvinga intervāliem:
 
-| Laika periods | Bloka augstums | Dalīšanas | Min | Mērķis |
+| Laika periods | Bloka augstums | Halvingi | Min | Mērķis |
 |-------------|--------------|----------|-----|--------|
 | 0-4 gadi | 0 līdz 1049999 | 0 | X1 | X2 |
 | 4-12 gadi | 1050000 līdz 3149999 | 1-2 | X2 | X3 |
@@ -277,12 +277,12 @@ Mērogošanas līmeņi palielinās pēc **eksponenciāla grafika**, balstoties u
 | 60-124 gadi | 15750000 līdz 32549999 | 15-30 | X5 | X6 |
 | 124+ gadi | 32550000+ | 31+ | X6 | X7 |
 
-**Galvenie augstumi** (gadi → dalīšanas → bloki):
-- 4. gads: 1. dalīšana blokā 1050000
-- 12. gads: 3. dalīšana blokā 3150000
-- 28. gads: 7. dalīšana blokā 7350000
-- 60. gads: 15. dalīšana blokā 15750000
-- 124. gads: 31. dalīšana blokā 32550000
+**Galvenie augstumi** (gadi → halvingi → bloki):
+- 4. gads: 1. halvings blokā 1050000
+- 12. gads: 3. halvings blokā 3150000
+- 28. gads: 7. halvings blokā 7350000
+- 60. gads: 15. halvings blokā 15750000
+- 124. gads: 31. halvings blokā 32550000
 
 ### Mērogošanas līmeņa grūtība
 
@@ -290,19 +290,18 @@ Mērogošanas līmeņi palielinās pēc **eksponenciāla grafika**, balstoties u
 - Mērogošanas līmenis X0: POC2 bāzlīnija (teorētisks)
 - Mērogošanas līmenis X1: XOR-transpozīcijas bāzlīnija
 - Mērogošanas līmenis Xn: 2^(n-1) × X1 darbs iegults
-- Katrs līmenis dubulto plotfailu ģenerēšanas darbu
+- Katrs līmenis dubulto plotu ģenerēšanas darbu
 
 **Ekonomiskā saskaņošana**:
-- Bloku atlīdzības dalās uz pusēm → plotfailu ģenerēšanas grūtība palielinās
-- Uztur drošības rezervi: plotfailu izveides izmaksas > meklēšanas izmaksas
-- Novērš jaudas inflāciju no aparatūras uzlabojumiem
+- Bloku atlīdzības samazinās uz pusi (halvings) → plotu ģenerēšanas grūtība palielinās
+- Uztur drošības rezervi: plotu izveides izmaksas > meklēšanas izmaksas
+- Novērš ietilpības inflāciju no aparatūras uzlabojumiem
 
-### Plotfailu validācija
+### Plotu validācija
 
 **Validācijas noteikumi**:
-- Iesniegtajiem pierādījumiem jābūt mērogošanas līmenim ≥ minimums
-- Pierādījumi ar mērogošanu > mērķis: noraidīti (`bad-pocx-compression`); pieņemtais diapazons ir [minimums, mērķis]
-- Pierādījumi zem minimuma: noraidīti (nepietiekams PoW)
+- Pieņemtais diapazons: minimums ≤ mērogošanas līmenis ≤ mērķis
+- Viss ārpus šī diapazona tiek noraidīts (`bad-pocx-compression`)
 
 **Robežu iegūšana**:
 ```cpp
@@ -352,9 +351,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 **PoCX paplašinājumi**:
 - Bloku galvenes ietver PoCX specifiskus laukus
 - Bloku ziņojumi ietver PoCX pierādījuma datus
-- Validācijas noteikumi ievieš PoCX konsensus
+- Validācijas noteikumi ievieš PoCX konsensu
 
-**Saderība**: PoCX mezgli nav saderīgi ar Bitcoin PoW mezgliem (atšķirīgs konsensuss)
+**Saderība**: PoCX mezgli nav saderīgi ar Bitcoin PoW mezgliem (atšķirīgs konsenss)
 
 **Implementācija**: `src/protocol.h`, `src/net_processing.cpp`
 
@@ -375,7 +374,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 .bitcoin-pocx/
 ├── blocks/              # Bloku dati
 │   ├── blk*.dat        # Bloku faili
-│   ├── rev*.dat        # Atsaukšanas dati
+│   ├── rev*.dat        # Atcelšanas dati
 │   └── index/          # Bloku indekss (LevelDB)
 ├── chainstate/         # UTXO kopa + kalšanas piešķīrumi (LevelDB)
 ├── wallets/            # Maciņu faili
@@ -393,11 +392,11 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 - Standarta: UTXO kopa
 - **PoCX papildinājums**: Kalšanas piešķīrumu stāvoklis
 - Atomāri atjauninājumi: UTXO + piešķīrumi atjaunināti kopā
-- Reorganizāciju droši atsaukšanas dati piešķīrumiem
+- Reorganizāciju droši atcelšanas dati piešķīrumiem
 
 **Bloku faili**:
 - Standarta Bitcoin bloku formāts
-- **PoCX papildinājums**: Paplašināts ar PoCX pierādījuma laukiem (account_id, seed, nonce, signature, pubkey)
+- **PoCX papildinājums**: Paplašināts ar PoCX pierādījuma laukiem (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Konfigurācijas faila piemērs
 
@@ -418,29 +417,26 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Bloka laika mērķis (informatīvs, konsensuss izpildīts)
-# 120 sekundes mainnet/testnet
 ```
 
 ---
 
 ## Koda atsauces
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Konsensa parametri**: `src/consensus/params.h`
-**Kompresijas robežas**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Ģenēzes bāzes mērķa aprēķins**: `src/pocx/consensus/params.cpp`
-**Coinbase maksājuma loģika**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Piešķīrumu stāvokļa glabāšana**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache paplašinājumi)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Konsensa parametri**: `src/consensus/params.h`
+- **Kompresijas robežas**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Ģenēzes bāzes mērķa aprēķins**: `src/pocx/consensus/params.cpp`
+- **Coinbase maksājuma loģika**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Piešķīrumu stāvokļa glabāšana**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache paplašinājumi)
 
 ---
 
 ## Savstarpējās atsauces
 
 Saistītās nodaļas:
-- [2. nodaļa: Plotfaila formāts](2-plot-format.md) - Mērogošanas līmeņi plotfailu ģenerēšanā
-- [3. nodaļa: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md) - Mērogošanas validācija, piešķīrumu sistēma
+- [2. nodaļa: Plota formāts](2-plot-format.md) - Mērogošanas līmeņi plotu ģenerēšanā
+- [3. nodaļa: Konsensa un rakšanas process](3-consensus-and-mining.md) - Mērogošanas validācija, piešķīrumu sistēma
 - [4. nodaļa: Kalšanas piešķīrumi](4-forging-assignments.md) - Piešķīrumu aizkaves parametri
 - [5. nodaļa: Laika drošība](5-timing-security.md) - MAX_FUTURE_BLOCK_TIME pamatojums
 

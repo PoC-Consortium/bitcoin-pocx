@@ -16,7 +16,8 @@ Referência completa para configuração de rede do Bitcoin-PoCX em todos os tip
 4. [Coinbase e Recompensas de Bloco](#coinbase-e-recompensas-de-bloco)
 5. [Escalonamento Dinâmico](#escalonamento-dinâmico)
 6. [Configuração de Rede](#configuração-de-rede)
-7. [Estrutura do Diretório de Dados](#estrutura-do-diretório-de-dados)
+7. [Configuração do Protocolo P2P](#configuração-do-protocolo-p2p)
+8. [Estrutura do Diretório de Dados](#estrutura-do-diretório-de-dados)
 
 ---
 
@@ -63,9 +64,9 @@ Cada rede tem sua própria mensagem do gênesis. Veja `src/kernel/chainparams.cp
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundos
 
 **Recompensas de Bloco**:
-- **Subsídio Inicial**: `10 BTC`
+- **Subsídio Inicial**: `10 BTCX`
 - **Intervalo de Halving**: `1050000` blocos (~4 anos)
-- **Contagem de Halvings**: 64 halvings máximo
+- **Contagem de Halvings**: o subsídio chega a zero no halving 30 (1 satoshi durante o halving 29)
 
 **Ajuste de Dificuldade**:
 - **Janela Móvel**: `24` blocos
@@ -94,7 +95,7 @@ Cada rede tem sua própria mensagem do gênesis. Veja `src/kernel/chainparams.cp
 - **Permitir Dificuldade Mínima**: `true`
 
 **Recompensas de Bloco**:
-- **Subsídio Inicial**: `10 BTC`
+- **Subsídio Inicial**: `10 BTCX`
 - **Intervalo de Halving**: `1050000` blocos
 
 **Ajuste de Dificuldade**:
@@ -122,7 +123,7 @@ Cada rede tem sua própria mensagem do gênesis. Veja `src/kernel/chainparams.cp
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundos
 
 **Recompensas de Bloco**:
-- **Subsídio Inicial**: `10 BTC`
+- **Subsídio Inicial**: `10 BTCX`
 - **Intervalo de Halving**: `500` blocos
 
 **Ajuste de Dificuldade**:
@@ -147,7 +148,7 @@ Cada rede tem sua própria mensagem do gênesis. Veja `src/kernel/chainparams.cp
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundos
 
 **Recompensas de Bloco**:
-- **Subsídio Inicial**: `10 BTC`
+- **Subsídio Inicial**: `10 BTCX`
 - **Intervalo de Halving**: `1050000` blocos
 
 **Ajuste de Dificuldade**:
@@ -169,8 +170,7 @@ Cada rede tem sua própria mensagem do gênesis. Veja `src/kernel/chainparams.cp
 - Sem enforcement, apenas informativo
 
 **Alvos de Tempo de Bloco**:
-- Mainnet/Testnet/Signet: `120` segundos
-- Regtest: `120` segundos
+- Todas as redes: `120` segundos
 
 **TIMESTAMP_WINDOW**: `15` segundos (igual a MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Cada rede tem sua própria mensagem do gênesis. Veja `src/kernel/chainparams.cp
 ### Parâmetros de Ajuste de Dificuldade
 
 **Tamanho da Janela Móvel**: `24` blocos (todas as redes)
-- Média móvel ponderada de tempos de blocos recentes (estilo Burstcoin)
+- Média móvel ponderada de base targets recentes (estilo Burstcoin), escalada pelo timespan medido da janela
 - Ajuste a cada bloco
 - Responsivo a mudanças de capacidade
 
-**Implementação**: `src/consensus/params.h`, lógica de dificuldade na criação de blocos
+**Implementação**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Parâmetros do Sistema de Atribuição
 
@@ -209,25 +209,25 @@ Cada rede tem sua própria mensagem do gênesis. Veja `src/kernel/chainparams.cp
 
 ### Cronograma de Subsídio de Bloco
 
-**Subsídio Inicial**: `10 BTC` (todas as redes)
+**Subsídio Inicial**: `10 BTCX` (todas as redes)
 
 **Cronograma de Halving**:
 - A cada `1050000` blocos (mainnet/testnet)
 - A cada `500` blocos (regtest)
-- Continua por 64 halvings máximo
+- O subsídio chega a zero no halving 30 (bloco 31500000 na mainnet/testnet)
 
 **Progressão de Halving**:
 ```
-Halving 0: 10.00000000 BTC  (blocos 0 - 1049999)
-Halving 1:  5.00000000 BTC  (blocos 1050000 - 2099999)
-Halving 2:  2.50000000 BTC  (blocos 2100000 - 3149999)
-Halving 3:  1.25000000 BTC  (blocos 3150000 - 4199999)
+Halving 0: 10.00000000 BTCX (blocos 0 - 1049999)
+Halving 1:  5.00000000 BTCX (blocos 1050000 - 2099999)
+Halving 2:  2.50000000 BTCX (blocos 2100000 - 3149999)
+Halving 3:  1.25000000 BTCX (blocos 3150000 - 4199999)
 ...
 ```
 
-**Oferta Total**: ~21 milhões de BTC (mesmo que Bitcoin)
+**Oferta Total**: ~21 milhões de BTCX (mesmo que Bitcoin)
 
-### Regras de Saída do Coinbase
+### Regras de Saída da Coinbase
 
 **Destino de Pagamento**:
 - **Sem Atribuição**: Coinbase paga ao endereço do plot (proof.account_id)
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Cronograma de Aumento de Escala
 
-Níveis de escala aumentam em **cronograma exponencial** baseado em intervalos de halving:
+Níveis de escala aumentam em um **cronograma com espaçamento exponencial** baseado em intervalos de halving:
 
 | Período | Altura do Bloco | Halvings | Mín | Alvo |
 |---------|-----------------|----------|-----|------|
@@ -300,9 +300,8 @@ Níveis de escala aumentam em **cronograma exponencial** baseado em intervalos d
 ### Validação de Plot
 
 **Regras de Validação**:
-- Provas submetidas devem ter nível de escala ≥ mínimo
-- Provas com escala > alvo: rejeitadas (`bad-pocx-compression`); a faixa aceita é [mínimo, alvo]
-- Provas abaixo do mínimo: rejeitadas (PoW insuficiente)
+- Faixa aceita: mínimo ≤ nível de escala ≤ alvo
+- Qualquer valor fora dessa faixa é rejeitado (`bad-pocx-compression`)
 
 **Recuperação de Limites**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Arquivos de Bloco**:
 - Formato de bloco padrão do Bitcoin
-- **Adição PoCX**: Estendido com campos de prova PoCX (account_id, seed, nonce, signature, pubkey)
+- **Adição PoCX**: Estendido com campos de prova PoCX (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Exemplo de Arquivo de Configuração
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Alvo de tempo de bloco (informativo, consenso é aplicado)
-# 120 segundos para mainnet/testnet
 ```
 
 ---
 
 ## Referências de Código
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Parâmetros de Consenso**: `src/consensus/params.h`
-**Limites de Compressão**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Cálculo de Base Target do Gênesis**: `src/pocx/consensus/params.cpp`
-**Lógica de Pagamento Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Armazenamento de Estado de Atribuição**: `src/coins.h`, `src/coins.cpp` (extensões CCoinsViewCache)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Parâmetros de Consenso**: `src/consensus/params.h`
+- **Limites de Compressão**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Cálculo de Base Target do Gênesis**: `src/pocx/consensus/params.cpp`
+- **Lógica de Pagamento Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Armazenamento de Estado de Atribuição**: `src/coins.h`, `src/coins.cpp` (extensões CCoinsViewCache)
 
 ---
 

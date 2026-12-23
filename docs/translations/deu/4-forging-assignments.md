@@ -6,9 +6,7 @@
 
 ## Zusammenfassung
 
-Dieses Dokument beschreibt das **implementierte** PoCX-Forging-Zuweisungssystem mit einer reinen OP_RETURN-Architektur. Das System ermöglicht Plotbesitzern, Forging-Rechte an separate Adressen durch On-Chain-Transaktionen zu delegieren, mit vollständiger Reorg-Sicherheit und atomaren Datenbankoperationen.
-
-**Status:** ✅ Vollständig implementiert und betriebsbereit
+Dieses Dokument beschreibt das PoCX-Forging-Zuweisungssystem mit einer reinen OP_RETURN-Architektur. Das System ermöglicht Plot-Besitzern, Forging-Rechte an separate Adressen durch On-Chain-Transaktionen zu delegieren, mit vollständiger Reorg-Sicherheit und atomaren Datenbankoperationen.
 
 ## Kern-Designphilosophie
 
@@ -31,10 +29,10 @@ Eingaben:
   Das Wallet setzt diese Eingabe an die erste Stelle; weitere Eingaben können Gebühren decken.
 
 Ausgaben:
-  [0]: OP_RETURN (POCX-Marker + Plot-Adresse + Forge-Adresse)
+  [0]: OP_RETURN (POCX-Marker + Plot-Adresse + Forging-Adresse)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Größe: 46 Bytes gesamt (1 Byte OP_RETURN + 1 Byte Länge + 44 Bytes Daten)
-       Wert: 0 BTC (nicht ausgebbar, nicht zum UTXO-Set hinzugefügt)
+       Wert: 0 BTCX (nicht ausgebbar, nicht zum UTXO-Set hinzugefügt)
 
   [1]: Wechselgeld zurück an Benutzer (optional, Standard P2WPKH)
 ```
@@ -53,7 +51,7 @@ Ausgaben:
   [0]: OP_RETURN (XCOP-Marker + Plot-Adresse)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Größe: 26 Bytes gesamt (1 Byte OP_RETURN + 1 Byte Länge + 24 Bytes Daten)
-       Wert: 0 BTC (nicht ausgebbar, nicht zum UTXO-Set hinzugefügt)
+       Wert: 0 BTCX (nicht ausgebbar, nicht zum UTXO-Set hinzugefügt)
 
   [1]: Wechselgeld zurück an Benutzer (optional, Standard P2WPKH)
 ```
@@ -72,7 +70,7 @@ Ausgaben:
 - Standard-Bitcoin-Transaktionen (keine Protokolländerungen)
 - OP_RETURN-Ausgaben sind nachweislich nicht ausgebbar (werden nie zum UTXO-Set hinzugefügt)
 - Plot-Eigentum durch eine SIGHASH_ALL-Signatur auf einer beliebigen Eingabe bewiesen, die von der Plot-Adresse ausgibt
-- Niedrige Kosten (~200 Bytes, typischerweise <0.0001 BTC Gebühr)
+- Niedrige Kosten (~200 Bytes, typischerweise <0.0001 BTCX Gebühr)
 - Wallet wählt automatisch größten UTXO von Plot-Adresse, um Eigentum zu beweisen
 
 ## Datenbankarchitektur
@@ -98,7 +96,7 @@ chainstate/ LevelDB:
 ```cpp
 struct ForgingAssignment {
     // Identität
-    std::array<uint8_t, 20> plotAddress;      // Plotbesitzer (20-Byte P2WPKH-Hash)
+    std::array<uint8_t, 20> plotAddress;      // Plot-Besitzer (20-Byte P2WPKH-Hash)
     std::array<uint8_t, 20> forgingAddress;   // Inhaber der Forging-Rechte (20-Byte P2WPKH-Hash)
 
     // Zuweisungslebenszyklus
@@ -171,7 +169,7 @@ for (const auto& tx : block.vtx) {
             // OP_RETURN-Daten parsen
             auto [plot_addr, forge_addr] = ParseAssignmentOpReturn(output);
 
-            // Eigentum verifizieren (tx muss vom Plotbesitzer signiert sein)
+            // Eigentum verifizieren (tx muss vom Plot-Besitzer signiert sein)
             if (!VerifyPlotOwnership(tx, plot_addr, view))
                 return state.Invalid("bad-assignment-ownership");
 
@@ -243,7 +241,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Prüfen, dass mindestens eine Eingabe vom Plotbesitzer mit einfachem SIGHASH_ALL signiert ist
+    // Prüfen, dass mindestens eine Eingabe vom Plot-Besitzer mit einfachem SIGHASH_ALL signiert ist
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
@@ -273,10 +271,10 @@ Nur einfaches `SIGHASH_ALL` autorisiert den Marker: `NONE` und `SINGLE` binden d
 
 ### Aktivierungsverzögerungen
 
-Zuweisungen und Widerrufe haben konfigurierbare Aktivierungsverzögerungen, um Reorg-Angriffe zu verhindern:
+Zuweisungen und Widerrufe haben feste, pro Netzwerk festgelegte Aktivierungsverzögerungen, um schnelle Neuzuweisungen während Block-Races und Forks zu verhindern:
 
 ```cpp
-// Konsensparameter (pro Netzwerk konfigurierbar)
+// Konsensparameter (pro Netzwerk fest)
 // Mainnet-/Testnet-Werte (2-Minuten-Blockzeit); Regtest verwendet 4 und 8
 consensus.nForgingAssignmentDelay = 30;    // Zuweisungs-Aktivierungsverzögerung (~1 Stunde)
 consensus.nForgingRevocationDelay = 720;   // Widerrufs-Aktivierungsverzögerung (~1 Tag)
@@ -306,13 +304,13 @@ Durchgeführt in `src/validation.cpp` mit vollständigem Chain-State und Mempool
 
 #### Zuweisungsvalidierung
 
-1. **Plot-Eigentum:** Transaktion muss vom Plotbesitzer signiert sein (einfaches SIGHASH_ALL)
+1. **Plot-Eigentum:** Transaktion muss vom Plot-Besitzer signiert sein (einfaches SIGHASH_ALL)
 2. **Plot-Zustand:** Plot muss UNASSIGNED (0) oder REVOKED (4) sein
 3. **Mempool-Konflikte:** Keine andere Zuweisung für diesen Plot im Mempool (`assignment-conflict`), es sei denn, diese Transaktion ersetzt sie per RBF
 
 #### Widerrufsvalidierung
 
-1. **Plot-Eigentum:** Transaktion muss vom Plotbesitzer signiert sein (einfaches SIGHASH_ALL)
+1. **Plot-Eigentum:** Transaktion muss vom Plot-Besitzer signiert sein (einfaches SIGHASH_ALL)
 2. **Aktive Zuweisung:** Plot muss nur im ASSIGNED (2) Zustand sein
 3. **Mempool-Konflikte:** Kein anderer Widerruf für diesen Plot im Mempool (`revocation-conflict`), es sei denn, diese Transaktion ersetzt ihn per RBF
 
@@ -557,7 +555,7 @@ private:
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
-        // Tombstone für dieselbe physische Zeile aufheben (tx auf derselben Höhe erneut gemined)
+        // Tombstone für dieselbe physische Zeile aufheben (tx auf derselben Höhe erneut gemint)
         deletedAssignments.erase(AssignmentRowKey(assignment));
         pendingAssignments[assignment.plotAddress].push_back(assignment);
         dirtyPlots.insert(assignment.plotAddress);
@@ -628,7 +626,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 Erstellt eine Zuweisungstransaktion:
 - Wählt automatisch größten UTXO von Plot-Adresse, um Eigentum zu beweisen
 - Erstellt Transaktion mit OP_RETURN + Wechselgeld-Ausgabe (Wechselgeld entfällt, wenn es Staub wäre)
-- Signiert mit Schlüssel des Plotbesitzers
+- Signiert mit Schlüssel des Plot-Besitzers
 - Sendet ans Netzwerk
 
 Gibt `txid`, `hex`, `plot_address` und `forging_address` zurück. Die optionale `fee_rate` wird in BTCX/kvB angegeben.
@@ -643,7 +641,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 Erstellt eine Widerrufstransaktion:
 - Wählt automatisch größten UTXO von Plot-Adresse, um Eigentum zu beweisen
 - Erstellt Transaktion mit OP_RETURN + Wechselgeld-Ausgabe (Wechselgeld entfällt, wenn es Staub wäre)
-- Signiert mit Schlüssel des Plotbesitzers
+- Signiert mit Schlüssel des Plot-Besitzers
 - Sendet ans Netzwerk
 
 Gibt `txid`, `hex` und `plot_address` zurück.
@@ -658,7 +656,7 @@ Akzeptiert der lokale Mempool die Transaktion nicht (zum Beispiel `plot-not-avai
 
 Der Wallet-Transaktionserstellungsprozess:
 
-```cpp
+```
 1. Adressen parsen und validieren (muss P2WPKH bech32 sein)
 2. OP_RETURN-Ausgabe erstellen
 3. Gebührenrate ermitteln; nur bestätigte Coins werden verwendet
@@ -744,23 +742,21 @@ Wobei n = Anzahl der Zuweisungen für einen Plot (typischerweise klein, < 10)
 
 **Auswirkung:** ~200 Bytes pro Zuweisung für immer
 
-**Zukunft:** Optionale Bereinigung von vollständig widerrufenen Zuweisungen älter als N Blöcke
-
 **Hinweis:** Unwahrscheinlich, dass benötigt - selbst 1 Million Zuweisungen = 200 MB
 
 ## Teststatus
 
 ### Implementierte Tests
 
-✅ OP_RETURN-Parsing und Validierung
-✅ Eigentumsverifikation
-✅ ConnectBlock-Zuweisungserstellung
-✅ ConnectBlock-Widerruf
-✅ DisconnectBlock-Reorg-Behandlung
-✅ Datenbank-Lese-/Schreiboperationen
-✅ Zustandsübergänge (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC-Befehle (get_assignment, create_assignment, revoke_assignment)
-✅ Wallet-Transaktionserstellung
+- ✅ OP_RETURN-Parsing und Validierung
+- ✅ Eigentumsverifikation
+- ✅ ConnectBlock-Zuweisungserstellung
+- ✅ ConnectBlock-Widerruf
+- ✅ DisconnectBlock-Reorg-Behandlung
+- ✅ Datenbank-Lese-/Schreiboperationen
+- ✅ Zustandsübergänge (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC-Befehle (get_assignment, create_assignment, revoke_assignment)
+- ✅ Wallet-Transaktionserstellung
 
 ### Testabdeckungsbereiche
 
@@ -771,14 +767,14 @@ Wobei n = Anzahl der Zuweisungen für einen Plot (typischerweise klein, < 10)
 
 ### Zuweisungserstellungsregeln
 
-1. **Eigentum:** Transaktion muss vom Plotbesitzer signiert sein (P2WPKH-Eingabe von der Plot-Adresse, einfaches SIGHASH_ALL)
+1. **Eigentum:** Transaktion muss vom Plot-Besitzer signiert sein (P2WPKH-Eingabe von der Plot-Adresse, einfaches SIGHASH_ALL)
 2. **Zustand:** Plot muss im UNASSIGNED oder REVOKED Zustand sein
 3. **Format:** Gültiges OP_RETURN mit POCX-Marker + 2× 20-Byte-Adressen
 4. **Einzigartigkeit:** Eine aktive Zuweisung pro Plot gleichzeitig und höchstens eine Zuweisung pro Plot pro Block
 
 ### Widerrufsregeln
 
-1. **Eigentum:** Transaktion muss vom Plotbesitzer signiert sein (P2WPKH-Eingabe von der Plot-Adresse, einfaches SIGHASH_ALL)
+1. **Eigentum:** Transaktion muss vom Plot-Besitzer signiert sein (P2WPKH-Eingabe von der Plot-Adresse, einfaches SIGHASH_ALL)
 2. **Zustand:** Plot muss im ASSIGNED Zustand sein (nicht ASSIGNING, REVOKING oder REVOKED)
 3. **Format:** Gültiges OP_RETURN mit XCOP-Marker + 20-Byte-Adresse
 4. **Einzigartigkeit:** Höchstens ein Widerruf pro Plot pro Block und keiner für einen Plot, der im selben Block zugewiesen wurde
@@ -787,7 +783,7 @@ Wobei n = Anzahl der Zuweisungen für einen Plot (typischerweise klein, < 10)
 
 - **Zuweisungsaktivierung:** `assignment_height + nForgingAssignmentDelay`
 - **Widerrufsaktivierung:** `revocation_height + nForgingRevocationDelay`
-- **Verzögerungen:** Pro Netzwerk konfigurierbar (Mainnet/Testnet: 30 Blöcke ≈ 1 Stunde für Zuweisungen, 720 Blöcke ≈ 1 Tag für Widerrufe; Regtest: 4 und 8)
+- **Verzögerungen:** Pro Netzwerk fest (Mainnet/Testnet: 30 Blöcke ≈ 1 Stunde für Zuweisungen, 720 Blöcke ≈ 1 Tag für Widerrufe; Regtest: 4 und 8)
 
 ### Blockvalidierung
 
@@ -799,30 +795,12 @@ Wobei n = Anzahl der Zuweisungen für einen Plot (typischerweise klein, < 10)
 
 Das PoCX-Forging-Zuweisungssystem wie implementiert bietet:
 
-✅ **Einfachheit:** Standard-Bitcoin-Transaktionen, keine speziellen UTXOs
-✅ **Kosteneffizienz:** Keine Staub-Anforderung, nur Transaktionsgebühren
-✅ **Reorg-Sicherheit:** Umfassende Undo-Daten stellen korrekten Zustand wieder her
-✅ **Atomare Updates:** Datenbankkonsistenz durch LevelDB-Batches
-✅ **Vollständiger Verlauf:** Kompletter Prüfpfad aller Zuweisungen über die Zeit
-✅ **Saubere Architektur:** Minimale Bitcoin Core Modifikationen, isolierter PoCX-Code
-✅ **Produktionsbereit:** Vollständig implementiert, getestet und betriebsbereit
-
-### Implementierungsqualität
-
-- **Code-Organisation:** Ausgezeichnet - klare Trennung zwischen Bitcoin Core und PoCX
-- **Fehlerbehandlung:** Umfassende Konsensvalidierung
-- **Dokumentation:** Code-Kommentare und Struktur gut dokumentiert
-- **Tests:** Kernfunktionalität getestet, Integration verifiziert
-
-### Validierte wichtige Designentscheidungen
-
-1. ✅ Reiner OP_RETURN-Ansatz (vs. UTXO-basiert)
-2. ✅ Separate Datenbankspeicherung (vs. Coin extraData)
-3. ✅ Vollständige Verlaufsverfolgung (vs. nur aktuell)
-4. ✅ Eigentum durch Signatur (vs. UTXO-Ausgabe)
-5. ✅ Aktivierungsverzögerungen (verhindert Reorg-Angriffe)
-
-Das System erreicht erfolgreich alle architektonischen Ziele mit einer sauberen, wartbaren Implementierung.
+- ✅ **Einfachheit:** Standard-Bitcoin-Transaktionen, keine speziellen UTXOs
+- ✅ **Kosteneffizienz:** Keine Staub-Anforderung, nur Transaktionsgebühren
+- ✅ **Reorg-Sicherheit:** Umfassende Undo-Daten stellen korrekten Zustand wieder her
+- ✅ **Atomare Updates:** Datenbankkonsistenz durch LevelDB-Batches
+- ✅ **Vollständiger Verlauf:** Kompletter Prüfpfad aller Zuweisungen über die Zeit
+- ✅ **Saubere Architektur:** Minimale Bitcoin Core Modifikationen, isolierter PoCX-Code
 
 ---
 

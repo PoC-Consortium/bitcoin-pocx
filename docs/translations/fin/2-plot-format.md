@@ -12,7 +12,7 @@ PoCX-plottitiedostot sisältävät esigeneroituja Shabal256-tiivistearvoja, jotk
 
 ### Tiedostopääte
 - **Standardi**: `.pocx` (valmiit plotit)
-- **Kesken**: `.tmp` (plotituksen aikana, nimetään uudelleen `.pocx`:ksi valmistuessa)
+- **Kesken**: `.tmp` (plottauksen aikana, nimetään uudelleen `.pocx`:ksi valmistuessa)
 
 ## Historiallinen konteksti ja haavoittuvuuksien kehitys
 
@@ -20,7 +20,7 @@ PoCX-plottitiedostot sisältävät esigeneroituja Shabal256-tiivistearvoja, jotk
 **Kaksi merkittävää haavoittuvuutta (aika–muisti-vaihtokaupat):**
 
 1. **PoW-jakelun virhe**
-   - Epätasainen proof-of-work-jakelu scoopien kesken
+   - Epätasainen proof-of-work-jakelu scooppien kesken
    - Matalan numeron scooppeja voitiin laskea lennossa
    - **Vaikutus**: Pienennetyt tallennusvaatimukset hyökkääjille
 
@@ -32,12 +32,12 @@ PoCX-plottitiedostot sisältävät esigeneroituja Shabal256-tiivistearvoja, jotk
 
 ### POC2-muoto (Burstcoin)
 - ✅ **Korjattu PoW-jakelun virhe**
-- ❌ **XOR-transpose-haavoittuvuus jäi paikkaamatta**
+- ❌ **XOR-pakkaushyökkäys yhä mahdollinen**
 - **Layout**: Säilytti peräkkäisen scoop-optimoinnin
 
 ### PoCX-muoto (nykyinen)
 - ✅ **Korjattu PoW-jakelu** (peritty POC2:lta)
-- ✅ **Paikattu XOR-transpose-haavoittuvuus** (ainutlaatuinen PoCX:lle)
+- ✅ **XOR-pakkaushyökkäys estetty** (ainutlaatuinen PoCX:lle)
 - ✅ **Parannettu SIMD/GPU-layout** optimoitu rinnakkaiselle käsittelylle ja muistin koaleskenssille
 - ✅ **Skaalautuva proof-of-work** estää aika–muisti-vaihtokaupat laskentatehon kasvaessa (PoW suoritetaan vain luotaessa tai päivitettäessä plottitiedostoja)
 
@@ -45,11 +45,11 @@ PoCX-plottitiedostot sisältävät esigeneroituja Shabal256-tiivistearvoja, jotk
 
 ### Ongelma: 50 % aika–muisti-vaihtokauppa
 
-POC1/POC2-muodoissa hyökkääjät saattoivat hyödyntää scoopien matemaattista suhdetta tallentaakseen vain puolet datasta ja laskea loput lennossa louhinnan aikana. Tämä "XOR-pakkaushyökkäys" heikensi tallennustakuuta.
+POC1/POC2-muodoissa hyökkääjät saattoivat hyödyntää scooppien matemaattista suhdetta tallentaakseen vain puolet datasta ja laskea loput lennossa louhinnan aikana. Tämä "XOR-pakkaushyökkäys" heikensi tallennustakuuta.
 
-### Ratkaisu: XOR-Transpose-kovetus
+### Ratkaisu: XOR-Transpose-kovennus
 
-PoCX johtaa louhintamuotonsa (X1) soveltamalla XOR-transpose-koodausta perus-warp-pareihin (X0):
+PoCX johtaa louhintamuotonsa (X1) soveltamalla XOR-transpose-koodausta perus-warp-pareihin (X0). Warp on 4096 noncen ryhmä (1 GiB):
 
 **X1-warpin scoopin S muodostaminen noncelle N:**
 1. Ota scoop S noncesta N ensimmäisestä X0-warpista (suora sijainti)
@@ -81,12 +81,12 @@ Kaikki plotin metatiedot on koodattu tiedostonimeen tällä täsmällisellä muo
 
 2. **SEED** (64 heksamerkkiä)
    - 32-tavuinen seed-arvo isokirjaimisena heksana
-   - **Uutta PoCX:ssä**: Satunnainen 32-tavuinen seed tiedostonimessä korvaa peräkkäisen nonce-numeroinnin – estäen plottien päällekkäisyydet
+   - Satunnainen 32-tavuinen seed tiedostonimessä korvaa peräkkäisen nonce-numeroinnin – estäen plottien päällekkäisyydet
    - Esimerkki: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (desimaaliluku)
-   - **UUSI kokoyksikkö PoCX:ssä**: Korvaa nonce-pohjaisen koon määrityksen POC1/POC2:sta
-   - **XOR-transpose-resistentti suunnittelu**: Jokainen warp = täsmälleen 4096 noncea (osioiden koko vaaditaan XOR-transpose-resistentille muunnokselle)
+   - Plotin koko warpeina; korvaa POC1/POC2:n käyttämän nonce-määrän
+   - 1 warp = 4096 noncea eli yksikkö, jolle XOR-transpose-koodaus tehdään
    - **Koko**: 1 warp = 1073741824 tavua = 1 GiB (kätevä yksikkö)
    - Esimerkki: `1024` (1 TiB plotti = 1024 warpia)
 
@@ -127,7 +127,7 @@ Plottitiedosto (EI OTSIKKOA)
 | **HASH\_SIZE**  | 32 B                   | Yksittäisen Shabal256-tiivisteen tuloste        |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Tiivistepari, joka luetaan louhintakierroksella |
 | **NUM\_SCOOPS** | 4096 (2¹²)             | Scoopit per nonce; yksi valitaan per kierros    |
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | Kaikki noncen scoopit (PoC1/PoC2:n pienin yksikkö) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | Kaikki noncen scoopit (POC1/POC2:n pienin yksikkö) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Pienin yksikkö PoCX:ssä                         |
 
 ### SIMD-optimoitu plottitiedoston layout
@@ -159,7 +159,7 @@ Hajakeruu-haku heikentää läpäisykykyä.
 
 #### PoCX SIMD-optimoitu layout
 
-PoCX tallentaa **sanasijainnit 16 noncen kesken** yhtenäisesti:
+PoCX tallentaa 16 peräkkäisen noncen saman 4-tavuisen sanan yhtenäisesti:
 
 ```
 Välimuistirivi (64 tavua):
@@ -215,9 +215,9 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Skaalaustasot
 - **X0**: Perus-noncet ilman XOR-transpose-koodausta (teoreettinen, ei käytetä louhintaan)
-- **X1**: XOR-transpose-perustaso – ensimmäinen kovennettu muoto (1× työ)
-- **X2**: 2× X1-työ (XOR 2 warpin kesken)
-- **X3**: 4× X1-työ (XOR 4 warpin kesken)
+- **X1**: XOR-transpose-perustaso, ensimmäinen kovennettu muoto (1× työ; 2× POC2-plotin työ, koska jokainen X1-warp rakennetaan kahdesta X0-warpista)
+- **X2**: 2× X1-työ (2 X1-warpin XOR = 4 X0-warpia)
+- **X3**: 4× X1-työ (4 X1-warpin XOR = 8 X0-warpia)
 - **…**
 - **Xn**: 2^(n-1) × X1-työ upotettuna
 
@@ -227,24 +227,20 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Plotin päivitys / taaksepäin yhteensopivuus
 
-Kun verkko nostaa PoW-skaalausta yhdellä, olemassa olevat plotit vaativat päivityksen säilyttääkseen saman tehollisen plottikoon. Käytännössä sinun on nyt sisällytettävä kaksinkertainen määrä PoW:ta plottitiedostoihisi saavuttaaksesi saman osuuden tililläsi.
+Kun verkko nostaa vähimmäisskaalaustasoa yhdellä, plotti tarvitsee kaksinkertaisen proof-of-workin vastatakseen samaa kapasiteettia. Plotissa jo oleva työ säilyy: päivitys lisää puuttuvan työn olemassa olevaan tiedostoon, joten uudelleenplottausta ei tarvita.
 
-Hyvä uutinen on, että jo tehtyä PoW:ta plottitiedostoja luodessasi ei menetetä – sinun täytyy vain lisätä PoW:ta olemassa oleviin tiedostoihin. Uudelleenplotitus ei ole tarpeen.
-
-Vaihtoehtoisesti voit jatkaa nykyisten plottiesi käyttöä päivittämättä, mutta huomaa, että ne tuottavat nyt vain 50 % aiemmasta tehollisesta koostaan tililläsi. Louhintaohjelmistosi voi skaalata plottitiedoston lennossa.
+Päivittämätöntä plottia voi yhä käyttää louhintaan, koska louhintaohjelmisto voi skaalata sen lennossa, mutta se vastaa silloin vain 50 %:a aiemmasta tehollisesta koostaan.
 
 ## Vertailu aiempiin muotoihin
 
 | Ominaisuus | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | PoW-jakelu | ❌ Viallinen | ✅ Korjattu | ✅ Korjattu |
-| XOR-Transpose-resistenssi | ❌ Haavoittuva | ❌ Haavoittuva | ✅ Korjattu |
+| XOR-pakkaushyökkäys | ❌ Haavoittuva | ❌ Haavoittuva | ✅ Korjattu |
 | SIMD-optimointi | ❌ Ei mitään | ❌ Ei mitään | ✅ Edistynyt |
 | GPU-optimointi | ❌ Ei mitään | ❌ Ei mitään | ✅ Optimoitu |
 | Skaalautuva Proof-of-Work | ❌ Ei mitään | ❌ Ei mitään | ✅ Kyllä |
 | Seed-tuki | ❌ Ei mitään | ❌ Ei mitään | ✅ Kyllä |
-
-PoCX-muoto edustaa Proof of Capacity -plottimuotojen huippua, korjaten kaikki tunnetut haavoittuvuudet samalla tarjoten merkittäviä suorituskyvyn parannuksia modernille laitteistolle.
 
 ## Viitteet ja lisälukemista
 

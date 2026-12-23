@@ -1,9 +1,9 @@
 # Documentation technique Bitcoin-PoCX
 
-**Version** : 1.0
-**Base Bitcoin Core** : v31.3
-**Statut** : Réseau principal en service (depuis le 3 mai 2026)
-**Dernière mise à jour** : 2026-06-08
+- **Version** : 1.0
+- **Base Bitcoin Core** : v31.3
+- **Statut** : Réseau principal en service (depuis le 3 mai 2026)
+- **Dernière mise à jour** : 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Ceci est la documentation technique complète de Bitcoin-PoCX, une intégration de Bitcoin Core qui ajoute la prise en charge du consensus Proof of Capacity neXt generation (PoCX). La documentation est organisée sous forme de guide navigable avec des chapitres interconnectés couvrant tous les aspects du système.
 
 **Publics cibles** :
-- **Opérateurs de nœuds** : Chapitres 1, 5, 6, 8
+- **Opérateurs de nœuds** : Chapitres 1, 6, 8
 - **Mineurs** : Chapitres 2, 3, 7
+- **Opérateurs de pool** : Chapitres 4, 7
 - **Développeurs** : Tous les chapitres
 - **Chercheurs** : Chapitres 3, 4, 5
 
@@ -37,7 +38,7 @@ Ceci est la documentation technique complète de Bitcoin-PoCX, une intégration 
 **[Chapitre 1 : Introduction et présentation](1-introduction.md)**
 Vue d'ensemble du projet, architecture, philosophie de conception, fonctionnalités clés et différences entre PoCX et Proof of Work.
 
-**[Chapitre 2 : Format des fichiers Plot](2-plot-format.md)**
+**[Chapitre 2 : Format des fichiers plot](2-plot-format.md)**
 Spécification complète du format plot PoCX incluant l'optimisation SIMD, la mise à l'échelle de la preuve de travail et l'évolution du format depuis POC1/POC2.
 
 **[Chapitre 3 : Consensus et minage](3-consensus-and-mining.md)**
@@ -68,6 +69,16 @@ Guide utilisateur du portefeuille Qt Bitcoin-PoCX : dialogue d'assignation de fo
 
 ---
 
+### Documents complémentaires
+
+**[Livre blanc](whitepaper.md)**
+Justification de la conception et analyse de sécurité.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Note de conception sur la manière dont les blocs regtest sont produits (en anglais uniquement).
+
+---
+
 ## Navigation rapide
 
 ### Pour les opérateurs de nœuds
@@ -89,13 +100,13 @@ Guide utilisateur du portefeuille Qt Bitcoin-PoCX : dialogue d'assignation de fo
 → Lire tous les chapitres séquentiellement
 → Croiser les références avec les fichiers d'implémentation mentionnés
 → Examiner la structure du répertoire `src/pocx/`
-→ Compiler les versions avec [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Compiler les versions avec [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Conventions de la documentation
 
-**Références aux fichiers** : Les détails d'implémentation référencent les fichiers sources comme `chemin/vers/fichier.cpp:ligne`
+**Références aux fichiers** : Les détails d'implémentation référencent les fichiers sources comme `chemin/vers/fichier.cpp:NomDeFonction()`
 
 **Intégration du code** : Tous les changements sont conditionnés par `#ifdef ENABLE_POCX`
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Compilations de version
 
-Pour des binaires de version reproductibles, utilisez le système de compilation GUIX : Voir [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Pour des binaires de version reproductibles, utilisez le système de compilation Guix ; voir [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -158,18 +169,6 @@ Pour des binaires de version reproductibles, utilisez le système de compilation
 
 **Navigation par navigateur** : Ouvrez `index.md` dans un visualiseur markdown ou un navigateur. Tous les liens internes sont relatifs et fonctionnent hors ligne.
 
-**Export PDF** : Cette documentation peut être concaténée en un seul PDF pour une lecture hors ligne.
-
----
-
-## Statut du projet
-
-**✅ Fonctionnalités complètes** : Toutes les règles de consensus, le minage, les assignations et les fonctionnalités du portefeuille sont implémentés.
-
-**✅ Documentation complète** : Les 8 chapitres sont complets et vérifiés par rapport au code source.
-
-**🚀 Réseau principal en service** : Le réseau principal est en service depuis le 3 mai 2026.
-
 ---
 
 ## Contribuer
@@ -177,7 +176,7 @@ Pour des binaires de version reproductibles, utilisez le système de compilation
 Les contributions à la documentation sont les bienvenues. Veuillez maintenir :
 - La précision technique plutôt que la verbosité
 - Des explications brèves et directes
-- Aucun code ou pseudo-code dans la documentation (référencer les fichiers sources à la place)
+- Uniquement de courts extraits de code ; signaler comme tel le pseudo-code simplifié
 - Uniquement ce qui est implémenté (pas de fonctionnalités spéculatives)
 
 ---
@@ -186,7 +185,7 @@ Les contributions à la documentation sont les bienvenues. Veuillez maintenir :
 
 Bitcoin-PoCX hérite de la licence MIT de Bitcoin Core. Voir `bitcoin/COPYING` à la racine du dépôt.
 
-Attribution du framework PoCX Core documentée dans le [Chapitre 2 : Format Plot](2-plot-format.md).
+Attribution du framework PoCX Core documentée dans le [Chapitre 1 : Introduction](1-introduction.md#attribution).
 
 ---
 

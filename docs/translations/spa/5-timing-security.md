@@ -23,6 +23,7 @@ El consenso PoCX requiere sincronización temporal precisa en toda la red. Este 
 3. [Mecanismo de forjado defensivo](#mecanismo-de-forjado-defensivo)
 4. [Análisis de amenazas de seguridad](#análisis-de-amenazas-de-seguridad)
 5. [Mejores prácticas para operadores de nodos](#mejores-prácticas-para-operadores-de-nodos)
+6. [Decisiones de diseño y justificación](#decisiones-de-diseño-y-justificación)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 segundos
 
 **Validación de marca de tiempo de bloque** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Verificación monótona: marca de tiempo >= marca de tiempo del bloque anterior
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Verificación de futuro: marca de tiempo <= ahora + 15 segundos
+// 1. Verificación de futuro: marca de tiempo <= ahora + 15 segundos
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Verificación monótona: marca de tiempo >= marca de tiempo del bloque anterior
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Verificación de plazo: tiempo transcurrido >= plazo
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Desviación del reloj | ¿Puede sincronizar? | ¿Puede minar? | Estado de validación | Efecto competitivo |
 |----------------------|---------------------|---------------|---------------------|-------------------|
-| -30s atrasado | ❌ NO - Falla verificación de futuro | N/A | **NODO MUERTO** 💀 | No puede participar |
+| -30s atrasado | ❌ NO - Falla verificación de futuro | N/A | Nodo aislado | No puede participar |
 | -14s atrasado | ✅ Sí | ✅ Sí | Forjado tardío, pasa validación | Pierde carreras |
 | 0s perfecto | ✅ Sí | ✅ Sí | Óptimo | Óptimo |
 | +14s adelantado | ✅ Sí | ✅ Sí | Forjado temprano, pasa validación | Gana carreras ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 El algoritmo de flexión temporal (detallado en el [Capítulo 3](3-consensus-and-mining.md#paso-7-cálculo-de-flexión-temporal)) transforma los plazos crudos usando raíz cúbica:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interacción con deriva del reloj**:
-- Las mejores soluciones se forjan antes (la raíz cúbica amplifica las diferencias de calidad)
+- Las mejores soluciones siguen forjándose primero (la transformación es monótona), pero los plazos muy cortos se alargan y los largos se comprimen
 - La deriva del reloj afecta el tiempo de forjado relativo a la red
 - El forjado defensivo asegura competencia basada en calidad a pesar de la varianza de temporización
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX monitorea el desfase temporal entre el nodo local y los pares de la
 
 ### Qué es
 
-El forjado defensivo es un comportamiento estándar del minero en Bitcoin-PoCX que elimina las ventajas basadas en temporización en la producción de bloques. Cuando su minero recibe un bloque competidor a la misma altura, verifica automáticamente si usted tiene una mejor solución. Si es así, forja su bloque inmediatamente, asegurando competencia basada en calidad en lugar de competencia basada en manipulación del reloj.
+El forjado defensivo es un comportamiento estándar del nodo en Bitcoin-PoCX que elimina las ventajas basadas en temporización en la producción de bloques. Cuando su nodo recibe un bloque competidor construido sobre el mismo bloque padre (misma altura, misma punta), verifica automáticamente si usted tiene una mejor solución. Si es así, forja su bloque inmediatamente, asegurando competencia basada en calidad en lugar de competencia basada en manipulación del reloj.
 
 ### El problema
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX monitorea el desfase temporal entre su nodo y los pares de la red. 
 
 #### Capa 2: Forjado defensivo (reactivo)
 
-Cuando otro minero publica un bloque a la misma altura que usted está minando:
+Cuando otro minero publica un bloque sobre el mismo bloque padre sobre el que usted está minando:
 
 1. **Detección**: Su nodo identifica competencia a la misma altura
 2. **Validación**: Extrae y valida la calidad del bloque competidor
@@ -190,7 +191,7 @@ Su altura de minería 100, competidor publica bloque 99
 
 **Seguridad de red**
 - Resistente a estrategias de juego basadas en temporización
-- No requiere cambios de consenso - comportamiento puro del minero
+- No requiere cambios de consenso - comportamiento puro del nodo
 
 **Completamente automático**
 - No requiere configuración
@@ -211,23 +212,12 @@ Su altura de minería 100, competidor publica bloque 99
 
 ### Detalles técnicos
 
-**Impacto en rendimiento:** Despreciable
 - Se activa solo en competencia a la misma altura
 - Usa datos en memoria (sin E/S de disco)
 - La validación se completa en milisegundos
-
-**Uso de recursos:** Mínimo
 - Implementación compacta en `scheduler.cpp` y `defensive_forge.cpp`
 - Reutiliza infraestructura de validación existente
 - Dos adquisiciones breves de mutex
-
-**Compatibilidad:** Completa
-- Sin cambios de reglas de consenso
-- Funciona con todas las características de Bitcoin Core
-- Monitoreo opcional vía registros de depuración
-
-**Estado**: Activo en todos los lanzamientos de Bitcoin-PoCX
-**Primera introducción**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Su altura de minería 100, competidor publica bloque 99
 
 **Vector de ataque**:
 Un minero con un reloj **+14s adelantado** puede:
-1. Recibir bloques normalmente (les parecen antiguos)
+1. Recibir bloques normalmente (sus marcas de tiempo parecen antiguas para el reloj del atacante)
 2. Forjar bloques inmediatamente cuando pasa el plazo
 3. Difundir bloques que parecen 14s "tempranos" a la red
 4. **Los bloques son aceptados** (dentro de tolerancia de 15s)
@@ -256,7 +246,7 @@ La ventaja está limitada a 14.9 segundos (no suficiente para saltarse trabajo P
 ### Fallo de reloj atrasado (crítico)
 
 **Modo de fallo**:
-Un nodo **>15s atrasado** es catastrófico:
+Un reloj con más de 15 s de atraso aísla al nodo:
 - No puede validar bloques entrantes (falla la verificación de futuro)
 - Queda aislado de la red
 - No puede minar ni sincronizar
@@ -296,7 +286,7 @@ Un nodo **>15s atrasado** es catastrófico:
 ### Para mineros
 
 **No se requiere acción**:
-- La función siempre está activa
+- El forjado defensivo siempre está activo
 - Opera automáticamente
 - Solo mantenga su reloj del sistema preciso
 
@@ -306,8 +296,8 @@ Un nodo **>15s atrasado** es catastrófico:
 - Atienda las advertencias rápidamente si aparecen
 
 **Comportamiento esperado**:
-- Minería en solitario: El forjado defensivo rara vez se activa (sin competencia)
-- Minería en red: Protege contra intentos de manipulación del reloj
+- Red privada o con un solo minero: nunca se activa (no hay bloques competidores)
+- Red pública: se activa solo cuando llega un bloque competidor peor antes de su plazo
 - Operación transparente: La mayoría de los mineros nunca lo notan
 
 ### Solución de problemas
@@ -334,7 +324,6 @@ Un nodo **>15s atrasado** es catastrófico:
 ### ¿Por qué tolerancia de 15 segundos?
 
 **Justificación**:
-- La temporización variable de plazos de Bitcoin-PoCX es menos crítica en tiempo que el consenso de temporización fija
 - 15s proporciona protección adecuada mientras previene fragmentación de red
 
 **Compensaciones**:
@@ -364,8 +353,7 @@ Un nodo **>15s atrasado** es catastrófico:
 ### ¿Por qué no sincronización temporal intra-red?
 
 **Razonamiento de seguridad**:
-- Bitcoin Core moderno eliminó el ajuste de tiempo basado en pares
-- Vulnerable a ataques Sybil en el tiempo de red percibido
+- El ajuste de tiempo basado en pares es vulnerable a ataques Sybil sobre el tiempo de red percibido; Bitcoin Core lo ha eliminado
 - PoCX evita deliberadamente depender de fuentes de tiempo internas de la red
 - El reloj del sistema es más confiable que el consenso de pares
 - Los operadores deben sincronizar usando NTP o fuente de tiempo externa equivalente
@@ -385,12 +373,6 @@ Un nodo **>15s atrasado** es catastrófico:
 **Documentación relacionada**:
 - Algoritmo de flexión temporal: [Capítulo 3: Consenso y minería](3-consensus-and-mining.md#paso-7-cálculo-de-flexión-temporal)
 - Validación de bloques: [Capítulo 3: Validación de bloques](3-consensus-and-mining.md#validación-de-bloques)
-
----
-
-**Generado**: 2025-10-10
-**Estado**: Implementación completa
-**Cobertura**: Requisitos de sincronización temporal, manejo de deriva del reloj, forjado defensivo
 
 ---
 

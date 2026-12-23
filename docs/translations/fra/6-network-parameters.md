@@ -16,7 +16,8 @@ Référence complète pour la configuration réseau Bitcoin-PoCX sur tous les ty
 4. [Coinbase et récompenses de bloc](#coinbase-et-récompenses-de-bloc)
 5. [Mise à l'échelle dynamique](#mise-à-léchelle-dynamique)
 6. [Configuration réseau](#configuration-réseau)
-7. [Structure du répertoire de données](#structure-du-répertoire-de-données)
+7. [Configuration du protocole P2P](#configuration-du-protocole-p2p)
+8. [Structure du répertoire de données](#structure-du-répertoire-de-données)
 
 ---
 
@@ -63,9 +64,9 @@ Chaque réseau a son propre message genesis. Voir `src/kernel/chainparams.cpp` p
 - **MAX_FUTURE_BLOCK_TIME** : `15` secondes
 
 **Récompenses de bloc** :
-- **Subvention initiale** : `10 BTC`
+- **Subvention initiale** : `10 BTCX`
 - **Intervalle de halving** : `1050000` blocs (~4 ans)
-- **Nombre de halvings** : 64 halvings maximum
+- **Nombre de halvings** : la subvention atteint zéro au halving 30 (1 satoshi pendant le halving 29)
 
 **Ajustement de difficulté** :
 - **Fenêtre glissante** : `24` blocs
@@ -94,7 +95,7 @@ Chaque réseau a son propre message genesis. Voir `src/kernel/chainparams.cpp` p
 - **Autoriser difficulté min** : `true`
 
 **Récompenses de bloc** :
-- **Subvention initiale** : `10 BTC`
+- **Subvention initiale** : `10 BTCX`
 - **Intervalle de halving** : `1050000` blocs
 
 **Ajustement de difficulté** :
@@ -122,7 +123,7 @@ Chaque réseau a son propre message genesis. Voir `src/kernel/chainparams.cpp` p
 - **MAX_FUTURE_BLOCK_TIME** : `15` secondes
 
 **Récompenses de bloc** :
-- **Subvention initiale** : `10 BTC`
+- **Subvention initiale** : `10 BTCX`
 - **Intervalle de halving** : `500` blocs
 
 **Ajustement de difficulté** :
@@ -147,7 +148,7 @@ Chaque réseau a son propre message genesis. Voir `src/kernel/chainparams.cpp` p
 - **MAX_FUTURE_BLOCK_TIME** : `15` secondes
 
 **Récompenses de bloc** :
-- **Subvention initiale** : `10 BTC`
+- **Subvention initiale** : `10 BTCX`
 - **Intervalle de halving** : `1050000` blocs
 
 **Ajustement de difficulté** :
@@ -169,8 +170,7 @@ Chaque réseau a son propre message genesis. Voir `src/kernel/chainparams.cpp` p
 - Aucune application, informatif uniquement
 
 **Temps de bloc cibles** :
-- Mainnet/Testnet/Signet : `120` secondes
-- Regtest : `120` secondes
+- Tous les réseaux : `120` secondes
 
 **TIMESTAMP_WINDOW** : `15` secondes (égal à MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Chaque réseau a son propre message genesis. Voir `src/kernel/chainparams.cpp` p
 ### Paramètres d'ajustement de difficulté
 
 **Taille de fenêtre glissante** : `24` blocs (tous les réseaux)
-- Moyenne mobile pondérée des temps de bloc récents (style Burstcoin)
+- Moyenne mobile pondérée des cibles de base récentes (style Burstcoin), mise à l'échelle par la durée mesurée de la fenêtre
 - Ajustement à chaque bloc
 - Réactif aux changements de capacité
 
-**Implémentation** : `src/consensus/params.h`, logique de difficulté dans la création de bloc
+**Implémentation** : `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Paramètres du système d'assignation
 
@@ -209,23 +209,23 @@ Chaque réseau a son propre message genesis. Voir `src/kernel/chainparams.cpp` p
 
 ### Calendrier de subvention de bloc
 
-**Subvention initiale** : `10 BTC` (tous les réseaux)
+**Subvention initiale** : `10 BTCX` (tous les réseaux)
 
 **Calendrier de halving** :
 - Tous les `1050000` blocs (mainnet/testnet)
 - Tous les `500` blocs (regtest)
-- Continue pendant 64 halvings maximum
+- La subvention atteint zéro au halving 30 (bloc 31500000 sur mainnet/testnet)
 
 **Progression des halvings** :
 ```
-Halving 0 : 10.00000000 BTC  (blocs 0 - 1049999)
-Halving 1 :  5.00000000 BTC  (blocs 1050000 - 2099999)
-Halving 2 :  2.50000000 BTC  (blocs 2100000 - 3149999)
-Halving 3 :  1.25000000 BTC  (blocs 3150000 - 4199999)
+Halving 0 : 10.00000000 BTCX (blocs 0 - 1049999)
+Halving 1 :  5.00000000 BTCX (blocs 1050000 - 2099999)
+Halving 2 :  2.50000000 BTCX (blocs 2100000 - 3149999)
+Halving 3 :  1.25000000 BTCX (blocs 3150000 - 4199999)
 ...
 ```
 
-**Offre totale** : ~21 millions BTC (identique à Bitcoin)
+**Offre totale** : ~21 millions BTCX (identique à Bitcoin)
 
 ### Règles de sortie coinbase
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Calendrier d'augmentation de la mise à l'échelle
 
-Les niveaux de mise à l'échelle augmentent selon un **calendrier exponentiel** basé sur les intervalles de halving :
+Les niveaux de mise à l'échelle augmentent selon un **calendrier à espacement exponentiel** basé sur les intervalles de halving :
 
 | Période | Hauteur de bloc | Halvings | Min | Cible |
 |---------|-----------------|----------|-----|-------|
@@ -300,9 +300,8 @@ Les niveaux de mise à l'échelle augmentent selon un **calendrier exponentiel**
 ### Validation de plot
 
 **Règles de validation** :
-- Les preuves soumises doivent avoir un niveau de mise à l'échelle ≥ minimum
-- Les preuves avec mise à l'échelle > cible : rejetées (`bad-pocx-compression`) ; la plage acceptée est [minimum, cible]
-- Les preuves en dessous du minimum : rejetées (PoW insuffisant)
+- Plage acceptée : minimum ≤ niveau de mise à l'échelle ≤ cible
+- Tout ce qui se situe en dehors de cette plage est rejeté (`bad-pocx-compression`)
 
 **Récupération des bornes** :
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Fichiers de bloc** :
 - Format de bloc Bitcoin standard
-- **Ajout PoCX** : Étendu avec les champs de preuve PoCX (account_id, seed, nonce, signature, pubkey)
+- **Ajout PoCX** : Étendu avec les champs de preuve PoCX (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Exemple de fichier de configuration
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Temps de bloc cible (informatif, appliqué par le consensus)
-# 120 secondes pour mainnet/testnet
 ```
 
 ---
 
 ## Références de code
 
-**Chainparams** : `src/kernel/chainparams.cpp`
-**Paramètres de consensus** : `src/consensus/params.h`
-**Bornes de compression** : `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Calcul de cible de base Genesis** : `src/pocx/consensus/params.cpp`
-**Logique de paiement coinbase** : `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Stockage d'état d'assignation** : `src/coins.h`, `src/coins.cpp` (extensions CCoinsViewCache)
+- **Chainparams** : `src/kernel/chainparams.cpp`
+- **Paramètres de consensus** : `src/consensus/params.h`
+- **Bornes de compression** : `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Calcul de cible de base Genesis** : `src/pocx/consensus/params.cpp`
+- **Logique de paiement coinbase** : `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Stockage d'état d'assignation** : `src/coins.h`, `src/coins.cpp` (extensions CCoinsViewCache)
 
 ---
 

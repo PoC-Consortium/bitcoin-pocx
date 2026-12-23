@@ -1,4 +1,4 @@
-[← Iliyotangulia: Muundo wa Plot](2-plot-format.md) | [Yaliyomo](index.md) | [Inayofuata: Ugawaji wa Kuunda →](4-forging-assignments.md)
+[← Iliyotangulia: Muundo wa Plot](2-plot-format.md) | [Yaliyomo](index.md) | [Inayofuata: Ugawaji wa Ufuaji →](4-forging-assignments.md)
 
 ---
 
@@ -17,24 +17,25 @@ Maelezo kamili ya kiufundi ya utaratibu wa makubaliano ya PoCX (Proof of Capacit
 5. [Mfumo wa Ugawaji](#mfumo-wa-ugawaji)
 6. [Usambazaji wa Mtandao](#usambazaji-wa-mtandao)
 7. [Maelezo ya Kiufundi](#maelezo-ya-kiufundi)
+8. [Kiambatisho: Maelezo ya Algorithm](#kiambatisho-maelezo-ya-algorithm)
 
 ---
 
 ## Muhtasari
 
-Bitcoin-PoCX inatekeleza utaratibu safi wa makubaliano ya Proof of Capacity kama mbadala kamili wa Proof of Work ya Bitcoin. Huu ni mtandao mpya bila mahitaji ya utangamano wa nyuma.
+Bitcoin-PoCX inatekeleza utaratibu safi wa makubaliano ya Proof of Capacity kama mbadala kamili wa Proof of Work ya Bitcoin. Huu ni mnyororo mpya bila mahitaji ya utangamano wa nyuma.
 
 **Sifa Muhimu:**
 - **Ufanisi wa Nishati:** Uchimbaji unatumia faili za plot zilizozalishwa mapema badala ya hashing ya kompyuta
-- **Tarehe za Mwisho Zilizopindwa Muda:** Ubadilishaji wa usambazaji (exponential→Weibull, kipimo cha umbo k=3) unapunguza bloku ndefu, unaboresha muda wa wastani wa bloku
-- **Msaada wa Ugawaji:** Wamiliki wa plot wanaweza kukabidhi haki za kuunda kwa anwani nyingine
+- **Deadline Zilizopindwa Muda:** Ubadilishaji wa usambazaji (exponential→Weibull, kipimo cha umbo k=3) unapunguza tofauti ya muda wa bloku huku ukidumisha wastani wa sekunde 120
+- **Msaada wa Ugawaji:** Wamiliki wa plot wanaweza kukabidhi haki za ufuaji kwa anwani nyingine
 - **Muungano wa Asili wa C++:** Algorithm za kriptografia zimetekelezwa katika C++ kwa uthibitishaji wa makubaliano
 
 **Mtiririko wa Uchimbaji:**
 ```
 Mchimbaji wa Nje → get_mining_info → Hesabu Nonce → submit_nonce →
-Foleni ya Kuunda → Kusubiri Tarehe ya Mwisho → Kuunda Bloku → Usambazaji wa Mtandao →
-Uthibitishaji wa Bloku → Kuendeleza Mtandao
+Foleni ya Ufuaji → Kusubiri Deadline → Kufua Bloku → Usambazaji wa Mtandao →
+Uthibitishaji wa Bloku → Kuendeleza Mnyororo
 ```
 
 ---
@@ -49,7 +50,7 @@ Bloku za PoCX zinaendeleza muundo wa bloku wa Bitcoin na sehemu za ziada za maku
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Mbegu ya plot (byte 32)
     std::array<uint8_t, 20> account_id;       // Anwani ya plot (hash160 ya byte 20)
-    uint32_t compression;                     // Kiwango cha upanuzi (1-6)
+    uint32_t compression;                     // Kiwango cha upanuzi; lazima kiwe ndani ya [min, target] kwa urefu wa bloku (1-2 leo, 7 upeo)
     uint64_t nonce;                           // Nonce ya uchimbaji (64-bit)
     uint64_t quality;                         // Ubora uliodaiwa (matokeo ya hash ya PoC)
 };
@@ -110,6 +111,8 @@ Lengo la msingi ni kinyume cha ugumu - thamani za juu zaidi zinamaanisha uchimba
 
 PoCX inasaidia proof-of-work inayopanuka katika faili za plot kupitia viwango vya upanuzi (Xn).
 
+Katika msimbo, sehemu za RPC na majina ya makosa, kiwango cha upanuzi kinaitwa *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Maneno hayo mawili yanamaanisha kitu kilekile.
+
 **Mipaka Inayobadilika:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Ratiba ya Kuongeza Upanuzi:**
-- Vipindi vya exponential: Miaka 4, 12, 28, 60, 124 (nusu 1, 3, 7, 15, 31)
-- Kiwango cha chini cha upanuzi kinaongezeka kwa 1
-- Kiwango cha lengo la upanuzi kinaongezeka kwa 1
+- Katika halving 1, 3, 7, 15 na 31 (takriban miaka 4, 12, 28, 60 na 124) kiwango cha chini na kiwango cha lengo kila kimoja kinapanda kwa 1
 - Inadumisha ukingo wa usalama kati ya gharama za kuunda plot na kutafuta
 - Kiwango cha juu cha upanuzi: 7 (lengo = cha chini + 1, huku cha chini kikikomea 6)
 
@@ -167,7 +168,7 @@ Ni sehemu mahususi za PoCX pekee zinazoonyeshwa. Jibu pia lina sehemu za kawaida
 **Majukumu ya mchimbaji wa nje:**
 1. Soma faili za plot kutoka diski
 2. Hesabu scoop kulingana na sahihi ya uzalishaji na urefu
-3. Pata nonce yenye tarehe ya mwisho bora zaidi
+3. Pata nonce yenye deadline bora zaidi
 4. Wasilisha kwa nodi kupitia `submit_nonce`
 
 **Muundo wa Faili ya Plot:**
@@ -189,7 +190,7 @@ coinbase_outputs (hiari)
 - `raw_quality` ni ya ushauri tu: nodi inahesabu ubora upya na haitumii thamani iliyowasilishwa
 - `coinbase_outputs` ni mgawanyo wa hiari wa malipo ya dimbwi, safu ya `{address, amount_sat}`
 
-**Matokeo:** `{ "raw_quality": ..., "poc_time": ... }` (ubora uliohesabiwa na muda wa kuunda uliopindwa kwa sekunde)
+**Matokeo:** `{ "raw_quality": ..., "poc_time": ... }` (ubora uliohesabiwa na muda wa ufuaji uliopindwa kwa sekunde)
 
 **Mtiririko wa Uthibitishaji (Mpangilio Ulioboreshwa):**
 
@@ -238,7 +239,7 @@ if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
 if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Msaada wa Ugawaji:** Mmiliki wa plot anaweza kukabidhi haki za kuunda kwa anwani nyingine. Pochi lazima iwe na ufunguo wa msaini anayefanya kazi, sio lazima mmiliki wa plot. Pochi moja yenye ufunguo unaopatikana inatosha; pochi iliyofungwa inaripotiwa kando ili mwendeshaji aweze kuifungua.
+**Msaada wa Ugawaji:** Mmiliki wa plot anaweza kukabidhi haki za ufuaji kwa anwani nyingine. Pochi lazima iwe na ufunguo wa msaini anayefanya kazi, sio lazima mmiliki wa plot. Pochi moja yenye ufunguo unaopatikana inatosha; pochi iliyofungwa inaripotiwa kando ili mwendeshaji aweze kuifungua.
 
 #### Hatua ya 5: Uthibitishaji wa Ukandamizaji
 ```cpp
@@ -264,19 +265,19 @@ bool success = pocx_validate_block(
 **Algorithm:**
 1. Decode sahihi ya uzalishaji kutoka hex
 2. Hesabu ubora katika kiwango cha ukandamizaji kilichotajwa
-3. Hesabu tarehe ya mwisho isiyo na mabadiliko = quality / base_target (hakuna ukaguzi wa kizingiti)
-4. Rudisha thamani ya ubora isiyo na mabadiliko
+3. Hesabu deadline ghafi = quality / base_target (hakuna ukaguzi wa kizingiti)
+4. Rudisha thamani ya ubora ghafi
 
 **Utekelezaji:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
 #### Hatua ya 7: Hesabu ya Kupinda Muda
 ```cpp
-// Tarehe ya mwisho iliyorekebishwa na ugumu (sekunde)
-uint64_t deadline_seconds = quality / base_target;
+// Deadline ghafi iliyorekebishwa na ugumu (sekunde)
+uint64_t raw_deadline = quality / base_target;
 
-// Muda wa kuunda uliopindwa (sekunde)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Deadline iliyopindwa muda (sekunde), inayorudishwa kwa mchimbaji kama poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,15 +286,15 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 ambapo:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Madhumuni:** Inabadilisha usambazaji wa exponential kuwa Weibull (kipimo cha umbo k=3). Suluhisho nzuri sana zinaunda baadaye (mtandao una muda wa kuchanganua diski), suluhisho duni zimeboreshwa. Inapunguza bloku ndefu, inadumisha wastani wa sekunde 120.
+**Madhumuni:** Inabadilisha usambazaji wa exponential kuwa Weibull (kipimo cha umbo k=3). Suluhisho nzuri sana zinafua baadaye (mtandao una muda wa kuchanganua diski zake) na suluhisho duni zinafua mapema zaidi. Hii inafupisha bloku ndefu huku ikidumisha wastani wa sekunde 120.
 
 **Utekelezaji:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Hatua ya 8: Uwasilishaji kwa Kuunda
+#### Hatua ya 8: Uwasilishaji kwa Ufuaji
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -313,18 +314,18 @@ g_pocx_scheduler->SubmitNonce(
 
 **Utekelezaji:** `src/pocx/rpc/mining.cpp:submit_nonce()`
 
-### 4. Uchakataji wa Foleni ya Kuunda
+### 4. Uchakataji wa Foleni ya Ufuaji
 
 **Muundo:**
 - Thread moja ya mfanyakazi inayoendelea
 - Foleni ya uwasilishaji ya FIFO
-- Hali ya kuunda inalindwa na `m_forging_mutex` (inaandikwa na thread ya mfanyakazi, inasomwa na callback ya kuunda kwa kujilinda kutoka kwenye uthibitishaji)
+- Hali ya ufuaji inalindwa na `m_forging_mutex` (inaandikwa na thread ya mfanyakazi, inasomwa na callback ya ufuaji wa kujilinda kutoka kwenye uthibitishaji)
 - `cs_main` inachukuliwa kwa muda mfupi tu, haishikiliwi kamwe wakati wa kusubiri
 
 **Mzunguko Mkuu wa Thread ya Mfanyakazi:**
 ```cpp
 while (!shutdown) {
-    // 1. Ombi la kuunda kwa kujilinda (kipaumbele cha juu zaidi)
+    // 1. Ombi la ufuaji wa kujilinda (kipaumbele cha juu zaidi)
     if (defensive_forge_requested) {
         ForgeBlock(/*defensive=*/true);
         reset_forging_state();
@@ -337,7 +338,7 @@ while (!shutdown) {
         continue;
     }
 
-    // 3. Subiri tarehe ya mwisho au uwasilishaji mpya
+    // 3. Subiri deadline au uwasilishaji mpya
     if (has_forging_state) {
         WaitForDeadlineOrNewSubmission();
     } else {
@@ -346,31 +347,31 @@ while (!shutdown) {
 }
 ```
 
-**Kuunda kwa Kujilinda:** Bloku inayoshindana kwa ncha ileile inapofika, uthibitishaji unaita `TryDefensiveForge()` kupitia callback iliyosajiliwa. Ikiwa suluhisho la ndani lina ubora bora (wa chini), mfanyakazi anaunda mara moja badala ya kusubiri tarehe yake ya mwisho, na bloku inayoingia inakataliwa kwa `"pocx-defensive-forge"`. Tazama [Sura ya 5: Usawazishaji wa Muda na Usalama](5-timing-security.md#utaratibu-wa-kuunda-kwa-kujilinda).
+**Ufuaji wa Kujilinda:** Bloku inayoshindana kwa ncha ileile inapofika, uthibitishaji unaita `TryDefensiveForge()` kupitia callback iliyosajiliwa. Ikiwa suluhisho la ndani lina ubora bora (wa chini), mfanyakazi anafua mara moja badala ya kusubiri deadline yake, na bloku inayoingia inakataliwa kwa `"pocx-defensive-forge"`. Tazama [Sura ya 5: Usawazishaji wa Muda na Usalama](5-timing-security.md#utaratibu-wa-ufuaji-wa-kujilinda).
 
 **Mantiki ya ProcessSubmission:**
-```cpp
+```
 1. Pata muktadha mpya: GetNewBlockContext(*chainman)
 
 2. Ukaguzi wa uchakavu (kutupa kimya):
    - block_hash hailingani → tupa (inajumuisha urefu, gen_sig, na reorg)
 
-3. Hesabu tarehe ya mwisho iliyopindwa muda:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+3. Hesabu deadline iliyopindwa muda:
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Ulinganisho wa ubora (chini = bora):
    - Ikiwa quality >= current_best kwa ncha ileile → tupa
 
-5. Sasisha hali ya kuunda:
-   - Ghairi kuunda kuliopo (ikiwa bora imepatikana)
+5. Sasisha hali ya ufuaji:
+   - Ghairi ufuaji uliopo (ikiwa bora imepatikana)
    - Hifadhi: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Hesabu: forge_time = block_time + deadline_seconds
+   - Hesabu: forge_time = tip_block_time + deadline
    - Hifadhi hash ya ncha kwa kugundua reorg
 ```
 
 **Utekelezaji:** `src/pocx/mining/scheduler.cpp:ProcessSubmission()`
 
-### 5. Kusubiri Tarehe ya Mwisho na Kuunda Bloku
+### 5. Kusubiri Deadline na Kufua Bloku
 
 **WaitForDeadlineOrNewSubmission:**
 
@@ -384,8 +385,8 @@ condition_variable.wait_until(forge_time, [&] {
 });
 ```
 
-**Tarehe ya Mwisho Inapofikiwa - Uthibitishaji wa Muktadha Mpya:**
-```cpp
+**Deadline Inapofikiwa - Uthibitishaji wa Muktadha Mpya:**
+```
 1. Pata muktadha wa sasa: GetNewBlockContext(*chainman)
 
 2. Uthibitishaji wa hash ya ncha (unajumuisha urefu, gen_sig, na reorg):
@@ -396,8 +397,8 @@ condition_variable.wait_until(forge_time, [&] {
 
 3. Kesi ya ukingo wa lengo la msingi:
    if (forging_base_target != current_base_target) {
-       // Hesabu tena tarehe ya mwisho na lengo la msingi jipya
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       // Hesabu tena deadline na lengo la msingi jipya
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Subiri tena
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Mchakato wa ForgeBlock:**
 
-```cpp
+```
 1. Tambua msaini anayefanya kazi (msaada wa ugawaji):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -435,7 +436,7 @@ condition_variable.wait_until(forge_time, [&] {
 6. Hesabu tena mzizi wa merkle:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-7. Kuunda kwa kujilinda pekee: sogeza nTime mbele hadi tarehe ya mwisho ya awali (kabla ya kusaini)
+7. Ufuaji wa kujilinda pekee: sogeza nTime mbele hadi deadline ya awali (kabla ya kusaini)
 
 8. Saini bloku (wallet->signPoCXBlock):
    // Tumia ufunguo wa msaini anayefanya kazi (inaweza kuwa tofauti na mmiliki wa plot)
@@ -444,7 +445,7 @@ condition_variable.wait_until(forge_time, [&] {
    key.SignCompact(hash, signature);
    block.vchSignature = signature;
 
-9. Wasilisha kwa mtandao:
+9. Wasilisha kwa mnyororo:
    chainman->ProcessNewBlock(block, force=true, min_pow_checked=true);
 
 10. Kushughulikia matokeo:
@@ -545,13 +546,13 @@ Hatua 3 na 4 zinarukwa wakati `skip_pocx_proof` imewekwa, yaani uthibitisho wa k
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // Hatua ya 6: Thibitisha muda wa tarehe ya mwisho (tarehe ya mwisho iliyopindwa muda <= muda uliopita)
+    // Hatua ya 6: Thibitisha muda wa deadline (deadline iliyopindwa muda <= muda uliopita)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // Hatua ya 7: Kuunda kwa kujilinda (si sheria ya uhalali, mwenzi haadhibiwi)
+    // Hatua ya 7: Ufuaji wa kujilinda (si sheria ya uhalali, mwenzi haadhibiwi)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
@@ -564,8 +565,8 @@ Hatua 3 na 4 zinarukwa wakati `skip_pocx_proof` imewekwa, yaani uthibitisho wa k
 3. **Lengo la Msingi:** Lazima lilingane na thamani iliyohesabiwa mapema kutoka bloku iliyotangulia
 4. **Kikomo cha Wakati Ujao:** Timestamp isizidi sekunde 15 mbele ya saa ya ndani
 5. **Muda Usiorudi Nyuma:** Timestamp isiwe mapema kuliko ya bloku iliyotangulia
-6. **Muda wa Tarehe ya Mwisho:** Tarehe ya mwisho iliyopindwa muda lazima iwe ≤ muda uliopita
-7. **Kuunda kwa Kujilinda:** Bloku inakataliwa ikiwa muundaji wa ndani ana suluhisho bora kwa ncha ileile (tazama [Sura ya 5](5-timing-security.md#utaratibu-wa-kuunda-kwa-kujilinda))
+6. **Muda wa Deadline:** Deadline iliyopindwa muda lazima iwe ≤ muda uliopita
+7. **Ufuaji wa Kujilinda:** Bloku inakataliwa ikiwa mfuaji wa ndani ana suluhisho bora kwa ncha ileile (tazama [Sura ya 5](5-timing-security.md#utaratibu-wa-ufuaji-wa-kujilinda))
 
 **Utekelezaji:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -613,19 +614,14 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 - Uthibitishaji ulioongezwa: `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
 - Mantiki ya ugawaji: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
 
-### Hatua ya 5: Uanzishaji wa Mtandao
+### Hatua ya 5: Uanzishaji wa Mnyororo
 
 **Mtiririko wa ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Thibitisha na hifadhi kwenye diski
-    2. ActivateBestChain → Sasisha ncha ya mtandao ikiwa huu ni mtandao bora
+    2. ActivateBestChain → Sasisha ncha ya mnyororo ikiwa huu ni mnyororo bora
     3. Arifu mtandao kuhusu bloku mpya
-}
 ```
 
 **Utekelezaji:** `src/validation.cpp:ProcessNewBlock()`
@@ -640,11 +636,11 @@ CheckBlockHeader (sahihi, ukandamizaji, uthibitisho wa PoC, ulinganifu wa ubora)
     ↓
 CheckBlock (miamala, merkle)
     ↓
-ContextualCheckBlockHeader (urefu, gen sig, lengo la msingi, tarehe ya mwisho)
+ContextualCheckBlockHeader (urefu, gen sig, lengo la msingi, deadline)
     ↓
 ConnectBlock (sahihi iliyoongezwa na ugawaji, mabadiliko ya hali)
     ↓
-ActivateBestChain (kushughulikia reorg, kuendeleza mtandao)
+ActivateBestChain (kushughulikia reorg, kuendeleza mnyororo)
     ↓
 Usambazaji wa Mtandao
 ```
@@ -655,7 +651,7 @@ Usambazaji wa Mtandao
 
 ### Muhtasari
 
-Ugawaji unaruhusu wamiliki wa plot kukabidhi haki za kuunda kwa anwani nyingine huku wakidumisha umiliki wa plot.
+Ugawaji unaruhusu wamiliki wa plot kukabidhi haki za ufuaji kwa anwani nyingine huku wakidumisha umiliki wa plot.
 
 **Matumizi:**
 - Uchimbaji wa dimbwi (plot zinagawa kwa anwani ya dimbwi)
@@ -675,7 +671,7 @@ Ugawaji unaruhusu wamiliki wa plot kukabidhi haki za kuunda kwa anwani nyingine 
 enum class ForgingState : uint8_t {
     UNASSIGNED = 0,  // Hakuna ugawaji uliopo
     ASSIGNING = 1,   // Ugawaji unasubiri uanzishaji (kipindi cha ucheleweshaji)
-    ASSIGNED = 2,    // Ugawaji unafanya kazi, kuunda kunaruhusiwa
+    ASSIGNED = 2,    // Ugawaji unafanya kazi, ufuaji unaruhusiwa
     REVOKING = 3,    // Kubatilisha kunasubiri (kipindi cha ucheleweshaji, bado inafanya kazi)
     REVOKED = 4      // Kubatilisha kumekamilika, ugawaji haufanyi kazi tena
 };
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Muundo wa Muamala:**
 ```cpp
 Transaction {
-    inputs: [any]  // Inathibitisha umiliki wa anwani ya plot
+    inputs: [...]  // angalau ingizo moja la P2WPKH kutoka anwani ya plot (linathibitisha umiliki)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // push moja ya byte 44 (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Muundo wa Muamala:**
 ```cpp
 Transaction {
-    inputs: [any]  // Inathibitisha umiliki wa anwani ya plot
+    inputs: [...]  // angalau ingizo moja la P2WPKH kutoka anwani ya plot (linathibitisha umiliki)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // push moja ya byte 24 (REVOCATION_MARKER)
     ]
@@ -727,7 +723,7 @@ Transaction {
 **Athari:**
 - Hali inabadilika kuwa REVOKING
 - Baada ya bloku `nForgingRevocationDelay` (720 mainnet, 8 regtest), inabadilika kuwa REVOKED
-- Mmiliki wa plot anaweza kuunda tena baada ya kubatilisha kuanza kutumika
+- Mmiliki wa plot anaweza kufua tena baada ya kubatilisha kuanza kutumika
 - Anaweza kuunda ugawaji mpya baadaye
 
 ### Uthibitishaji wa Ugawaji Wakati wa Uchimbaji
@@ -738,7 +734,7 @@ Transaction {
 effective_signer = GetEffectiveSigner(plot_address, height, assignment);
 if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
-// Katika kuunda bloku
+// Katika ufuaji wa bloku
 coinbase_script = P2WPKH(effective_signer);  // Zawadi inakwenda hapa kwa chaguo-msingi
 
 // Katika sahihi ya bloku
@@ -766,8 +762,8 @@ if (pubkey_account != effective_signer) reject;
 ### Tangazo la Bloku
 
 **Itifaki ya Kawaida ya P2P ya Bitcoin:**
-1. Bloku iliyoundwa inawasilishwa kupitia `ProcessNewBlock()`
-2. Bloku inathibitishwa na kuongezwa kwenye mtandao
+1. Bloku iliyofuliwa inawasilishwa kupitia `ProcessNewBlock()`
+2. Bloku inathibitishwa na kuongezwa kwenye mnyororo
 3. Arifa ya mtandao: `m_options.signals->BlockConnected()`
 4. Tabaka la P2P linatangaza bloku kwa wenzake
 
@@ -784,13 +780,13 @@ if (pubkey_account != effective_signer) reject;
 - Mbadala wakati bloku zilizokandamizwa zinashindwa
 - Data kamili ya bloku inapitishwa
 
-### Upangaji upya wa Mtandao
+### Upangaji upya wa Mnyororo
 
 **Kushughulikia Reorg:**
 ```cpp
-// Katika thread ya mfanyakazi wa kuunda
+// Katika thread ya mfanyakazi wa ufuaji
 if (current_tip_hash != stored_tip_hash) {
-    // Upangaji upya wa mtandao umegunduliwa
+    // Upangaji upya wa mnyororo umegunduliwa
     reset_forging_state();
     log("Chain tip changed, resetting forging");
 }
@@ -798,7 +794,7 @@ if (current_tip_hash != stored_tip_hash) {
 
 **Ngazi ya Blockchain:**
 - Kushughulikia reorg kwa kawaida kwa Bitcoin Core
-- Mtandao bora unaamuliwa na chainwork
+- Mnyororo bora unaamuliwa na chainwork
 - Bloku zilizokataliwa zinarudishwa kwenye mempool
 
 ---
@@ -817,9 +813,9 @@ Thread B: cs_wallet → cs_main
 1. **submit_nonce:** `cs_main` inachukuliwa kwa muda mfupi mara mbili, haishikiliwi kamwe wakati wa uthibitishaji wa uthibitisho
    - `GetNewBlockContext()` inashughulikia kufunga ndani
    - Upataji wa pili mfupi kwa ajili ya kutafuta ugawaji
-   - Uthibitishaji wote kabla ya uwasilishaji wa kuunda
+   - Uthibitishaji wote kabla ya uwasilishaji wa ufuaji
 
-2. **Kuunda:** Muundo wa msingi wa foleni
+2. **Ufuaji:** Muundo wa msingi wa foleni
    - Thread moja ya mfanyakazi (inaunganishwa kwa join wakati wa kuzima)
    - Muktadha mpya kwa kila ufikiaji
    - `cs_main` inachukuliwa tu kwa utafutaji mfupi wa ncha, kamwe si wakati `cs_wallet` imeshikiliwa
@@ -831,7 +827,7 @@ Thread B: cs_wallet → cs_main
 ### Uboreshaji wa Utendaji
 
 **Uthibitishaji wa Kushindwa Haraka:**
-```cpp
+```
 1. Ukaguzi wa muundo (mara moja)
 2. Uthibitishaji wa muktadha (nyepesi)
 3. Uthibitishaji wa pochi (wa ndani)
@@ -841,7 +837,7 @@ Thread B: cs_wallet → cs_main
 **Kupata Muktadha Mara Moja:**
 - Ito moja ya `GetNewBlockContext()` kwa uwasilishaji
 - Hifadhi matokeo kwa ukaguzi mwingi
-- Upataji mmoja zaidi mfupi wa cs_main (utafutaji wa ugawaji katika RPC, muda wa ncha katika muundaji)
+- Upataji mmoja zaidi mfupi wa cs_main (utafutaji wa ugawaji katika RPC, muda wa ncha katika mfuaji)
 
 **Ufanisi wa Foleni:**
 - Muundo wa uwasilishaji nyepesi
@@ -850,8 +846,8 @@ Thread B: cs_wallet → cs_main
 
 ### Kushughulikia Uchakavu
 
-**Usanifu wa Kuunda "Mjinga":**
-- Hakuna usajili wa matukio ya validation-interface (ndoano pekee ni callback ya kuunda kwa kujilinda inayoitwa kutoka uthibitishaji wa kichwa)
+**Usanifu wa Ufuaji "Mjinga":**
+- Hakuna usajili wa matukio ya validation-interface (ndoano pekee ni callback ya ufuaji wa kujilinda inayoitwa kutoka uthibitishaji wa kichwa)
 - Uthibitishaji wa uvivu wakati inahitajika
 - Kutupa kimya kwa uwasilishaji chakavu
 
@@ -862,8 +858,8 @@ Thread B: cs_wallet → cs_main
 
 **Hali za Ukingo Zinazoshughulikiwa:**
 - Mabadiliko ya hash ya ncha (bloku mpya, urefu mpya, sahihi mpya ya uzalishaji) → tupa
-- Mabadiliko ya lengo la msingi → hesabu tena tarehe ya mwisho
-- Reorg → weka upya hali ya kuunda
+- Mabadiliko ya lengo la msingi → hesabu tena deadline
+- Reorg → weka upya hali ya ufuaji
 
 ### Maelezo ya Kriptografia
 
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Kitambulisho cha Akaunti:**
 - HASH160 ya byte 20 ya ufunguo wa umma uliokandamizwa
-- Inalingana na muundo wa anwani za Bitcoin (P2PKH, P2WPKH)
+- Ni hash ileile ya ufunguo ya byte 20 kama programu ya shahidi ya P2WPKH; PoCX inakubali anwani za P2WPKH (bech32) pekee
 
-### Uboreshaji wa Baadaye
+### Vikwazo Vinavyojulikana
 
-**Vikwazo Vilivyoandikwa:**
-1. Hakuna vipimo vya utendaji (viwango vya uwasilishaji, usambazaji wa tarehe za mwisho)
+1. Hakuna vipimo vya utendaji (viwango vya uwasilishaji, usambazaji wa deadline)
 2. Hakuna uainishaji wa kina wa makosa kwa wachimbaji
-3. Uulizaji mdogo wa hali ya kuunda (tarehe ya mwisho ya sasa, kina cha foleni)
-
-**Uboreshaji Unaowezekana:**
-- RPC kwa hali ya kuunda
-- Vipimo vya ufanisi wa uchimbaji
-- Uandishi wa kumbukumbu ulioimarishwa kwa utatuzi
-- Msaada wa itifaki ya dimbwi
+3. Uulizaji mdogo wa hali ya ufuaji (deadline ya sasa, kina cha foleni)
 
 ---
 
@@ -908,7 +897,7 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Utekelezaji wa Msingi:**
 - Kiolesura cha RPC: `src/pocx/rpc/mining.cpp`
-- Foleni ya Kuunda: `src/pocx/mining/scheduler.cpp`
+- Foleni ya Ufuaji: `src/pocx/mining/scheduler.cpp`
 - Uthibitishaji wa Uthibitisho: `src/pocx/consensus/proof.cpp`
 - Uthibitishaji wa Sahihi: `src/pocx/consensus/signature.cpp`
 - Kupinda Muda: `src/pocx/algorithms/time_bending.cpp`
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Ufafanuzi wa Kihisabati:**
 ```
-deadline_seconds = quality / base_target  (isiyo na mabadiliko)
+raw_deadline = quality / base_target  (ghafi)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 ambapo:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ ambapo:
 ### Hesabu ya Ubora
 
 **Mchakato:**
-1. Zalisha scoop kutoka sahihi ya uzalishaji na urefu
-2. Soma data ya plot kwa scoop iliyohesabiwa
+1. Pata fahirisi ya scoop (0–4095) kutoka sahihi ya uzalishaji na urefu
+2. Pata scoop hiyo ya nonce katika kiwango cha upanuzi kilichodaiwa: mchimbaji anaisoma kutoka kwenye plot, mthibitishaji anaizalisha upya (XOR ya nonce za msingi 2^level)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Zalisha scoop katika kiwango cha upanuzi kilichodaiwa (XOR ya nonce za msingi 2^level)
-5. Rudisha ubora wake
+4. Matokeo ndiyo ubora (chini ni bora)
 
 **Upanuzi:**
 - Kiwango X0: Msingi wa POC2 (wa kinadharia)
@@ -970,8 +958,9 @@ ambapo:
 ```
 avg_base_target = moving_average(lengo la msingi la hivi karibuni)
 
-// Marekebisho mseto: muda wa saa halisi unaorekebishwa kwa tarehe za mwisho zilizopindwa
+// Marekebisho mseto: muda wa saa halisi unaorekebishwa kwa deadline zilizopindwa
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target ya kila bloku katika dirisha (deadline yake ghafi, isiyopindwa)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,8 +974,8 @@ Bloku inayofuata genesis inatumia lengo la msingi la genesis bila mabadiliko.
 
 ---
 
-*Nyaraka hizi zinaonyesha utekelezaji kamili wa makubaliano ya PoCX kufikia Oktoba 2025.*
+*Nyaraka hizi zinaonyesha utekelezaji wa makubaliano ya PoCX kufikia v31.3.1-pocx (Desemba 2026).*
 
 ---
 
-[← Iliyotangulia: Muundo wa Plot](2-plot-format.md) | [Yaliyomo](index.md) | [Inayofuata: Ugawaji wa Kuunda →](4-forging-assignments.md)
+[← Iliyotangulia: Muundo wa Plot](2-plot-format.md) | [Yaliyomo](index.md) | [Inayofuata: Ugawaji wa Ufuaji →](4-forging-assignments.md)

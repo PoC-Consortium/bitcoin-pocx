@@ -16,7 +16,8 @@ Tham chiếu đầy đủ cho cấu hình mạng Bitcoin-PoCX trên tất cả c
 4. [Coinbase và Phần thưởng Khối](#coinbase-và-phần-thưởng-khối)
 5. [Mở rộng Động](#mở-rộng-động)
 6. [Cấu hình Mạng](#cấu-hình-mạng)
-7. [Cấu trúc Thư mục Dữ liệu](#cấu-trúc-thư-mục-dữ-liệu)
+7. [Cấu hình Giao thức P2P](#cấu-hình-giao-thức-p2p)
+8. [Cấu trúc Thư mục Dữ liệu](#cấu-trúc-thư-mục-dữ-liệu)
 
 ---
 
@@ -63,14 +64,14 @@ Mỗi mạng có thông điệp genesis riêng. Xem `src/kernel/chainparams.cpp`
 - **MAX_FUTURE_BLOCK_TIME**: `15` giây
 
 **Phần thưởng Khối**:
-- **Trợ cấp Ban đầu**: `10 BTC`
+- **Trợ cấp Ban đầu**: `10 BTCX`
 - **Khoảng Halving**: `1050000` khối (~4 năm)
-- **Số Halving**: Tối đa 64 halving
+- **Số Halving**: trợ cấp về không tại halving 30 (1 satoshi trong halving 29)
 
 **Điều chỉnh Độ khó**:
 - **Cửa sổ Cuộn**: `24` khối
 - **Điều chỉnh**: Mỗi khối
-- **Thuật toán**: Trung bình động có trọng số (kiểu Burstcoin, giới hạn ±20% mỗi khối)
+- **Thuật toán**: Trung bình trượt có trọng số (kiểu Burstcoin, giới hạn ±20% mỗi khối)
 
 **Độ trễ Ủy quyền**:
 - **Kích hoạt**: `30` khối (~1 giờ)
@@ -94,7 +95,7 @@ Mỗi mạng có thông điệp genesis riêng. Xem `src/kernel/chainparams.cpp`
 - **Cho phép Độ khó Tối thiểu**: `true`
 
 **Phần thưởng Khối**:
-- **Trợ cấp Ban đầu**: `10 BTC`
+- **Trợ cấp Ban đầu**: `10 BTCX`
 - **Khoảng Halving**: `1050000` khối
 
 **Điều chỉnh Độ khó**:
@@ -122,7 +123,7 @@ Mỗi mạng có thông điệp genesis riêng. Xem `src/kernel/chainparams.cpp`
 - **MAX_FUTURE_BLOCK_TIME**: `15` giây
 
 **Phần thưởng Khối**:
-- **Trợ cấp Ban đầu**: `10 BTC`
+- **Trợ cấp Ban đầu**: `10 BTCX`
 - **Khoảng Halving**: `500` khối
 
 **Điều chỉnh Độ khó**:
@@ -147,7 +148,7 @@ Mỗi mạng có thông điệp genesis riêng. Xem `src/kernel/chainparams.cpp`
 - **MAX_FUTURE_BLOCK_TIME**: `15` giây
 
 **Phần thưởng Khối**:
-- **Trợ cấp Ban đầu**: `10 BTC`
+- **Trợ cấp Ban đầu**: `10 BTCX`
 - **Khoảng Halving**: `1050000` khối
 
 **Điều chỉnh Độ khó**:
@@ -169,8 +170,7 @@ Mỗi mạng có thông điệp genesis riêng. Xem `src/kernel/chainparams.cpp`
 - Không có enforcement, chỉ thông tin
 
 **Mục tiêu Thời gian Khối**:
-- Mainnet/Testnet/Signet: `120` giây
-- Regtest: `120` giây
+- Tất cả mạng: `120` giây
 
 **TIMESTAMP_WINDOW**: `15` giây (bằng MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Mỗi mạng có thông điệp genesis riêng. Xem `src/kernel/chainparams.cpp`
 ### Tham số Điều chỉnh Độ khó
 
 **Kích thước Cửa sổ Cuộn**: `24` khối (tất cả mạng)
-- Trung bình động có trọng số của các thời gian khối gần đây (kiểu Burstcoin)
+- Trung bình trượt có trọng số của các base target gần đây (kiểu Burstcoin), được nhân theo timespan đo được của cửa sổ
 - Điều chỉnh mỗi khối
 - Phản hồi với thay đổi dung lượng
 
-**Triển khai**: `src/consensus/params.h`, logic độ khó trong tạo khối
+**Triển khai**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Tham số Hệ thống Ủy quyền
 
@@ -209,33 +209,33 @@ Mỗi mạng có thông điệp genesis riêng. Xem `src/kernel/chainparams.cpp`
 
 ### Lịch trình Trợ cấp Khối
 
-**Trợ cấp Ban đầu**: `10 BTC` (tất cả mạng)
+**Trợ cấp Ban đầu**: `10 BTCX` (tất cả mạng)
 
 **Lịch trình Halving**:
 - Mỗi `1050000` khối (mainnet/testnet)
 - Mỗi `500` khối (regtest)
-- Tiếp tục tối đa 64 halving
+- Trợ cấp về không tại halving 30 (khối 31500000 trên mainnet/testnet)
 
 **Tiến trình Halving**:
 ```
-Halving 0: 10.00000000 BTC  (khối 0 - 1049999)
-Halving 1:  5.00000000 BTC  (khối 1050000 - 2099999)
-Halving 2:  2.50000000 BTC  (khối 2100000 - 3149999)
-Halving 3:  1.25000000 BTC  (khối 3150000 - 4199999)
+Halving 0: 10.00000000 BTCX (khối 0 - 1049999)
+Halving 1:  5.00000000 BTCX (khối 1050000 - 2099999)
+Halving 2:  2.50000000 BTCX (khối 2100000 - 3149999)
+Halving 3:  1.25000000 BTCX (khối 3150000 - 4199999)
 ...
 ```
 
-**Tổng Cung**: ~21 triệu BTC (giống Bitcoin)
+**Tổng Cung**: ~21 triệu BTCX (giống Bitcoin)
 
 ### Quy tắc Đầu ra Coinbase
 
 **Đích Thanh toán**:
 - **Không có Ủy quyền**: Coinbase trả địa chỉ plot (proof.account_id)
-- **Có Ủy quyền**: Coinbase trả địa chỉ forging (người ký hiệu quả)
+- **Có Ủy quyền**: Coinbase trả địa chỉ forging (người ký hiệu lực)
 
 **Định dạng Đầu ra**: Mặc định là P2WPKH
-- Mặc định: một đầu ra P2WPKH (bech32 SegWit v0) cho người ký hiệu quả
-- Phần chia `coinbase_outputs` tùy chọn (xem `submit_nonce`): các đầu ra được liệt kê được trả trước, phần còn lại thuộc về người ký hiệu quả
+- Mặc định: một đầu ra P2WPKH (bech32 SegWit v0) cho người ký hiệu lực
+- Phần chia `coinbase_outputs` tùy chọn (xem `submit_nonce`): các đầu ra được liệt kê được trả trước, phần còn lại thuộc về người ký hiệu lực
 - Không được đồng thuận thực thi: xác thực khối không kiểm tra đích đến của coinbase
 
 **Giải quyết Ủy quyền**:
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Lịch trình Tăng Mở rộng
 
-Các cấp độ mở rộng tăng theo **lịch trình mũ** dựa trên khoảng halving:
+Các cấp độ mở rộng tăng theo một **lịch trình có các mốc giãn cách theo cấp số mũ** dựa trên khoảng halving:
 
 | Khoảng Thời gian | Chiều cao Khối | Halving | Min | Target |
 |------------------|----------------|---------|-----|--------|
@@ -300,9 +300,8 @@ Các cấp độ mở rộng tăng theo **lịch trình mũ** dựa trên khoả
 ### Xác thực Plot
 
 **Quy tắc Xác thực**:
-- Bằng chứng gửi phải có cấp độ mở rộng ≥ tối thiểu
-- Bằng chứng với mở rộng > target: bị từ chối (`bad-pocx-compression`); phạm vi được chấp nhận là [tối thiểu, target]
-- Bằng chứng dưới tối thiểu: bị từ chối (PoW không đủ)
+- Phạm vi được chấp nhận: tối thiểu ≤ cấp độ mở rộng ≤ target
+- Mọi giá trị ngoài phạm vi đó đều bị từ chối (`bad-pocx-compression`)
 
 **Lấy Giới hạn**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Tệp Khối**:
 - Định dạng khối Bitcoin tiêu chuẩn
-- **Bổ sung PoCX**: Mở rộng với các trường bằng chứng PoCX (account_id, seed, nonce, signature, pubkey)
+- **Bổ sung PoCX**: Mở rộng với các trường bằng chứng PoCX (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Ví dụ Tệp Cấu hình
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Mục tiêu thời gian khối (thông tin, thực thi bởi đồng thuận)
-# 120 giây cho mainnet/testnet
 ```
 
 ---
 
 ## Tham chiếu Mã
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Tham số Đồng thuận**: `src/consensus/params.h`
-**Giới hạn Nén**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Tính toán Base Target Genesis**: `src/pocx/consensus/params.cpp`
-**Logic Thanh toán Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Lưu trữ Trạng thái Ủy quyền**: `src/coins.h`, `src/coins.cpp` (mở rộng CCoinsViewCache)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Tham số Đồng thuận**: `src/consensus/params.h`
+- **Giới hạn Nén**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Tính toán Base Target Genesis**: `src/pocx/consensus/params.cpp`
+- **Logic Thanh toán Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Lưu trữ Trạng thái Ủy quyền**: `src/coins.h`, `src/coins.cpp` (mở rộng CCoinsViewCache)
 
 ---
 

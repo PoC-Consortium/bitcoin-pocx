@@ -6,7 +6,7 @@
 
 ## Vad är Bitcoin-PoCX?
 
-Bitcoin-PoCX är en Bitcoin Core-integration som lägger till stöd för **Proof of Capacity neXt generation (PoCX)**-konsensus. Den bevarar Bitcoin Cores befintliga arkitektur samtidigt som den möjliggör ett energieffektivt Proof of Capacity-miningalternativ som fullständig ersättning för Proof of Work.
+Bitcoin-PoCX är en Bitcoin Core-integration som lägger till stöd för **Proof of Capacity neXt generation (PoCX)**-konsensus. Den behåller Bitcoin Cores arkitektur och ersätter Proof of Work helt med energieffektiv Proof of Capacity-mining.
 
 **Viktig distinktion**: Detta är en **ny kedja** utan bakåtkompatibilitet med Bitcoin PoW. PoCX-block är inkompatibla med PoW-noder avsiktligt.
 
@@ -28,11 +28,19 @@ Proof of Capacity (PoC) är en konsensusmekanism där miningkraft är proportion
 **Energieffektivitet**: Plotfiler genereras en gång och återanvänds på obestämd tid. Mining förbrukar minimal CPU-kraft - huvudsakligen disk-I/O.
 
 **PoCX-förbättringar**:
-- Fixade XOR-transponeringskompressionsattack (50% tid-minnesavvägning i POC2)
+- Åtgärdad XOR-kompressionsattack (50% tid-minnesavvägning i POC2)
 - 16-nonce-justerad layout för modern hårdvara
 - Skalbart proof-of-work i plotgenerering (Xn-skalningsnivåer)
 - Native C++-integration direkt i Bitcoin Core
 - Time Bending-algoritm för förbättrad blocktidsfördelning
+
+### Termer i denna dokumentation
+
+- **Plot**: en fil med förberäknade hashar som är bunden till en adress. **Nonce**: en enhet på 256 KiB i en plot, bestående av 4096 **scoops** om 64 bytes. **Warp**: 4096 nonces (1 GiB).
+- **Plotadress**: den P2WPKH-adress som en plot är bunden till. **Konto-ID** (även *kontopayload*): den 20 bytes långa nyckelhashen i adressen, skriven som 40 hextecken.
+- **Skalningsnivå** (Xn): mängden proof-of-work som är inbäddad i en plot. I kod, RPC-fält och felnamn kallas den *compression* (kompression).
+- **Kvalitet**: det 64-bitarstal som en nonce ger för det aktuella blocket; lägre är bättre. **Basmål**: det inverterade värdet av svårigheten. **Deadline**: den väntetid som härleds ur kvalitet och basmål.
+- **Forgning**: att producera och signera ett block när deadlinen har passerat. **Effektiv signerare**: den adress som måste signera blocket: plotadressen, eller forgningsadressen medan en tilldelning är aktiv.
 
 ---
 
@@ -55,7 +63,7 @@ bitcoin-pocx/
 
 **Uppströmskompatibilitet**: Regelbunden synkronisering med Bitcoin Core-uppdateringar upprätthålls genom isolerade integrationspunkter.
 
-**Native C++-implementation**: SIMD-optimerade kryptografiska algoritmer (Shabal256 med AVX2/SSE2, scoop-beräkning, komprimering) integrerade direkt i Bitcoin Core för konsensusvalidering.
+**Native C++-implementation**: SIMD-optimerade kryptografiska algoritmer (Shabal256 med AVX2/SSE2, scoop-beräkning, kompression) integrerade direkt i Bitcoin Core för konsensusvalidering.
 
 ---
 
@@ -66,7 +74,7 @@ bitcoin-pocx/
 - **Blockstruktur**: PoCX-specifika fält ersätter PoW-nonce och svårighetsbitarna
   - Generationssignatur (deterministisk miningentropi)
   - Basmål (inverterad svårighet)
-  - PoCX-bevis (konto-ID, seed, nonce, komprimering, kvalitet)
+  - PoCX-bevis (konto-ID, seed, nonce, kompression, kvalitet)
   - Blocksignatur (bevisar plotägarskap)
 
 - **Validering**: 5-stegs valideringspipeline från headerkontroll till blockanslutning
@@ -83,9 +91,9 @@ bitcoin-pocx/
 
 **Detaljer**: [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md)
 
-### 3. Forging Assignment-system
+### 3. System för forgningstilldelningar
 
-**Förmåga**: Plotägare kan delegera forgingrättigheter till andra adresser samtidigt som plotägarskapet bibehålls.
+**Förmåga**: Plotägare kan delegera forgningsrättigheter till andra adresser samtidigt som plotägarskapet bibehålls.
 
 **Användningsfall**:
 - Poolmining (plottar tilldelar till pooladress)
@@ -94,13 +102,13 @@ bitcoin-pocx/
 
 **Arkitektur**: OP_RETURN-baserad design - inga speciella UTXO:er, tilldelningar spåras separat i chainstate-databasen.
 
-**Detaljer**: [Kapitel 4: Forging Assignments](4-forging-assignments.md)
+**Detaljer**: [Kapitel 4: Forgningstilldelningar](4-forging-assignments.md)
 
 ### 4. Defensiv forgning
 
 **Problem**: Snabba klockor kan ge tidsfördelar inom 15-sekunders framtidstolerans.
 
-**Lösning**: Vid mottagande av ett konkurrerande block på samma höjd, kontrollera automatiskt lokal kvalitet. Om bättre, forga omedelbart.
+**Lösning**: Vid mottagande av ett konkurrerande block för samma höjd (byggt på samma föräldrablock), kontrollera automatiskt lokal kvalitet. Om bättre, forga omedelbart.
 
 **Effekt**: Eliminerar incitament för klockmanipulation - snabba klockor hjälper bara om du redan har den bästa lösningen.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Dynamisk kompressionsskalning
 
-**Ekonomisk anpassning**: Skalningsnivåkrav ökar enligt exponentiellt schema (år 4, 12, 28, 60, 124 = halveringar 1, 3, 7, 15, 31).
+**Ekonomisk anpassning**: Skalningsnivåkrav ökar enligt ett schema med exponentiellt växande intervall (år 4, 12, 28, 60, 124 = halveringar 1, 3, 7, 15, 31).
 
 **Effekt**: När blockbelöningar minskar ökar plotgenereringssvårigheten. Bibehåller säkerhetsmarginal mellan plotskapande och uppslagskostnader.
 
@@ -142,7 +150,7 @@ bitcoin-pocx/
 ### Reorg-säkerhet
 
 - Fullständig undo-data för tillståndändringar i tilldelningar
-- Forgningtillstånd återställs vid kedjetippsändringar
+- Forgningstillstånd återställs vid kedjetippsändringar
 - Inaktualitetsdetektering vid alla valideringspunkter
 
 ---
@@ -155,8 +163,8 @@ bitcoin-pocx/
 | **Energiförbrukning** | Hög (kontinuerlig hashning) | Låg (endast disk-I/O) |
 | **Miningprocess** | Hitta nonce med hash < mål | Hitta nonce med deadline < förfluten tid |
 | **Svårighet** | `bits`-fält, justeras var 2016:e block | `base_target`-fält, justeras varje block |
-| **Blocktid** | ~10 minuter (exponentiell fördelning) | 120 sekunder (tidböjd, reducerad varians) |
-| **Subvention** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Blocktid** | ~10 minuter (exponentiell fördelning) | 120 sekunder (tidsböjd, reducerad varians) |
+| **Subvention** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Hårdvara** | ASIC:ar (specialiserad) | Hårddiskar (standardhårdvara) |
 | **Miningidentitet** | Anonym | Plotägare eller delegat |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Samma som Bitcoin Core**:
 - **CPU**: Modern x86_64-processor
 - **Minne**: 4-8 GB RAM
-- **Lagring**: Ny kedja, fortfarande liten (kan växa ~5× snabbare än Bitcoin på grund av 2-minutersblock och tilldelningsdatabas)
+- **Lagring**: Kan växa ~5× snabbare än Bitcoins kedja (2-minutersblock, tilldelningsdatabas)
 - **Nätverk**: Stabil internetanslutning
 - **Klocka**: NTP-synkronisering rekommenderas för optimal drift
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Kör nod
 
-**Endast nod**:
 ```bash
-./build/bin/bitcoind
-# eller
-./build/bin/bitcoin-qt
-```
-
-**För mining** (aktiverar RPC-åtkomst för externa miners):
-```bash
-./build/bin/bitcoind
-# eller
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # RPC-servern är på som standard
+./build/bin/bitcoin-qt -server   # GUI; -server aktiverar RPC för externa miners
 ```
 
 **Detaljer**: [Kapitel 6: Nätverksparametrar](6-network-parameters.md)
@@ -237,7 +236,7 @@ Använd `pocx_miner` (referensimplementation) för att ansluta till din nods RPC
 ### Plotformat
 
 Baserat på POC2-format (Burstcoin) med förbättringar:
-- Fixad säkerhetsbrist (XOR-transponeringskompressionsattack)
+- Åtgärdad säkerhetsbrist (XOR-kompressionsattack)
 - Skalbart proof-of-work
 - SIMD-optimerad layout
 - Seed-funktionalitet
@@ -247,20 +246,18 @@ Baserat på POC2-format (Burstcoin) med förbättringar:
 - **pocx_miner**: Referensimplementation baserad på [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Referensimplementation baserad på [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Fullständig attribution**: [Kapitel 2: Plotformat](2-plot-format.md)
-
 ---
 
 ## Sammanfattning av tekniska specifikationer
 
 - **Blocktid**: 120 sekunder (alla nätverk: mainnet, testnet, regtest)
-- **Blocksubvention**: 10 BTC initialt, halvering var 1050000:e block (~4 år)
-- **Total tillgång**: ~21 miljoner BTC (samma som Bitcoin)
+- **Blocksubvention**: 10 BTCX initialt, halvering var 1050000:e block (~4 år)
+- **Total tillgång**: ~21 miljoner BTCX (samma som Bitcoin)
 - **Framtidstolerans**: 15 sekunder (block upp till 15s framåt accepteras)
 - **Klockvarning**: 10 sekunder (varnar operatörer om tidsdrift)
 - **Tilldelningsfördröjning**: 30 block (~1 timme)
 - **Återkallelsefördröjning**: 720 block (~24 timmar)
-- **Adressformat**: Endast P2WPKH (bech32, pocx1q...) för PoCX-miningoperationer och forging assignments
+- **Adressformat**: PoCX-mining och forgningstilldelningar accepterar endast P2WPKH-adresser (bech32, pocx1q...)
 
 ---
 
@@ -290,7 +287,7 @@ Baserat på POC2-format (Burstcoin) med förbättringar:
 - Aktiveringsfördröjningar förhindrar snabb tillståndsmanipulation
 - Reorg-säker undo-data för alla tillståndsändringar
 
-**Detaljer**: [Kapitel 4: Forging Assignments](4-forging-assignments.md)
+**Detaljer**: [Kapitel 4: Forgningstilldelningar](4-forging-assignments.md)
 
 ### Konsensussäkerhet
 
@@ -305,9 +302,9 @@ Baserat på POC2-format (Burstcoin) med förbättringar:
 
 ## Nätverksstatus
 
-**Mainnet**: Live (sedan 3 maj 2026)
-**Testnet**: Tillgängligt för testning
-**Regtest**: Fullt funktionellt för utveckling
+- **Mainnet**: Live (sedan 3 maj 2026)
+- **Testnet**: Tillgängligt för testning
+- **Regtest**: Fullt funktionellt för utveckling
 
 **Genesisblockparametrar**: [Kapitel 6: Nätverksparametrar](6-network-parameters.md)
 

@@ -6,9 +6,7 @@
 
 ## 概要
 
-本文档描述**已实现的** PoCX 锻造权委派系统，采用纯 OP_RETURN 架构。该系统使绘图所有者能够通过链上交易将锻造权委派给不同的地址，具有完整的重组安全性和原子数据库操作。
-
-**状态：** ✅ 完全实现并运行
+本文档描述 PoCX 锻造权委派系统，采用纯 OP_RETURN 架构。该系统使绘图所有者能够通过链上交易将锻造权委派给不同的地址，具有完整的重组安全性和原子数据库操作。
 
 ## 核心设计理念
 
@@ -17,7 +15,7 @@
 - 无需跟踪或花费的特殊 UTXO
 - 委派状态与 UTXO 集分开存储
 - 所有权通过交易签名证明，而非 UTXO 花费
-- 完整的历史记录追踪，提供完整审计轨迹
+- 完整的历史记录跟踪，提供完整审计轨迹
 - 通过 LevelDB 批量写入实现原子数据库更新
 
 ## 交易结构
@@ -34,7 +32,7 @@
   [0]: OP_RETURN（POCX 标记 + 绘图地址 + 锻造地址）
        格式：OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        大小：总共 46 字节（1 字节 OP_RETURN + 1 字节长度 + 44 字节数据）
-       值：0 BTC（不可花费，不添加到 UTXO 集）
+       值：0 BTCX（不可花费，不添加到 UTXO 集）
 
   [1]: 找零返回用户（可选，标准 P2WPKH）
 ```
@@ -53,7 +51,7 @@
   [0]: OP_RETURN（XCOP 标记 + 绘图地址）
        格式：OP_RETURN <0x18> "XCOP" <plot_addr_20>
        大小：总共 26 字节（1 字节 OP_RETURN + 1 字节长度 + 24 字节数据）
-       值：0 BTC（不可花费，不添加到 UTXO 集）
+       值：0 BTCX（不可花费，不添加到 UTXO 集）
 
   [1]: 找零返回用户（可选，标准 P2WPKH）
 ```
@@ -72,7 +70,7 @@
 - 标准 Bitcoin 交易（无协议更改）
 - OP_RETURN 输出可证明不可花费（永远不会添加到 UTXO 集）
 - 绘图所有权通过任一花费绘图地址的输入上的 SIGHASH_ALL 签名证明
-- 低成本（约 200 字节，通常 <0.0001 BTC 费用）
+- 低成本（约 200 字节，通常 <0.0001 BTCX 费用）
 - 钱包自动从绘图地址选择最大 UTXO 以证明所有权
 
 ## 数据库架构
@@ -149,7 +147,7 @@ struct AssignmentHistoryKey {
 
 **实现：** `src/txdb.cpp`
 
-### 历史追踪
+### 历史跟踪
 
 - 每个委派永久存储（除非重组则删除）
 - 跟踪每个绘图随时间的多个委派
@@ -192,7 +190,7 @@ for (const auto& tx : block.vtx) {
 
             view.AddForgingAssignment(assignment);
 
-            // 存储撤销数据
+            // 存储回滚数据
             blockundo.vforgingundo.emplace_back(UndoType::ADDED, assignment);
         }
         else if (IsRevocationOpReturn(output)) {
@@ -215,7 +213,7 @@ for (const auto& tx : block.vtx) {
             if (plots_assigned_in_block.contains(plot_addr))
                 return state.Invalid("revoke-after-assign-in-block");
 
-            // 存储旧状态用于撤销
+            // 存储旧状态用于回滚
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
 
             // 标记为已撤销
@@ -273,10 +271,10 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ### 激活延迟
 
-委派和撤销具有可配置的激活延迟以防止重组攻击：
+委派和撤销具有按网络固定的激活延迟，以防止区块竞争和分叉期间的快速重新委派：
 
 ```cpp
-// 共识参数（每个网络可配置）
+// 共识参数（按网络固定）
 // 主网/测试网取值（2 分钟区块时间）；regtest 使用 4 和 8
 consensus.nForgingAssignmentDelay = 30;    // 委派激活延迟（约 1 小时）
 consensus.nForgingRevocationDelay = 720;   // 撤销激活延迟（约 1 天）
@@ -347,7 +345,7 @@ MemPoolAccept::PreChecks() [validation.cpp]
 ConnectBlock() [validation.cpp]
   ✓ 重新验证所有检查（深度防御）
   ✓ 应用状态变更
-  ✓ 记录撤销信息
+  ✓ 记录回滚信息
 ```
 
 ### 深度防御
@@ -365,7 +363,7 @@ ConnectBlock() [validation.cpp]
 
 ```
 ┌─────────────────────────────────────────┐
-│   CCoinsViewCache（内存缓存）             │  ← 委派变更在内存中追踪
+│   CCoinsViewCache（内存缓存）             │  ← 委派变更在内存中跟踪
 │   - Coins：cacheCoins                    │
 │   - Assignments：pendingAssignments      │
 │   - 脏跟踪：dirtyPlots                   │
@@ -473,14 +471,14 @@ void CCoinsViewDB::WriteAssignmentsToBatch(
 
 ## 重组处理
 
-### 撤销数据结构
+### 回滚数据结构
 
 ```cpp
 struct ForgingUndo {
     enum class UndoType : uint8_t {
-        ADDED = 0,      // 添加了委派（撤销时删除）
-        MODIFIED = 1,   // 修改了委派（撤销时恢复）
-        REVOKED = 2     // 撤销了委派（撤销时取消撤销）
+        ADDED = 0,      // 添加了委派（回滚时删除）
+        MODIFIED = 1,   // 修改了委派（回滚时恢复）
+        REVOKED = 2     // 撤销了委派（回滚时取消撤销）
     };
 
     UndoType type;
@@ -488,8 +486,8 @@ struct ForgingUndo {
 };
 
 struct CBlockUndo {
-    std::vector<CTxUndo> vtxundo;           // UTXO 撤销数据
-    std::vector<ForgingUndo> vforgingundo;  // 委派撤销数据
+    std::vector<CTxUndo> vtxundo;           // UTXO 回滚数据
+    std::vector<ForgingUndo> vforgingundo;  // 委派回滚数据
 };
 ```
 
@@ -506,13 +504,13 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 {
     // ... 标准 UTXO 断开 ...
 
-    // 从磁盘读取撤销数据
+    // 从磁盘读取回滚数据
     CBlockUndo blockUndo;
     if (!ReadBlockUndo(blockUndo, *pindex))
         return DISCONNECT_FAILED;
 
     #ifdef ENABLE_POCX
-    // 撤销委派变更（逆序处理）
+    // 回滚委派变更（逆序处理）
     for (auto it = blockUndo.vforgingundo.rbegin();
          it != blockUndo.vforgingundo.rend(); ++it) {
 
@@ -551,9 +549,9 @@ class CCoinsViewCache {
 private:
     // 委派缓存
     mutable PendingAssignmentsMap pendingAssignments;      // 绘图 → 待处理的委派行
-    mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // 追踪修改的绘图
+    mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // 跟踪修改的绘图
     mutable DeletedAssignmentsSet deletedAssignments;      // 墓碑标记：刷新时要擦除的行 (plot, height, txid)
-    mutable size_t cachedAssignmentsUsage{0};              // 内存追踪
+    mutable size_t cachedAssignmentsUsage{0};              // 内存跟踪
 
 public:
     void AddForgingAssignment(const ForgingAssignment& assignment) {
@@ -658,7 +656,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 钱包交易创建流程：
 
-```cpp
+```
 1. 解析并验证地址（必须是 P2WPKH bech32）
 2. 构建 OP_RETURN 输出
 3. 确定费率；仅使用已确认的币
@@ -720,7 +718,7 @@ src/
 - **获取委派历史：** O(n) - 迭代绘图的所有委派
 - **创建委派：** O(1) - 单次插入
 - **撤销委派：** O(1) - 单次更新
-- **重组（每个委派）：** O(1) - 直接应用撤销数据
+- **重组（每个委派）：** O(1) - 直接应用回滚数据
 
 其中 n = 绘图的委派数量（通常很小，< 10）
 
@@ -744,7 +742,6 @@ src/
 
 **影响：** 每个委派约 200 字节永久存储
 
-**未来：** 可选清理超过 N 个区块的完全撤销委派
 
 **注意：** 不太可能需要——即使 100 万个委派 = 200 MB
 
@@ -752,15 +749,15 @@ src/
 
 ### 已实现的测试
 
-✅ OP_RETURN 解析和验证
-✅ 所有权验证
-✅ ConnectBlock 委派创建
-✅ ConnectBlock 撤销
-✅ DisconnectBlock 重组处理
-✅ 数据库读写操作
-✅ 状态转换（UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED）
-✅ RPC 命令（get_assignment，create_assignment，revoke_assignment）
-✅ 钱包交易创建
+- ✅ OP_RETURN 解析和验证
+- ✅ 所有权验证
+- ✅ ConnectBlock 委派创建
+- ✅ ConnectBlock 撤销
+- ✅ DisconnectBlock 重组处理
+- ✅ 数据库读写操作
+- ✅ 状态转换（UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED）
+- ✅ RPC 命令（get_assignment，create_assignment，revoke_assignment）
+- ✅ 钱包交易创建
 
 ### 测试覆盖领域
 
@@ -787,7 +784,7 @@ src/
 
 - **委派激活：** `assignment_height + nForgingAssignmentDelay`
 - **撤销激活：** `revocation_height + nForgingRevocationDelay`
-- **延迟：** 每个网络可配置（主网/测试网：委派 30 个区块 ≈ 1 小时，撤销 720 个区块 ≈ 1 天；regtest：4 和 8）
+- **延迟：** 按网络固定（主网/测试网：委派 30 个区块 ≈ 1 小时，撤销 720 个区块 ≈ 1 天；regtest：4 和 8）
 
 ### 区块验证
 
@@ -799,30 +796,12 @@ src/
 
 已实现的 PoCX 锻造权委派系统提供：
 
-✅ **简洁性：** 标准 Bitcoin 交易，无特殊 UTXO
-✅ **成本效益：** 无粉尘要求，仅交易费
-✅ **重组安全：** 全面的撤销数据恢复正确状态
-✅ **原子更新：** 通过 LevelDB 批次保证数据库一致性
-✅ **完整历史：** 所有委派的完整审计轨迹
-✅ **清晰架构：** 最小的 Bitcoin Core 修改，隔离的 PoCX 代码
-✅ **生产就绪：** 完全实现、测试并运行
-
-### 实现质量
-
-- **代码组织：** 优秀 - Bitcoin Core 和 PoCX 之间清晰分离
-- **错误处理：** 全面的共识验证
-- **文档：** 代码注释和结构良好记录
-- **测试：** 核心功能已测试，集成已验证
-
-### 关键设计决策验证
-
-1. ✅ 仅 OP_RETURN 方法（vs 基于 UTXO）
-2. ✅ 单独数据库存储（vs Coin extraData）
-3. ✅ 完整历史追踪（vs 仅当前）
-4. ✅ 通过签名证明所有权（vs UTXO 花费）
-5. ✅ 激活延迟（防止重组攻击）
-
-该系统通过清晰、可维护的实现成功实现了所有架构目标。
+- ✅ **简洁性：** 标准 Bitcoin 交易，无特殊 UTXO
+- ✅ **成本效益：** 无粉尘要求，仅交易费
+- ✅ **重组安全：** 全面的回滚数据恢复正确状态
+- ✅ **原子更新：** 通过 LevelDB 批次保证数据库一致性
+- ✅ **完整历史：** 所有委派的完整审计轨迹
+- ✅ **清晰架构：** 最小的 Bitcoin Core 修改，隔离的 PoCX 代码
 
 ---
 

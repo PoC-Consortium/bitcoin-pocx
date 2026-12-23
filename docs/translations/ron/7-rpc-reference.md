@@ -14,8 +14,9 @@ Referință completă pentru comenzile RPC Bitcoin-PoCX, incluzând RPC-urile de
 2. [RPC-uri de minerit PoCX](#rpc-uri-de-minerit-pocx)
 3. [RPC-uri de atribuiri](#rpc-uri-de-atribuiri)
 4. [RPC-uri blockchain modificate](#rpc-uri-blockchain-modificate)
-5. [RPC-uri dezactivate](#rpc-uri-dezactivate)
+5. [RPC-uri dezactivate și restricționate](#rpc-uri-dezactivate-și-restricționate)
 6. [Exemple de integrare](#exemple-de-integrare)
+7. [Gestionarea erorilor](#gestionarea-erorilor)
 
 ---
 
@@ -23,7 +24,7 @@ Referință completă pentru comenzile RPC Bitcoin-PoCX, incluzând RPC-urile de
 
 ### RPC-uri de minerit
 
-`get_mining_info` este întotdeauna disponibil când se compilează cu `ENABLE_POCX=ON`; `submit_nonce` necesită în plus un build cu portofel activat (`ENABLE_WALLET`). Autentificarea RPC standard este necesară. RPC-urile de minerit sunt limitate de capacitatea cozii.
+`get_mining_info` este întotdeauna disponibil când se compilează cu `ENABLE_POCX=ON`; `submit_nonce` necesită în plus un build cu portofel activat (`ENABLE_WALLET`). Autentificarea RPC standard este necesară. `submit_nonce` este limitat doar de coada de trimiteri (1000 de intrări); când coada este plină, apelul eșuează, iar minerul trebuie să reîncerce.
 
 **Implementare**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@ Referință completă pentru comenzile RPC Bitcoin-PoCX, incluzând RPC-urile de
 **Parametri**: Niciunul
 
 **Valori returnate**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // numeric, înălțimea curentă a blocului
   "currentblockweight": 4000,                // numeric, opțional (ultimul bloc asamblat)
@@ -54,7 +55,7 @@ Referință completă pentru comenzile RPC Bitcoin-PoCX, incluzând RPC-urile de
   "generation_signature": "abc123...",       // hex, 64 caractere
   "base_target": 36650387592,                // numeric
   "height": 12345,                           // numeric, înălțimea următorului bloc
-  "block_hash": "def456...",                 // hex, blocul anterior
+  "block_hash": "def456...",                 // hex, vârful curent al lanțului
   "target_quality": 18446744073709551615,    // uint64_max (toate soluțiile acceptate)
   "minimum_compression_level": 1,            // numeric
   "target_compression_level": 2,             // numeric
@@ -67,10 +68,10 @@ Referință completă pentru comenzile RPC Bitcoin-PoCX, incluzând RPC-urile de
 - `generation_signature`: Entropia deterministă de minerit pentru această înălțime de bloc
 - `base_target`: Dificultatea curentă (mai mare = mai ușor)
 - `height`: Înălțimea blocului pe care minerii ar trebui să o țintească
-- `block_hash`: Hash-ul blocului anterior (informațional)
+- `block_hash`: Hash-ul vârfului curent al lanțului (părintele blocului care este minat). Trebuie retransmis neschimbat către `submit_nonce`; o nepotrivire este respinsă ca învechită
 - `target_quality`: Pragul de calitate (momentan uint64_max, fără filtrare)
-- `minimum_compression_level`: Compresia minimă necesară pentru validare
-- `target_compression_level`: Compresia recomandată pentru minerit optim
+- `minimum_compression_level`: Nivelul minim de scalare acceptat
+- `target_compression_level`: Nivelul de scalare recomandat
 
 **Coduri de eroare**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Nodul importă sau reindexează blocuri (nu este semnalată în timpul sincronizării normale cu rețeaua)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Categorie**: mining
+
 **Necesită portofel**: Da (pentru chei private)
 
 **Scop**: Trimite o soluție de minerit PoCX. Validează dovada, pune în coadă pentru forjare time-bended și creează automat blocul la momentul programat.
 
 **Parametri**:
-1. `block_hash` (string hex, obligatoriu) - Hash-ul blocului anterior
-2. `height` (numeric, obligatoriu) - Înălțimea blocului
+1. `block_hash` (string hex, obligatoriu) - Hash-ul vârfului curent al lanțului (`block_hash` din `get_mining_info`)
+2. `height` (numeric, obligatoriu) - Înălțimea blocului care este minat (`height` din `get_mining_info`)
 3. `generation_signature` (string hex, obligatoriu) - Semnătura de generare (64 caractere)
 4. `base_target` (numeric, obligatoriu) - Ținta de bază pentru acest bloc
-5. `account_id` (string hex, obligatoriu) - ID-ul contului (exact 40 caractere hex = 20 octeți; o adresă nu este acceptată)
+5. `account_id` (string hex, obligatoriu) - ID-ul de cont (exact 40 caractere hex = 20 octeți; o adresă nu este acceptată)
 6. `seed` (string hex, obligatoriu) - Seed-ul plot-ului (64 caractere hex = 32 octeți)
 7. `nonce` (numeric, obligatoriu) - Nonce-ul de minerit
-8. `compression` (numeric, obligatoriu) - Nivelul de compresie folosit (1-6)
-9. `raw_quality` (numeric, obligatoriu) - Calitatea brută din validarea dovezii
+8. `compression` (numeric, obligatoriu) - Nivelul de scalare al plot-ului; trebuie să se afle în intervalul `minimum_compression_level`..`target_compression_level` din `get_mining_info` (în prezent 1-2)
+9. `raw_quality` (numeric, obligatoriu) - Calitatea calculată de miner (orientativă; nodul o recalculează)
 10. `coinbase_outputs` (array, opțional) - Împărțirea plăților pentru pool `[{"address": "...", "amount_sat": n}, ...]`; restul (recompensa nealocată plus toate taxele) merge către semnatarul efectiv. Omis = o singură ieșire către semnatarul efectiv
 
 **Valori returnate** (succes):
-```json
+```jsonc
 {
   "raw_quality": 120,       // calitate brută din validarea dovezii
   "poc_time": 45            // timp de forjare time-bended în secunde
@@ -115,7 +117,7 @@ Nu există câmpul `accepted`. La respingere, RPC-ul **nu** returnează un obiec
 
 **Pași de validare**:
 1. **Validare format** (eșec rapid):
-   - Account ID: exact 40 caractere hex
+   - ID de cont: exact 40 caractere hex
    - Seed: exact 64 caractere hex
 2. **Validare context**:
    - Hash-ul blocului trebuie să corespundă cu vârful curent
@@ -128,7 +130,7 @@ Nu există câmpul `accepted`. La respingere, RPC-ul **nu** returnează un obiec
 4. **Validare dovadă** (costisitoare):
    - Validează dovada PoCX cu limitele de compresie
    - Calculează calitatea brută
-5. **Trimitere planificator**:
+5. **Trimitere către planificator**:
    - Pune nonce-ul în coadă pentru forjare time-bended
    - Blocul va fi creat automat la forge_time
 
@@ -141,7 +143,7 @@ Nu există câmpul `accepted`. La respingere, RPC-ul **nu** returnează un obiec
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Coada de trimitere plină
 - `RPC_INTERNAL_ERROR`: Inițializarea planificatorului PoCX a eșuat
 
-**Coduri de eroare validare dovadă**:
+**Coduri de eroare validare dovadă** (`error_code` din mesajul `PoCX validation failed: ...` al unei erori `RPC_VERIFY_REJECTED`; `-2`, `-107` și `-108` apar doar la validarea blocurilor, niciodată din `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -186,7 +188,7 @@ bitcoin-cli submit_nonce \
 **Scop**: Interogă starea atribuirii de forjare pentru o adresă de plot. Doar citire, fără portofel necesar.
 
 **Parametri**:
-1. `plot_address` (string, obligatoriu) - Adresa plot-ului (format P2WPKH bech32)
+1. `plot_address` (string, obligatoriu) - Adresa de plot (format P2WPKH bech32)
 2. `height` (numeric, opțional) - Înălțimea blocului pentru interogare (implicit: vârful curent)
 
 **Valori returnate** (fără atribuire):
@@ -253,7 +255,7 @@ bitcoin-cli submit_nonce \
 
 **Stări atribuiri**:
 - `UNASSIGNED`: Nu există atribuire
-- `ASSIGNING`: Tranzacție atribuire confirmată, întârziere activare în curs
+- `ASSIGNING`: Tranzacție atribuire confirmată, întârziere de activare în curs
 - `ASSIGNED`: Atribuire activă, drepturi de forjare delegate
 - `REVOKING`: Tranzacție revocare confirmată, încă activă până la scurgerea întârzierii
 - `REVOKED`: Revocare completă, drepturi de forjare returnate proprietarului plot-ului
@@ -277,7 +279,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **Necesită portofel**: Da (trebuie să fie încărcat și deblocat)
 
-**Scop**: Creează tranzacție de atribuire a forjării pentru a delega drepturile de forjare către o altă adresă (ex. pool de minerit).
+**Scop**: Creează o tranzacție de atribuire de forjare pentru a delega drepturile de forjare către o altă adresă (ex. pool de minerit).
 
 **Parametri**:
 1. `plot_address` (string, obligatoriu) - Adresa proprietarului plot-ului (trebuie să dețină cheia privată, P2WPKH bech32)
@@ -298,11 +300,11 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Portofelul încărcat și deblocat
 - Cheia privată pentru plot_address în portofel
 - Ambele adrese trebuie să fie P2WPKH (format bech32: pocx1q... mainnet, tpocx1q... testnet)
-- Adresa plot trebuie să aibă UTXO-uri confirmate (demonstrează proprietatea)
-- Plot-ul nu trebuie să aibă atribuire activă (folosiți revoke mai întâi)
+- Adresa de plot trebuie să aibă UTXO-uri confirmate (demonstrează proprietatea)
+- Plot-ul trebuie să fie UNASSIGNED sau REVOKED (un plot ASSIGNING, ASSIGNED sau REVOKING este respins; revocați mai întâi și așteptați întârzierea de revocare)
 
 **Structura tranzacției**:
-- Intrare: UTXO de la adresa plot (demonstrează proprietatea)
+- Intrare: UTXO de la adresa de plot (demonstrează proprietatea)
 - Ieșire: script OP_RETURN (46 octeți) = opcode `OP_RETURN` + lungime push de 1 octet + sarcină utilă de date de 44 octeți (marker `POCX` 4 + plot_address 20 + forging_address 20)
 - Ieșire: Restul returnat în portofel
 
@@ -314,8 +316,8 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Coduri de eroare**:
 - `RPC_WALLET_NOT_FOUND`: Niciun portofel disponibil
 - `RPC_WALLET_UNLOCK_NEEDED`: Portofel criptat și blocat
-- `RPC_WALLET_ERROR`: Crearea tranzacției a eșuat (adresă non-P2WPKH, niciun coin la adresa plot, fonduri insuficiente, estimarea taxei, semnare)
-- `RPC_TRANSACTION_REJECTED`: Mempool-ul local a respins tranzacția (ex. `plot-not-available-for-assignment`, `assignment-conflict`); portofelul o abandonează, astfel încât coin-ul de la adresa plot poate fi cheltuit din nou
+- `RPC_WALLET_ERROR`: Crearea tranzacției a eșuat (adresă non-P2WPKH, niciun coin la adresa de plot, fonduri insuficiente, estimarea taxei, semnare)
+- `RPC_TRANSACTION_REJECTED`: Mempool-ul local a respins tranzacția (ex. `plot-not-available-for-assignment`, `assignment-conflict`); portofelul o abandonează, astfel încât coin-ul de la adresa de plot poate fi cheltuit din nou
 
 Cu `-walletbroadcast=0` tranzacția este doar înregistrată în portofel, nu este trimisă, și nu se face nicio verificare în mempool.
 
@@ -338,7 +340,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Scop**: Revocă atribuirea de forjare existentă, returnând drepturile de forjare proprietarului plot-ului.
 
 **Parametri**:
-1. `plot_address` (string, obligatoriu) - Adresa plot-ului (trebuie să dețină cheia privată, P2WPKH bech32)
+1. `plot_address` (string, obligatoriu) - Adresa de plot (trebuie să dețină cheia privată, P2WPKH bech32)
 2. `fee_rate` (numeric, opțional) - Rata taxei în BTCX/kvB (implicit: `0` → estimarea standard a taxei minime a portofelului; valoarea implicită de 10× minRelayFee se aplică doar dialogului Qt GUI, nu acestui RPC)
 
 **Valori returnate**:
@@ -353,11 +355,11 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Cerințe**:
 - Portofelul încărcat și deblocat
 - Cheia privată pentru plot_address în portofel
-- Adresa plot trebuie să fie P2WPKH (format bech32)
-- Adresa plot trebuie să aibă UTXO-uri confirmate
+- Adresa de plot trebuie să fie P2WPKH (format bech32)
+- Adresa de plot trebuie să aibă UTXO-uri confirmate
 
 **Structura tranzacției**:
-- Intrare: UTXO de la adresa plot (demonstrează proprietatea)
+- Intrare: UTXO de la adresa de plot (demonstrează proprietatea)
 - Ieșire: script OP_RETURN (26 octeți) = opcode `OP_RETURN` + lungime push de 1 octet + sarcină utilă de date de 24 octeți (marker `XCOP` 4 + plot_address 20)
 - Ieșire: Restul returnat în portofel
 
@@ -371,8 +373,8 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Coduri de eroare**:
 - `RPC_WALLET_NOT_FOUND`: Niciun portofel disponibil
 - `RPC_WALLET_UNLOCK_NEEDED`: Portofel criptat și blocat
-- `RPC_WALLET_ERROR`: Crearea tranzacției a eșuat (adresă non-P2WPKH, niciun coin la adresa plot, fonduri insuficiente, estimarea taxei, semnare)
-- `RPC_TRANSACTION_REJECTED`: Mempool-ul local a respins tranzacția (ex. `cannot-revoke-inactive`, `revocation-conflict`); portofelul o abandonează, astfel încât coin-ul de la adresa plot poate fi cheltuit din nou
+- `RPC_WALLET_ERROR`: Crearea tranzacției a eșuat (adresă non-P2WPKH, niciun coin la adresa de plot, fonduri insuficiente, estimarea taxei, semnare)
+- `RPC_TRANSACTION_REJECTED`: Mempool-ul local a respins tranzacția (ex. `cannot-revoke-inactive`, `revocation-conflict`); portofelul o abandonează, astfel încât coin-ul de la adresa de plot poate fi cheltuit din nou
 
 Cu `-walletbroadcast=0` tranzacția este doar înregistrată în portofel, nu este trimisă, și nu se face nicio verificare în mempool.
 
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## RPC-uri dezactivate
+### submitblock
 
-Următoarele RPC-uri specifice PoW sunt **dezactivate** în modul PoCX:
+**Modificări PoCX**:
+- Dacă blocul trimis nu poartă nicio semnătură, nodul îl semnează pe loc cu cheia din portofel a semnatarului efectiv (portofelul care deține acea cheie trebuie să fie încărcat și deblocat)
+- Un bloc deja semnat este procesat ca atare
+- Se aruncă `RPC_INVALID_ADDRESS_OR_KEY` dacă blocul nu poate fi semnat
+
+**Implementare**: `src/rpc/mining.cpp`
+
+---
+
+## RPC-uri dezactivate și restricționate
+
+Următoarele RPC-uri specifice PoW sunt dezactivate sau restricționate în modul PoCX:
 
 ### getnetworkhashps
 - **Motiv**: Rata de hash nu se aplică la Proof of Capacity
@@ -536,7 +549,7 @@ Următoarele RPC-uri specifice PoW sunt **dezactivate** în modul PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Stare**: Disponibile sub formă de comenzi ascunse (`generatetoaddress`, `generatetodescriptor`, `generateblock` funcționale în regtest pentru testare; `generate` este un stub care returnează întotdeauna `RPC_METHOD_NOT_FOUND`, ca în Bitcoin Core)
-- **Notă**: În modul regtest PoCX, aceste comenzi caută din mers dovezi PoCX valide
+- **Notă**: Pe regtest, aceste comenzi forjează blocuri cu o dovadă sintetică deterministă, semnată de contul regtest încorporat; nu sunt implicate nici fișiere plot, nici portofel. Cu mocktime setat (`-mocktime` / `setmocktime`), ceasul este avansat până la momentul forjării; altfel apelul eșuează cu "block not yet forgeable" până când deadline-ul a trecut. Consultați [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **Producție**: Folosiți plotter + miner externe + `submit_nonce`
 
 **Implementare**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Bucla de minerit
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Scanează fișierele plot (implementare externă)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Trimite cea mai bună soluție (aruncă JSONRPCError la respingere)
+    # 3. Trimite cea mai bună soluție (rpc_call aruncă RuntimeError la respingere)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Așteaptă următorul bloc
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -672,7 +686,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
   "message": "Invalid height: expected 12346, got 12345"
 }
 ```
-**Soluție**: Re-obțineți mining info, lanțul a avansat
+**Soluție**: Obțineți din nou informațiile de minerit, lanțul a avansat
 
 **Nepotrivire semnătură de generare** (aruncat `RPC_VERIFY_REJECTED`, cod -26):
 ```json
@@ -681,16 +695,16 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
   "message": "Generation signature mismatch"
 }
 ```
-**Soluție**: Re-obțineți mining info, un nou bloc a sosit
+**Soluție**: Obțineți din nou informațiile de minerit, a sosit un bloc nou
 
 **Fără cheie privată**:
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
-**Soluție**: Importați cheia pentru adresa plot sau forjare
+**Soluție**: Importați cheia pentru adresa de plot sau pentru adresa de forjare
 
 **Activare atribuire în așteptare**:
 ```json
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Referințe cod
 
-**RPC-uri minerit**: `src/pocx/rpc/mining.cpp`
-**RPC-uri atribuiri**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**RPC-uri blockchain**: `src/rpc/blockchain.cpp`
-**Validare dovadă**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Stare atribuiri**: `src/pocx/assignments/assignment_state.cpp`
-**Creare tranzacții**: `src/pocx/assignments/transactions.cpp`
+- **RPC-uri minerit**: `src/pocx/rpc/mining.cpp`
+- **RPC-uri atribuiri**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **RPC-uri blockchain**: `src/rpc/blockchain.cpp`
+- **Validare dovadă**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Stare atribuiri**: `src/pocx/assignments/assignment_state.cpp`
+- **Creare tranzacții**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

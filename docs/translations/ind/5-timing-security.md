@@ -23,6 +23,7 @@ Konsensus PoCX memerlukan sinkronisasi waktu yang presisi di seluruh jaringan. B
 3. [Mekanisme Defensive Forging](#mekanisme-defensive-forging)
 4. [Analisis Ancaman Keamanan](#analisis-ancaman-keamanan)
 5. [Praktik Terbaik untuk Operator Node](#praktik-terbaik-untuk-operator-node)
+6. [Keputusan Desain dan Alasan](#keputusan-desain-dan-alasan)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 detik
 
 **Validasi Timestamp Blok** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Pemeriksaan monotonik: timestamp >= timestamp blok sebelumnya
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Pemeriksaan masa depan: timestamp <= sekarang + 15 detik
+// 1. Pemeriksaan masa depan: timestamp <= sekarang + 15 detik
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Pemeriksaan monotonik: timestamp >= timestamp blok sebelumnya
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Pemeriksaan deadline: waktu berlalu >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Offset Jam | Bisa Sinkron? | Bisa Menambang? | Status Validasi | Efek Kompetitif |
 |------------|---------------|-----------------|-----------------|-----------------|
-| -30s lambat | ❌ TIDAK - Pemeriksaan masa depan gagal | N/A | **NODE MATI** 💀 | Tidak dapat berpartisipasi |
+| -30s lambat | ❌ TIDAK - Pemeriksaan masa depan gagal | N/A | Node terisolasi | Tidak dapat berpartisipasi |
 | -14s lambat | ✅ Ya | ✅ Ya | Forging terlambat, lolos validasi | Kalah perlombaan |
 | 0s sempurna | ✅ Ya | ✅ Ya | Optimal | Optimal |
 | +14s cepat | ✅ Ya | ✅ Ya | Forging awal, lolos validasi | Menang perlombaan ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Algoritma Time Bending (detail di [Bab 3](3-consensus-and-mining.md#langkah-7-kalkulasi-time-bending)) mengubah deadline mentah menggunakan akar pangkat tiga:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interaksi dengan Penyimpangan Jam**:
-- Solusi lebih baik di-forge lebih cepat (akar pangkat tiga memperkuat perbedaan kualitas)
+- Solusi yang lebih baik tetap di-forge lebih dulu (transformasinya monoton), tetapi deadline yang sangat pendek diregangkan dan yang panjang dimampatkan
 - Penyimpangan jam mempengaruhi waktu forging relatif terhadap jaringan
 - Defensive forging memastikan kompetisi berbasis kualitas meskipun ada varians waktu
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX memantau offset waktu antara node lokal dan peer jaringan.
 
 ### Apa Itu
 
-Defensive forging adalah perilaku penambang standar di Bitcoin-PoCX yang menghilangkan keuntungan berbasis waktu dalam produksi blok. Ketika miner Anda menerima blok pesaing pada ketinggian yang sama, ia secara otomatis memeriksa apakah Anda memiliki solusi yang lebih baik. Jika ya, ia segera mem-forge blok Anda, memastikan kompetisi berbasis kualitas daripada kompetisi berbasis manipulasi jam.
+Defensive forging adalah perilaku node standar di Bitcoin-PoCX yang menghilangkan keuntungan berbasis waktu dalam produksi blok. Ketika node Anda menerima blok pesaing yang dibangun di atas induk yang sama (ketinggian sama, tip sama), ia secara otomatis memeriksa apakah Anda memiliki solusi yang lebih baik. Jika ya, ia segera mem-forge blok Anda, memastikan kompetisi berbasis kualitas daripada kompetisi berbasis manipulasi jam.
 
 ### Masalahnya
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX memantau offset waktu antara node Anda dan peer jaringan. Jika jam 
 
 #### Lapis 2: Defensive Forging (Reaktif)
 
-Ketika penambang lain menerbitkan blok pada ketinggian yang sama dengan yang Anda tambang:
+Ketika penambang lain menerbitkan blok di atas induk yang sama dengan yang sedang Anda tambang:
 
 1. **Deteksi**: Node Anda mengidentifikasi kompetisi ketinggian yang sama
 2. **Validasi**: Mengekstrak dan memvalidasi kualitas blok pesaing
@@ -190,7 +191,7 @@ Tinggi penambangan Anda 100, pesaing menerbitkan blok 99
 
 **Keamanan Jaringan**
 - Tahan terhadap strategi gaming berbasis waktu
-- Tidak memerlukan perubahan konsensus - murni perilaku penambang
+- Tidak memerlukan perubahan konsensus - murni perilaku node
 
 **Sepenuhnya Otomatis**
 - Tidak perlu konfigurasi
@@ -211,23 +212,12 @@ Tinggi penambangan Anda 100, pesaing menerbitkan blok 99
 
 ### Detail Teknis
 
-**Dampak Kinerja:** Dapat diabaikan
 - Terpicu hanya pada kompetisi ketinggian yang sama
 - Menggunakan data dalam memori (tidak ada I/O disk)
 - Validasi selesai dalam milidetik
-
-**Penggunaan Sumber Daya:** Minimal
 - Implementasi ringkas di `scheduler.cpp` dan `defensive_forge.cpp`
 - Menggunakan kembali infrastruktur validasi yang ada
 - Dua akuisisi mutex singkat
-
-**Kompatibilitas:** Penuh
-- Tidak ada perubahan aturan konsensus
-- Bekerja dengan semua fitur Bitcoin Core
-- Pemantauan opsional via log debug
-
-**Status**: Aktif di semua rilis Bitcoin-PoCX
-**Pertama Diperkenalkan**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Tinggi penambangan Anda 100, pesaing menerbitkan blok 99
 
 **Vektor Serangan**:
 Penambang dengan jam **+14s ke depan** dapat:
-1. Menerima blok secara normal (tampak lama bagi mereka)
+1. Menerima blok secara normal (timestamp-nya tampak lama menurut jam penyerang)
 2. Mem-forge blok segera ketika deadline berlalu
 3. Menyiarkan blok yang tampak 14s "awal" ke jaringan
 4. **Blok diterima** (dalam toleransi 15s)
@@ -256,7 +246,7 @@ Keuntungan dibatasi hingga 14.9 detik (tidak cukup untuk melewati pekerjaan PoC 
 ### Kegagalan Jam Lambat (Kritis)
 
 **Mode Kegagalan**:
-Node **>15s terlambat** adalah bencana:
+Jam yang tertinggal lebih dari 15 s mengisolasi node:
 - Tidak dapat memvalidasi blok masuk (pemeriksaan masa depan gagal)
 - Menjadi terisolasi dari jaringan
 - Tidak dapat menambang atau sinkron
@@ -296,7 +286,7 @@ Node **>15s terlambat** adalah bencana:
 ### Untuk Penambang
 
 **Tidak Perlu Aksi**:
-- Fitur selalu aktif
+- Defensive forging selalu aktif
 - Beroperasi secara otomatis
 - Cukup jaga akurasi jam sistem Anda
 
@@ -306,8 +296,8 @@ Node **>15s terlambat** adalah bencana:
 - Atasi peringatan dengan segera jika muncul
 
 **Perilaku yang Diharapkan**:
-- Penambangan solo: Defensive forging jarang terpicu (tidak ada kompetisi)
-- Penambangan jaringan: Melindungi terhadap upaya manipulasi jam
+- Jaringan privat atau dengan satu penambang: tidak pernah terpicu (tidak ada blok pesaing)
+- Jaringan publik: hanya terpicu ketika blok pesaing yang lebih buruk tiba sebelum deadline Anda
 - Operasi transparan: Sebagian besar penambang tidak menyadarinya
 
 ### Pemecahan Masalah
@@ -334,7 +324,6 @@ Node **>15s terlambat** adalah bencana:
 ### Mengapa Toleransi 15 Detik?
 
 **Alasan**:
-- Waktu deadline variabel Bitcoin-PoCX kurang kritis waktu dibandingkan konsensus waktu-tetap
 - 15s memberikan perlindungan yang memadai sambil mencegah fragmentasi jaringan
 
 **Trade-off**:
@@ -364,8 +353,7 @@ Node **>15s terlambat** adalah bencana:
 ### Mengapa Tidak Ada Sinkronisasi Waktu Intra-Jaringan?
 
 **Alasan Keamanan**:
-- Bitcoin Core modern menghapus penyesuaian waktu berbasis peer
-- Rentan terhadap serangan Sybil pada waktu jaringan yang dipersepsikan
+- Penyesuaian waktu berbasis peer rentan terhadap serangan Sybil pada waktu jaringan yang dipersepsikan; Bitcoin Core telah menghapusnya
 - PoCX dengan sengaja menghindari mengandalkan sumber waktu internal jaringan
 - Jam sistem lebih dapat dipercaya daripada konsensus peer
 - Operator harus menyinkronkan menggunakan NTP atau sumber waktu eksternal yang setara
@@ -385,12 +373,6 @@ Node **>15s terlambat** adalah bencana:
 **Dokumentasi Terkait**:
 - Algoritma Time Bending: [Bab 3: Konsensus dan Penambangan](3-consensus-and-mining.md#langkah-7-kalkulasi-time-bending)
 - Validasi blok: [Bab 3: Validasi Blok](3-consensus-and-mining.md#validasi-blok)
-
----
-
-**Dihasilkan**: 2025-10-10
-**Status**: Implementasi Lengkap
-**Cakupan**: Persyaratan sinkronisasi waktu, penanganan penyimpangan jam, defensive forging
 
 ---
 

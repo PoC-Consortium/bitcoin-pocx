@@ -1,20 +1,20 @@
 # Bitcoin-PoCX: Energiatehokas konsensus Bitcoin Corelle
 
-**Versio**: 2.1
-**Päivämäärä**: Joulukuu 2026
-**Organisaatio**: Proof of Capacity Consortium
+- **Versio**: 2.1
+- **Päivämäärä**: Joulukuu 2026
+- **Organisaatio**: Proof of Capacity Consortium
 
 ---
 
 ## Tiivistelmä
 
-Bitcoinin Proof-of-Work (PoW) -konsensus tarjoaa vankan turvallisuuden, mutta kuluttaa huomattavasti energiaa jatkuvan reaaliaikaisen tiivistelaskennan vuoksi. Esittelemme Bitcoin-PoCX:n, Bitcoin-haarukan, joka korvaa PoW:n Proof of Capacity (PoC) -konsensuksella, jossa louhijat esigeneroivat ja tallentavat suuria joukkoja levylle tallennettuja tiivisteitä plottauksen aikana ja louhivat sen jälkeen suorittamalla kevyitä hakuja jatkuvan tiivistämisen sijaan. Siirtämällä laskenta louhintavaiheesta kertaluonteiseen plottausvaiheeseen Bitcoin-PoCX vähentää dramaattisesti energiankulutusta mahdollistaen samalla louhinnan tavallisella laitteistolla, madaltaen osallistumiskynnystä ja lieventäen ASIC-hallitun PoW:n keskittymispaineita, säilyttäen samalla Bitcoinin turvallisuusoletukset ja taloudellisen käyttäytymisen.
+Bitcoinin Proof-of-Work (PoW) -konsensus tarjoaa vankan turvallisuuden, mutta kuluttaa huomattavasti energiaa jatkuvan reaaliaikaisen tiivistelaskennan vuoksi. Esittelemme Bitcoin-PoCX:n, Bitcoin Coren ohjelmistohaaran (fork) päälle rakennetun uuden ketjun, joka korvaa PoW:n Proof of Capacity (PoC) -konsensuksella, jossa louhijat esigeneroivat suuria joukkoja tiivisteitä ja tallentavat ne levylle plottauksen aikana ja louhivat sen jälkeen suorittamalla kevyitä hakuja jatkuvan tiivistämisen sijaan. Siirtämällä laskenta louhintavaiheesta kertaluonteiseen plottausvaiheeseen Bitcoin-PoCX vähentää dramaattisesti energiankulutusta mahdollistaen samalla louhinnan tavallisella laitteistolla, madaltaen osallistumiskynnystä ja lieventäen ASIC-hallitun PoW:n keskittymispaineita, säilyttäen samalla Bitcoinin turvallisuusoletukset ja taloudellisen käyttäytymisen.
 
 Toteutuksemme esittelee useita keskeisiä innovaatioita:
 (1) Kovennettu plottimuoto, joka eliminoi kaikki tunnetut aika–muisti-vaihtokauppahyökkäykset olemassa olevissa PoC-järjestelmissä varmistaen, että tehollinen louhintateho pysyy tiukasti suhteessa sitoutuneeseen tallennuskapasiteettiin;
 (2) Time Bending -algoritmi, joka muuntaa deadline-jakaumat eksponentiaalisesta Weibull (muoto k=3) -jakaumaksi vähentäen lohkoajan varianssia muuttamatta keskiarvoa;
 (3) OP_RETURN-pohjainen forging-delegointimekanismi, joka mahdollistaa ei-säilytysperusteisen poolilouhinnan; ja
-(4) Dynaaminen pakkausskaalaus, joka kasvattaa plotin generoinnin vaikeutta puolittumisaikataulujen mukaisesti pitkäaikaisten turvamarginaalien ylläpitämiseksi laitteiston parantuessa.
+(4) Dynaaminen skaalaus, joka kasvattaa plotin generoinnin vaikeutta puolittumisaikataulujen mukaisesti pitkäaikaisten turvamarginaalien ylläpitämiseksi laitteiston parantuessa.
 
 Bitcoin-PoCX säilyttää Bitcoin Coren arkkitehtuurin minimaalisilla, feature-liputetuilla muutoksilla eristäen PoC-logiikan olemassa olevasta konsensuskoodista. Järjestelmä säilyttää Bitcoinin rahapolitiikan tähtäämällä 120 sekunnin lohkoväliin ja säätämällä lohkopalkkion 10 BTCX:hen. Pienennetty palkkio kompensoi viisinkertaisen lohkotiheyden kasvun pitäen pitkän aikavälin liikkeellelaskuasteen linjassa Bitcoinin alkuperäisen aikataulun kanssa ja säilyttäen ~21 miljoonan maksimitarjonnan.
 
@@ -26,11 +26,11 @@ Bitcoin-PoCX säilyttää Bitcoin Coren arkkitehtuurin minimaalisilla, feature-l
 
 Bitcoinin Proof-of-Work (PoW) -konsensus on osoittautunut turvalliseksi yli vuosikymmenen ajan, mutta merkittävällä kustannuksella: louhijoiden on jatkuvasti kulutettava laskentaresursseja, mikä johtaa korkeaan energiankulutukseen. Tehokkuushuolten lisäksi on laajempi motivaatio: vaihtoehtoisten konsensusmekanismien tutkiminen, jotka säilyttävät turvallisuuden samalla madaltaen osallistumiskynnystä. PoC mahdollistaa käytännössä kenen tahansa tavallista tallennuslaitteistoa omistavan louhinnan tehokkaasti, vähentäen ASIC-hallitussa PoW-louhinnassa nähtäviä keskittymispaineita.
 
-Proof of Capacity (PoC) saavuttaa tämän johtamalla louhintatehon tallennussitoutumisesta jatkuvan laskennan sijaan. Louhijat esigeneroivat suuria joukkoja levylle tallennettuja tiivisteitä – plotteja – kertaluonteisen plottausvaiheen aikana. Louhinta koostuu sen jälkeen kevyistä hauista, vähentäen dramaattisesti energiankäyttöä säilyttäen samalla resurssipohjaisen konsensuksen turvallisuusoletukset.
+Proof of Capacity (PoC) saavuttaa tämän johtamalla louhintatehon tallennussitoutumisesta jatkuvan laskennan sijaan. Louhijat esigeneroivat suuria joukkoja tiivisteitä ja tallentavat ne levylle – plotteina – kertaluonteisen plottausvaiheen aikana. Louhinta koostuu sen jälkeen kevyistä hauista, vähentäen dramaattisesti energiankäyttöä säilyttäen samalla resurssipohjaisen konsensuksen turvallisuusoletukset.
 
 ### 1.2 Integraatio Bitcoin Coreen
 
-Bitcoin-PoCX integroi PoC-konsensuksen Bitcoin Coreen uuden lohkoketjun luomisen sijaan. Tämä lähestymistapa hyödyntää Bitcoin Coren todistettua turvallisuutta, kypsää verkostopinoa ja laajasti omaksuttuja työkaluja pitäen muutokset minimaalisina ja feature-liputettuina. PoC-logiikka on eristetty olemassa olevasta konsensuskoodista varmistaen, että ydintoiminnallisuus – lohkon validointi, lompakko-operaatiot, transaktiomuodot – pysyy suurelta osin muuttumattomana.
+Bitcoin-PoCX integroi PoC-konsensuksen Bitcoin Core -ohjelmistoon uuden solmutoteutuksen rakentamisen sijaan. Se on erillinen ketju, jolla on oma genesis-lohkonsa. Tämä lähestymistapa hyödyntää Bitcoin Coren todistettua turvallisuutta, kypsää verkostopinoa ja laajasti omaksuttuja työkaluja pitäen muutokset minimaalisina ja feature-liputettuina. PoC-logiikka on eristetty olemassa olevasta konsensuskoodista varmistaen, että ydintoiminnallisuus – lohkon validointi, lompakko-operaatiot, transaktiomuodot – pysyy suurelta osin muuttumattomana.
 
 ### 1.3 Suunnittelutavoitteet
 
@@ -62,7 +62,7 @@ PoC-louhinta perustuu suuriin, esigeneroituihin plottitiedostoihin, jotka on tal
 Plottidatan perusyksikkö. Jokainen nonce sisältää 4096 scoopia (256 KiB yhteensä), jotka on generoitu Shabal256:lla louhijan osoitteesta ja nonce-indeksistä.
 
 **Scoop:**
-64-tavuinen segmentti noncen sisällä. Jokaiselle lohkolle verkko valitsee deterministisesti scoop-indeksin (0–4095) edellisen lohkon generoinnin allekirjoituksen perusteella. Vain tämä scoop per nonce on luettava.
+64-tavuinen segmentti noncen sisällä. Jokaiselle lohkolle verkko valitsee deterministisesti scoop-indeksin (0–4095) lohkon generoinnin allekirjoituksen ja korkeuden perusteella. Vain tämä scoop per nonce on luettava.
 
 **Generoinnin allekirjoitus:**
 256-bittinen arvo, joka on johdettu edellisestä lohkosta. Se tarjoaa entropian scoop-valintaan ja estää louhijoita ennustamasta tulevia scoop-indeksejä.
@@ -97,12 +97,12 @@ Toisin kuin PoW:ssä, käytännössä kaikki laskenta tapahtuu plottauksen aikan
 Alkuperäinen Burstcoinin POC1-muoto kärsi rakenteellisesta vinoudesta: matalan indeksin scooppien uudelleenlaskenta lennossa oli merkittävästi halvempaa kuin korkean indeksin scooppien. Tämä toi epätasaisen aika–muisti-vaihtokaupan, mahdollistaen hyökkääjien vähentää vaaditun tallennuksen näille scoopeille ja rikkoen oletuksen, että kaikki esigeneroitu data oli yhtä kallista.
 
 **XOR-pakkaushyökkäys (POC2):**
-POC2:ssa hyökkääjä voi ottaa minkä tahansa joukon 8192 noncea ja jakaa ne kahteen 4096 noncen lohkoon (A ja B). Sen sijaan, että tallentaisi molemmat lohkot, hyökkääjä tallentaa vain johdetun rakenteen: `A ⊕ transpose(B)`, missä transponointi vaihtaa scoop- ja nonce-indeksit – lohkon B scoop S noncesta N muuttuu scoop N:ksi noncessa S.
+POC2:ssa hyökkääjä voi ottaa minkä tahansa joukon 8192 noncea ja jakaa ne kahteen 4096 noncen ryhmään (A ja B). Sen sijaan, että tallentaisi molemmat ryhmät, hyökkääjä tallentaa vain johdetun rakenteen: `A ⊕ transpose(B)`, missä transponointi vaihtaa scoop- ja nonce-indeksit – ryhmän B scoop S noncesta N muuttuu scoop N:ksi noncessa S.
 
 Louhinnan aikana, kun scoopin S noncesta N tarvitaan, hyökkääjä palauttaa sen:
 1. Lukemalla tallennetun XOR-arvon positiossa (S, N)
-2. Laskemalla noncen N lohkosta A saadakseen scoopin S
-3. Laskemalla noncen S lohkosta B saadakseen transponoidun scoopin N
+2. Laskemalla noncen N ryhmästä A saadakseen scoopin S
+3. Laskemalla noncen S ryhmästä B saadakseen transponoidun scoopin N
 4. XOR-operoimalla kaikki kolme arvoa palauttaakseen alkuperäisen 64-tavuisen scoopin
 
 Tämä vähentää tallennusta 50 %, vaatien vain kaksi nonce-laskentaa per haku – kustannus paljon alle kynnyksen, jota tarvitaan täyden esigeneroinnin pakottamiseen. Hyökkäys on toteuttamiskelpoinen, koska rivin laskeminen (yksi nonce, 4096 scoopia) on edullista, kun taas sarakkeen laskeminen (yksittäinen scoop 4096 noncesta) vaatisi kaikkien noncien uudelleengenerointia. Transpose-rakenne paljastaa tämän epätasapainon.
@@ -123,7 +123,7 @@ Nonce on 256 KiB:n datarakenne, joka on johdettu deterministisesti kolmesta para
 
 Rakentaminen alkaa yhdistämällä nämä syötteet ja tiivistämällä ne Shabal256:lla alkutiivisteen tuottamiseksi. Tämä tiiviste toimii lähtökohtana iteratiiviselle laajennusprosessille: Shabal256 sovelletaan toistuvasti, kunkin vaiheen riippuessa aiemmin generoidusta datasta, kunnes koko 256 KiB:n puskuri on täytetty. Tämä ketjutettu prosessi edustaa laskennallista työtä, joka suoritetaan plottauksen aikana.
 
-Lopullinen diffuusiovaihe tiivistää valmistuneen puskurin ja XOR-operoi tuloksen kaikkien tavujen yli. Tämä varmistaa, että koko puskuri on laskettu ja että louhijat eivät voi oikaista laskennassa. PoC2-sekoitus sovelletaan sen jälkeen, vaihtaen jokaisen scoopin alemman ja ylemmän puoliskon varmistaakseen, että kaikkien scooppien palauttaminen vaatii samanarvoisen laskennallisen työn.
+Lopullinen diffuusiovaihe tiivistää valmistuneen puskurin ja XOR-operoi tuloksen kaikkien tavujen yli. Tämä varmistaa, että koko puskuri on laskettu ja että louhijat eivät voi oikaista laskennassa. POC2-sekoitus sovelletaan sen jälkeen, vaihtaen jokaisen scoopin alemman ja ylemmän puoliskon varmistaakseen, että kaikkien scooppien palauttaminen vaatii samanarvoisen laskennallisen työn.
 
 Lopullinen nonce koostuu 4096 scoopista, kukin 64 tavua, ja muodostaa louhinnassa käytetyn perusyksikön.
 
@@ -203,23 +203,23 @@ Tämä luku kuvaa miten PoCX jäsentää lohkon metadatan, johtaa ennustamattomu
 
 PoCX säilyttää tutun Bitcoin-tyylisen lohko-otsikon mutta esittelee lisäkonsensuskentät, joita kapasiteettipohjainen louhinta vaatii. Nämä kentät yhdessä sitovat lohkon louhijan tallennettuun plottiin, verkon vaikeuteen ja kryptografiseen entropiaan, joka määrittää kunkin louhintahaasteen.
 
-Korkealla tasolla PoCX-lohko sisältää: lohkon korkeuden, kirjattuna eksplisiittisesti kontekstuaalisen validoinnin yksinkertaistamiseksi; generoinnin allekirjoituksen, tuoreen entropian lähteen, joka linkittää jokaisen lohkon edeltäjäänsä; perustavoitteen, joka edustaa verkon vaikeutta käänteisessä muodossa (korkeammat arvot vastaavat helpompaa louhintaa); PoCX-todisteen, joka identifioi louhijan plotin, plottauksen aikana käytetyn pakkaustason, valitun noncen ja siitä johdetun laadun; sekä allekirjoitusavaimen ja allekirjoituksen, jotka todistavat lohkon forgaamiseen käytetyn kapasiteetin hallinnan (tai delegoidun forging-avaimen).
+Korkealla tasolla PoCX-lohko sisältää: lohkon korkeuden, kirjattuna eksplisiittisesti kontekstuaalisen validoinnin yksinkertaistamiseksi; generoinnin allekirjoituksen, tuoreen entropian lähteen, joka linkittää jokaisen lohkon edeltäjäänsä; perustavoitteen, joka edustaa verkon vaikeutta käänteisessä muodossa (korkeammat arvot vastaavat helpompaa louhintaa); PoCX-todisteen, joka identifioi louhijan plotin, plotin skaalaustason, valitun noncen ja siitä johdetun laadun; sekä allekirjoitusavaimen ja allekirjoituksen, jotka todistavat lohkon forgaamiseen käytetyn kapasiteetin hallinnan (tai delegoidun forging-avaimen).
 
 Todiste upottaa kaiken konsensuksen kannalta oleellisen tiedon, jota validoijat tarvitsevat haasteen uudelleenlaskemiseen, valitun scoopin varmentamiseen ja tuloksena saadun laadun vahvistamiseen. Laajentamalla lohkorakennetta sen uudelleensuunnittelun sijaan PoCX pysyy konseptuaalisesti linjassa Bitcoinin kanssa mahdollistaen samalla perustavanlaatuisesti erilaisen louhintatyön lähteen.
 
 ### 4.2 Generoinnin allekirjoitusketju
 
-Generoinnin allekirjoitus tarjoaa ennustamattomuuden, jota turvallinen Proof of Capacity -louhinta vaatii. Jokainen lohko johtaa generoinnin allekirjoituksensa edellisen lohkon generoinnin allekirjoituksesta ja plottitilistä varmistaen, että louhijat eivät voi ennakoida tulevia haasteita tai esigeneroida edullisia plottialueita:
+Generoinnin allekirjoitus tarjoaa ennustamattomuuden, jota turvallinen Proof of Capacity -louhinta vaatii. Jokainen lohko johtaa generoinnin allekirjoituksensa edellisen lohkon generoinnin allekirjoituksesta ja plotin tilitunnisteesta varmistaen, että louhijat eivät voi ennakoida tulevia haasteita tai esigeneroida edullisia plottialueita:
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Tässä `account_id` on edellisen lohkon todisteeseen kirjattu plottitili – plotin omistajan julkisen avaimen 20-tavuinen HASH160, riippumatta mahdollisesta forging-delegoinnista. Tämä tuottaa sarjan kryptografisesti vahvoja, louhijariippuvaisia entropia-arvoja. Koska louhijan account ID on tuntematon kunnes edellinen lohko julkaistaan, kukaan osallistuja ei voi ennustaa tulevia scoop-valintoja. Tämä estää valikoivan esigeneroinnin tai strategisen plottauksen ja varmistaa, että jokainen lohko tuo aidosti tuoretta louhintatyötä.
+Tässä `account_id` on edellisen lohkon todisteeseen kirjattu plotin tilitunniste – plotin omistajan julkisen avaimen 20-tavuinen HASH160, riippumatta mahdollisesta forging-delegoinnista. Tämä tuottaa sarjan kryptografisesti vahvoja, louhijariippuvaisia entropia-arvoja. Koska louhijan tilitunniste on tuntematon kunnes edellinen lohko julkaistaan, kukaan osallistuja ei voi ennustaa tulevia scoop-valintoja. Tämä estää valikoivan esigeneroinnin tai strategisen plottauksen ja varmistaa, että jokainen lohko tuo aidosti tuoretta louhintatyötä.
 
 ### 4.3 Forging-prosessi
 
 PoCX-louhinta koostuu tallennetun datan muuntamisesta todisteeksi, jota ohjaa kokonaan generoinnin allekirjoitus. Vaikka prosessi on deterministinen, allekirjoituksen ennustamattomuus varmistaa, että louhijat eivät voi valmistautua etukäteen ja heidän on toistuvasti käytettävä tallennettuja plottejaan.
 
-**Haasteen johtaminen (Scoop-valinta):** Louhija tiivistää nykyisen generoinnin allekirjoituksen lohkon korkeuden kanssa saadakseen scoop-indeksin välillä 0–4095. Tämä indeksi määrittää mikä 64-tavuinen segmentti jokaisesta tallennetusta noncesta osallistuu todisteeseen. Koska generoinnin allekirjoitus riippuu edellisen lohkon plottitilistä, scoop-valinta tunnetaan vasta lohkon julkaisuhetkellä.
+**Haasteen johtaminen (Scoop-valinta):** Louhija tiivistää nykyisen generoinnin allekirjoituksen lohkon korkeuden kanssa saadakseen scoop-indeksin välillä 0–4095. Tämä indeksi määrittää mikä 64-tavuinen segmentti jokaisesta tallennetusta noncesta osallistuu todisteeseen. Koska generoinnin allekirjoitus riippuu edellisen lohkon plotin tilitunnisteesta, scoop-valinta tunnetaan vasta lohkon julkaisuhetkellä.
 
 **Todisteen evaluointi (Laadun laskenta):** Jokaiselle plotin noncelle louhija hakee valitun scoopin ja tiivistää sen yhdessä generoinnin allekirjoituksen kanssa laadun saamiseksi – 64-bittinen arvo, jonka suuruus määrittää louhijan kilpailukyvyn. Matalampi laatu vastaa parempaa todistetta.
 
@@ -233,7 +233,7 @@ Time Bending muokkaa jakauman soveltamalla kuutiojuurimuunnosta:
 
 `deadline_bended = scale × (raw_quality / base_target)^(1/3)`
 
-Tässä `scale = block_time / (block_time^(1/3) × Γ(4/3))` ja `Γ(4/3) ≈ 0.893`. Gamma-normalisointi varmistaa, että odotettu lohkoaika (120 sekuntia) säilyy, ja vähentää samalla varianssia dramaattisesti. Lyhyet deadlinet pidennetään parantaen lohkon propagaatiota ja verkon turvallisuutta. Pitkät deadlinet pakataan estäen poikkeamien viivästyttämästä ketjua.
+Tässä `scale = block_time / (block_time^(1/3) × Γ(4/3))` ja `Γ(4/3) ≈ 0.893`. Gamma-normalisointi varmistaa, että odotettu lohkoaika (120 sekuntia) säilyy, ja vähentää samalla varianssia dramaattisesti. Lyhyet deadlinet pidennetään parantaen lohkon propagaatiota ja verkon turvallisuutta. Pitkät deadlinet lyhennetään estäen poikkeamien viivästyttämästä ketjua.
 
 ![Lohkoaikajakaumat](../../blocktime_distributions.svg)
 
@@ -243,9 +243,9 @@ Time Bending säilyttää taustalla olevan todisteen informaatiosisällön. Se e
 
 PoCX säätelee lohkon tuotantoa perustavoitteella, käänteisellä vaikeusmitalla. Odotettu lohkoaika on suhteessa suhteeseen `quality / base_target`, joten perustavoitteen kasvattaminen nopeuttaa lohkon luontia kun taas sen pienentäminen hidastaa ketjua.
 
-Vaikeus säätyy joka lohkossa käyttäen 24 lohkon liukuvaa ikkunaa. Todellinen aikaväli lasketaan hybridikorjauksena: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, mikä kompensoi Time Bendingin vaikutuksen havaittuihin lohkoaikoihin. Tämä tiheä säätö on välttämätön, koska tallennuskapasiteettia voidaan lisätä tai poistaa nopeasti – toisin kuin Bitcoinin hash-tehoa, joka muuttuu hitaammin.
+Vaikeus säätyy joka lohkossa käyttäen 24 lohkon liukuvaa ikkunaa. Todellinen aikaväli lasketaan hybridikorjauksena: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, missä `quality_adj` on kunkin lohkon raaka deadline (`quality / base_target`); tämä kompensoi Time Bendingin vaikutuksen havaittuihin lohkoaikoihin. Tämä tiheä säätö on välttämätön, koska tallennuskapasiteettia voidaan lisätä tai poistaa nopeasti – toisin kuin Bitcoinin hash-tehoa, joka muuttuu hitaammin.
 
-Säätö noudattaa kahta ohjaavaa rajoitetta: **Asteittaisuus** – mitattu aikaväli rajataan puolen ja kaksinkertaisen tavoitearvonsa välille, ja lohkokohtaiset muutokset on rajattu (±20 % maksimi) värähtelyjen tai manipuloinnin välttämiseksi; **Kovetus** – perustavoite ei voi ylittää genesis-arvoaan estäen verkko koskaan laskemasta vaikeutta alle alkuperäisten turvallisuusoletusten.
+Säätö noudattaa kahta ohjaavaa rajoitetta: **Asteittaisuus** – mitattu aikaväli rajataan puolen ja kaksinkertaisen tavoitearvonsa välille, ja lohkokohtaiset muutokset on rajattu (±20 % maksimi) värähtelyjen tai manipuloinnin välttämiseksi; **Koventaminen** – perustavoite ei voi ylittää genesis-arvoaan estäen verkko koskaan laskemasta vaikeutta alle alkuperäisten turvallisuusoletusten.
 
 ### 4.6 Lohkon kelvollisuus
 
@@ -306,7 +306,7 @@ Aikataulu linjautuu verkon taloudellisten kannustimien, erityisesti lohkopalkkio
 | Epokki 4 | 60-124 | 15-30 | X5 | 32× POC2 |
 | Epokki 5 | 124+ | 31+ | X6 | 64× POC2 |
 
-Kerroinsarake on ilmaistu suhteessa kovettamattomaan **POC2**-perustasoon. Koska kovetettu X1-muoto sisältää jo 2× POC2:n työn, taso Xn on yhtä kuin 2ⁿ × POC2 — vastaavasti 2^(n-1) × X1, mikä vastaa osion 3.5 tasokohtaista määritelmää.
+Kerroinsarake on ilmaistu suhteessa koventamattomaan **POC2**-perustasoon. Koska kovennettu X1-muoto sisältää jo 2× POC2:n työn, taso Xn on yhtä kuin 2ⁿ × POC2 — vastaavasti 2^(n-1) × X1, mikä vastaa osion 3.5 tasokohtaista määritelmää.
 
 Louhijat voivat valinnaisesti valmistella plotteja ylittäen nykyisen minimin yhdellä tasolla, mahdollistaen etukäteissuunnittelun ja välttäen välittömät päivitykset verkon siirtyessä seuraavaan epokkiin. Tämä valinnainen askel ei anna lisäetua lohkon todennäköisyyden suhteen – se ainoastaan mahdollistaa sujuvamman operatiivisen siirtymän.
 
@@ -320,7 +320,7 @@ PoCX erottaa konsensuksen kannalta kriittiset operaatiot resurssivaltaisista lou
 
 ### 7.1 Louhinnan RPC-rajapinta
 
-Louhijat vuorovaikuttavat solmun kanssa minimaalisen RPC-kutsujoukon kautta. get_mining_info-RPC tarjoaa nykyisen lohkon korkeuden, generoinnin allekirjoituksen, perustavoitteen, tavoitelaadun, ketjun nykyisen kärjen tiivisteen ja plotin skaalaustason hyväksyttävän alueen. Näiden tietojen avulla louhijat laskevat kandidaatti-noncet. submit_nonce-RPC mahdollistaa louhijoiden lähettää ehdotetun ratkaisun sisältäen plotin tunnisteen, nonce-indeksin, skaalaustason ja louhijatilin. Solmu evaluoi lähetyksen ja vastaa lasketulla laadulla ja aikataivutetulla deadlinella jos todiste on kelvollinen.
+Louhijat vuorovaikuttavat solmun kanssa minimaalisen RPC-kutsujoukon kautta. `get_mining_info`-RPC tarjoaa nykyisen lohkon korkeuden, generoinnin allekirjoituksen, perustavoitteen, tavoitelaadun, ketjun nykyisen kärjen tiivisteen ja plotin skaalaustason hyväksyttävän alueen. Näiden tietojen avulla louhijat laskevat kandidaatti-noncet. `submit_nonce`-RPC mahdollistaa louhijoiden lähettää ehdotetun ratkaisun sisältäen tilitunnisteen, plotin seedin, noncen ja skaalaustason. Solmu evaluoi lähetyksen ja vastaa lasketulla laadulla ja aikataivutetulla deadlinella jos todiste on kelvollinen.
 
 ### 7.2 Forging-ajastin
 
@@ -328,7 +328,7 @@ Solmu ylläpitää forging-ajastinta, joka seuraa saapuvia lähetyksiä ja säil
 
 ### 7.3 Puolustava forging
 
-Ajoitushyökkäysten tai kellon manipuloinnin kannustimien estämiseksi PoCX toteuttaa puolustavan forgingin. Jos samalla korkeudella saapuu kilpaileva lohko, ajastin vertaa paikallista ratkaisua uuteen lohkoon. Jos paikallinen laatu on parempi, solmu forgaa välittömästi alkuperäisen deadlinen odottamisen sijaan. Tämä varmistaa, että louhijat eivät voi saada etua pelkästään säätämällä paikallisia kelloja; paras ratkaisu voittaa aina, säilyttäen reiluuden ja verkon turvallisuuden.
+Ajoitushyökkäysten tai kellon manipuloinnin kannustimien estämiseksi PoCX toteuttaa puolustavan forgingin. Jos saapuu kilpaileva lohko, joka on rakennettu saman edeltäjälohkon päälle, ajastin vertaa paikallista ratkaisua uuteen lohkoon. Jos paikallinen laatu on parempi, solmu forgaa välittömästi alkuperäisen deadlinen odottamisen sijaan. Tämä varmistaa, että louhijat eivät voi saada etua pelkästään säätämällä paikallisia kelloja; paras ratkaisu voittaa aina, säilyttäen reiluuden ja verkon turvallisuuden.
 
 ---
 
@@ -346,7 +346,7 @@ Seuraavat osiot tarkastelevat kutakin merkittävää hyökkäysluokkaa yksityisk
 
 Kuten PoW:ssä, hyökkääjä enemmistökapasiteetilla voi uudelleenkirjoittaa historian (51 % hyökkäys). Tämän saavuttaminen vaatii fyysisen tallennusjalanjäljen hankkimisen, joka on suurempi kuin rehellinen verkko – kallis ja logistisesti vaativa urakka. Kun laitteisto on hankittu, käyttökustannukset ovat matalat, mutta alkuinvestointi luo vahvan taloudellisen kannustimen rehelliseen käyttäytymiseen: ketjun heikentäminen vahingoittaisi hyökkääjän oman omaisuuspohjan arvoa.
 
-PoC välttää myös PoS:ään liittyvän nothing-at-stake-ongelman. Vaikka louhijat voivat skannata plotteja useita kilpailevia haarukkeita vastaan, jokainen skannaus kuluttaa todellista aikaa – tyypillisesti kymmeniä sekunteja per ketju. 120 sekunnin lohkovälillä tämä rajoittaa luonnostaan monihaarukkelouhintaa, ja useiden haarukkejen samanaikainen louhiminen heikentää suorituskykyä kaikissa. Haarukkelouhinta ei siksi ole ilmaista; se on perustavanlaatuisesti rajoitettu I/O-läpäisykyvyn toimesta.
+PoC välttää myös PoS:ään liittyvän nothing-at-stake-ongelman. Vaikka louhijat voivat skannata plotteja useita kilpailevia ketjuhaaroja vastaan, jokainen skannaus kuluttaa todellista aikaa – tyypillisesti kymmeniä sekunteja per ketju. 120 sekunnin lohkovälillä tämä rajoittaa luonnostaan usean haaran louhintaa, ja useiden haarojen samanaikainen louhiminen heikentää suorituskykyä kaikissa. Haarojen louhinta ei siksi ole ilmaista; se on perustavanlaatuisesti rajoitettu I/O-läpäisykyvyn toimesta.
 
 Vaikka tuleva laitteisto mahdollistaisi lähes välittömän plotin skannauksen (esim. nopeat SSD:t), hyökkääjä kohtaisi silti merkittävän fyysisen resurssivaateen verkon kapasiteetin enemmistön hallitsemiseksi, tehden 51 %-tyylisestä hyökkäyksestä kalliin ja logistisesti haastavan.
 
@@ -354,7 +354,7 @@ Kapasiteettihyökkäyksiä on myös paljon vaikeampi vuokrata kuin hash-tehohyö
 
 ### 8.3 Ajoitushyökkäykset
 
-Ajoituksella on kriittisempi rooli Proof of Capacityssä kuin Proof of Workissä. PoW:ssä aikaleimat vaikuttavat ensisijaisesti vaikeuden säätöön; PoC:ssä ne määrittävät onko louhijan deadline täyttynyt ja siten onko lohko oikeutettu forgaamiseen. Deadlinet mitataan suhteessa edellisen lohkon aikaleimaan, mutta solmun paikallista kelloa käytetään arvioimaan onko saapuva lohko liian kaukana tulevaisuudessa. Tästä syystä PoCX pakottaa tiukan aikaleiman toleranssin: lohkot eivät saa poiketa enempää kuin 15 sekuntia solmun paikallisesta kellosta (verrattuna Bitcoinin 2 tunnin ikkunaan). Tämä raja toimii molempiin suuntiin – liian kaukana tulevaisuudessa olevat lohkot hylätään, ja hitailla kelloilla olevat solmut saattavat virheellisesti hylätä kelvollisia saapuvia lohkoja.
+Ajoituksella on kriittisempi rooli Proof of Capacityssä kuin Proof of Workissä. PoW:ssä aikaleimat vaikuttavat ensisijaisesti vaikeuden säätöön; PoC:ssä ne määrittävät onko louhijan deadline täyttynyt ja siten onko lohko oikeutettu forgaamiseen. Deadlinet mitataan suhteessa edellisen lohkon aikaleimaan, mutta solmun paikallista kelloa käytetään arvioimaan onko saapuva lohko liian kaukana tulevaisuudessa. Tästä syystä PoCX pakottaa tiukan aikaleiman toleranssin: lohkon aikaleima saa olla enintään 15 sekuntia validoivan solmun paikallista kelloa edellä (verrattuna Bitcoinin 2 tunnin ikkunaan). Raja vaikuttaa kumpaankin suuntaan: louhijan, jonka kello edistää, lohkot hylätään, ja solmu, jonka kello jätättää, hylkää kelvollisia saapuvia lohkoja.
 
 Solmujen tulisi siksi synkronoida kellonsa NTP:llä tai vastaavalla aikalähteellä. PoCX välttää tarkoituksella luottamasta verkon sisäisiin aikalähteisiin estääkseen hyökkääjiä manipuloimasta havaittua verkkoaikaa. Solmut seuraavat omaa driftiään ja antavat varoituksen, jos paikallinen kello poikkeaa yli 10 sekuntia vertaisten kellojen mediaanista; tämä vertailu on vain ohjeellinen eikä koskaan säädä validoinnissa käytettävää aikaa.
 
@@ -364,9 +364,9 @@ Yritykset manipuloida vaikeutta aikaleimoin on rajattu ±20 % lohkokohtaisella s
 
 ### 8.4 Aika–muisti-vaihtokauppahyökkäykset
 
-Aika–muisti-vaihtokaupat yrittävät vähentää tallennusvaatimuksia laskemalla osia plotista uudelleen tarvittaessa. Aiemmat Proof of Capacity -järjestelmät olivat haavoittuvia tällaisille hyökkäyksille, erityisesti POC1:n scoop-epätasapainovirheelle ja POC2:n XOR-transpose-pakkaushyökkäykselle (Osio 2.4). Molemmat hyödynsivät epäsymmetrioita siinä kuinka kallista tiettyjen plottidatan osien uudelleengenerointi oli, mahdollistaen vastustajien leikata tallennusta maksaen vain pienen laskennallisen rangaistuksen. Myös vaihtoehtoiset plottimuodot PoC2:lle kärsivät samanlaisista TMTO-heikkouksista; merkittävä esimerkki on Chia, jonka plottimuotoa voidaan mielivaltaisesti pienentää yli 4-kertaisesti.
+Aika–muisti-vaihtokaupat yrittävät vähentää tallennusvaatimuksia laskemalla osia plotista uudelleen tarvittaessa. Aiemmat Proof of Capacity -järjestelmät olivat haavoittuvia tällaisille hyökkäyksille, erityisesti POC1:n scoop-epätasapainovirheelle ja POC2:n XOR-transpose-pakkaushyökkäykselle (Osio 2.4). Molemmat hyödynsivät epäsymmetrioita siinä kuinka kallista tiettyjen plottidatan osien uudelleengenerointi oli, mahdollistaen vastustajien leikata tallennusta maksaen vain pienen laskennallisen rangaistuksen. PoC-perheen ulkopuolisilla muodoilla on samanlaisia aika–muisti-vaihtokaupan heikkouksia; esimerkiksi Chian plottimuotoa voidaan pienentää yli 4-kertaisesti.
 
-PoCX poistaa nämä hyökkäyspinnat kokonaan nonce-rakenteellaan ja warp-muodollaan. Jokaisen noncen sisällä lopullinen diffuusiovaihe tiivistää täysin lasketun puskurin ja XOR-operoi tuloksen kaikkien tavujen yli varmistaen, että jokainen puskurin osa riippuu jokaisesta muusta osasta eikä sitä voida oikaista. Sen jälkeen PoC2-sekoitus vaihtaa jokaisen scoopin alemman ja ylemmän puoliskon tasaten minkä tahansa scoopin palauttamisen laskennallisen kustannuksen.
+PoCX poistaa nämä hyökkäyspinnat kokonaan nonce-rakenteellaan ja warp-muodollaan. Jokaisen noncen sisällä lopullinen diffuusiovaihe tiivistää täysin lasketun puskurin ja XOR-operoi tuloksen kaikkien tavujen yli varmistaen, että jokainen puskurin osa riippuu jokaisesta muusta osasta eikä sitä voida oikaista. Sen jälkeen POC2-sekoitus vaihtaa jokaisen scoopin alemman ja ylemmän puoliskon tasaten minkä tahansa scoopin palauttamisen laskennallisen kustannuksen.
 
 PoCX eliminoi edelleen POC2:n XOR-transpose-pakkaushyökkäyksen johtamalla kovennetun X1-muotonsa, missä jokainen scoop on XOR suorasta ja transponoidusta positiosta pariksi asetettujen warpien yli; tämä lukitsee jokaisen scoopin kokonaiseen riviin ja sarakkeeseen alla olevasta X0-datasta, tehden rekonstruktiosta tuhansien täysien noncien vaativan ja siten poistaen epäsymmetrisen aika–muisti-vaihtokaupan kokonaan.
 
@@ -404,7 +404,7 @@ Eristämällä PoCX-toiminnallisuus tällä tavalla toteutus pysyy auditoitavana
 
 ## 10. Verkkoparametrit
 
-PoCX rakentuu Bitcoinin verkkoinfrastruktuurin päälle ja käyttää uudelleen sen ketjuparametrikehystä. Kapasiteettipohjaisen louhinnan, lohkovälien, delegointien käsittelyn ja plotin skaalauksen tukemiseksi useita parametreja on laajennettu tai ohitettu. Tämä sisältää lohkoajan tavoitteen, alkuperäisen palkkion, puolittumisaikataulun, delegoinnin aktivointi- ja peruutusviiveet sekä verkkotunnisteet kuten magiikkatavut, portit ja Bech32-etuliitteet. Testnet- ja regtest-ympäristöt säätävät näitä parametreja edelleen nopean iteroinnin ja matalan kapasiteetin testauksen mahdollistamiseksi.
+PoCX rakentuu Bitcoinin verkkoinfrastruktuurin päälle ja käyttää uudelleen sen ketjuparametrikehystä. Kapasiteettipohjaisen louhinnan, lohkovälien, delegointien käsittelyn ja plotin skaalauksen tukemiseksi useita parametreja on laajennettu tai ohitettu. Tämä sisältää lohkoajan tavoitteen, alkuperäisen palkkion, puolittumisaikataulun, delegoinnin aktivointi- ja peruutusviiveet sekä verkkotunnisteet kuten magiikkatavut, portit ja Bech32-etuliitteet. Regtest-ympäristö säätää näitä parametreja edelleen nopean iteroinnin ja matalan kapasiteetin testauksen mahdollistamiseksi.
 
 Alla olevat taulukot tiivistävät tuloksena olevat mainnet-, testnet- ja regtest-asetukset korostaen miten PoCX mukauttaa Bitcoinin ydinparametrit tallennussidonnaiseen konsensusmalliin.
 
@@ -452,7 +452,7 @@ Alla olevat taulukot tiivistävät tuloksena olevat mainnet-, testnet- ja regtes
 
 Vuosien varrella useat lohkoketju- ja konsensusprojektit ovat tutkineet tallennuspohjaisia tai hybriditoimintaisia louhintamalleja. PoCX rakentuu tälle perinnölle tuoden parannuksia turvallisuuteen, tehokkuuteen ja yhteensopivuuteen.
 
-**Burstcoin / Signum.** Burstcoin esitteli ensimmäisen käytännöllisen Proof-of-Capacity (PoC) -järjestelmän vuonna 2014 määrittäen ydinkonseptit kuten plotit, noncet, scoopit ja deadline-pohjaisen louhinnan. Sen seuraajat, erityisesti Signum (entinen Burstcoin), laajensivat ekosysteemiä ja kehittyivät lopulta nimellä Proof-of-Commitment (PoC+) tunnetuksi, yhdistäen tallennussitoutumisen valinnaiseen staking-toimintoon tehollisen kapasiteetin vaikuttamiseksi. PoCX perii tallennuspohjaisen louhinnan perustan näistä projekteista, mutta eroaa merkittävästi kovennetun plottimuodon (XOR-transpose-koodaus), dynaamisen plottityön skaalauksen, deadline-tasoituksen ("Time Bending") ja joustavan delegointijärjestelmän kautta – kaikki ankkuroituna Bitcoin Core -koodipohjaan erillisen verkkohaarukan ylläpidon sijaan.
+**Burstcoin / Signum.** Burstcoin esitteli ensimmäisen käytännöllisen Proof-of-Capacity (PoC) -järjestelmän vuonna 2014 määrittäen ydinkonseptit kuten plotit, noncet, scoopit ja deadline-pohjaisen louhinnan. Sen seuraaja Signum (uudelleennimetty Burstcoin) laajensi ekosysteemiä ja kehittyi lopulta nimellä Proof-of-Commitment (PoC+) tunnetuksi järjestelmäksi, joka yhdistää tallennussitoutumisen valinnaiseen staking-toimintoon tehollisen kapasiteetin säätelemiseksi. PoCX perii tallennuspohjaisen louhinnan perustan näistä projekteista, mutta eroaa merkittävästi kovennetun plottimuodon (XOR-transpose-koodaus), dynaamisen plottityön skaalauksen, deadline-tasoituksen ("Time Bending") ja joustavan delegointijärjestelmän kautta – kaikki ankkuroituna Bitcoin Core -koodipohjaan erillisen koodipohjan sijaan.
 
 **Chia.** Chia toteuttaa Proof of Space and Time -konsensuksen yhdistäen levypohjaiset tallennustodisteet aikakomponenttiin, jota pakotetaan Verifiable Delay Functions (VDF) -funktioilla. Sen suunnittelu käsittelee tiettyjä todisteen uudelleenkäytön ja tuoreen haasteen generoinnin huolia, eroten klassisesta PoC:stä. PoCX ei omaksu tätä aika-ankkuroitua todistemallia; sen sijaan se ylläpitää tallennussidonnaista konsensusta ennustettavin välein, optimoituna pitkäaikaiseen yhteensopivuuteen UTXO-talouden ja Bitcoin-johdettujen työkalujen kanssa.
 
@@ -462,7 +462,7 @@ Vuosien varrella useat lohkoketju- ja konsensusprojektit ovat tutkineet tallennu
 
 ## 12. Johtopäätökset
 
-Bitcoin-PoCX osoittaa, että energiatehokas konsensus voidaan integroida Bitcoin Coreen säilyttäen turvallisuusominaisuudet ja talousmalli. Keskeiset panokset sisältävät XOR-transpose-koodauksen (pakottaa hyökkääjät laskemaan 4096 noncea per haku, eliminoiden pakkaushyökkäyksen), Time Bending -algoritmin (jakauman muunnos vähentää lohkoajan varianssia), forging-delegointijärjestelmän (OP_RETURN-pohjainen delegointi mahdollistaa ei-säilytysperusteisen poolilouhinnan), dynaamisen skaalauksen (linjassa puolittumisten kanssa turvamarginaalien ylläpitämiseksi) ja minimaalisen integraation (feature-liputettu koodi eristettynä omaan hakemistoonsa).
+Bitcoin-PoCX osoittaa, että energiatehokas konsensus voidaan integroida Bitcoin Coreen säilyttäen Bitcoinin turvallisuusominaisuudet ja talousmallin. Keskeiset panokset sisältävät XOR-transpose-koodauksen (pakottaa hyökkääjät laskemaan 4096 noncea per haku, eliminoiden pakkaushyökkäyksen), Time Bending -algoritmin (jakauman muunnos vähentää lohkoajan varianssia), forging-delegointijärjestelmän (OP_RETURN-pohjainen delegointi mahdollistaa ei-säilytysperusteisen poolilouhinnan), dynaamisen skaalauksen (linjassa puolittumisten kanssa turvamarginaalien ylläpitämiseksi) ja minimaalisen integraation (feature-liputettu koodi eristettynä omaan hakemistoonsa).
 
 Järjestelmä on ollut käytössä pääverkossa 3. toukokuuta 2026 alkaen. Louhintateho johdetaan tallennuskapasiteetista hash-nopeuden sijaan vähentäen energiankulutusta suuruusluokkia säilyttäen samalla Bitcoinin todistetun talousmallin.
 
@@ -490,17 +490,22 @@ PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bi
 
 ### Versio 2.1 (joulukuu 2026)
 
-**Lievennetty rajoite: coinbasen kohde.** Versiossa 2.0 todettiin, että kelvollisen lohkon on maksettava coinbasensa tehollisen allekirjoittajan osoitteeseen. Tätä rajoitetta on lievennetty, eikä se ole enää konsensussääntö. Tehollisen allekirjoittajan on yhä allekirjoitettava lohko, mutta hän voi päättää, minne palkkio menee: oletuksena forgaava solmu maksaa yhden tulosteen teholliselle allekirjoittajalle, ja pooli voi määrittää maksunjaon, jonka loppuosa menee teholliselle allekirjoittajalle. Näin pooli voi maksaa osallistujilleen suoraan coinbasessa. Osiot 4.6 ja 5.3 on muutettu vastaavasti.
+**Lievennetty rajoite: coinbasen kohde.** Versiossa 2.0 todettiin, että kelvollisen lohkon on maksettava coinbasensa tehollisen allekirjoittajan osoitteeseen. Tämä rajoite poistettiin ennen pääverkon käynnistystä: pääverkon julkaisu v30.2 (3. toukokuuta 2026) ei sisällä sitä, joten se ei ole koskaan ollut konsensussääntö pääverkossa. Tehollisen allekirjoittajan on yhä allekirjoitettava lohko, mutta hän voi päättää, minne palkkio menee: oletuksena forgaava solmu maksaa yhden tulosteen teholliselle allekirjoittajalle, ja versiosta v30.2.2 (12. kesäkuuta 2026) alkaen pooli voi määrittää maksunjaon, jonka loppuosa menee teholliselle allekirjoittajalle. Näin pooli voi maksaa osallistujilleen suoraan coinbasessa. Osiot 4.6 ja 5.3 on muutettu vastaavasti.
 
 **Korjaukset.** Seuraavia toteamuksia on täsmennetty vastaamaan toteutusta; itse protokolla on muuttumaton:
 
-- Osiot 4.2 ja 4.3: generoinnin allekirjoitus johdetaan edellisen lohkon generoinnin allekirjoituksesta ja plottitilistä, riippumatta mahdollisesta forging-delegoinnista.
-- Osio 4.5: vaikeuden säädössä käytettävä mitattu aikaväli rajataan puolen ja kaksinkertaisen tavoitearvonsa välille.
+- Tiivistelmä ja osio 1: Bitcoin-PoCX on erillinen ketju, jolla on oma genesis-lohkonsa ja joka on rakennettu Bitcoin Core -ohjelmiston haaran (fork) päälle.
+- Osio 2.2: scoop-indeksi valitaan lohkon omasta generoinnin allekirjoituksesta ja korkeudesta.
+- Osiot 4.2 ja 4.3: generoinnin allekirjoitus johdetaan edellisen lohkon generoinnin allekirjoituksesta ja plotin tilitunnisteesta, riippumatta mahdollisesta forging-delegoinnista.
+- Osio 4.5: vaikeuden säädössä käytettävä mitattu aikaväli rajataan puolen ja kaksinkertaisen tavoitearvonsa välille; `quality_adj` on määritelty.
 - Osiot 4.6 ja 6: hyväksytty skaalaustaso on verkon minimi tai yksi taso sen yläpuolella.
 - Osio 5.1: peruutus päättää forging-avaimen valtuuden peruutusviiveen kuluttua, ei välittömästi; delegoinnin voi peruuttaa, kun se on aktiivinen.
-- Osio 7.1: `get_mining_info` ilmoittaa tavoitelaadun ja ketjun nykyisen kärjen tiivisteen; `submit_nonce` palauttaa lasketun laadun ja aikataivutetun deadlinen.
+- Osio 7.1: `get_mining_info` ilmoittaa tavoitelaadun ja ketjun nykyisen kärjen tiivisteen; `submit_nonce` ottaa tilitunnisteen, plotin seedin, noncen ja skaalaustason ja palauttaa lasketun laadun ja aikataivutetun deadlinen.
 - Osio 7.2: ajastin säilyttää parhaan ratkaisun ketjun nykyiselle kärjelle.
-- Osio 8.3: kellovaroitus vertaa paikallista kelloa vertaisten kellojen mediaaniin ja on vain ohjeellinen.
+- Osio 7.3: puolustavan forgingin laukaisee kilpaileva lohko, joka on rakennettu saman edeltäjälohkon päälle.
+- Osio 8.3: lohkon aikaleima saa olla enintään 15 sekuntia validoivan solmun kelloa edellä; menneisyyden suuntaan ei ole erillistä rajaa edeltäjälohkon aikaleiman lisäksi. Kellovaroitus vertaa paikallista kelloa vertaisten kellojen mediaaniin ja on vain ohjeellinen.
+- Osio 8.4: huomautus PoC-perheen ulkopuolisista plottimuodoista on muotoiltu varovaisemmin.
+- Osio 10: vain regtest-ympäristö säätää parametreja nopeaa iterointia varten.
 
 ### Versio 2.0 (joulukuu 2025)
 
@@ -508,6 +513,6 @@ Alkuperäinen julkaisu luonnoksena. Pääverkon tila lisättiin 3. toukokuuta 20
 
 ---
 
-**Lisenssi**: MIT
-**Organisaatio**: Proof of Capacity Consortium
-**Tila**: Pääverkko käytössä (3. toukokuuta 2026 alkaen)
+- **Lisenssi**: MIT
+- **Organisaatio**: Proof of Capacity Consortium
+- **Tila**: Pääverkko käytössä (3. toukokuuta 2026 alkaen)

@@ -23,6 +23,7 @@ PoCX konsensusas reikalauja tikslios laiko sinchronizacijos visame tinkle. Šis 
 3. [Gynybinio kalimo mechanizmas](#gynybinio-kalimo-mechanizmas)
 4. [Saugumo grėsmių analizė](#saugumo-grėsmių-analizė)
 5. [Geriausia praktika mazgų operatoriams](#geriausia-praktika-mazgų-operatoriams)
+6. [Projektavimo sprendimai ir pagrindimas](#projektavimo-sprendimai-ir-pagrindimas)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 sekundžių
 
 **Bloko laiko žymės validacija** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monotoninė patikra: laiko žymė >= ankstesnio bloko laiko žymė
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Ateities patikra: laiko žymė <= dabar + 15 sekundžių
+// 1. Ateities patikra: laiko žymė <= dabar + 15 sekundžių
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monotoninė patikra: laiko žymė >= ankstesnio bloko laiko žymė
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Termino patikra: praėjęs laikas >= terminas
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Laikrodžio poslinkis | Gali sinchronizuoti? | Gali kasti? | Validacijos būsena | Konkurencinis poveikis |
 |---------------------|---------------------|-------------|-------------------|----------------------|
-| -30s lėtai | ❌ NE - Ateities patikra nepavyksta | N/A | **NEGYVAS MAZGAS** 💀 | Negali dalyvauti |
+| -30s lėtai | ❌ NE - Ateities patikra nepavyksta | N/A | Mazgas izoliuotas | Negali dalyvauti |
 | -14s lėtai | ✅ Taip | ✅ Taip | Vėlyvas kalimas, praeina validaciją | Pralaimi lenktynes |
 | 0s tobulas | ✅ Taip | ✅ Taip | Optimalus | Optimalus |
 | +14s greitai | ✅ Taip | ✅ Taip | Ankstyvas kalimas, praeina validaciją | Laimi lenktynes ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Laiko lenkimo algoritmas (detaliai aprašytas [3 skyriuje](3-consensus-and-mining.md#7-žingsnis-laiko-lenkimo-skaičiavimas)) transformuoja neapdorotus terminus naudojant kubinę šaknį:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Sąveika su laikrodžio nuokrypiu**:
-- Geresni sprendimai kalami greičiau (kubinė šaknis sustiprina kokybės skirtumus)
+- Geresni sprendimai vis tiek kalami pirmi (transformacija monotoniška), tačiau labai trumpi terminai pailginami, o ilgi sutrumpinami
 - Laikrodžio nuokrypis veikia kalimo laiką santykiu su tinklu
 - Gynybinis kalimas užtikrina kokybe pagrįstą konkurenciją nepaisant laiko dispersijos
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX stebi laiko poslinkį tarp lokalaus mazgo ir tinklo kolegų.
 
 ### Kas tai yra
 
-Gynybinis kalimas yra standartinis kasėjo elgesys Bitcoin-PoCX, kuris pašalina laiko pagrįstus pranašumus blokų gamyboje. Kai jūsų kasėjas gauna konkuruojantį bloką tame pačiame aukštyje, jis automatiškai patikrina ar jūs turite geresnį sprendimą. Jei taip, jis iš karto nukala jūsų bloką, užtikrinant kokybe pagrįstą konkurenciją, o ne laikrodžio manipuliavimo pagrįstą konkurenciją.
+Gynybinis kalimas yra standartinis Bitcoin-PoCX mazgo elgesys, kuris pašalina laiku pagrįstus pranašumus blokų gamyboje. Kai jūsų mazgas gauna konkuruojantį bloką, pastatytą ant to paties pirminio bloko (tas pats aukštis, ta pati viršūnė), jis automatiškai patikrina, ar turite geresnį sprendimą. Jei taip, jis iš karto nukala jūsų bloką ir taip užtikrina kokybe, o ne laikrodžio manipuliavimu pagrįstą konkurenciją.
 
 ### Problema
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX stebi laiko poslinkį tarp jūsų mazgo ir tinklo kolegų. Jei jūs
 
 #### 2 sluoksnis: Gynybinis kalimas (reaktyvus)
 
-Kai kitas kasėjas publikuoja bloką tame pačiame aukštyje, kurį jūs kasite:
+Kai kitas kasėjas paskelbia bloką ant to paties pirminio bloko, ant kurio kasate jūs:
 
 1. **Aptikimas**: Jūsų mazgas identifikuoja to paties aukščio konkurenciją
 2. **Validacija**: Išgauna ir validuoja konkuruojančio bloko kokybę
@@ -190,7 +191,7 @@ Jūsų kasimo aukštis 100, konkurentas publikuoja bloką 99
 
 **Tinklo saugumas**
 - Atsparus laiko pagrįstoms žaidimo strategijoms
-- Nereikia konsensuso pakeitimų - grynai kasėjo elgesys
+- Nereikia konsensuso pakeitimų - grynai mazgo elgesys
 
 **Pilnai automatinis**
 - Nereikia konfigūracijos
@@ -211,23 +212,12 @@ Jūsų kasimo aukštis 100, konkurentas publikuoja bloką 99
 
 ### Techninės detalės
 
-**Našumo poveikis:** Nereikšmingas
 - Sužadinamas tik to paties aukščio konkurencijos metu
 - Naudoja atmintyje esančius duomenis (jokių disko I/O)
 - Validacija baigiasi per milisekundes
-
-**Išteklių naudojimas:** Minimalus
 - Kompaktiškas įgyvendinimas failuose `scheduler.cpp` ir `defensive_forge.cpp`
 - Pakartotinai naudoja esamą validacijos infrastruktūrą
 - Du trumpi mutex paėmimai
-
-**Suderinamumas:** Pilnas
-- Jokių konsensuso taisyklių pakeitimų
-- Veikia su visomis Bitcoin Core funkcijomis
-- Neprivalomas stebėjimas per derinimo žurnalus
-
-**Būsena**: Aktyvi visuose Bitcoin-PoCX leidimuose
-**Pirmą kartą pristatytas**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Jūsų kasimo aukštis 100, konkurentas publikuoja bloką 99
 
 **Atakos vektorius**:
 Kasėjas su laikrodžiu **+14s į priekį** gali:
-1. Gauti blokus normaliai (atrodo seni jam)
+1. Gauti blokus normaliai (jų laiko žymės užpuoliko laikrodžiui atrodo senos)
 2. Kalti blokus iš karto kai terminas praeina
 3. Transliuoti blokus, kurie atrodo 14s "anksčiau" tinklui
 4. **Blokai priimami** (15s tolerancijos ribose)
@@ -256,7 +246,7 @@ Pranašumas ribotas iki 14.9 sekundžių (neužtenka praleisti reikšmingo PoC d
 ### Lėto laikrodžio nesėkmė (kritinė)
 
 **Nesėkmės režimas**:
-Mazgas **>15s atsiliekantis** yra katastrofiškas:
+Daugiau nei 15 s atsiliekantis laikrodis izoliuoja mazgą:
 - Negali validuoti gaunamų blokų (ateities patikra nepavyksta)
 - Tampa izoliuotas nuo tinklo
 - Negali kasti ar sinchronizuoti
@@ -296,7 +286,7 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 ### Kasėjams
 
 **Jokių veiksmų nereikia**:
-- Funkcija visada aktyvi
+- Gynybinis kalimas visada aktyvus
 - Veikia automatiškai
 - Tiesiog laikykite sistemos laikrodį tikslų
 
@@ -306,8 +296,8 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 - Greitai reaguoti į įspėjimus jei jie pasirodo
 
 **Tikėtinas elgesys**:
-- Solo kasimas: Gynybinis kalimas retai sužadinamas (nėra konkurencijos)
-- Tinklo kasimas: Apsaugo nuo laikrodžio manipuliavimo bandymų
+- Privatus arba vieno kasėjo tinklas: niekada nesužadinamas (nėra konkuruojančių blokų)
+- Viešasis tinklas: sužadinamas tik tada, kai blogesnis konkuruojantis blokas gaunamas nepasibaigus jūsų terminui
 - Skaidrus veikimas: Dauguma kasėjų niekada to nepastebi
 
 ### Trikčių šalinimas
@@ -334,7 +324,6 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 ### Kodėl 15 sekundžių tolerancija?
 
 **Pagrindimas**:
-- Bitcoin-PoCX kintamas termino laikymas yra mažiau laiko kritiškas nei fiksuoto laiko konsensusas
 - 15s suteikia adekvačią apsaugą kartu apsaugodamas nuo tinklo fragmentacijos
 
 **Kompromisai**:
@@ -364,8 +353,7 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 ### Kodėl nėra tinklo vidaus laiko sinchronizacijos?
 
 **Saugumo argumentacija**:
-- Šiuolaikinis Bitcoin Core pašalino kolegomis pagrįstą laiko koregavimą
-- Pažeidžiamas Sybil atakomis prieš suvokiamą tinklo laiką
+- Kolegomis pagrįstas laiko koregavimas pažeidžiamas Sybil atakomis prieš suvokiamą tinklo laiką; Bitcoin Core jį pašalino
 - PoCX tyčia vengia priklausomybės nuo tinklo vidaus laiko šaltinių
 - Sistemos laikrodis patikimesnis nei kolegų konsensusas
 - Operatoriai turėtų sinchronizuoti naudodami NTP ar lygiavertį išorinį laiko šaltinį
@@ -385,12 +373,6 @@ Mazgas **>15s atsiliekantis** yra katastrofiškas:
 **Susijusi dokumentacija**:
 - Laiko lenkimo algoritmas: [3 skyrius: Konsensusas ir kasimas](3-consensus-and-mining.md#7-žingsnis-laiko-lenkimo-skaičiavimas)
 - Bloko validacija: [3 skyrius: Bloko validacija](3-consensus-and-mining.md#bloko-validacija)
-
----
-
-**Sugeneruota**: 2025-10-10
-**Būsena**: Pilnas įgyvendinimas
-**Aprėptis**: Laiko sinchronizacijos reikalavimai, laikrodžio nuokrypio tvarkymas, gynybinis kalimas
 
 ---
 

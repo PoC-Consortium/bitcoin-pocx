@@ -23,6 +23,7 @@ Consensul PoCX necesită sincronizare temporală precisă în întreaga rețea. 
 3. [Mecanismul de forjare defensivă](#mecanismul-de-forjare-defensivă)
 4. [Analiza amenințărilor de securitate](#analiza-amenințărilor-de-securitate)
 5. [Bune practici pentru operatorii de noduri](#bune-practici-pentru-operatorii-de-noduri)
+6. [Decizii de design și rațiuni](#decizii-de-design-și-rațiuni)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 secunde
 
 **Validarea timestamp-ului blocului** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Verificare monotonă: timestamp >= timestamp-ul blocului anterior
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Verificare viitor: timestamp <= acum + 15 secunde
+// 1. Verificare viitor: timestamp <= acum + 15 secunde
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Verificare monotonă: timestamp >= timestamp-ul blocului anterior
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Verificare deadline: timp scurs >= deadline
@@ -64,24 +65,24 @@ if (poc_time > elapsed_time) {
 
 | Offset ceas | Poate sincroniza? | Poate mina? | Stare validare | Efect competitiv |
 |-------------|-------------------|-------------|----------------|------------------|
-| -30s întârziere | ❌ NU - Verificare viitor eșuează | N/A | **NOD MORT** 💀 | Nu poate participa |
+| -30s întârziere | ❌ NU - Verificare viitor eșuează | N/A | Nod izolat | Nu poate participa |
 | -14s întârziere | ✅ Da | ✅ Da | Forjare întârziată, trece validarea | Pierde cursele |
 | 0s perfect | ✅ Da | ✅ Da | Optim | Optim |
 | +14s rapiditate | ✅ Da | ✅ Da | Forjare devreme, trece validarea | Câștigă cursele ⚠️ |
 | +16s rapiditate | ✅ Da | ❌ Verificare viitor eșuează | Nu poate propaga blocuri | Poate sincroniza, nu poate mina |
 
-**Înțelegere cheie**: Fereastra de 15 secunde este simetrică pentru participare (±14,9s), dar ceasurile rapide oferă avantaj competitiv nedrept în cadrul toleranței.
+**Înțelegere cheie**: Fereastra de 15 secunde este simetrică pentru participare (±14.9s), dar ceasurile rapide oferă avantaj competitiv nedrept în cadrul toleranței.
 
 ### Integrarea Time Bending
 
 Algoritmul Time Bending (detaliat în [Capitolul 3](3-consensus-and-mining.md#pasul-7-calculul-time-bending)) transformă deadline-urile brute folosind rădăcina cubică:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interacțiunea cu deriva ceasului**:
-- Soluțiile mai bune sunt forjate mai devreme (rădăcina cubică amplifică diferențele de calitate)
+- Soluțiile mai bune sunt în continuare forjate primele (transformarea este monotonă), dar deadline-urile foarte scurte sunt alungite, iar cele lungi sunt comprimate
 - Deriva ceasului afectează timpul de forjare relativ la rețea
 - Forjarea defensivă asigură competiția bazată pe calitate în ciuda varianței de sincronizare
 
@@ -94,7 +95,7 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX monitorizează offset-ul de timp între nodul local și peer-ii din rețea.
 
 **Mesaj de avertizare** (când deriva depășește 10 secunde):
-> "Data și ora computerului dvs. par să fie desincronizate cu mai mult de 10 secunde față de rețea, acest lucru poate duce la eșecul consensului PoCX. Vă rugăm să verificați ceasul sistemului."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock." (data și ora computerului par desincronizate față de rețea, ceea ce poate duce la eșecul consensului PoCX; verificați ceasul sistemului)
 
 **Implementare**: `src/node/timeoffsets.cpp`
 
@@ -116,7 +117,7 @@ Bitcoin-PoCX monitorizează offset-ul de timp între nodul local și peer-ii din
 
 ### Ce este
 
-Forjarea defensivă este un comportament standard al minerului în Bitcoin-PoCX care elimină avantajele bazate pe sincronizare în producția de blocuri. Când minerul dvs. primește un bloc concurent la aceeași înălțime, verifică automat dacă aveți o soluție mai bună. Dacă da, forjează imediat blocul dvs., asigurând competiția bazată pe calitate mai degrabă decât pe manipularea ceasului.
+Forjarea defensivă este un comportament standard al nodului în Bitcoin-PoCX care elimină avantajele bazate pe sincronizare în producția de blocuri. Când nodul dvs. primește un bloc concurent construit pe același bloc părinte (aceeași înălțime, același vârf), verifică automat dacă aveți o soluție mai bună. Dacă da, forjează imediat blocul dvs., asigurând competiția bazată pe calitate mai degrabă decât pe manipularea ceasului.
 
 ### Problema
 
@@ -137,7 +138,7 @@ Bitcoin-PoCX monitorizează offset-ul de timp între nodul dvs. și peer-ii din 
 
 #### Nivelul 2: Forjare defensivă (reactiv)
 
-Când un alt miner publică un bloc la aceeași înălțime pe care o minați:
+Când un alt miner publică un bloc pe același bloc părinte pe care minați și dvs.:
 
 1. **Detectare**: Nodul dvs. identifică competiția la aceeași înălțime
 2. **Validare**: Extrage și validează calitatea blocului concurent
@@ -188,7 +189,7 @@ Timp 152s: Celelalte noduri validează ambele blocuri
 
 **Securitatea rețelei**
 - Rezistent la strategii de gaming bazate pe sincronizare
-- Nu necesită modificări de consens - comportament pur de miner
+- Nu necesită modificări de consens - comportament pur al nodului
 
 **Complet automat**
 - Fără configurare necesară
@@ -209,23 +210,12 @@ Timp 152s: Celelalte noduri validează ambele blocuri
 
 ### Detalii tehnice
 
-**Impact asupra performanței:** Neglijabil
 - Se declanșează doar la competiție la aceeași înălțime
 - Folosește date din memorie (fără I/O pe disc)
-- Validarea se completează în milisecunde
-
-**Utilizare resurse:** Minimă
+- Validarea se încheie în milisecunde
 - Implementare compactă în `scheduler.cpp` și `defensive_forge.cpp`
 - Reutilizează infrastructura existentă de validare
 - Două achiziții scurte de mutex
-
-**Compatibilitate:** Completă
-- Fără modificări ale regulilor de consens
-- Funcționează cu toate funcționalitățile Bitcoin Core
-- Monitorizare opțională prin log-uri de depanare
-
-**Stare**: Activ în toate versiunile Bitcoin-PoCX
-**Prima introducere**: 2025-10-10
 
 ---
 
@@ -235,14 +225,14 @@ Timp 152s: Celelalte noduri validează ambele blocuri
 
 **Vector de atac**:
 Un miner cu ceasul **+14s înainte** poate:
-1. Primi blocuri normal (par vechi pentru el)
+1. Primi blocuri normal (timestamp-urile lor par vechi față de ceasul atacatorului)
 2. Forja blocuri imediat când deadline-ul trece
 3. Difuza blocuri care par cu 14s „devreme" pentru rețea
 4. **Blocurile sunt acceptate** (în toleranța de 15s)
 5. **Câștigă cursele** împotriva minerilor onești
 
 **Impact fără forjare defensivă**:
-Avantajul este limitat la 14,9 secunde (nu suficient pentru a sări peste muncă PoC semnificativă), dar oferă un avantaj consistent în cursele de blocuri.
+Avantajul este limitat la 14.9 secunde (nu suficient pentru a sări peste muncă PoC semnificativă), dar oferă un avantaj consistent în cursele de blocuri.
 
 **Mitigare (forjare defensivă)**:
 - Minerii onești detectează competiția la aceeași înălțime
@@ -254,7 +244,7 @@ Avantajul este limitat la 14,9 secunde (nu suficient pentru a sări peste muncă
 ### Eșecul ceasului lent (critic)
 
 **Mod de eșec**:
-Un nod **>15s în urmă** este catastrofal:
+Un ceas rămas în urmă cu mai mult de 15 s izolează nodul:
 - Nu poate valida blocurile primite (verificarea viitor eșuează)
 - Devine izolat de rețea
 - Nu poate mina sau sincroniza
@@ -294,7 +284,7 @@ Un nod **>15s în urmă** este catastrofal:
 ### Pentru mineri
 
 **Nicio acțiune necesară**:
-- Funcționalitatea este întotdeauna activă
+- Forjarea defensivă este întotdeauna activă
 - Operează automat
 - Doar păstrați ceasul sistemului precis
 
@@ -304,13 +294,13 @@ Un nod **>15s în urmă** este catastrofal:
 - Rezolvați prompt avertizările dacă apar
 
 **Comportament așteptat**:
-- Minerit solo: Forjarea defensivă se declanșează rar (fără competiție)
-- Minerit în rețea: Protejează împotriva încercărilor de manipulare a ceasului
+- Rețea privată sau cu un singur miner: nu se declanșează niciodată (nu există blocuri concurente)
+- Rețea publică: se declanșează doar când un bloc concurent mai slab sosește înaintea deadline-ului dvs.
 - Operare transparentă: Majoritatea minerilor nu o observă niciodată
 
 ### Depanare
 
-**Avertizare: "desincronizat cu mai mult de 10 secunde"**
+**Avertizare: "10 seconds out of sync"**
 - Acțiune: Verificați și corectați sincronizarea ceasului sistemului
 - Impact: Marjă de 5 secunde înainte de eșec critic
 - Instrumente: NTP, chrony, systemd-timesyncd
@@ -332,7 +322,6 @@ Un nod **>15s în urmă** este catastrofal:
 ### De ce toleranță de 15 secunde?
 
 **Rațiune**:
-- Sincronizarea variabilă a deadline-urilor Bitcoin-PoCX este mai puțin critică din punct de vedere temporal decât consensul cu sincronizare fixă
 - 15s oferă protecție adecvată prevenind în același timp fragmentarea rețelei
 
 **Compromisuri**:
@@ -362,8 +351,7 @@ Un nod **>15s în urmă** este catastrofal:
 ### De ce nicio sincronizare temporală intra-rețea?
 
 **Rațiune de securitate**:
-- Bitcoin Core modern a eliminat ajustarea timpului bazată pe peer-i
-- Vulnerabil la atacuri Sybil asupra timpului perceput al rețelei
+- Ajustarea timpului bazată pe peer-i este vulnerabilă la atacuri Sybil asupra timpului perceput al rețelei; Bitcoin Core a eliminat-o
 - PoCX evită în mod deliberat să se bazeze pe surse de timp interne rețelei
 - Ceasul sistemului este mai de încredere decât consensul peer-ilor
 - Operatorii ar trebui să sincronizeze folosind NTP sau sursă externă de timp echivalentă
@@ -383,12 +371,6 @@ Un nod **>15s în urmă** este catastrofal:
 **Documentație conexă**:
 - Algoritmul Time Bending: [Capitolul 3: Consens și minerit](3-consensus-and-mining.md#pasul-7-calculul-time-bending)
 - Validarea blocurilor: [Capitolul 3: Validarea blocurilor](3-consensus-and-mining.md#validarea-blocurilor)
-
----
-
-**Generat**: 2025-10-10
-**Stare**: Implementare completă
-**Acoperire**: Cerințe de sincronizare temporală, gestionarea derivei ceasului, forjare defensivă
 
 ---
 

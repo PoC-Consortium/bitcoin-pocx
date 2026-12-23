@@ -1,19 +1,20 @@
 # Bitcoin-PoCX tehniskā dokumentācija
 
-**Versija**: 1.0
-**Bitcoin Core bāze**: v31.3
-**Statuss**: Mainnet darbojas (kopš 2026. gada 3. maija)
-**Pēdējais atjauninājums**: 2026-06-08
+- **Versija**: 1.0
+- **Bitcoin Core bāze**: v31.3
+- **Statuss**: Mainnet darbojas (kopš 2026. gada 3. maija)
+- **Pēdējais atjauninājums**: 2026-12-23
 
 ---
 
 ## Par šo dokumentāciju
 
-Šī ir pilnīga Bitcoin-PoCX tehniskā dokumentācija — Bitcoin Core integrācijas, kas pievieno jaunās paaudzes jaudas pierādījuma (PoCX — Proof of Capacity neXt generation) konsensa atbalstu. Dokumentācija ir organizēta kā pārlūkojams ceļvedis ar savstarpēji saistītām nodaļām, kas aptver visus sistēmas aspektus.
+Šī ir pilnīga Bitcoin-PoCX tehniskā dokumentācija — Bitcoin Core integrācijas, kas pievieno jaunās paaudzes ietilpības pierādījuma (PoCX — Proof of Capacity neXt generation) konsensa atbalstu. Dokumentācija ir organizēta kā pārlūkojams ceļvedis ar savstarpēji saistītām nodaļām, kas aptver visus sistēmas aspektus.
 
 **Mērķauditorijas**:
-- **Mezglu operatori**: 1., 5., 6., 8. nodaļa
-- **Kalnrači**: 2., 3., 7. nodaļa
+- **Mezglu operatori**: 1., 6., 8. nodaļa
+- **Racēji**: 2., 3., 7. nodaļa
+- **Pūlu operatori**: 4., 7. nodaļa
 - **Izstrādātāji**: Visas nodaļas
 - **Pētnieki**: 3., 4., 5. nodaļa
 
@@ -42,10 +43,10 @@
 Projekta pārskats, arhitektūra, projektēšanas filozofija, galvenās funkcijas un kā PoCX atšķiras no darba pierādījuma.
 
 **[2. nodaļa: Plotfailu formāts](2-plot-format.md)**
-Pilnīga PoCX plotfaila formāta specifikācija, ieskaitot SIMD optimizāciju, darba pierādījuma mērogošanu un formāta evolūciju no POC1/POC2.
+Pilnīga PoCX plota formāta specifikācija, ieskaitot SIMD optimizāciju, darba pierādījuma mērogošanu un formāta evolūciju no POC1/POC2.
 
-**[3. nodaļa: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md)**
-Pilnīga PoCX konsensa mehānisma tehniskā specifikācija: bloka struktūra, ģenerēšanas paraksti, bāzes mērķa pielāgošana, kalnrūpniecības process, validācijas cauruļvads un laika līkumo algoritms.
+**[3. nodaļa: Konsensa un rakšanas process](3-consensus-and-mining.md)**
+Pilnīga PoCX konsensa mehānisma tehniskā specifikācija: bloka struktūra, ģenerēšanas paraksti, bāzes mērķa pielāgošana, rakšanas process, validācijas cauruļvads un Time Bending algoritms.
 
 ---
 
@@ -65,10 +66,20 @@ Chainparams konfigurācija, ģenēzes bloks, konsensa parametri, coinbase noteik
 ### III daļa: Lietošana un integrācija
 
 **[7. nodaļa: RPC saskarnes atsauce](7-rpc-reference.md)**
-Pilnīga RPC komandu atsauce kalnrūpniecībai, piešķīrumiem un blokķēdes vaicājumiem. Būtiska kalnraču un pūlu integrācijai.
+Pilnīga RPC komandu atsauce rakšanai, piešķīrumiem un blokķēdes vaicājumiem. Būtiska racēju un pūlu integrācijai.
 
-**[8. nodaļa: Maka un GUI ceļvedis](8-wallet-guide.md)**
-Bitcoin-PoCX Qt maka lietotāja ceļvedis: kalšanas piešķīrumu dialogs, darījumu vēsture, kalnrūpniecības iestatīšana un problēmu novēršana.
+**[8. nodaļa: Maciņa un GUI ceļvedis](8-wallet-guide.md)**
+Bitcoin-PoCX Qt maciņa lietotāja ceļvedis: kalšanas piešķīrumu dialogs, darījumu vēsture, rakšanas iestatīšana un problēmu novēršana.
+
+---
+
+### Papildu dokumenti
+
+**[Whitepaper](whitepaper.md)**
+Dizaina pamatojums un drošības analīze.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Dizaina piezīme par to, kā tiek veidoti regtest bloki (tikai angļu valodā).
 
 ---
 
@@ -77,11 +88,11 @@ Bitcoin-PoCX Qt maka lietotāja ceļvedis: kalšanas piešķīrumu dialogs, dar�
 ### Mezglu operatoriem
 → Sāciet ar [1. nodaļu: Ievads](1-introduction.md)
 → Pēc tam pārskatiet [6. nodaļu: Tīkla parametri](6-network-parameters.md)
-→ Konfigurējiet kalnrūpniecību ar [8. nodaļu: Maka ceļvedis](8-wallet-guide.md)
+→ Konfigurējiet rakšanu ar [8. nodaļu: Maciņa ceļvedis](8-wallet-guide.md)
 
-### Kalnračiem
-→ Izprotiet [2. nodaļu: Plotfaila formāts](2-plot-format.md)
-→ Apgūstiet procesu [3. nodaļā: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md)
+### Racējiem
+→ Izprotiet [2. nodaļu: Plota formāts](2-plot-format.md)
+→ Apgūstiet procesu [3. nodaļā: Konsensa un rakšanas process](3-consensus-and-mining.md)
 → Integrējiet, izmantojot [7. nodaļu: RPC atsauce](7-rpc-reference.md)
 
 ### Pūlu operatoriem
@@ -93,13 +104,13 @@ Bitcoin-PoCX Qt maka lietotāja ceļvedis: kalšanas piešķīrumu dialogs, dar�
 → Lasiet visas nodaļas secīgi
 → Veiciet savstarpējās atsauces uz implementācijas failiem, kas norādīti dokumentācijā
 → Pārbaudiet `src/pocx/` direktorijas struktūru
-→ Veidojiet laidienus ar [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Veidojiet laidienus ar [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Dokumentācijas konvencijas
 
-**Failu atsauces**: Implementācijas detaļas atsaucas uz avota failiem kā `ceļš/uz/failu.cpp:rinda`
+**Failu atsauces**: Implementācijas detaļas atsaucas uz avota failiem kā `ceļš/uz/failu.cpp:FunkcijasNosaukums()`
 
 **Koda integrācija**: Visas izmaiņas ir iezīmētas ar funkciju karodziņiem `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Laidienu būvējumi
 
-Reproducējamiem laidienu binārajiem failiem izmantojiet GUIX būvēšanas sistēmu: Skatiet [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Reproducējamiem laidienu binārajiem failiem izmantojiet Guix būvēšanas sistēmu; skatiet [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -150,7 +161,7 @@ Reproducējamiem laidienu binārajiem failiem izmantojiet GUIX būvēšanas sist
 
 **Saistītie projekti**:
 - Ploteris: Balstīts uz [engraver](https://github.com/PoC-Consortium/engraver)
-- Kalnracis: Balstīts uz [scavenger](https://github.com/PoC-Consortium/scavenger)
+- Racējs: Balstīts uz [scavenger](https://github.com/PoC-Consortium/scavenger)
 
 ---
 
@@ -162,18 +173,6 @@ Reproducējamiem laidienu binārajiem failiem izmantojiet GUIX būvēšanas sist
 
 **Pārlūkprogrammas navigācija**: Atveriet `index.md` markdown skatītājā vai pārlūkprogrammā. Visas iekšējās saites ir relatīvas un darbojas bezsaistē.
 
-**PDF eksports**: Šo dokumentāciju var apvienot vienā PDF failā bezsaistes lasīšanai.
-
----
-
-## Projekta statuss
-
-**✅ Funkcijas pabeigtas**: Visi konsensa noteikumi, kalnrūpniecība, piešķīrumi un maka funkcijas ir implementētas.
-
-**✅ Dokumentācija pabeigta**: Visas 8 nodaļas ir pabeigtas un pārbaudītas pret kodu bāzi.
-
-**🚀 Mainnet darbojas**: Mainnet darbojas kopš 2026. gada 3. maija.
-
 ---
 
 ## Ieguldījumi
@@ -181,7 +180,7 @@ Reproducējamiem laidienu binārajiem failiem izmantojiet GUIX būvēšanas sist
 Ieguldījumi dokumentācijā ir laipni gaidīti. Lūdzu, ievērojiet:
 - Tehnisko precizitāti pār daudzrunīgumu
 - Īsus, konkrētus skaidrojumus
-- Nav koda vai pseidokoda dokumentācijā (atsaucieties uz avota failiem)
+- Tikai īsi koda fragmenti; vienkāršotu pseidokodu attiecīgi atzīmējiet
 - Tikai kā-implementēts (nav spekulatīvu funkciju)
 
 ---
@@ -190,7 +189,7 @@ Ieguldījumi dokumentācijā ir laipni gaidīti. Lūdzu, ievērojiet:
 
 Bitcoin-PoCX pārmanto Bitcoin Core MIT licenci. Skatiet `bitcoin/COPYING` repozitorija saknē.
 
-PoCX pamata ietvara atsauces ir dokumentētas [2. nodaļā: Plotfaila formāts](2-plot-format.md).
+PoCX pamata ietvara atsauces ir dokumentētas [1. nodaļā: Ievads](1-introduction.md#atsauces).
 
 ---
 

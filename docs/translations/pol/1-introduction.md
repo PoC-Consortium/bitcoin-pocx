@@ -6,7 +6,7 @@
 
 ## Czym jest Bitcoin-PoCX?
 
-Bitcoin-PoCX to integracja Bitcoin Core dodająca wsparcie dla konsensusu **Proof of Capacity neXt generation (PoCX)**. Zachowuje istniejącą architekturę Bitcoin Core, jednocześnie umożliwiając energooszczędną alternatywę wydobycia Proof of Capacity jako pełne zastąpienie Proof of Work.
+Bitcoin-PoCX to integracja Bitcoin Core dodająca wsparcie dla konsensusu **Proof of Capacity neXt generation (PoCX)**. Zachowuje architekturę Bitcoin Core i całkowicie zastępuje Proof of Work energooszczędnym wydobyciem Proof of Capacity.
 
 **Kluczowe rozróżnienie**: Jest to **nowy łańcuch** bez kompatybilności wstecznej z Bitcoin PoW. Bloki PoCX są celowo niekompatybilne z węzłami PoW.
 
@@ -23,16 +23,24 @@ Bitcoin-PoCX to integracja Bitcoin Core dodająca wsparcie dla konsensusu **Proo
 
 ## Czym jest Proof of Capacity?
 
-Proof of Capacity (PoC) to mechanizm konsensusu, w którym moc wydobywcza jest proporcjonalna do **przestrzeni dyskowej**, a nie mocy obliczeniowej. Górnicy wstępnie generują duże pliki plot zawierające kryptograficzne hasze, a następnie używają tych plotów do znajdowania prawidłowych rozwiązań bloków.
+Proof of Capacity (PoC) to mechanizm konsensusu, w którym moc wydobywcza jest proporcjonalna do **przestrzeni dyskowej**, a nie mocy obliczeniowej. Górnicy wstępnie generują duże pliki plot zawierające kryptograficzne hashe, a następnie używają tych plotów do znajdowania prawidłowych rozwiązań bloków.
 
 **Efektywność energetyczna**: Pliki plot są generowane raz i używane wielokrotnie w nieskończoność. Wydobycie zużywa minimalną moc CPU — głównie operacje wejścia/wyjścia dysku.
 
 **Ulepszenia PoCX**:
-- Naprawiony atak kompresji XOR-transpose (50% kompromis czas–pamięć w POC2)
+- Naprawiony atak kompresji XOR (50% kompromis czas–pamięć w POC2)
 - Układ wyrównany do 16 nonce'ów dla nowoczesnego sprzętu
 - Skalowalny proof-of-work w generowaniu plotów (poziomy skalowania Xn)
 - Natywna integracja C++ bezpośrednio w Bitcoin Core
 - Algorytm Time Bending dla lepszego rozkładu czasów bloków
+
+### Terminy używane w tej dokumentacji
+
+- **Plot**: plik wstępnie obliczonych hashy powiązany z jednym adresem. **Nonce**: jednostka plotu o rozmiarze 256 KiB, złożona z 4096 **scoopów** po 64 bajty. **Warp**: 4096 nonce'ów (1 GiB).
+- **Adres plotu**: adres P2WPKH, z którym powiązany jest plot. **ID konta** (także *payload konta*, ang. *account payload*): 20-bajtowy hash klucza zawarty w tym adresie, zapisywany jako 40 znaków hex.
+- **Poziom skalowania** (Xn): ilość proof-of-work osadzona w plocie. W kodzie, polach RPC i nazwach błędów nazywa się go *compression* (kompresja).
+- **Jakość**: 64-bitowa liczba, którą nonce daje dla bieżącego bloku; niższa jest lepsza. **Base target**: odwrotność trudności. **Deadline**: czas oczekiwania wyznaczony z jakości i base targetu.
+- **Kucie** (ang. *forging*): utworzenie i podpisanie bloku po upływie deadline'u. **Efektywny podpisujący**: adres, który musi podpisać blok: adres plotu albo adres kucia, dopóki przydział jest aktywny.
 
 ---
 
@@ -67,7 +75,7 @@ bitcoin-pocx/
   - Sygnatura generacji (deterministyczna entropia wydobycia)
   - Base target (odwrotność trudności)
   - Dowód PoCX (ID konta, seed, nonce, kompresja, jakość)
-  - Sygnatura bloku (dowód własności plotu)
+  - Podpis bloku (dowód własności plotu)
 
 - **Walidacja**: 5-etapowy potok walidacji od sprawdzenia nagłówka po połączenie bloku
 
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Problem**: Szybkie zegary mogą zapewnić przewagę czasową w ramach 15-sekundowej tolerancji przyszłości.
 
-**Rozwiązanie**: Przy otrzymaniu konkurencyjnego bloku na tej samej wysokości, automatycznie sprawdź lokalną jakość. Jeśli lepsza, kuj natychmiast.
+**Rozwiązanie**: Przy otrzymaniu konkurencyjnego bloku dla tej samej wysokości (zbudowanego na tym samym bloku nadrzędnym) automatycznie sprawdź lokalną jakość. Jeśli lepsza, kuj natychmiast.
 
 **Efekt**: Eliminuje zachętę do manipulacji zegarem — szybkie zegary pomagają tylko wtedy, gdy już masz najlepsze rozwiązanie.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Dynamiczne skalowanie kompresji
 
-**Wyrównanie ekonomiczne**: Wymagania poziomu skalowania rosną według harmonogramu wykładniczego (lata 4, 12, 28, 60, 124 = halvings 1, 3, 7, 15, 31).
+**Wyrównanie ekonomiczne**: Wymagania poziomu skalowania rosną według harmonogramu o wykładniczo rosnących odstępach (lata 4, 12, 28, 60, 124 = halvingi 1, 3, 7, 15, 31).
 
 **Efekt**: Wraz ze zmniejszaniem nagród za blok, trudność generowania plotów rośnie. Utrzymuje margines bezpieczeństwa między kosztami tworzenia plotu a kosztami wyszukiwania.
 
@@ -152,11 +160,11 @@ bitcoin-pocx/
 | Aspekt | Bitcoin (PoW) | Bitcoin-PoCX |
 |--------|---------------|--------------|
 | **Zasób wydobywczy** | Moc obliczeniowa (hash rate) | Przestrzeń dyskowa (pojemność) |
-| **Zużycie energii** | Wysokie (ciągłe haszowanie) | Niskie (tylko I/O dysku) |
+| **Zużycie energii** | Wysokie (ciągłe hashowanie) | Niskie (tylko I/O dysku) |
 | **Proces wydobycia** | Znajdź nonce z hashem < cel | Znajdź nonce z deadline < upływający czas |
 | **Trudność** | Pole `bits`, dostosowywane co 2016 bloków | Pole `base_target`, dostosowywane przy każdym bloku |
 | **Czas bloku** | ~10 minut (rozkład wykładniczy) | 120 sekund (time-bended, zmniejszona wariancja) |
-| **Dotacja** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Dotacja** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Sprzęt** | ASIC (wyspecjalizowany) | HDD (sprzęt konsumencki) |
 | **Tożsamość wydobywcy** | Anonimowa | Właściciel plotu lub delegat |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Takie same jak Bitcoin Core**:
 - **CPU**: Nowoczesny procesor x86_64
 - **Pamięć**: 4-8 GB RAM
-- **Dysk**: Nowy łańcuch, wciąż niewielki (może rosnąć ~5× szybciej niż Bitcoin z powodu 2-minutowych bloków i bazy danych przydziałów)
+- **Dysk**: Może rosnąć ~5× szybciej niż łańcuch Bitcoina (2-minutowe bloki, baza danych przydziałów)
 - **Sieć**: Stabilne połączenie internetowe
 - **Zegar**: Synchronizacja NTP zalecana dla optymalnego działania
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Uruchom węzeł
 
-**Tylko węzeł**:
 ```bash
-./build/bin/bitcoind
-# lub
-./build/bin/bitcoin-qt
-```
-
-**Do wydobycia** (włącza dostęp RPC dla zewnętrznych górników):
-```bash
-./build/bin/bitcoind
-# lub
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # serwer RPC jest domyślnie włączony
+./build/bin/bitcoin-qt -server   # GUI; -server włącza RPC dla zewnętrznych górników
 ```
 
 **Szczegóły**: [Rozdział 6: Parametry sieci](6-network-parameters.md)
@@ -237,7 +236,7 @@ Użyj `pocx_miner` (implementacja referencyjna) do połączenia z interfejsem RP
 ### Format plot
 
 Oparty na formacie POC2 (Burstcoin) z ulepszeniami:
-- Naprawiona luka bezpieczeństwa (atak kompresji XOR-transpose)
+- Naprawiona luka bezpieczeństwa (atak kompresji XOR)
 - Skalowalny proof-of-work
 - Układ zoptymalizowany pod SIMD
 - Funkcjonalność seed
@@ -247,20 +246,18 @@ Oparty na formacie POC2 (Burstcoin) z ulepszeniami:
 - **pocx_miner**: Implementacja referencyjna oparta na [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Implementacja referencyjna oparta na [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Pełna atrybucja**: [Rozdział 2: Format plot](2-plot-format.md)
-
 ---
 
 ## Podsumowanie specyfikacji technicznych
 
 - **Czas bloku**: 120 sekund (wszystkie sieci: mainnet, testnet, regtest)
-- **Dotacja blokowa**: 10 BTC początkowe, halving co 1050000 bloków (~4 lata)
-- **Całkowita podaż**: ~21 milionów BTC (tak jak Bitcoin)
+- **Dotacja blokowa**: 10 BTCX początkowe, halving co 1050000 bloków (~4 lata)
+- **Całkowita podaż**: ~21 milionów BTCX (tak jak Bitcoin)
 - **Tolerancja przyszłości**: 15 sekund (bloki do 15s w przyszłości akceptowane)
 - **Ostrzeżenie zegara**: 10 sekund (ostrzega operatorów o dryfie czasu)
 - **Opóźnienie przydziału**: 30 bloków (~1 godzina)
 - **Opóźnienie cofnięcia**: 720 bloków (~24 godziny)
-- **Format adresu**: Tylko P2WPKH (bech32, pocx1q...) dla operacji wydobywczych PoCX i przydziałów kucia
+- **Format adresu**: Wydobycie PoCX i przydziały kucia akceptują wyłącznie adresy P2WPKH (bech32, pocx1q...)
 
 ---
 
@@ -286,7 +283,7 @@ Oparty na formacie POC2 (Burstcoin) z ulepszeniami:
 ### Bezpieczeństwo przydziałów
 
 - Projekt oparty wyłącznie na OP_RETURN (brak manipulacji UTXO)
-- Sygnatura transakcji dowodzi własności plotu
+- Podpis transakcji dowodzi własności plotu
 - Opóźnienia aktywacji zapobiegają szybkiej manipulacji stanem
 - Dane cofania bezpieczne dla reorganizacji dla wszystkich zmian stanu
 
@@ -294,8 +291,8 @@ Oparty na formacie POC2 (Burstcoin) z ulepszeniami:
 
 ### Bezpieczeństwo konsensusu
 
-- Sygnatura wyłączona z hasha bloku (zapobiega plastyczności)
-- Ograniczone rozmiary sygnatur (zapobiega DoS)
+- Podpis wyłączony z hasha bloku (zapobiega plastyczności)
+- Ograniczone rozmiary podpisów (zapobiega DoS)
 - Walidacja granic kompresji (zapobiega słabym dowodom)
 - Dostosowanie trudności przy każdym bloku (responsywne na zmiany pojemności)
 
@@ -305,9 +302,9 @@ Oparty na formacie POC2 (Burstcoin) z ulepszeniami:
 
 ## Status sieci
 
-**Mainnet**: Uruchomiony (od 3 maja 2026)
-**Testnet**: Dostępny do testowania
-**Regtest**: W pełni funkcjonalny do rozwoju
+- **Mainnet**: Uruchomiony (od 3 maja 2026)
+- **Testnet**: Dostępny do testowania
+- **Regtest**: W pełni funkcjonalny do rozwoju
 
 **Parametry bloku genesis**: [Rozdział 6: Parametry sieci](6-network-parameters.md)
 

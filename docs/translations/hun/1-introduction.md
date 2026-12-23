@@ -6,7 +6,7 @@
 
 ## Mi a Bitcoin-PoCX?
 
-A Bitcoin-PoCX egy Bitcoin Core integráció, amely **Proof of Capacity neXt generation (PoCX)** konszenzus támogatást biztosít. Fenntartja a Bitcoin Core meglévő architektúráját, miközben egy energiahatékony Proof of Capacity bányászati alternatívát tesz lehetővé a Proof of Work teljes helyettesítéseként.
+A Bitcoin-PoCX egy Bitcoin Core integráció, amely **Proof of Capacity neXt generation (PoCX)** konszenzus támogatást biztosít. Megtartja a Bitcoin Core architektúráját, és a Proof of Work-öt teljes egészében energiahatékony Proof of Capacity bányászattal váltja fel.
 
 **Fő Megkülönböztetés**: Ez egy **új lánc**, visszamenőleges kompatibilitás nélkül a Bitcoin PoW-val. A PoCX blokkok tervezésükből adódóan nem kompatibilisek a PoW csomópontokkal.
 
@@ -28,11 +28,19 @@ A Proof of Capacity (PoC) egy konszenzus mechanizmus, ahol a bányászati teljes
 **Energiahatékonyság**: A plotfájlok egyszer generálódnak és korlátlan ideig újrafelhasználhatók. A bányászat minimális CPU-teljesítményt fogyaszt — elsősorban lemez I/O műveleteket.
 
 **PoCX Fejlesztések**:
-- Javított XOR-transzponálás tömörítési támadás (50% idő-memória kompromisszum a POC2-ben)
+- Kijavított XOR tömörítési támadás (50% idő-memória kompromisszum a POC2-ben)
 - 16-nonce igazított elrendezés modern hardverhez
 - Skálázható proof-of-work a plotfájl generálásban (Xn skálázási szintek)
 - Natív C++ integráció közvetlenül a Bitcoin Core-ba
 - Time Bending algoritmus a jobb blokkidő eloszláshoz
+
+### A Dokumentációban Használt Fogalmak
+
+- **Plot**: előre kiszámított hash-eket tartalmazó, egyetlen címhez kötött fájl (plotfájl). **Nonce**: a plot egy 256 KiB-os egysége, amely 4096 darab 64 bájtos **scoop**-ból áll. **Warp**: 4096 nonce (1 GiB).
+- **Plot cím**: az a P2WPKH cím, amelyhez a plot kötve van. **Account ID** (más néven *account payload*): a címben lévő 20 bájtos kulcs hash, 40 hex karakterként írva.
+- **Skálázási szint** (Xn): a plotba ágyazott proof-of-work mennyisége. A kód, az RPC mezők és a hibanevek *compression* (tömörítés) néven hivatkoznak rá.
+- **Minőség**: az a 64 bites szám, amelyet egy nonce az aktuális blokkhoz ad; az alacsonyabb a jobb. **Alap célérték**: a nehézség inverze. **Határidő**: a minőségből és az alap célértékből származtatott várakozási idő.
+- **Kovácsolás**: a blokk előállítása és aláírása a határidő letelte után. **Effektív aláíró**: az a cím, amelynek alá kell írnia a blokkot: a plot cím, illetve aktív megbízás esetén a kovácsolási cím.
 
 ---
 
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Probléma**: A gyors órák időzítési előnyt biztosíthatnak a 15 másodperces jövőbeli tűréshatáron belül.
 
-**Megoldás**: Amikor versengő blokkot kap azonos magasságon, automatikusan ellenőrzi a helyi minőséget. Ha jobb, azonnal kovácsol.
+**Megoldás**: Amikor ugyanarra a magasságra (ugyanarra a szülőre épülő) versengő blokkot kap, automatikusan ellenőrzi a helyi minőséget. Ha jobb, azonnal kovácsol.
 
 **Hatás**: Megszünteti az óramanipuláció ösztönzését — a gyors órák csak akkor segítenek, ha már a legjobb megoldással rendelkezik.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Dinamikus Tömörítési Skálázás
 
-**Gazdasági Összehangolás**: A skálázási szint követelmények exponenciális ütemterv szerint növekednek (4., 12., 28., 60., 124. év = 1., 3., 7., 15., 31. felezés).
+**Gazdasági Összehangolás**: A skálázási szint követelmények exponenciálisan növekvő időközű ütemterv szerint növekednek (4., 12., 28., 60., 124. év = 1., 3., 7., 15., 31. felezés).
 
 **Hatás**: Ahogy a blokkjutalmak csökkennek, a plotfájl generálási nehézség növekszik. Fenntartja a biztonsági határt a plot létrehozási és keresési költségek között.
 
@@ -141,7 +149,7 @@ bitcoin-pocx/
 
 ### Reorganizáció Biztonság
 
-- Teljes visszavonási adatok a megbízás állapotváltozásokhoz
+- Teljes undo adatok a megbízás állapotváltozásokhoz
 - Kovácsolási állapot visszaállítás lánccsúcs változáskor
 - Elavultság észlelés minden validációs ponton
 
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Bányászati Folyamat** | Nonce keresés hash < célérték | Nonce keresés határidő < eltelt idő |
 | **Nehézség** | `bits` mező, minden 2016 blokkonként állítva | `base_target` mező, minden blokkonként állítva |
 | **Blokkidő** | ~10 perc (exponenciális eloszlás) | 120 másodperc (time-bended, csökkentett szórás) |
-| **Jutalom** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Jutalom** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Hardver** | ASIC-ok (specializált) | HDD-k (általános hardver) |
 | **Bányász Identitás** | Anonim | Plot tulajdonos vagy delegált |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Megegyezik a Bitcoin Core-ral**:
 - **CPU**: Modern x86_64 processzor
 - **Memória**: 4-8 GB RAM
-- **Tárhely**: Új lánc, még kicsi (körülbelül 5× gyorsabban nőhet, mint a Bitcoin a 2 perces blokkok és a megbízás adatbázis miatt)
+- **Tárhely**: Körülbelül 5× gyorsabban nőhet, mint a Bitcoin lánca (2 perces blokkok, megbízás adatbázis)
 - **Hálózat**: Stabil internetkapcsolat
 - **Óra**: NTP szinkronizáció ajánlott az optimális működéshez
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Csomópont Futtatása
 
-**Csak csomópont**:
 ```bash
-./build/bin/bitcoind
-# vagy
-./build/bin/bitcoin-qt
-```
-
-**Bányászathoz** (engedélyezi az RPC hozzáférést külső bányászoknak):
-```bash
-./build/bin/bitcoind
-# vagy
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # az RPC szerver alapértelmezés szerint be van kapcsolva
+./build/bin/bitcoin-qt -server   # GUI; a -server engedélyezi az RPC-t külső bányászoknak
 ```
 
 **Részletek**: [6. Fejezet: Hálózati Paraméterek](6-network-parameters.md)
@@ -237,7 +236,7 @@ Használja a `pocx_miner`-t (referencia implementáció) a csomópont RPC interf
 ### Plotfájl Formátum
 
 A POC2 formátumon alapul (Burstcoin) fejlesztésekkel:
-- Javított biztonsági hiba (XOR-transzponálás tömörítési támadás)
+- Kijavított biztonsági hiba (XOR tömörítési támadás)
 - Skálázható proof-of-work
 - SIMD-optimalizált elrendezés
 - Seed funkcionalitás
@@ -247,20 +246,18 @@ A POC2 formátumon alapul (Burstcoin) fejlesztésekkel:
 - **pocx_miner**: Referencia implementáció a [scavenger](https://github.com/PoC-Consortium/scavenger) alapján
 - **pocx_plotter**: Referencia implementáció az [engraver](https://github.com/PoC-Consortium/engraver) alapján
 
-**Teljes Attribúció**: [2. Fejezet: Plotfájl Formátum](2-plot-format.md)
-
 ---
 
 ## Műszaki Specifikációk Összefoglaló
 
 - **Blokkidő**: 120 másodperc (minden hálózat: mainnet, testnet, regtest)
-- **Blokk Jutalom**: 10 BTC kezdetben, felezés minden 1050000 blokkonként (~4 év)
-- **Teljes Kínálat**: ~21 millió BTC (megegyezik a Bitcoin-nal)
+- **Blokk Jutalom**: 10 BTCX kezdetben, felezés minden 1050000 blokkonként (~4 év)
+- **Teljes Kínálat**: ~21 millió BTCX (megegyezik a Bitcoin-nal)
 - **Jövőbeli Tűrés**: 15 másodperc (legfeljebb 15mp-re előre lévő blokkok elfogadva)
 - **Óra Figyelmeztetés**: 10 másodperc (figyelmezteti az üzemeltetőket időeltérésre)
 - **Megbízás Késleltetés**: 30 blokk (~1 óra)
 - **Visszavonás Késleltetés**: 720 blokk (~24 óra)
-- **Cím Formátum**: Csak P2WPKH (bech32, pocx1q...) a PoCX bányászati műveletekhez és kovácsolási megbízásokhoz
+- **Cím Formátum**: A PoCX bányászat és a kovácsolási megbízások csak P2WPKH címeket fogadnak el (bech32, pocx1q...)
 
 ---
 
@@ -288,7 +285,7 @@ A POC2 formátumon alapul (Burstcoin) fejlesztésekkel:
 - Csak OP_RETURN tervezés (nincs UTXO manipuláció)
 - Tranzakció aláírás bizonyítja a plot tulajdonjogát
 - Aktiválási késleltetések megakadályozzák a gyors állapotmanipulációt
-- Reorganizáció-biztos visszavonási adatok minden állapotváltozáshoz
+- Reorganizáció-biztos undo adatok minden állapotváltozáshoz
 
 **Részletek**: [4. Fejezet: Kovácsolási Megbízások](4-forging-assignments.md)
 
@@ -305,9 +302,9 @@ A POC2 formátumon alapul (Burstcoin) fejlesztésekkel:
 
 ## Hálózati Állapot
 
-**Mainnet**: Élő (2026. május 3. óta)
-**Tesztnet**: Elérhető tesztelésre
-**Regtest**: Teljesen működőképes fejlesztéshez
+- **Mainnet**: Élő (2026. május 3. óta)
+- **Testnet**: Elérhető tesztelésre
+- **Regtest**: Teljesen működőképes fejlesztéshez
 
 **Genezis Blokk Paraméterek**: [6. Fejezet: Hálózati Paraméterek](6-network-parameters.md)
 

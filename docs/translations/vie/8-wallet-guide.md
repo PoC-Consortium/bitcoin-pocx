@@ -53,11 +53,11 @@ Ví Qt Bitcoin-PoCX (`bitcoin-qt`) cung cấp:
 **Cho Hoạt động Đào**:
 - Ví với địa chỉ P2WPKH và khóa riêng
 - Plotter bên ngoài (`pocx_plotter`) để tạo plot
-- Miner bên ngoài (`pocx_miner`) để đào
+- Phần mềm đào bên ngoài (`pocx_miner`) để đào
 
 **Cho Đào Pool**:
 - Tạo ủy quyền forging cho địa chỉ pool
-- Không cần ví trên server pool (pool quản lý khóa)
+- Không cần ví trên máy đào; node của pool giữ khóa forging trong ví của nó
 
 ---
 
@@ -67,12 +67,12 @@ Ví Qt Bitcoin-PoCX (`bitcoin-qt`) cung cấp:
 
 Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 
-| Đơn vị | Satoshi | Hiển thị |
+| Đơn vị | Satoshi | 1 BTCX hiển thị là |
 |--------|---------|----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Cài đặt GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 
 ### Truy cập Hộp thoại
 
-**Tab Thanh công cụ**: Biểu tượng đào trên thanh công cụ chính (hiển thị khi được biên dịch với `ENABLE_POCX=ON`)
-**Kích thước Cửa sổ**: 600×450 pixel
+- **Tab Thanh công cụ**: "Forging Assignment" trên thanh công cụ chính (hiển thị khi được biên dịch với `ENABLE_POCX=ON`). Trước tiên phải tải một ví: ở lần khởi động đầu tiên, nhấp "Create a new wallet", sau đó tạo một địa chỉ plot trong Receive với loại địa chỉ "Bech32 (SegWit)".
+- **Kích thước Cửa sổ**: 600×450 pixel
 
 ### Các Chế độ Hộp thoại
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 **Yêu cầu**:
 - Địa chỉ plot (P2WPKH bech32, phải sở hữu khóa riêng)
 - Địa chỉ forging (P2WPKH bech32, khác với địa chỉ plot)
-- Ví được mở khóa (nếu được mã hóa)
+- Ví được mở khóa (nếu được mã hóa). Hộp thoại không hỏi passphrase: hãy mở khóa trước trong Window → Console bằng `walletpassphrase "your_passphrase" 300`
 - Địa chỉ plot có UTXO đã xác nhận
 
 **Các Bước**:
 1. Chọn chế độ "Create Assignment"
 2. Chọn địa chỉ plot từ dropdown hoặc nhập thủ công
 3. Nhập địa chỉ forging (pool hoặc người được ủy thác)
-4. Nhấp "Send Assignment" (nút được bật khi input hợp lệ)
+4. Nhấp "Send Assignment" (nút mang nhãn "Send Transaction" cho đến khi một chế độ được chọn; được bật khi input hợp lệ)
 5. Giao dịch phát sóng ngay lập tức
 6. Ủy quyền hoạt động sau `nForgingAssignmentDelay` khối:
    - Mainnet/Testnet: 30 khối (~1 giờ)
@@ -125,7 +125,8 @@ Bitcoin-PoCX sử dụng đơn vị tiền tệ **BTCX** (không phải BTC):
 
 **Yêu cầu**:
 - Địa chỉ plot (phải sở hữu khóa riêng)
-- Ví được mở khóa (nếu được mã hóa)
+- Plot ở trạng thái ASSIGNED (plot đang ASSIGNING không thể bị thu hồi cho đến khi nó được kích hoạt; nếu không: "Cannot revoke assignment: plot is in ... state")
+- Ví được mở khóa (nếu được mã hóa); mở khóa như mô tả ở Chế độ 1
 - Địa chỉ plot có UTXO đã xác nhận
 
 **Các Bước**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Hiển thị Giao dịch Ủy quyền
 
-**Loại**: "Assignment"
-**Biểu tượng**: Biểu tượng đào (giống như khối đã đào)
-
-**Cột Địa chỉ**: Địa chỉ plot (địa chỉ mà quyền forging đang được ủy quyền)
-**Cột Số lượng**: Phí giao dịch (âm, giao dịch đi)
-**Cột Trạng thái**: Số xác nhận (0-6+)
+- **Loại**: "Assignment"
+- **Biểu tượng**: Biểu tượng đào (giống như khối đã đào)
+- **Cột Địa chỉ**: Địa chỉ plot (địa chỉ mà quyền forging đang được ủy quyền)
+- **Cột Số lượng**: Phí giao dịch (âm, giao dịch đi)
+- **Cột Trạng thái**: Số xác nhận (0-6+)
 
 **Chi tiết** (khi nhấp):
 - ID Giao dịch
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Hiển thị Giao dịch Thu hồi
 
-**Loại**: "Revocation"
-**Biểu tượng**: Biểu tượng đào
-
-**Cột Địa chỉ**: Địa chỉ plot
-**Cột Số lượng**: Phí giao dịch (âm)
-**Cột Trạng thái**: Số xác nhận
+- **Loại**: "Revocation"
+- **Biểu tượng**: Biểu tượng đào
+- **Cột Địa chỉ**: Địa chỉ plot
+- **Cột Số lượng**: Phí giao dịch (âm)
+- **Cột Trạng thái**: Số xác nhận
 
 **Chi tiết** (khi nhấp):
 - ID Giao dịch
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (từ RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (ví đang bị khóa; thay vào đó các RPC báo "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Yêu cầu Thiết lập
 
 **Cấu hình Node**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Yêu cầu Ví**:
 - Địa chỉ P2WPKH cho quyền sở hữu plot
-- Khóa riêng cho đào (hoặc địa chỉ forging nếu sử dụng ủy quyền)
+- Khóa riêng của địa chỉ plot (hoặc của địa chỉ forging khi một ủy quyền đang có hiệu lực)
 - UTXO đã xác nhận để tạo giao dịch
 
 **Công cụ Bên ngoài**:
@@ -327,26 +326,26 @@ server=1
 
 1. **Tạo Tệp Plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Tùy chọn `-x <scaling_level>` đặt cấp độ mở rộng của plot (mặc định: 1).
 
 2. **Khởi động Node** với RPC được bật:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Cấu hình Miner**:
-   - Trỏ đến endpoint RPC node
-   - Chỉ định thư mục tệp plot
-   - Cấu hình account ID (từ địa chỉ plot)
+3. **Cấu hình Phần mềm Đào** trong `miner_config.yaml`:
+   - Dưới `chains:`, đặt endpoint RPC của node (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), xác thực bằng cookie (`rpc_auth` với `type: cookie` và `cookie_path` trỏ đến tệp `.cookie` trong thư mục dữ liệu của node) và `submission_mode: wallet`
+   - Liệt kê các thư mục tệp plot dưới `plot_dirs:`
 
 4. **Bắt đầu Đào**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Giám sát**:
-   - Miner gọi `get_mining_info` mỗi khối
+   - Phần mềm đào gọi `get_mining_info` mỗi khối
    - Quét plot để tìm deadline tốt nhất
    - Gọi `submit_nonce` khi tìm thấy lời giải
    - Node xác thực và forge khối tự động
@@ -362,7 +361,7 @@ server=1
    - Nhấp "Send Assignment"
    - Chờ độ trễ kích hoạt (30 khối mainnet/testnet)
 
-3. **Cấu hình Miner**:
+3. **Cấu hình Phần mềm Đào**:
    - Trỏ đến endpoint **pool** (không phải node cục bộ)
    - Pool xử lý `submit_nonce` đến chain
 
@@ -383,6 +382,8 @@ server=1
 - Pool nhận phần thưởng
 - Thợ đào nhận phần từ pool
 
+Đây là mặc định của node. Một pool có thể trả trực tiếp cho những người tham gia thông qua tham số `coinbase_outputs` của `submit_nonce`, và đích đến của coinbase không được đồng thuận thực thi.
+
 **Lịch trình Phần thưởng**:
 - Ban đầu: 10 BTCX mỗi khối
 - Halving: Mỗi 1050000 khối (~4 năm)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Nguyên nhân**: Ví đã import địa chỉ mà không có khóa riêng
-**Giải pháp**:
-- Import khóa riêng qua RPC `importdescriptors` (ví dụ một descriptor `wpkh(<WIF>)`)
-- Hoặc sử dụng địa chỉ plot khác do ví sở hữu
+- **Nguyên nhân**: Ví đang tải được tạo với khóa riêng bị vô hiệu hóa
+- **Giải pháp**: Mở hoặc tạo một ví có bật khóa riêng (File → Create Wallet…, để trống ô "Disable Private Keys"), import khóa plot vào đó bằng RPC `importdescriptors` (ví dụ một descriptor `wpkh(<WIF>)`), rồi chọn ví đó
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Nguyên nhân**: Plot không ở trạng thái UNASSIGNED hoặc REVOKED
-**Giải pháp**:
+- **Nguyên nhân**: Plot không ở trạng thái UNASSIGNED hoặc REVOKED
+- **Giải pháp**:
+
 1. Thu hồi ủy quyền hiện có
 2. Chờ độ trễ thu hồi (720 khối mainnet/testnet, 8 khối regtest)
 3. Tạo ủy quyền mới
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Nguyên nhân**: Địa chỉ không phải P2WPKH bech32
-**Giải pháp**:
-- Sử dụng địa chỉ bắt đầu với "pocx1q" (mainnet) hoặc "tpocx1q" (testnet)
-- Tạo địa chỉ mới nếu cần: `getnewaddress "" "bech32"`
+- **Nguyên nhân**: Địa chỉ không phải P2WPKH bech32
+- **Giải pháp**:
+  - Sử dụng địa chỉ bắt đầu với "pocx1q" (mainnet) hoặc "tpocx1q" (testnet)
+  - Tạo địa chỉ mới nếu cần: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Nguyên nhân**: Mempool mạng bị tắc nghẽn hoặc phí quá thấp để relay
-**Giải pháp**:
-- Tăng tham số tỷ lệ phí
-- Chờ mempool giảm tải
+- **Nguyên nhân**: Mempool mạng bị tắc nghẽn hoặc phí quá thấp để relay
+- **Giải pháp**:
+  - Dùng RPC `create_assignment` / `revoke_assignment` với `fee_rate` cao hơn (phí của hộp thoại là cố định)
+  - Chờ mempool giảm tải
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Nguyên nhân**: Độ trễ kích hoạt chưa kết thúc
-**Giải pháp**:
-- Kiểm tra trạng thái: số khối còn lại đến kích hoạt
-- Chờ khoảng độ trễ hoàn tất
+- **Nguyên nhân**: Độ trễ kích hoạt chưa kết thúc
+- **Giải pháp**:
+  - Kiểm tra trạng thái: số khối còn lại đến kích hoạt
+  - Chờ khoảng độ trễ hoàn tất
 
 #### "No coins available at the plot address"
 
-**Nguyên nhân**: Địa chỉ plot không có UTXO đã xác nhận
-**Giải pháp**:
+- **Nguyên nhân**: Địa chỉ plot không có UTXO đã xác nhận
+- **Giải pháp**:
+
 1. Gửi tiền đến địa chỉ plot
 2. Chờ 1 xác nhận
 3. Thử lại tạo ủy quyền
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Thực hành Tốt nhất**:
 - Sử dụng passphrase mạnh (20+ ký tự)
 - Không lưu passphrase dưới dạng text thuần
-- Khóa ví sau khi tạo ủy quyền
+- Khóa ví sau khi tạo ủy quyền, trừ khi node này đào solo: việc ký khối cần ví được mở khóa. Một node đào solo phải luôn được mở khóa (`walletpassphrase "your_passphrase" <seconds>` với timeout bao trùm cả phiên đào); nếu không, `submit_nonce` thất bại với "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Tham chiếu Mã
 
-**Hộp thoại Ủy quyền Forging**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Hiển thị Giao dịch**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Phân tích Giao dịch**: `src/qt/transactionrecord.cpp`
-**Tích hợp Ví**: `src/pocx/assignments/transactions.cpp`
-**RPC Ủy quyền**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI Main**: `src/qt/bitcoingui.cpp`
+- **Hộp thoại Ủy quyền Forging**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Hiển thị Giao dịch**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Phân tích Giao dịch**: `src/qt/transactionrecord.cpp`
+- **Tích hợp Ví**: `src/pocx/assignments/transactions.cpp`
+- **RPC Ủy quyền**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI Main**: `src/qt/bitcoingui.cpp`
 
 ---
 

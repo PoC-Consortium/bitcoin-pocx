@@ -17,6 +17,7 @@ Bitcoin Core에 통합된 PoCX(차세대 용량 증명) 합의 메커니즘과 �
 5. [할당 시스템](#할당-시스템)
 6. [네트워크 전파](#네트워크-전파)
 7. [기술 세부사항](#기술-세부사항)
+8. [부록: 알고리즘 사양](#부록-알고리즘-사양)
 
 ---
 
@@ -26,13 +27,13 @@ Bitcoin-PoCX는 Bitcoin의 작업 증명을 완전히 대체하는 순수 용량
 
 **핵심 속성:**
 - **에너지 효율**: 채굴이 계산 해싱 대신 사전 생성된 플롯 파일 사용
-- **시간 왜곡 데드라인**: 분포 변환(지수→Weibull, 형상 k=3)으로 긴 블록 감소, 평균 블록 시간 개선
+- **시간 왜곡 데드라인**: 분포 변환(지수→Weibull, 형상 k=3)으로 120초 평균을 유지하면서 블록 시간 분산 감소
 - **할당 지원**: 플롯 소유자가 다른 주소에 포징 권한 위임 가능
 - **네이티브 C++ 통합**: 합의 검증을 위해 암호화 알고리즘이 C++로 구현
 
 **채굴 흐름:**
 ```
-외부 마이너 → get_mining_info → 논스 계산 → submit_nonce →
+외부 채굴자 → get_mining_info → 논스 계산 → submit_nonce →
 포저 큐 → 데드라인 대기 → 블록 포징 → 네트워크 전파 →
 블록 검증 → 체인 확장
 ```
@@ -49,7 +50,7 @@ PoCX 블록은 추가 합의 필드로 Bitcoin의 블록 구조를 확장합니�
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // 플롯 시드 (32 바이트)
     std::array<uint8_t, 20> account_id;       // 플롯 주소 (20바이트 hash160)
-    uint32_t compression;                     // 스케일링 레벨 (1-6)
+    uint32_t compression;                     // 스케일링 레벨; 블록 높이에 대한 [min, target] 범위 안이어야 함 (현재 1-2, 최대 7)
     uint64_t nonce;                           // 채굴 논스 (64비트)
     uint64_t quality;                         // 주장된 품질 (PoC 해시 출력)
 };
@@ -110,6 +111,8 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 
 PoCX는 스케일링 레벨(Xn)을 통해 플롯 파일에서 확장 가능한 작업 증명을 지원합니다.
 
+코드, RPC 필드 및 오류 이름에서는 스케일링 레벨을 *compression*(압축)이라고 부릅니다 (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). 두 단어는 같은 것을 뜻합니다.
+
 **동적 범위:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **스케일링 증가 일정:**
-- 지수 간격: 년차 4, 12, 28, 60, 124 (반감기 1, 3, 7, 15, 31)
-- 최소 스케일링 레벨 1 증가
-- 목표 스케일링 레벨 1 증가
+- 반감 1, 3, 7, 15, 31에서 (대략 년차 4, 12, 28, 60, 124) 최소 레벨과 목표 레벨이 각각 1씩 증가
 - 플롯 생성과 조회 비용 간 안전 마진 유지
 - 최대 스케일링 레벨: 7 (target = min + 1, min의 상한은 6)
 
@@ -164,7 +165,7 @@ PoCX 고유 필드만 표시했습니다. 응답에는 표준 `getmininginfo` �
 
 ### 2. 외부 채굴
 
-**외부 마이너 책임:**
+**외부 채굴자 책임:**
 1. 디스크에서 플롯 파일 읽기
 2. 생성 서명과 높이를 기반으로 스쿱 계산
 3. 최적의 데드라인을 가진 논스 찾기
@@ -174,7 +175,7 @@ PoCX 고유 필드만 표시했습니다. 응답에는 표준 `getmininginfo` �
 - POC2 형식(Burstcoin) 기반
 - 보안 수정 및 확장성 개선으로 향상
 
-**마이너 구현:** 외부 (예: Scavenger 기반)
+**채굴자 구현:** 외부 (예: Scavenger 기반)
 
 ### 3. 논스 제출 및 검증
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### 단계 7: 시간 왜곡 계산
 ```cpp
 // 원시 난이도 조정 데드라인 (초)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// 시간 왜곡 포징 시간 (초)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// 시간 왜곡 데드라인 (초), 채굴자에게 poc_time으로 반환됨
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 여기서:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**목적:** 지수 분포를 Weibull 분포(형상 k=3)로 변환합니다. 매우 좋은 솔루션은 나중에 포징됩니다(네트워크가 디스크를 스캔할 시간 확보). 나쁜 솔루션은 개선됩니다. 긴 블록이 줄고, 120초 평균이 유지됩니다.
+**목적:** 지수 분포를 Weibull 분포(형상 k=3)로 변환합니다. 매우 좋은 솔루션은 더 늦게 포징되고(네트워크가 디스크를 스캔할 시간 확보) 나쁜 솔루션은 더 일찍 포징됩니다. 이로써 120초 평균을 유지하면서 긴 블록이 짧아집니다.
 
 **구현:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **방어적 포징:** 동일한 팁에 대한 경쟁 블록이 도착하면, 검증이 등록된 콜백을 통해 `TryDefensiveForge()`를 호출합니다. 로컬 솔루션의 품질이 더 좋으면(더 낮으면) 워커는 데드라인을 기다리지 않고 즉시 포징하며, 수신된 블록은 `"pocx-defensive-forge"`로 거부됩니다. [5장: 타이밍 보안](5-timing-security.md#방어적-포징-메커니즘)을 참조하세요.
 
 **ProcessSubmission 로직:**
-```cpp
+```
 1. 새 컨텍스트 가져오기: GetNewBlockContext(*chainman)
 
 2. 무효화 검사 (자동 폐기):
    - block_hash 불일치 → 폐기 (높이, gen_sig 및 재구성을 포괄)
 
 3. 시간 왜곡 데드라인 계산:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. 품질 비교 (낮을수록 좋음):
    - 동일한 팁에 대해 quality >= current_best인 경우 → 폐기
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. 포징 상태 업데이트:
    - 기존 포징 취소 (더 나은 것이 발견된 경우)
    - 저장: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - 계산: forge_time = block_time + deadline_seconds
+   - 계산: forge_time = tip_block_time + deadline
    - 재구성 감지를 위한 팁 해시 저장
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **데드라인 도달 시 - 새 컨텍스트 검증:**
-```cpp
+```
 1. 현재 컨텍스트 가져오기: GetNewBlockContext(*chainman)
 
 2. 팁 해시 검증 (높이, 생성 서명 및 재구성을 포괄):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. 기본 목표 에지 케이스:
    if (forging_base_target != current_base_target) {
        // 새 기본 목표로 데드라인 재계산
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // 다시 대기
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock 과정:**
 
-```cpp
+```
 1. 유효 서명자 결정 (할당 지원):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### 5단계: 체인 활성화
 
 **ProcessNewBlock 흐름:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → 검증하고 디스크에 저장
     2. ActivateBestChain → 이것이 최선의 체인이면 체인 팁 업데이트
     3. 새 블록에 대해 네트워크에 알림
-}
 ```
 
 **구현:** `src/validation.cpp:ProcessNewBlock()`
@@ -676,8 +672,8 @@ enum class ForgingState : uint8_t {
     UNASSIGNED = 0,  // 할당 없음
     ASSIGNING = 1,   // 할당 활성화 대기 중 (지연 기간)
     ASSIGNED = 2,    // 할당 활성, 포징 허용
-    REVOKING = 3,    // 취소 대기 중 (지연 기간, 여전히 활성)
-    REVOKED = 4      // 취소 완료, 할당 더 이상 활성화되지 않음
+    REVOKING = 3,    // 철회 대기 중 (지연 기간, 여전히 활성)
+    REVOKED = 4      // 철회 완료, 할당 더 이상 활성화되지 않음
 };
 ```
 
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **트랜잭션 형식:**
 ```cpp
 Transaction {
-    inputs: [any]  // 플롯 주소의 소유권 증명
+    inputs: [...]  // 플롯 주소의 P2WPKH 입력이 적어도 하나 (소유권 증명)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // 하나의 44바이트 푸시 (ASSIGNMENT_MARKER)
     ]
@@ -707,12 +703,12 @@ Transaction {
 
 **구현:** `src/pocx/assignments/opcodes.h`, ConnectBlock에서 검증
 
-### 할당 취소
+### 할당 철회
 
 **트랜잭션 형식:**
 ```cpp
 Transaction {
-    inputs: [any]  // 플롯 주소의 소유권 증명
+    inputs: [...]  // 플롯 주소의 P2WPKH 입력이 적어도 하나 (소유권 증명)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // 하나의 24바이트 푸시 (REVOCATION_MARKER)
     ]
@@ -721,13 +717,13 @@ Transaction {
 
 **검증 규칙:**
 1. 할당과 동일한 소유권 증명
-2. 플롯이 ASSIGNED 상태여야 함 (오류: `"cannot-revoke-inactive"`); 아직 활성화 지연 중인 할당은 취소할 수 없음
-3. 한 블록에 플롯당 최대 하나의 취소, 그리고 해당 플롯의 할당과 같은 블록에 포함될 수 없음
+2. 플롯이 ASSIGNED 상태여야 함 (오류: `"cannot-revoke-inactive"`); 아직 활성화 지연 중인 할당은 철회할 수 없음
+3. 한 블록에 플롯당 최대 하나의 철회, 그리고 해당 플롯의 할당과 같은 블록에 포함될 수 없음
 
 **효과:**
 - REVOKING 상태로 전환
 - `nForgingRevocationDelay` 블록 후 (메인넷 720, regtest 8) REVOKED 상태로 전환
-- 취소가 유효해진 후 플롯 소유자가 다시 포징 가능
+- 철회가 유효해진 후 플롯 소유자가 다시 포징 가능
 - 이후 새 할당 생성 가능
 
 ### 채굴 중 할당 검증
@@ -831,7 +827,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### 성능 최적화
 
 **빠른 실패 검증:**
-```cpp
+```
 1. 형식 검사 (즉시)
 2. 컨텍스트 검증 (경량)
 3. 지갑 검증 (로컬)
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // 이중 SHA256
 
 **계정 ID:**
 - 압축 공개키의 20바이트 HASH160
-- Bitcoin 주소 형식과 일치 (P2PKH, P2WPKH)
+- P2WPKH 증인 프로그램과 동일한 20바이트 키 해시; PoCX는 P2WPKH (bech32) 주소만 허용
 
-### 향후 개선사항
+### 알려진 제한 사항
 
-**문서화된 제한:**
 1. 성능 메트릭 없음 (제출률, 데드라인 분포)
-2. 마이너를 위한 상세한 오류 분류 없음
+2. 채굴자를 위한 상세한 오류 분류 없음
 3. 제한된 포저 상태 조회 (현재 데드라인, 큐 깊이)
-
-**잠재적 개선:**
-- 포저 상태를 위한 RPC
-- 채굴 효율성 메트릭
-- 디버깅을 위한 향상된 로깅
-- 풀 프로토콜 지원
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // 이중 SHA256
 
 **수학적 정의:**
 ```
-deadline_seconds = quality / base_target  (원시)
+raw_deadline = quality / base_target  (원시)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 여기서:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### 품질 계산
 
 **과정:**
-1. 생성 서명과 높이에서 스쿱 생성
-2. 계산된 스쿱에 대한 플롯 데이터 읽기
+1. 생성 서명과 높이에서 스쿱 인덱스(0–4095) 도출
+2. 주장된 스케일링 레벨에서 논스의 해당 스쿱 확보: 채굴자는 플롯에서 읽고, 검증자는 다시 생성함 (2^level개 기본 논스의 XOR)
 3. 해시: `Shabal256Lite(scoop_data, generation_signature)`
-4. 주장된 스케일링 레벨에서 스쿱 생성 (2^level개 기본 논스의 XOR)
-5. 해당 품질 반환
+4. 그 결과가 품질 (낮을수록 좋음)
 
 **스케일링:**
 - 레벨 X0: POC2 기준선 (이론적)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(최근 기본 목표)
 
 // 하이브리드 보정: 왜곡된 데드라인으로 조정한 실제 경과 시간
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = 윈도우 내 각 블록의 quality / base_target (왜곡되지 않은 원시 데드라인)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-*이 문서는 2025년 10월 기준 완전한 PoCX 합의 구현을 반영합니다.*
+*이 문서는 v31.3.1-pocx (2026년 12월) 기준 PoCX 합의 구현을 반영합니다.*
 
 ---
 

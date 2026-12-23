@@ -1,9 +1,9 @@
 # Bitcoin-PoCX Tekninen dokumentaatio
 
-**Versio**: 1.0
-**Bitcoin Core -pohja**: v31.3
-**Tila**: Pääverkko käytössä (3. toukokuuta 2026 alkaen)
-**Päivitetty viimeksi**: 2026-06-08
+- **Versio**: 1.0
+- **Bitcoin Core -pohja**: v31.3
+- **Tila**: Pääverkko käytössä (3. toukokuuta 2026 alkaen)
+- **Päivitetty viimeksi**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Tämä on Bitcoin-PoCX:n täydellinen tekninen dokumentaatio. Bitcoin-PoCX on Bitcoin Core -integraatio, joka lisää Proof of Capacity neXt generation (PoCX) -konsensustuen. Dokumentaatio on järjestetty selattavaksi oppaaksi, jonka luvut ovat yhteydessä toisiinsa ja kattavat järjestelmän kaikki osa-alueet.
 
 **Kohderyhmät**:
-- **Solmuoperaattorit**: Luvut 1, 5, 6, 8
+- **Solmuoperaattorit**: Luvut 1, 6, 8
 - **Louhijat**: Luvut 2, 3, 7
+- **Poolioperaattorit**: Luvut 4, 7
 - **Kehittäjät**: Kaikki luvut
 - **Tutkijat**: Luvut 3, 4, 5
 
@@ -52,7 +53,7 @@ PoCX-konsensusmekanismin täydellinen tekninen määrittely: lohkorakenne, gener
 ### Osa II: Edistyneet ominaisuudet
 
 **[Luku 4: Forging-delegointijärjestelmä](4-forging-assignments.md)**
-OP_RETURN-pohjainen arkkitehtuuri forging-oikeuksien delegointiin: transaktiorakenne, tietokantasuunnittelu, tilakoneen toiminta, uudelleenjärjestelyn käsittely ja RPC-rajapinta.
+OP_RETURN-pohjainen arkkitehtuuri forging-oikeuksien delegointiin: transaktiorakenne, tietokantasuunnittelu, tilakoneen toiminta, reorg-käsittely ja RPC-rajapinta.
 
 **[Luku 5: Aikasynkronointi ja turvallisuus](5-timing-security.md)**
 Kellodriftin toleranssi, puolustava forging-mekanismi, kellon manipuloinnin esto ja ajoitukseen liittyvät turvallisuusnäkökohdat.
@@ -69,6 +70,16 @@ Täydellinen RPC-komentoviite louhintaan, delegointeihin ja lohkoketjukyselyihin
 
 **[Luku 8: Lompakko- ja käyttöliittymäopas](8-wallet-guide.md)**
 Käyttöopas Bitcoin-PoCX Qt -lompakolle: forging-delegointidialogi, transaktiohistoria, louhinnan asetukset ja vianetsintä.
+
+---
+
+### Muut dokumentit
+
+**[Whitepaper](whitepaper.md)**
+Suunnittelun perustelut ja turvallisuusanalyysi.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Suunnittelumuistio siitä, miten regtest-lohkot tuotetaan (vain englanniksi).
 
 ---
 
@@ -93,13 +104,13 @@ Käyttöopas Bitcoin-PoCX Qt -lompakolle: forging-delegointidialogi, transaktioh
 → Lue kaikki luvut järjestyksessä
 → Tutki viittaukset toteutustiedostoihin dokumentaation läpi
 → Tutustu `src/pocx/`-hakemistorakenteeseen
-→ Luo julkaisut [GUIX:n](../../../bitcoin/contrib/guix/README.md) avulla
+→ Luo julkaisut [Guixin](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md) avulla
 
 ---
 
 ## Dokumentaatiokäytännöt
 
-**Tiedostoviittaukset**: Toteutusyksityiskohdat viittaavat lähdetiedostoihin muodossa `polku/tiedostoon.cpp:rivi`
+**Tiedostoviittaukset**: Toteutusyksityiskohdat viittaavat lähdetiedostoihin muodossa `polku/tiedostoon.cpp:FunktionNimi()`
 
 **Koodin integraatio**: Kaikki muutokset on merkitty feature-liputuksella `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Julkaisubuildit
 
-Toistettaviin julkaisutiedostoihin käytä GUIX-rakennusjärjestelmää: Katso [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Toistettaviin julkaisutiedostoihin käytä Guix-rakennusjärjestelmää; katso [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -162,18 +173,6 @@ Toistettaviin julkaisutiedostoihin käytä GUIX-rakennusjärjestelmää: Katso [
 
 **Selainnavigaatio**: Avaa `index.md` markdown-katselimessa tai selaimessa. Kaikki sisäiset linkit ovat suhteellisia ja toimivat offline-tilassa.
 
-**PDF-vienti**: Tämä dokumentaatio voidaan yhdistää yhdeksi PDF-tiedostoksi offline-lukemista varten.
-
----
-
-## Projektin tila
-
-**✅ Ominaisuudet valmiit**: Kaikki konsensussäännöt, louhinta, delegoinnit ja lompakko-ominaisuudet toteutettu.
-
-**✅ Dokumentaatio valmis**: Kaikki 8 lukua valmiina ja tarkistettu koodipohjaa vasten.
-
-**🚀 Pääverkko käytössä**: Pääverkko on ollut käytössä 3. toukokuuta 2026 alkaen.
-
 ---
 
 ## Osallistuminen
@@ -181,7 +180,7 @@ Toistettaviin julkaisutiedostoihin käytä GUIX-rakennusjärjestelmää: Katso [
 Dokumentaatioon osallistuminen on tervetullutta. Säilytä:
 - Tekninen tarkkuus monisanaisuuden sijaan
 - Lyhyet, ytimekkäät selitykset
-- Ei koodia tai pseudokoodia dokumentaatiossa (viittaa sen sijaan lähdetiedostoihin)
+- Vain lyhyitä koodiotteita; merkitse yksinkertaistettu pseudokoodi sellaiseksi
 - Vain toteutetut ominaisuudet (ei spekulatiivisia ominaisuuksia)
 
 ---
@@ -190,7 +189,7 @@ Dokumentaatioon osallistuminen on tervetullutta. Säilytä:
 
 Bitcoin-PoCX perii Bitcoin Coren MIT-lisenssin. Katso `bitcoin/COPYING` repositorion juurihakemistossa.
 
-PoCX-ydinkehyksen attribuutio dokumentoitu [Luvussa 2: Plottimuoto](2-plot-format.md).
+PoCX-ydinkehyksen attribuutio dokumentoitu [Luvussa 1: Johdanto](1-introduction.md#attribuutio).
 
 ---
 

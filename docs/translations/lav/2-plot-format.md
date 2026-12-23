@@ -1,17 +1,17 @@
-[← Iepriekšējā: Ievads](1-introduction.md) | [📘 Satura rādītājs](index.md) | [Nākamā: Konsensa un kalnrūpniecības process →](3-consensus-and-mining.md)
+[← Iepriekšējā: Ievads](1-introduction.md) | [📘 Satura rādītājs](index.md) | [Nākamā: Konsensa un rakšanas process →](3-consensus-and-mining.md)
 
 ---
 
-# 2. nodaļa: PoCX plotfaila formāta specifikācija
+# 2. nodaļa: PoCX plota formāta specifikācija
 
-Šis dokuments apraksta PoCX plotfaila formātu — uzlabotu POC2 formāta versiju ar paaugstinātu drošību, SIMD optimizācijām un mērogojamu darba pierādījumu.
+Šis dokuments apraksta PoCX plota formātu — uzlabotu POC2 formāta versiju ar paaugstinātu drošību, SIMD optimizācijām un mērogojamu darba pierādījumu.
 
 ## Formāta pārskats
 
-PoCX plotfaili satur iepriekš aprēķinātas Shabal256 jaucējvērtības, kas organizētas efektīvām kalnrūpniecības operācijām. Sekojot PoC tradīcijai kopš POC1, **visi metadati ir iekļauti faila nosaukumā** — nav faila galvenes.
+PoCX plotfaili satur iepriekš aprēķinātas Shabal256 jaucējvērtības, kas organizētas efektīvām rakšanas operācijām. Sekojot PoC tradīcijai kopš POC1, **visi metadati ir iekļauti faila nosaukumā** — nav faila galvenes.
 
 ### Faila paplašinājums
-- **Standarta**: `.pocx` (pabeigtie plotfaili)
+- **Standarta**: `.pocx` (pabeigtie ploti)
 - **Procesā**: `.tmp` (plotēšanas laikā, pārdēvēts uz `.pocx`, kad pabeigts)
 
 ## Vēsturiskais konteksts un ievainojamību evolūcija
@@ -26,18 +26,18 @@ PoCX plotfaili satur iepriekš aprēķinātas Shabal256 jaucējvērtības, kas o
 
 2. **XOR kompresijas uzbrukums** (50% laika-atmiņas kompromiss)
    - Izmantoja matemātiskas īpašības, lai sasniegtu 50% glabāšanas samazinājumu
-   - **Ietekme**: Uzbrucēji varēja iegūt ar pusi no nepieciešamās glabāšanas
+   - **Ietekme**: Uzbrucēji varēja rakt ar pusi no nepieciešamās glabāšanas
 
 **Izkārtojuma optimizācija**: Pamata secīgs scoopu izkārtojums HDD efektivitātei
 
 ### POC2 formāts (Burstcoin)
 - ✅ **Novērsts PoW sadalījuma trūkums**
-- ❌ **XOR-transpozīcijas ievainojamība palika neizlabota**
+- ❌ **XOR kompresijas uzbrukums joprojām iespējams**
 - **Izkārtojums**: Saglabāta secīgā scoopu optimizācija
 
 ### PoCX formāts (pašreizējais)
 - ✅ **Novērsts PoW sadalījums** (mantots no POC2)
-- ✅ **Izlabota XOR-transpozīcijas ievainojamība** (unikāla PoCX)
+- ✅ **Novērsts XOR kompresijas uzbrukums** (unikāli PoCX)
 - ✅ **Uzlabots SIMD/GPU izkārtojums** optimizēts paralēlai apstrādei un atmiņas apvienošanai
 - ✅ **Mērogojams darba pierādījums** novērš laika-atmiņas kompromisus, palielinoties skaitļošanas jaudai (PoW tiek veikts tikai plotfailu izveidē vai jaunināšanā)
 
@@ -45,11 +45,11 @@ PoCX plotfaili satur iepriekš aprēķinātas Shabal256 jaucējvērtības, kas o
 
 ### Problēma: 50% laika-atmiņas kompromiss
 
-POC1/POC2 formātos uzbrucēji varēja izmantot matemātisko sakarību starp scoopiem, lai saglabātu tikai pusi datu un pārējo aprēķinātu reāllaikā kalnrūpniecības laikā. Šis "XOR kompresijas uzbrukums" grauj glabāšanas garantiju.
+POC1/POC2 formātos uzbrucēji varēja izmantot matemātisko sakarību starp scoopiem, lai saglabātu tikai pusi datu un pārējo aprēķinātu reāllaikā rakšanas laikā. Šis "XOR kompresijas uzbrukums" grauj glabāšanas garantiju.
 
 ### Risinājums: XOR-transpozīcijas nostiprināšana
 
-PoCX iegūst savu kalnrūpniecības formātu (X1), piemērojot XOR-transpozīcijas kodēšanu bāzes warpu pāriem (X0):
+PoCX iegūst savu rakšanas formātu (X1), piemērojot XOR-transpozīcijas kodēšanu bāzes warpu pāriem (X0). Warps ir 4096 nonču grupa (1 GiB):
 
 **Lai izveidotu scoopu S noncei N X1 warpā:**
 1. Ņemiet scoopu S no nonces N pirmajā X0 warpā (tiešā pozīcija)
@@ -62,11 +62,11 @@ Transpozīcijas solis apmaina scoopu un nonču indeksus. Matricas terminos — k
 
 XOR-transpozīcija sasaista katru scoopu ar veselu rindu un veselu kolonnu pamata X0 datos. Viena X1 scoopa atgūšanai nepieciešama piekļuve datiem, kas aptver visus 4096 scoopu indeksus. Jebkurš mēģinājums aprēķināt trūkstošos datus prasītu ģenerēt 4096 pilnas nonces, nevis vienu — novēršot asimetrisko izmaksu struktūru, ko izmanto XOR uzbrukums.
 
-Rezultātā pilna X1 warpa glabāšana kļūst par vienīgo skaitļošanas ziņā dzīvotspējīgo stratēģiju kalnračiem.
+Rezultātā pilna X1 warpa glabāšana kļūst par vienīgo skaitļošanas ziņā dzīvotspējīgo stratēģiju racējiem.
 
 ## Faila nosaukuma metadatu struktūra
 
-Visi plotfaila metadati ir kodēti faila nosaukumā, izmantojot šo precīzo formātu:
+Visi plota metadati ir kodēti faila nosaukumā, izmantojot šo precīzo formātu:
 
 ```
 {KONTA_DATI}_{SĒKLA}_{WARPI}_{MĒROGOŠANA}.pocx
@@ -81,14 +81,14 @@ Visi plotfaila metadati ir kodēti faila nosaukumā, izmantojot šo precīzo for
 
 2. **SĒKLA** (64 heksadecimālie simboli)
    - 32 baitu sēklas vērtība kā lielais heksadecimālais
-   - **Jauns PoCX**: Nejauša 32 baitu sēkla faila nosaukumā aizstāj secīgo nonču numerāciju — novērš plotfailu pārklāšanos
+   - Nejauša 32 baitu sēkla faila nosaukumā aizstāj secīgo nonču numerāciju — novērš plotu pārklāšanos
    - Piemērs: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPI** (decimālskaitlis)
-   - **JAUNA izmēra vienība PoCX**: Aizstāj uz noncēm balstīto izmēru no POC1/POC2
-   - **XOR-transpozīcijai izturīgs dizains**: Katrs warps = tieši 4096 nonces (dalījuma izmērs, kas nepieciešams XOR-transpozīcijai izturīgai transformācijai)
+   - Plota izmērs warpos; aizstāj POC1/POC2 izmantoto nonču skaitu
+   - 1 warps = 4096 nonces — bloks, ar kuru darbojas XOR-transpozīcijas kodēšana
    - **Izmērs**: 1 warps = 1073741824 baiti = 1 GiB (ērta vienība)
-   - Piemērs: `1024` (1 TiB plotfails = 1024 warpi)
+   - Piemērs: `1024` (1 TiB plots = 1024 warpi)
 
 4. **MĒROGOŠANA** (X prefikss ar decimālskaitli)
    - Mērogošanas līmenis kā `X{līmenis}`
@@ -125,9 +125,9 @@ Plotfails (NAV GALVENES)
 | Konstante | Izmērs | Apraksts |
 | --------------- | ----------------------- | ----------------------------------------------- |
 | **HASH\_SIZE** | 32 B | Viena Shabal256 jaucējvērtības izvade |
-| **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE) | Jaucējvērtību pāris, kas nolasīts kalnrūpniecības raundā |
+| **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE) | Jaucējvērtību pāris, kas nolasīts rakšanas raundā |
 | **NUM\_SCOOPS** | 4096 (2¹²) | Scoopi vienā noncē; viens izvēlēts katrā raundā |
-| **NONCE\_SIZE** | 262144 B (256 KiB) | Visi nonces scoopi (PoC1/PoC2 mazākā vienība) |
+| **NONCE\_SIZE** | 262144 B (256 KiB) | Visi nonces scoopi (POC1/POC2 mazākā vienība) |
 | **WARP\_SIZE** | 1073741824 B (1 GiB) | Mazākā vienība PoCX |
 
 ### SIMD optimizēts plotfaila izkārtojums
@@ -159,7 +159,7 @@ Izkaisīta savākšanas piekļuve samazina caurlaidspēju.
 
 #### PoCX SIMD optimizēts izkārtojums
 
-PoCX glabā **vārdu pozīcijas 16 noncēs** blakus:
+PoCX glabā 16 secīgu nonču vienu un to pašu 4 baitu vārdu blakus:
 
 ```
 Kešatmiņas līnija (64 baiti):
@@ -214,44 +214,40 @@ Vārds2: [N0][N1][N2][N3]...[N15]
 ## Darba pierādījuma mērogošana
 
 ### Mērogošanas līmeņi
-- **X0**: Bāzes nonces bez XOR-transpozīcijas kodēšanas (teorētisks, netiek izmantots kalnrūpniecībā)
-- **X1**: XOR-transpozīcijas bāzlīnija — pirmais nostiprinātais formāts (1× darbs)
-- **X2**: 2× X1 darbs (XOR pa 2 warpiem)
-- **X3**: 4× X1 darbs (XOR pa 4 warpiem)
+- **X0**: Bāzes nonces bez XOR-transpozīcijas kodēšanas (teorētisks, netiek izmantots rakšanā)
+- **X1**: XOR-transpozīcijas bāzlīnija, pirmais nostiprinātais formāts (1× darbs; 2× POC2 plota darbs, jo katrs X1 warps tiek veidots no diviem X0 warpiem)
+- **X2**: 2× X1 darbs (XOR no 2 X1 warpiem = 4 X0 warpi)
+- **X3**: 4× X1 darbs (XOR no 4 X1 warpiem = 8 X0 warpi)
 - **…**
 - **Xn**: 2^(n-1) × X1 darbs iegults
 
 ### Ieguvumi
 - **Pielāgojama PoW grūtība**: Palielina skaitļošanas prasības, lai sekotu līdzi ātrākai aparatūrai
-- **Formāta ilgmūžība**: Nodrošina elastīgu kalnrūpniecības grūtības mērogošanu laika gaitā
+- **Formāta ilgmūžība**: Nodrošina elastīgu rakšanas grūtības mērogošanu laika gaitā
 
-### Plotfailu jaunināšana / Atpakaļejoša saderība
+### Plotu jaunināšana / Atpakaļejoša saderība
 
-Kad tīkls palielina PoW (darba pierādījuma) skalu par 1, esošajiem plotfailiem nepieciešama jaunināšana, lai saglabātu to pašu efektīvo plotfaila izmēru. Būtībā jums tagad ir nepieciešams divreiz vairāk PoW jūsu plotfailos, lai sasniegtu to pašu ieguldījumu jūsu kontā.
+Kad tīkls paaugstina minimālo mērogošanas līmeni par vienu, plotam nepieciešams divreiz vairāk darba pierādījuma, lai tas tiktu ieskaitīts ar to pašu ietilpību. Plotā jau ieguldītais darbs saglabājas: jaunināšana esošajam failam pievieno trūkstošo darbu, tāpēc plotēt no jauna nav nepieciešams.
 
-Labā ziņa ir tā, ka PoW, ko jau esat veicis, veidojot savus plotfailus, netiek zaudēts — jums vienkārši jāpievieno papildu PoW esošajiem failiem. Nav jāpārplotē.
-
-Alternatīvi, jūs varat turpināt izmantot pašreizējos plotfailus bez jaunināšanas, bet ņemiet vērā, ka tie tagad ieguldīs tikai 50% no to iepriekšējā efektīvā izmēra jūsu kontā. Jūsu kalnrūpniecības programmatūra var mērogot plotfailu reāllaikā.
+Ar nejauninātu plotu joprojām var rakt, jo rakšanas programmatūra to var mērogot reāllaikā, taču tad tas tiek ieskaitīts tikai ar 50% no iepriekšējā efektīvā izmēra.
 
 ## Salīdzinājums ar mantotajiem formātiem
 
 | Funkcija | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | PoW sadalījums | ❌ Kļūdains | ✅ Novērsts | ✅ Novērsts |
-| XOR-transpozīcijas izturība | ❌ Ievainojams | ❌ Ievainojams | ✅ Novērsts |
+| XOR kompresijas uzbrukums | ❌ Ievainojams | ❌ Ievainojams | ✅ Novērsts |
 | SIMD optimizācija | ❌ Nav | ❌ Nav | ✅ Uzlabota |
 | GPU optimizācija | ❌ Nav | ❌ Nav | ✅ Optimizēta |
 | Mērogojams darba pierādījums | ❌ Nav | ❌ Nav | ✅ Jā |
 | Sēklas atbalsts | ❌ Nav | ❌ Nav | ✅ Jā |
 
-PoCX formāts pārstāv pašreizējo jaudas pierādījuma plotfailu formātu tehnikas virsotni, risinot visas zināmās ievainojamības, vienlaikus nodrošinot ievērojamus veiktspējas uzlabojumus modernai aparatūrai.
-
 ## Atsauces un papildu lasāmviela
 
-- **POC1/POC2 fons**: [Burstcoin kalnrūpniecības pārskats](https://www.burstcoin.community/burstcoin-mining/) - Visaptverošs ceļvedis tradicionālajiem jaudas pierādījuma kalnrūpniecības formātiem
-- **POC2×16 pētniecība**: [CIP paziņojums: POC2×16 - Jauns optimizēts plotfaila formāts](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Oriģinālā SIMD optimizācijas pētniecība, kas iedvesmoja PoCX
-- **Shabal jaucēšanas algoritms**: [Saphir projekts: Shabal, iesniegums NIST kriptogrāfisko jaucēšanas algoritmu konkursā](https://www.cs.rit.edu/~ark/20090927/Round2Candidates/Shabal.pdf) - Shabal256 algoritma tehniskā specifikācija, kas izmantota PoC kalnrūpniecībā
+- **POC1/POC2 fons**: [Burstcoin rakšanas pārskats](https://www.burstcoin.community/burstcoin-mining/) - Visaptverošs ceļvedis tradicionālajiem ietilpības pierādījuma rakšanas formātiem
+- **POC2×16 pētniecība**: [CIP paziņojums: POC2×16 - Jauns optimizēts plota formāts](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Oriģinālā SIMD optimizācijas pētniecība, kas iedvesmoja PoCX
+- **Shabal jaucēšanas algoritms**: [Saphir projekts: Shabal, iesniegums NIST kriptogrāfisko jaucēšanas algoritmu konkursā](https://www.cs.rit.edu/~ark/20090927/Round2Candidates/Shabal.pdf) - Shabal256 algoritma tehniskā specifikācija, kas izmantota PoC rakšanā
 
 ---
 
-[← Iepriekšējā: Ievads](1-introduction.md) | [📘 Satura rādītājs](index.md) | [Nākamā: Konsensa un kalnrūpniecības process →](3-consensus-and-mining.md)
+[← Iepriekšējā: Ievads](1-introduction.md) | [📘 Satura rādītājs](index.md) | [Nākamā: Konsensa un rakšanas process →](3-consensus-and-mining.md)

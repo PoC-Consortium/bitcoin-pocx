@@ -6,9 +6,7 @@
 
 ## Resumo Executivo
 
-Este documento descreve o sistema de atribuição de forja do PoCX **implementado** usando uma arquitetura exclusivamente baseada em OP_RETURN. O sistema permite que proprietários de plots deleguem direitos de forja para endereços separados através de transações on-chain, com total segurança contra reorganizações e operações atômicas de banco de dados.
-
-**Status:** ✅ Totalmente Implementado e Operacional
+Este documento descreve o sistema de atribuição de forja do PoCX, que usa uma arquitetura exclusivamente baseada em OP_RETURN. O sistema permite que proprietários de plots deleguem direitos de forja para endereços separados através de transações on-chain, com total segurança contra reorganizações e operações atômicas de banco de dados.
 
 ## Filosofia de Design Principal
 
@@ -34,7 +32,7 @@ Outputs:
   [0]: OP_RETURN (marcador POCX + endereço do plot + endereço de forja)
        Formato: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Tamanho: 46 bytes total (1 byte OP_RETURN + 1 byte comprimento + 44 bytes dados)
-       Valor: 0 BTC (não gastável, não adicionado ao conjunto UTXO)
+       Valor: 0 BTCX (não gastável, não adicionado ao conjunto UTXO)
 
   [1]: Troco de volta para usuário (opcional, P2WPKH padrão)
 ```
@@ -53,7 +51,7 @@ Outputs:
   [0]: OP_RETURN (marcador XCOP + endereço do plot)
        Formato: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Tamanho: 26 bytes total (1 byte OP_RETURN + 1 byte comprimento + 24 bytes dados)
-       Valor: 0 BTC (não gastável, não adicionado ao conjunto UTXO)
+       Valor: 0 BTCX (não gastável, não adicionado ao conjunto UTXO)
 
   [1]: Troco de volta para usuário (opcional, P2WPKH padrão)
 ```
@@ -72,7 +70,7 @@ Outputs:
 - Transações padrão do Bitcoin (sem mudanças de protocolo)
 - Saídas OP_RETURN são comprovadamente não gastáveis (nunca adicionadas ao conjunto UTXO)
 - Propriedade do plot provada por uma assinatura SIGHASH_ALL em qualquer input que gaste do endereço do plot
-- Baixo custo (~200 bytes, tipicamente <0.0001 BTC de taxa)
+- Baixo custo (~200 bytes, tipicamente <0.0001 BTCX de taxa)
 - Carteira seleciona automaticamente o maior UTXO do endereço do plot para provar propriedade
 
 ## Arquitetura de Banco de Dados
@@ -273,10 +271,10 @@ Apenas `SIGHASH_ALL` simples autoriza o marcador: `NONE` e `SINGLE` não se comp
 
 ### Atrasos de Ativação
 
-Atribuições e revogações têm atrasos de ativação configuráveis para prevenir ataques de reorg:
+Atribuições e revogações têm atrasos de ativação fixos, definidos por rede, para prevenir reatribuições rápidas durante disputas de blocos e forks:
 
 ```cpp
-// Parâmetros de consenso (configuráveis por rede)
+// Parâmetros de consenso (fixos por rede)
 // Valores de mainnet/testnet (tempo de bloco de 2 minutos); regtest usa 4 e 8
 consensus.nForgingAssignmentDelay = 30;    // Atraso de ativação de atribuição (~1 hora)
 consensus.nForgingRevocationDelay = 720;   // Atraso de ativação de revogação (~1 dia)
@@ -658,7 +656,7 @@ Se o mempool local não aceitar a transação (por exemplo `plot-not-available-f
 
 O processo de criação de transação de carteira:
 
-```cpp
+```
 1. Parsear e validar endereços (devem ser P2WPKH bech32)
 2. Construir a saída OP_RETURN
 3. Determinar a taxa (fee rate); apenas coins confirmados são usados
@@ -744,23 +742,21 @@ Onde n = número de atribuições para um plot (tipicamente pequeno, < 10)
 
 **Impacto:** ~200 bytes por atribuição para sempre
 
-**Futuro:** Poda opcional de atribuições totalmente revogadas mais antigas que N blocos
-
 **Nota:** Improvável que seja necessário - mesmo 1 milhão de atribuições = 200 MB
 
 ## Status de Testes
 
 ### Testes Implementados
 
-✅ Parsing e validação de OP_RETURN
-✅ Verificação de propriedade
-✅ Criação de atribuição em ConnectBlock
-✅ Revogação em ConnectBlock
-✅ Tratamento de reorg em DisconnectBlock
-✅ Operações de leitura/escrita de banco de dados
-✅ Transições de estado (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ Comandos RPC (get_assignment, create_assignment, revoke_assignment)
-✅ Criação de transação de carteira
+- ✅ Parsing e validação de OP_RETURN
+- ✅ Verificação de propriedade
+- ✅ Criação de atribuição em ConnectBlock
+- ✅ Revogação em ConnectBlock
+- ✅ Tratamento de reorg em DisconnectBlock
+- ✅ Operações de leitura/escrita de banco de dados
+- ✅ Transições de estado (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Comandos RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Criação de transação de carteira
 
 ### Áreas de Cobertura de Testes
 
@@ -787,7 +783,7 @@ Onde n = número de atribuições para um plot (tipicamente pequeno, < 10)
 
 - **Ativação de atribuição:** `assignment_height + nForgingAssignmentDelay`
 - **Ativação de revogação:** `revocation_height + nForgingRevocationDelay`
-- **Atrasos:** Configuráveis por rede (mainnet/testnet: 30 blocos ≈ 1 hora para atribuições, 720 blocos ≈ 1 dia para revogações; regtest: 4 e 8)
+- **Atrasos:** Fixos por rede (mainnet/testnet: 30 blocos ≈ 1 hora para atribuições, 720 blocos ≈ 1 dia para revogações; regtest: 4 e 8)
 
 ### Validação de Bloco
 
@@ -799,30 +795,12 @@ Onde n = número de atribuições para um plot (tipicamente pequeno, < 10)
 
 O sistema de atribuição de forja do PoCX como implementado fornece:
 
-✅ **Simplicidade:** Transações padrão do Bitcoin, sem UTXOs especiais
-✅ **Custo-Efetivo:** Sem requisito de dust, apenas taxas de transação
-✅ **Segurança de Reorg:** Dados de undo abrangentes restauram estado correto
-✅ **Atualizações Atômicas:** Consistência de banco de dados através de lotes LevelDB
-✅ **Histórico Completo:** Trilha de auditoria completa de todas as atribuições ao longo do tempo
-✅ **Arquitetura Limpa:** Modificações mínimas ao Bitcoin Core, código PoCX isolado
-✅ **Pronto para Produção:** Totalmente implementado, testado e operacional
-
-### Qualidade de Implementação
-
-- **Organização de código:** Excelente - separação clara entre Bitcoin Core e PoCX
-- **Tratamento de erros:** Validação de consenso abrangente
-- **Documentação:** Comentários de código e estrutura bem documentados
-- **Testes:** Funcionalidade core testada, integração verificada
-
-### Decisões de Design Principais Validadas
-
-1. ✅ Abordagem exclusivamente OP_RETURN (vs baseada em UTXO)
-2. ✅ Armazenamento separado em banco de dados (vs Coin extraData)
-3. ✅ Rastreamento de histórico completo (vs apenas atual)
-4. ✅ Propriedade por assinatura (vs gasto de UTXO)
-5. ✅ Atrasos de ativação (previne ataques de reorg)
-
-O sistema alcança com sucesso todos os objetivos arquiteturais com uma implementação limpa e manutenível.
+- ✅ **Simplicidade:** Transações padrão do Bitcoin, sem UTXOs especiais
+- ✅ **Custo-Efetivo:** Sem requisito de dust, apenas taxas de transação
+- ✅ **Segurança de Reorg:** Dados de undo abrangentes restauram estado correto
+- ✅ **Atualizações Atômicas:** Consistência de banco de dados através de lotes LevelDB
+- ✅ **Histórico Completo:** Trilha de auditoria completa de todas as atribuições ao longo do tempo
+- ✅ **Arquitetura Limpa:** Modificações mínimas ao Bitcoin Core, código PoCX isolado
 
 ---
 

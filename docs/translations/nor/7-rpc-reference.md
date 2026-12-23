@@ -14,8 +14,9 @@ Fullstendig referanse for Bitcoin-PoCX RPC-kommandoer, inkludert mining-RPC-er, 
 2. [PoCX mining-RPC-er](#pocx-mining-rpc-er)
 3. [Tildelings-RPC-er](#tildelings-rpc-er)
 4. [Modifiserte blockchain-RPC-er](#modifiserte-blockchain-rpc-er)
-5. [Deaktiverte RPC-er](#deaktiverte-rpc-er)
+5. [Deaktiverte og begrensede RPC-er](#deaktiverte-og-begrensede-rpc-er)
 6. [Integrasjonseksempler](#integrasjonseksempler)
+7. [Feilhåndtering](#feilhåndtering)
 
 ---
 
@@ -23,7 +24,7 @@ Fullstendig referanse for Bitcoin-PoCX RPC-kommandoer, inkludert mining-RPC-er, 
 
 ### Mining-RPC-er
 
-`get_mining_info` er alltid tilgjengelig når det er kompilert med `ENABLE_POCX=ON`; `submit_nonce` krever i tillegg et bygg med lommebokstøtte (`ENABLE_WALLET`). Standard RPC-autentisering kreves. Mining-RPC-er er ratebegrenset av køkapasiteten.
+`get_mining_info` er alltid tilgjengelig når det er kompilert med `ENABLE_POCX=ON`; `submit_nonce` krever i tillegg et bygg med lommebokstøtte (`ENABLE_WALLET`). Standard RPC-autentisering kreves. `submit_nonce` begrenses kun av innsendingskøen (1000 oppføringer); når køen er full, feiler kallet, og mineren bør prøve igjen.
 
 **Implementasjon**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@ Fullstendig referanse for Bitcoin-PoCX RPC-kommandoer, inkludert mining-RPC-er, 
 **Parametere**: Ingen
 
 **Returverdier**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // numerisk, gjeldende blokkhøyde
   "currentblockweight": 4000,                // numerisk, valgfritt (sist sammensatte blokk)
@@ -54,7 +55,7 @@ Fullstendig referanse for Bitcoin-PoCX RPC-kommandoer, inkludert mining-RPC-er, 
   "generation_signature": "abc123...",       // hex, 64 tegn
   "base_target": 36650387592,                // numerisk
   "height": 12345,                           // numerisk, neste blokkhøyde
-  "block_hash": "def456...",                 // hex, forrige blokk
+  "block_hash": "def456...",                 // hex, gjeldende kjedetipp
   "target_quality": 18446744073709551615,    // uint64_max (alle løsninger akseptert)
   "minimum_compression_level": 1,            // numerisk
   "target_compression_level": 2,             // numerisk
@@ -65,12 +66,12 @@ Fullstendig referanse for Bitcoin-PoCX RPC-kommandoer, inkludert mining-RPC-er, 
 **Feltbeskrivelser**:
 - `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: Generelle nodefelt, som i Bitcoin Cores `getmininginfo`
 - `generation_signature`: Deterministisk mining-entropi for denne blokkhøyden
-- `base_target`: Gjeldende vanskelighet (høyere = enklere)
+- `base_target`: Gjeldende vanskelighetsgrad (høyere = enklere)
 - `height`: Blokkhøyde minere bør sikte mot
-- `block_hash`: Forrige blokkhash (informasjon)
+- `block_hash`: Hash for gjeldende kjedetipp (forelderen til blokken som mines). Må sendes uendret tilbake til `submit_nonce`; ved mismatch avvises innsendingen som foreldet
 - `target_quality`: Kvalitetsterskel (for øyeblikket uint64_max, ingen filtrering)
-- `minimum_compression_level`: Minimumskomprimering påkrevd for validering
-- `target_compression_level`: Anbefalt komprimering for optimal mining
+- `minimum_compression_level`: Minste aksepterte skaleringsnivå
+- `target_compression_level`: Anbefalt skaleringsnivå
 
 **Feilkoder**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Noden importerer eller reindekserer blokker (utløses ikke under normal nettverkssynkronisering)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategori**: mining
+
 **Krever lommebok**: Ja (for private nøkler)
 
 **Formål**: Send inn en PoCX mining-løsning. Validerer bevis, køer for time-bended forging og oppretter automatisk blokk ved planlagt tidspunkt.
 
 **Parametere**:
-1. `block_hash` (streng hex, påkrevd) - Forrige blokkhash
-2. `height` (numerisk, påkrevd) - Blokkhøyde
+1. `block_hash` (streng hex, påkrevd) - Hash for gjeldende kjedetipp (`block_hash` fra `get_mining_info`)
+2. `height` (numerisk, påkrevd) - Høyden til blokken som mines (`height` fra `get_mining_info`)
 3. `generation_signature` (streng hex, påkrevd) - Generasjonssignatur (64 tegn)
 4. `base_target` (numerisk, påkrevd) - Base target for denne blokken
 5. `account_id` (streng hex, påkrevd) - Konto-ID (nøyaktig 40 hex-tegn = 20 bytes; en adresse godtas ikke)
 6. `seed` (streng hex, påkrevd) - Plot-seed (64 hex-tegn = 32 bytes)
 7. `nonce` (numerisk, påkrevd) - Mining-nonce
-8. `compression` (numerisk, påkrevd) - Komprimeringsnivå brukt (1-6)
-9. `raw_quality` (numerisk, påkrevd) - Rå kvalitet fra bevisvalidering
+8. `compression` (numerisk, påkrevd) - Plottets skaleringsnivå; må ligge innenfor `minimum_compression_level`..`target_compression_level` fra `get_mining_info` (for øyeblikket 1-2)
+9. `raw_quality` (numerisk, påkrevd) - Kvalitet beregnet av mineren (veiledende; noden beregner den på nytt)
 10. `coinbase_outputs` (liste, valgfritt) - Fordeling av pool-utbetaling `[{"address": "...", "amount_sat": n}, ...]`; resten (ufordelt belønning pluss alle gebyrer) går til den effektive signereren. Utelatt = én utdata til den effektive signereren
 
 **Returverdier** (suksess):
-```json
+```jsonc
 {
   "raw_quality": 120,       // rå kvalitet fra bevisvalidering
   "poc_time": 45            // time-bended forgetid i sekunder
@@ -133,7 +135,7 @@ Det finnes ikke noe `accepted`-felt. Ved avvisning returnerer RPC-en **ikke** et
    - Blokk vil opprettes automatisk ved forge_time
 
 **Feilkoder** (kastet som `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Ugyldig format (account_id, seed), høydemismatch (`"Invalid height: expected X, got Y"`), komprimeringsnivå utenfor [minimum, mål] eller feilformet `coinbase_outputs`-oppføring
+- `RPC_INVALID_PARAMETER`: Ugyldig format (account_id, seed), høydemismatch (`"Invalid height: expected X, got Y"`), skaleringsnivå utenfor [minimum, mål] eller feilformet `coinbase_outputs`-oppføring
 - `RPC_VERIFY_REJECTED`: Blokkhash-mismatch, generasjonssignaturmismatch, base target-mismatch eller bevisvalidering feilet
 - `RPC_INVALID_ADDRESS_OR_KEY`: Ingen privat nøkkel for effektiv signerer, eller ugyldig adresse i `coinbase_outputs`
 - `RPC_TYPE_ERROR`: `amount_sat` utenfor gyldig område i `coinbase_outputs`
@@ -141,7 +143,7 @@ Det finnes ikke noe `accepted`-felt. Ved avvisning returnerer RPC-en **ikke** et
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Innsendingskø full
 - `RPC_INTERNAL_ERROR`: Kunne ikke initialisere PoCX-planlegger
 
-**Bevisvalidering-feilkoder**:
+**Feilkoder for bevisvalidering** (`error_code` i meldingen `PoCX validation failed: ...` i en `RPC_VERIFY_REJECTED`-feil; `-2`, `-107` og `-108` forekommer kun i blokkvalidering, aldri fra `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Privat nøkkel for plot_address i lommebok
 - Begge adresser må være P2WPKH (bech32-format: pocx1q... mainnet, tpocx1q... testnett)
 - Plotadresse må ha bekreftede UTXO-er (beviser eierskap)
-- Plot må ikke ha aktiv tildeling (bruk revoke først)
+- Plot må være UNASSIGNED eller REVOKED (et plot som er ASSIGNING, ASSIGNED eller REVOKING, avvises; opphev først og vent ut opphevingsforsinkelsen)
 
 **Transaksjonsstruktur**:
 - Input: UTXO fra plotadresse (beviser eierskap)
@@ -417,7 +419,7 @@ bitcoin-cli getdifficulty
 **PoCX-tilføyde felt**:
 - `time_since_last_block` (numerisk) - Sekunder siden forrige blokk (lagt til ved siden av mediantime)
 - `poc_time` (numerisk) - Time-bended forgetid i sekunder
-- `base_target` (numerisk) - PoCX-vanskelighets base target
+- `base_target` (numerisk) - base target for PoCX-vanskelighetsgrad
 - `generation_signature` (streng hex) - Generasjonssignatur
 - `pocx_proof` (objekt):
   - `account_id` (streng) - Plotkonto som bech32-adresse
@@ -479,7 +481,7 @@ bitcoin-cli getblockchaininfo
 ### getchainstates
 
 **PoCX-tilføyde felt** (per chainstate):
-- `base_target` (numerisk) - PoCX-vanskelighets base target
+- `base_target` (numerisk) - base target for PoCX-vanskelighetsgrad
 - `generation_signature` (streng hex) - PoCX-generasjonssignatur
 
 **PoCX-fjernede felt**:
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## Deaktiverte RPC-er
+### submitblock
 
-Følgende PoW-spesifikke RPC-er er **deaktivert** i PoCX-modus:
+**PoCX-modifikasjoner**:
+- Hvis den innsendte blokken ikke har noen signatur, signerer noden den på stedet med lommeboknøkkelen til den effektive signereren (lommeboken som holder nøkkelen, må være lastet og ulåst)
+- En blokk som allerede er signert, behandles som den er
+- `RPC_INVALID_ADDRESS_OR_KEY` kastes hvis blokken ikke kan signeres
+
+**Implementasjon**: `src/rpc/mining.cpp`
+
+---
+
+## Deaktiverte og begrensede RPC-er
+
+Følgende PoW-spesifikke RPC-er er deaktivert eller begrenset i PoCX-modus:
 
 ### getnetworkhashps
 - **Årsak**: Hashrate ikke anvendelig for Proof of Capacity
@@ -536,7 +549,7 @@ Følgende PoW-spesifikke RPC-er er **deaktivert** i PoCX-modus:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Tilgjengelige som skjulte kommandoer (`generatetoaddress`, `generatetodescriptor`, `generateblock` fungerer i regtest for testing; `generate` er en stub som alltid returnerer `RPC_METHOD_NOT_FOUND`, som i Bitcoin Core)
-- **Merk**: I regtest PoCX-modus søker disse kommandoene etter gyldige PoCX-bevis fortløpende
+- **Merk**: På regtest forger disse kommandoene blokker med et deterministisk syntetisk bevis signert av den innebygde regtest-kontoen; verken plotfiler eller lommebok er involvert. Med mocktime satt (`-mocktime` / `setmocktime`) stilles klokken frem til forgetiden; ellers feiler kallet med "block not yet forgeable" til deadlinen er utløpt. Se [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **Produksjon**: Bruk ekstern plotter + miner + `submit_nonce`
 
 **Implementasjon**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Miningløkke
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Skann plotfiler (ekstern implementasjon)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Send inn beste løsning (kaster JSONRPCError ved avvisning)
+    # 3. Send inn beste løsning (rpc_call kaster RuntimeError ved avvisning)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Vent på neste blokk
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Løsning**: Importer nøkkel for plot- eller forging-adresse
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Kodereferanser
 
-**Mining-RPC-er**: `src/pocx/rpc/mining.cpp`
-**Tildelings-RPC-er**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**Blockchain-RPC-er**: `src/rpc/blockchain.cpp`
-**Bevisvalidering**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Tildelingstilstand**: `src/pocx/assignments/assignment_state.cpp`
-**Transaksjonsoppretting**: `src/pocx/assignments/transactions.cpp`
+- **Mining-RPC-er**: `src/pocx/rpc/mining.cpp`
+- **Tildelings-RPC-er**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **Blockchain-RPC-er**: `src/rpc/blockchain.cpp`
+- **Bevisvalidering**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Tildelingstilstand**: `src/pocx/assignments/assignment_state.cpp`
+- **Transaksjonsoppretting**: `src/pocx/assignments/transactions.cpp`
 
 ---
 
@@ -719,7 +733,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 Relaterte kapitler:
 - [Kapittel 3: Konsensus og mining](3-consensus-and-mining.md) - Miningprosessdetaljer
-- [Kapittel 4: Forging assignments](4-forging-assignments.md) - Tildelingssystemarkitektur
+- [Kapittel 4: Forging-tildelinger](4-forging-assignments.md) - Tildelingssystemarkitektur
 - [Kapittel 6: Nettverksparametere](6-network-parameters.md) - Tildelingsforsinkelseverdier
 - [Kapittel 8: Lommebokveiledning](8-wallet-guide.md) - GUI for tildelingsadministrasjon
 

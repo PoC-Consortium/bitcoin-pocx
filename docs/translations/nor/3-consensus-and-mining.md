@@ -1,4 +1,4 @@
-[← Forrige: Plotformat](2-plot-format.md) | [Innholdsfortegnelse](index.md) | [Neste: Forging assignments →](4-forging-assignments.md)
+[← Forrige: Plotformat](2-plot-format.md) | [Innholdsfortegnelse](index.md) | [Neste: Forging-tildelinger →](4-forging-assignments.md)
 
 ---
 
@@ -17,6 +17,7 @@ Fullstendig teknisk spesifikasjon av PoCX (Proof of Capacity neXt generation)-ko
 5. [Tildelingssystem](#tildelingssystem)
 6. [Nettverkspropagering](#nettverkspropagering)
 7. [Tekniske detaljer](#tekniske-detaljer)
+8. [Tillegg: Algoritmespesifikasjoner](#tillegg-algoritmespesifikasjoner)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCX implementerer en ren Proof of Capacity-konsensusmekanisme som fulls
 
 **Nøkkelegenskaper:**
 - **Energieffektiv:** Mining bruker forhåndsgenererte plotfiler i stedet for beregningsmessig hashing
-- **Time-bended deadlines:** Fordelingstransformasjon (eksponentiell→Weibull, formparameter k=3) reduserer lange blokker, forbedrer gjennomsnittlige blokktider
+- **Time-bended deadlines:** Fordelingstransformasjon (eksponentiell→Weibull, formparameter k=3) reduserer variansen i blokktid og bevarer gjennomsnittet på 120 sekunder
 - **Tildelingsstøtte:** Ploteiere kan delegere forging-rettigheter til andre adresser
 - **Native C++-integrasjon:** Kryptografiske algoritmer implementert i C++ for konsensusvalidering
 
@@ -49,7 +50,7 @@ PoCX-blokker utvider Bitcoins blokkstruktur med ekstra konsensusfelt:
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Plot-seed (32 bytes)
     std::array<uint8_t, 20> account_id;       // Plotadresse (20-byte hash160)
-    uint32_t compression;                     // Skaleringsnivå (1-6)
+    uint32_t compression;                     // Skaleringsnivå; må ligge innenfor [min, mål] for blokkhøyden (1-2 i dag, høyst 7)
     uint64_t nonce;                           // Mining-nonce (64-bit)
     uint64_t quality;                         // Påstått kvalitet (PoC-hashutdata)
 };
@@ -110,6 +111,8 @@ Base target er det inverse av vanskelighetsgrad - høyere verdier betyr enklere 
 
 PoCX støtter skalerbar proof-of-work i plotfiler gjennom skaleringsnivåer (Xn).
 
+I kode, RPC-felt og feilnavn kalles skaleringsnivået *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). De to ordene betyr det samme.
+
 **Dynamiske grenser:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Skaleringsøkningsplan:**
-- Eksponentielle intervaller: År 4, 12, 28, 60, 124 (halveringer 1, 3, 7, 15, 31)
-- Minimum skaleringsnivå øker med 1
-- Mål-skaleringsnivå øker med 1
+- Ved halvering 1, 3, 7, 15 og 31 (omtrent år 4, 12, 28, 60 og 124) øker minimums- og målnivået med 1 hver
 - Opprettholder sikkerhetsmargin mellom plotoppretting og oppslagskostnader
 - Maksimum skaleringsnivå: 7 (mål = min + 1, der min har et tak på 6)
 
@@ -189,7 +190,7 @@ coinbase_outputs (valgfritt)
 - `raw_quality` er veiledende: noden beregner kvaliteten på nytt og bruker ikke den innsendte verdien
 - `coinbase_outputs` er en valgfri fordeling av pool-utbetaling, en liste med `{address, amount_sat}`
 
-**Resultat:** `{ "raw_quality": ..., "poc_time": ... }` (beregnet kvalitet og Time Bended-forgetid i sekunder)
+**Resultat:** `{ "raw_quality": ..., "poc_time": ... }` (beregnet kvalitet og time-bended forgetid i sekunder)
 
 **Valideringsflyt (optimalisert rekkefølge):**
 
@@ -263,7 +264,7 @@ bool success = pocx_validate_block(
 
 **Algoritme:**
 1. Dekod generasjonssignatur fra hex
-2. Beregn kvalitet på det angitte komprimeringsnivået
+2. Beregn kvalitet på det angitte skaleringsnivået
 3. Beregn rå deadline = quality / base_target (ingen terskelsjekk)
 4. Returner rå kvalitetsverdi
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Trinn 7: Time Bending-beregning
 ```cpp
 // Rå vanskelighetsjustert deadline (sekunder)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Time-bended forgetid (sekunder)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Time-bended deadline (sekunder), returneres til mineren som poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 der:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Formål:** Transformerer eksponentiell til Weibull-fordeling (formparameter k=3). Veldig gode løsninger forger senere (nettverket har tid til å skanne disker), dårlige løsninger forbedres. Reduserer lange blokker, opprettholder 120s gjennomsnitt.
+**Formål:** Transformerer eksponentiell til Weibull-fordeling (formparameter k=3). Veldig gode løsninger forger senere (nettverket får tid til å skanne diskene sine), og dårlige løsninger forger tidligere. Dette forkorter lange blokker og bevarer gjennomsnittet på 120 sekunder.
 
 **Implementasjon:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Defensiv forging:** Når en konkurrerende blokk for samme tipp ankommer, kaller valideringen `TryDefensiveForge()` gjennom en registrert callback. Hvis den lokale løsningen har bedre (lavere) kvalitet, forger arbeidertråden umiddelbart i stedet for å vente på sin deadline, og den innkommende blokken avvises med `"pocx-defensive-forge"`. Se [Kapittel 5: Tidssynkronisering og sikkerhet](5-timing-security.md#defensiv-forging-mekanisme).
 
 **ProcessSubmission-logikk:**
-```cpp
+```
 1. Hent fersk kontekst: GetNewBlockContext(*chainman)
 
 2. Foreldelsessjekk (stille forkasting):
    - block_hash-mismatch → forkast (dekker høyde, gen_sig og reorgs)
 
 3. Beregn time-bended deadline:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Kvalitetssammenligning (lavere = bedre):
    - Hvis quality >= current_best for samme tipp → forkast
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Oppdater forging-tilstand:
    - Kanseller eksisterende forging (hvis bedre funnet)
    - Lagre: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Beregn: forge_time = block_time + deadline_seconds
+   - Beregn: forge_time = tip_block_time + deadline
    - Lagre tipp-hash for reorg-deteksjon
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Når deadline nås - fersk kontekstvalidering:**
-```cpp
+```
 1. Hent gjeldende kontekst: GetNewBlockContext(*chainman)
 
 2. Tipp-hash-validering (dekker høyde, gen_sig og reorgs):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Base target-grensetilfelle:
    if (forging_base_target != current_base_target) {
        // Beregn deadline på nytt med ny base target
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Vent igjen
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock-prosess:**
 
-```cpp
+```
 1. Bestem effektiv signerer (tildelingsstøtte):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Trinn 5: Kjedeaktivering
 
 **ProcessNewBlock-flyt:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Valider og lagre til disk
     2. ActivateBestChain → Oppdater kjedetipp hvis dette er beste kjede
     3. Varsle nettverk om ny blokk
-}
 ```
 
 **Implementasjon:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Transaksjonsformat:**
 ```cpp
 Transaction {
-    inputs: [any]  // Beviser eierskap av plotadresse
+    inputs: [...]  // minst én P2WPKH-input fra plotadressen (beviser eierskap)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // én 44-byte push (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Transaksjonsformat:**
 ```cpp
 Transaction {
-    inputs: [any]  // Beviser eierskap av plotadresse
+    inputs: [...]  // minst én P2WPKH-input fra plotadressen (beviser eierskap)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // én 24-byte push (REVOCATION_MARKER)
     ]
@@ -766,7 +762,7 @@ if (pubkey_account != effective_signer) reject;
 ### Blokkannonsering
 
 **Standard Bitcoin P2P-protokoll:**
-1. Forged blokk sendes via `ProcessNewBlock()`
+1. Den forgede blokken sendes via `ProcessNewBlock()`
 2. Blokk valideres og legges til kjede
 3. Nettverksvarsling: `m_options.signals->BlockConnected()`
 4. P2P-lag kringkaster blokk til peers
@@ -831,7 +827,7 @@ Tråd B: cs_wallet → cs_main
 ### Ytelsesoptimaliseringer
 
 **Rask-feil-validering:**
-```cpp
+```
 1. Formatsjekker (umiddelbart)
 2. Kontekstvalidering (lettvekt)
 3. Lommebokverifisering (lokal)
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // dobbel SHA256
 
 **Konto-ID:**
 - 20-byte HASH160 av komprimert offentlig nøkkel
-- Samsvarer med Bitcoin-adresseformater (P2PKH, P2WPKH)
+- Samme 20-byte nøkkelhash som et P2WPKH-witness-program; PoCX aksepterer kun P2WPKH-adresser (bech32)
 
-### Fremtidige forbedringer
+### Kjente begrensninger
 
-**Dokumenterte begrensninger:**
 1. Ingen ytelsesmålinger (innsendingsrater, deadline-fordelinger)
 2. Ingen detaljert feilkategorisering for minere
 3. Begrenset forger-statusspørring (gjeldende deadline, kødybde)
-
-**Potensielle forbedringer:**
-- RPC for forger-status
-- Målinger for miningeffektivitet
-- Forbedret logging for feilsøking
-- Pool-protokollstøtte
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // dobbel SHA256
 
 **Matematisk definisjon:**
 ```
-deadline_seconds = quality / base_target  (rå)
+raw_deadline = quality / base_target  (rå)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 der:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ der:
 ### Kvalitetsberegning
 
 **Prosess:**
-1. Generer scoop fra generasjonssignatur og høyde
-2. Les plotdata for beregnet scoop
+1. Utled scoop-indeksen (0–4095) fra generasjonssignaturen og høyden
+2. Skaff denne scoopen av noncen på det oppgitte skaleringsnivået: en miner leser den fra plottet, en validator regenererer den (XOR av 2^nivå base-nonces)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Generer scoopen på det oppgitte skaleringsnivået (XOR av 2^nivå basis-nonces)
-5. Returner dens kvalitet
+4. Resultatet er kvaliteten (lavere er bedre)
 
 **Skalering:**
 - Nivå X0: POC2-grunnlinje (teoretisk)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(nylige base targets)
 
 // Hybridkorreksjon: veggklokketid justert med bended deadlines
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target for hver blokk i vinduet (dens rå deadline, uten Time Bending)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,8 +974,8 @@ Blokken som følger genesis, bruker genesis base target uendret.
 
 ---
 
-*Denne dokumentasjonen reflekterer den fullstendige PoCX-konsensusimplementasjonen per oktober 2025.*
+*Denne dokumentasjonen reflekterer PoCX-konsensusimplementasjonen per v31.3.1-pocx (desember 2026).*
 
 ---
 
-[← Forrige: Plotformat](2-plot-format.md) | [Innholdsfortegnelse](index.md) | [Neste: Forging assignments →](4-forging-assignments.md)
+[← Forrige: Plotformat](2-plot-format.md) | [Innholdsfortegnelse](index.md) | [Neste: Forging-tildelinger →](4-forging-assignments.md)

@@ -16,7 +16,8 @@ Išsami Bitcoin-PoCX tinklo konfigūracijos informacija visuose tinklo tipuose.
 4. [Coinbase ir bloko atlyginimai](#coinbase-ir-bloko-atlyginimai)
 5. [Dinaminis mastelio keitimas](#dinaminis-mastelio-keitimas)
 6. [Tinklo konfigūracija](#tinklo-konfigūracija)
-7. [Duomenų katalogo struktūra](#duomenų-katalogo-struktūra)
+7. [P2P protokolo konfigūracija](#p2p-protokolo-konfigūracija)
+8. [Duomenų katalogo struktūra](#duomenų-katalogo-struktūra)
 
 ---
 
@@ -27,9 +28,9 @@ Išsami Bitcoin-PoCX tinklo konfigūracijos informacija visuose tinklo tipuose.
 **Formulė**: `genesis_base_target = 2^42 / block_time_seconds`
 
 **Pagrindimas**:
-- Kiekvienas nonce reprezentuoja 256 KiB (64 baitai × 4096 scoops)
-- 1 TiB = 2^22 nonces (pradinės tinklo talpos prielaida)
-- Tikėtina minimali kokybė n nonces ≈ 2^64 / n
+- Kiekvienas nonce reprezentuoja 256 KiB (64 baitai × 4096 scoop)
+- 1 TiB = 2^22 nonce (pradinės tinklo talpos prielaida)
+- Tikėtina minimali kokybė n nonce ≈ 2^64 / n
 - 1 TiB: E(quality) = 2^64 / 2^22 = 2^42
 - Todėl: base_target = 2^42 / block_time
 
@@ -63,9 +64,9 @@ Kiekvienas tinklas turi savo pradinį pranešimą. Išsamiau žr. `src/kernel/ch
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekundžių
 
 **Bloko atlyginimai**:
-- **Pradinė subsidija**: `10 BTC`
-- **Pusės intervalas**: `1050000` blokų (~4 metai)
-- **Pusių skaičius**: 64 pusės maksimum
+- **Pradinė subsidija**: `10 BTCX`
+- **Pusėjimo intervalas**: `1050000` blokų (~4 metai)
+- **Pusėjimų skaičius**: subsidija tampa lygi nuliui per pusėjimą 30 (per pusėjimą 29 - 1 satoshi)
 
 **Sudėtingumo koregavimas**:
 - **Slenkantis langas**: `24` blokai
@@ -94,8 +95,8 @@ Kiekvienas tinklas turi savo pradinį pranešimą. Išsamiau žr. `src/kernel/ch
 - **Leisti minimalų sudėtingumą**: `true`
 
 **Bloko atlyginimai**:
-- **Pradinė subsidija**: `10 BTC`
-- **Pusės intervalas**: `1050000` blokų
+- **Pradinė subsidija**: `10 BTCX`
+- **Pusėjimo intervalas**: `1050000` blokų
 
 **Sudėtingumo koregavimas**:
 - **Slenkantis langas**: `24` blokai
@@ -122,8 +123,8 @@ Kiekvienas tinklas turi savo pradinį pranešimą. Išsamiau žr. `src/kernel/ch
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekundžių
 
 **Bloko atlyginimai**:
-- **Pradinė subsidija**: `10 BTC`
-- **Pusės intervalas**: `500` blokų
+- **Pradinė subsidija**: `10 BTCX`
+- **Pusėjimo intervalas**: `500` blokų
 
 **Sudėtingumo koregavimas**:
 - **Slenkantis langas**: `24` blokai
@@ -147,8 +148,8 @@ Kiekvienas tinklas turi savo pradinį pranešimą. Išsamiau žr. `src/kernel/ch
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekundžių
 
 **Bloko atlyginimai**:
-- **Pradinė subsidija**: `10 BTC`
-- **Pusės intervalas**: `1050000` blokų
+- **Pradinė subsidija**: `10 BTCX`
+- **Pusėjimo intervalas**: `1050000` blokų
 
 **Sudėtingumo koregavimas**:
 - **Slenkantis langas**: `24` blokai
@@ -169,8 +170,7 @@ Kiekvienas tinklas turi savo pradinį pranešimą. Išsamiau žr. `src/kernel/ch
 - Jokio priverstinio vykdymo, tik informacinis
 
 **Bloko laiko tikslai**:
-- Pagrindinis tinklas/Testinis tinklas/Signet: `120` sekundžių
-- Regtest: `120` sekundžių
+- Visi tinklai: `120` sekundžių
 
 **TIMESTAMP_WINDOW**: `15` sekundžių (lygu MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Kiekvienas tinklas turi savo pradinį pranešimą. Išsamiau žr. `src/kernel/ch
 ### Sudėtingumo koregavimo parametrai
 
 **Slenkančio lango dydis**: `24` blokai (visi tinklai)
-- Svertinis slenkantis vidurkis paskutinių blokų laikų (Burstcoin stiliaus)
+- Paskutinių bazinių tikslų svertinis slenkantis vidurkis (Burstcoin stiliaus), pakoreguotas pagal išmatuotą lango laiko tarpą
 - Kiekvieno bloko koregavimas
 - Reaguoja į talpos pokyčius
 
-**Įgyvendinimas**: `src/consensus/params.h`, sudėtingumo logika bloko kūrime
+**Įgyvendinimas**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Priskyrimo sistemos parametrai
 
@@ -209,28 +209,28 @@ Kiekvienas tinklas turi savo pradinį pranešimą. Išsamiau žr. `src/kernel/ch
 
 ### Bloko subsidijos grafikas
 
-**Pradinė subsidija**: `10 BTC` (visi tinklai)
+**Pradinė subsidija**: `10 BTCX` (visi tinklai)
 
-**Pusės grafikas**:
+**Pusėjimo grafikas**:
 - Kas `1050000` blokų (pagrindinis tinklas/testinis tinklas)
 - Kas `500` blokų (regtest)
-- Tęsiasi 64 puses maksimum
+- Subsidija tampa lygi nuliui per pusėjimą 30 (blokas 31500000 pagrindiniame/testiniame tinkle)
 
-**Pusės progresija**:
+**Pusėjimų eiga**:
 ```
-Pusė 0: 10.00000000 BTC  (blokai 0 - 1049999)
-Pusė 1:  5.00000000 BTC  (blokai 1050000 - 2099999)
-Pusė 2:  2.50000000 BTC  (blokai 2100000 - 3149999)
-Pusė 3:  1.25000000 BTC  (blokai 3150000 - 4199999)
+Pusėjimas 0: 10.00000000 BTCX (blokai 0 - 1049999)
+Pusėjimas 1:  5.00000000 BTCX (blokai 1050000 - 2099999)
+Pusėjimas 2:  2.50000000 BTCX (blokai 2100000 - 3149999)
+Pusėjimas 3:  1.25000000 BTCX (blokai 3150000 - 4199999)
 ...
 ```
 
-**Bendra pasiūla**: ~21 milijonų BTC (kaip Bitcoin)
+**Bendra pasiūla**: ~21 milijonas BTCX (kaip Bitcoin)
 
 ### Coinbase išvesties taisyklės
 
 **Mokėjimo tikslas**:
-- **Be priskyrimo**: Coinbase moka grafiko adresui (proof.account_id)
+- **Be priskyrimo**: Coinbase moka ploto adresui (proof.account_id)
 - **Su priskyrimu**: Coinbase moka kalimo adresui (efektyvusis pasirašytojas)
 
 **Išvesties formatas**: Pagal numatytuosius nustatymus P2WPKH
@@ -252,7 +252,7 @@ coinbase_script = P2WPKH(effective_signer);
 
 ### Mastelio ribos
 
-**Paskirtis**: Didinti grafiko generavimo sudėtingumą tinklui bręstant, kad būtų išvengta talpos infliacijos
+**Paskirtis**: Didinti ploto generavimo sudėtingumą tinklui bręstant, kad būtų išvengta talpos infliacijos
 
 **Struktūra**:
 ```cpp
@@ -266,9 +266,9 @@ struct PoCXCompressionBounds {
 
 ### Mastelio didinimo grafikas
 
-Mastelio lygiai didėja **eksponentiniu grafiku** pagal pusės intervalus:
+Mastelio lygiai didėja pagal **eksponentiškai išdėstytą grafiką**, paremtą pusėjimo intervalais:
 
-| Laikotarpis | Bloko aukštis | Pusės | Min | Tikslas |
+| Laikotarpis | Bloko aukštis | Pusėjimai | Min | Tikslinis |
 |-------------|--------------|-------|-----|---------|
 | Metai 0-4 | 0 iki 1049999 | 0 | X1 | X2 |
 | Metai 4-12 | 1050000 iki 3149999 | 1-2 | X2 | X3 |
@@ -277,12 +277,12 @@ Mastelio lygiai didėja **eksponentiniu grafiku** pagal pusės intervalus:
 | Metai 60-124 | 15750000 iki 32549999 | 15-30 | X5 | X6 |
 | Metai 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**Pagrindiniai aukščiai** (metai → pusės → blokai):
-- 4 metai: Pusė 1 ties bloku 1050000
-- 12 metų: Pusė 3 ties bloku 3150000
-- 28 metai: Pusė 7 ties bloku 7350000
-- 60 metų: Pusė 15 ties bloku 15750000
-- 124 metai: Pusė 31 ties bloku 32550000
+**Pagrindiniai aukščiai** (metai → pusėjimai → blokai):
+- 4 metai: Pusėjimas 1 ties bloku 1050000
+- 12 metų: Pusėjimas 3 ties bloku 3150000
+- 28 metai: Pusėjimas 7 ties bloku 7350000
+- 60 metų: Pusėjimas 15 ties bloku 15750000
+- 124 metai: Pusėjimas 31 ties bloku 32550000
 
 ### Mastelio lygio sudėtingumas
 
@@ -290,19 +290,18 @@ Mastelio lygiai didėja **eksponentiniu grafiku** pagal pusės intervalus:
 - Mastelio lygis X0: POC2 bazinė linija (teorinis)
 - Mastelio lygis X1: XOR-transpozicijos bazinė linija
 - Mastelio lygis Xn: 2^(n-1) × X1 darbas įterptas
-- Kiekvienas lygis dvigubina grafiko generavimo darbą
+- Kiekvienas lygis dvigubina ploto generavimo darbą
 
 **Ekonominis suderinimas**:
-- Bloko atlyginimai pusėja → grafiko generavimo sudėtingumas didėja
-- Išlaiko saugumo ribą: grafiko kūrimo kaina > paieškos kaina
+- Bloko atlyginimai pusėja → ploto generavimo sudėtingumas didėja
+- Išlaiko saugumo ribą: ploto kūrimo kaina > paieškos kaina
 - Apsaugo nuo talpos infliacijos dėl aparatinės įrangos tobulinimo
 
-### Grafiko validacija
+### Ploto validacija
 
 **Validacijos taisyklės**:
-- Pateikti įrodymai turi turėti mastelio lygį ≥ minimalus
-- Įrodymai su masteliu > tikslas: atmesti (`bad-pocx-compression`); priimamas intervalas yra [minimumas, tikslas]
-- Įrodymai žemiau minimumo: atmesti (nepakankamas PoW)
+- Priimamas intervalas: minimalus ≤ mastelio lygis ≤ tikslinis
+- Viskas, kas nepatenka į šį intervalą, atmetama (`bad-pocx-compression`)
 
 **Ribų gavimas**:
 ```cpp
@@ -375,7 +374,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 .bitcoin-pocx/
 ├── blocks/              # Blokų duomenys
 │   ├── blk*.dat        # Blokų failai
-│   ├── rev*.dat        # Atšaukimo duomenys
+│   ├── rev*.dat        # Anuliavimo (undo) duomenys
 │   └── index/          # Blokų indeksas (LevelDB)
 ├── chainstate/         # UTXO rinkinys + kalimo priskyrimai (LevelDB)
 ├── wallets/            # Piniginės failai
@@ -393,11 +392,11 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 - Standartinis: UTXO rinkinys
 - **PoCX papildymas**: Kalimo priskyrimo būsena
 - Atominiai atnaujinimai: UTXO + priskyrimai atnaujinami kartu
-- Reorg-saugūs atšaukimo duomenys priskyrimams
+- Reorg-saugūs anuliavimo duomenys priskyrimams
 
 **Blokų failai**:
 - Standartinis Bitcoin bloko formatas
-- **PoCX papildymas**: Išplėsta PoCX įrodymo laukais (account_id, seed, nonce, signature, pubkey)
+- **PoCX papildymas**: Išplėsta PoCX įrodymo laukais (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Konfigūracijos failo pavyzdys
 
@@ -418,28 +417,25 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Bloko laiko tikslas (informacinis, konsensuso vykdomas)
-# 120 sekundžių pagrindiniam tinklui/testiniam tinklui
 ```
 
 ---
 
 ## Kodo nuorodos
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Konsensuso parametrai**: `src/consensus/params.h`
-**Suspaudimo ribos**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Pradinio bazinio tikslo skaičiavimas**: `src/pocx/consensus/params.cpp`
-**Coinbase mokėjimo logika**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Priskyrimo būsenos saugykla**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache išplėtimai)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Konsensuso parametrai**: `src/consensus/params.h`
+- **Suspaudimo ribos**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Pradinio bazinio tikslo skaičiavimas**: `src/pocx/consensus/params.cpp`
+- **Coinbase mokėjimo logika**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Priskyrimo būsenos saugykla**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache išplėtimai)
 
 ---
 
 ## Kryžminės nuorodos
 
 Susiję skyriai:
-- [2 skyrius: Grafiko formatas](2-plot-format.md) - Mastelio lygiai grafiko generavime
+- [2 skyrius: Ploto formatas](2-plot-format.md) - Mastelio lygiai ploto generavime
 - [3 skyrius: Konsensusas ir kasimas](3-consensus-and-mining.md) - Mastelio validacija, priskyrimo sistema
 - [4 skyrius: Kalimo priskyrimai](4-forging-assignments.md) - Priskyrimo atidėjimo parametrai
 - [5 skyrius: Laiko saugumas](5-timing-security.md) - MAX_FUTURE_BLOCK_TIME pagrindimas

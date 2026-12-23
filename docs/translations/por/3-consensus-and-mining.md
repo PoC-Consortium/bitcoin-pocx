@@ -17,6 +17,7 @@ Especificação técnica completa do mecanismo de consenso PoCX (Proof of Capaci
 5. [Sistema de Atribuição](#sistema-de-atribuição)
 6. [Propagação na Rede](#propagação-na-rede)
 7. [Detalhes Técnicos](#detalhes-técnicos)
+8. [Apêndice: Especificações de Algoritmos](#apêndice-especificações-de-algoritmos)
 
 ---
 
@@ -26,7 +27,7 @@ O Bitcoin-PoCX implementa um mecanismo de consenso puro de Proof of Capacity com
 
 **Propriedades Principais:**
 - **Eficiente em Energia:** A mineração usa arquivos de plot pré-gerados em vez de hashing computacional
-- **Deadlines com Time Bending:** Transformação de distribuição (exponencial→Weibull, parâmetro de forma k=3) reduz blocos longos, melhora tempos médios de bloco
+- **Deadlines com Time Bending:** Transformação de distribuição (exponencial→Weibull, parâmetro de forma k=3) reduz a variância do tempo de bloco mantendo a média de 120 segundos
 - **Suporte a Atribuição:** Proprietários de plots podem delegar direitos de forja para outros endereços
 - **Integração Nativa em C++:** Algoritmos criptográficos implementados em C++ para validação de consenso
 
@@ -49,7 +50,7 @@ Blocos PoCX estendem a estrutura de bloco do Bitcoin com campos de consenso adic
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed do plot (32 bytes)
     std::array<uint8_t, 20> account_id;       // Endereço do plot (20-byte hash160)
-    uint32_t compression;                     // Nível de escala (1-6)
+    uint32_t compression;                     // Nível de escala; deve estar em [mín, alvo] para a altura do bloco (1-2 hoje, 7 no máximo)
     uint64_t nonce;                           // Nonce de mineração (64-bit)
     uint64_t quality;                         // Qualidade declarada (saída do hash PoC)
 };
@@ -110,6 +111,8 @@ O base target é o inverso da dificuldade — valores mais altos significam mine
 
 O PoCX suporta proof-of-work escalável em arquivos de plot através de níveis de escala (Xn).
 
+No código, nos campos RPC e nos nomes de erro, o nível de escala é chamado de *compressão* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Os dois termos significam a mesma coisa.
+
 **Limites Dinâmicos:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Cronograma de Aumento de Escala:**
-- Intervalos exponenciais: Anos 4, 12, 28, 60, 124 (halvings 1, 3, 7, 15, 31)
-- Nível mínimo de escala aumenta em 1
-- Nível alvo de escala aumenta em 1
+- Nos halvings 1, 3, 7, 15 e 31 (aproximadamente anos 4, 12, 28, 60 e 124), o nível mínimo e o nível alvo sobem 1 cada
 - Mantém margem de segurança entre custos de criação e consulta de plots
 - Nível máximo de escala: 7 (alvo = mínimo + 1, com o mínimo limitado a 6)
 
@@ -195,7 +196,7 @@ coinbase_outputs (opcional)
 
 #### Passo 1: Validação Rápida de Formato
 ```cpp
-// Account ID: 40 caracteres hex = 20 bytes
+// ID da conta: 40 caracteres hex = 20 bytes
 if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
 // Seed: 64 caracteres hex = 32 bytes
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Passo 7: Cálculo de Time Bending
 ```cpp
 // Deadline bruto ajustado por dificuldade (segundos)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Tempo de forja com Time Bending (segundos)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Deadline com Time Bending (segundos), retornado ao minerador como poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 onde:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Propósito:** Transforma distribuição exponencial para Weibull (parâmetro de forma k=3). Soluções muito boas são forjadas mais tarde (rede tem tempo para escanear discos), soluções fracas são melhoradas. Reduz blocos longos, mantém média de 120s.
+**Propósito:** Transforma distribuição exponencial para Weibull (parâmetro de forma k=3). Soluções muito boas são forjadas mais tarde (a rede tem tempo para escanear seus discos) e soluções fracas são forjadas mais cedo. Isso encurta blocos longos e mantém a média de 120 segundos.
 
 **Implementação:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Forja Defensiva:** Quando chega um bloco concorrente para o mesmo tip, a validação chama `TryDefensiveForge()` através de um callback registrado. Se a solução local tiver qualidade melhor (menor), o worker forja imediatamente em vez de aguardar seu deadline, e o bloco recebido é rejeitado com `"pocx-defensive-forge"`. Veja [Capítulo 5: Sincronização de Tempo e Segurança](5-timing-security.md#mecanismo-de-forja-defensiva).
 
 **Lógica de ProcessSubmission:**
-```cpp
+```
 1. Obter contexto atualizado: GetNewBlockContext(*chainman)
 
 2. Verificação de obsolescência (descarte silencioso):
    - Incompatibilidade de block_hash → descartar (cobre altura, gen_sig e reorgs)
 
 3. Calcular deadline com Time Bending:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Comparação de qualidade (menor = melhor):
    - Se quality >= current_best para o mesmo tip → descartar
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Atualizar estado de forja:
    - Cancelar forja existente (se melhor encontrada)
    - Armazenar: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Calcular: forge_time = block_time + deadline_seconds
+   - Calcular: forge_time = tip_block_time + deadline
    - Armazenar hash do tip para detecção de reorg
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Quando o Deadline é Atingido - Validação de Contexto Atualizado:**
-```cpp
+```
 1. Obter contexto atual: GetNewBlockContext(*chainman)
 
 2. Validação do hash do tip (cobre altura, gen_sig e reorgs):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Caso especial de base target:
    if (forging_base_target != current_base_target) {
        // Recalcular deadline com novo base target
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Aguardar novamente
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Processo ForgeBlock:**
 
-```cpp
+```
 1. Determinar signatário efetivo (suporte a atribuição):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -587,9 +588,9 @@ Os passos 3 e 4 são ignorados quando `skip_pocx_proof` está ativado, ou seja, 
 
 **Validação Estendida de Assinatura:**
 1. Realizar validação básica de assinatura
-2. Extrair account ID da pubkey recuperada
+2. Extrair o ID da conta da pubkey recuperada
 3. Obter signatário efetivo para endereço do plot: `GetEffectiveSigner(plot_address, height, plot_assignment)`
-4. Verificar que account da pubkey corresponde ao signatário efetivo
+4. Verificar que o ID da conta da pubkey corresponde ao signatário efetivo
 
 **Lógica de Atribuição:**
 ```cpp
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Estágio 5: Ativação da Cadeia
 
 **Fluxo de ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Validar e armazenar em disco
     2. ActivateBestChain → Atualizar tip da cadeia se esta for a melhor cadeia
     3. Notificar rede do novo bloco
-}
 ```
 
 **Implementação:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Formato de Transação:**
 ```cpp
 Transaction {
-    inputs: [any]  // Prova propriedade do endereço do plot
+    inputs: [...]  // pelo menos um input P2WPKH do endereço do plot (prova propriedade)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // um único push de 44 bytes (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Formato de Transação:**
 ```cpp
 Transaction {
-    inputs: [any]  // Prova propriedade do endereço do plot
+    inputs: [...]  // pelo menos um input P2WPKH do endereço do plot (prova propriedade)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // um único push de 24 bytes (REVOCATION_MARKER)
     ]
@@ -831,7 +827,7 @@ Thread B: cs_wallet → cs_main
 ### Otimizações de Desempenho
 
 **Validação Fail-Fast:**
-```cpp
+```
 1. Verificações de formato (imediatas)
 2. Validação de contexto (leve)
 3. Verificação de carteira (local)
@@ -885,22 +881,15 @@ hash = hasher.GetHash();  // double-SHA256
 - Permite recuperação de chave pública
 - Usado para eficiência de espaço
 
-**Account ID:**
+**ID da Conta:**
 - HASH160 de 20 bytes de chave pública comprimida
-- Corresponde a formatos de endereço Bitcoin (P2PKH, P2WPKH)
+- O mesmo hash de chave de 20 bytes de um witness program P2WPKH; o PoCX aceita apenas endereços P2WPKH (bech32)
 
-### Melhorias Futuras
+### Limitações Conhecidas
 
-**Limitações Documentadas:**
 1. Sem métricas de desempenho (taxas de submissão, distribuições de deadline)
 2. Sem categorização detalhada de erros para mineradores
 3. Consulta limitada de status do forjador (deadline atual, profundidade da fila)
-
-**Melhorias Potenciais:**
-- RPC para status do forjador
-- Métricas para eficiência de mineração
-- Logging aprimorado para depuração
-- Suporte a protocolo de pool
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Definição Matemática:**
 ```
-deadline_seconds = quality / base_target  (bruto)
+raw_deadline = quality / base_target  (bruto)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 onde:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ onde:
 ### Cálculo de Qualidade
 
 **Processo:**
-1. Gerar scoop a partir de assinatura de geração e altura
-2. Ler dados do plot para scoop calculado
+1. Derivar o índice do scoop (0–4095) a partir da assinatura de geração e da altura
+2. Obter esse scoop do nonce no nível de escala declarado: um minerador o lê do plot, um validador o regenera (XOR de 2^nível nonces base)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Gerar o scoop no nível de escala declarado (XOR de 2^nível nonces base)
-5. Retornar sua qualidade
+4. O resultado é a qualidade (quanto menor, melhor)
 
 **Escala:**
 - Nível X0: Baseline POC2 (teórico)
@@ -962,7 +950,7 @@ onde:
 
 **Ajuste a cada bloco:**
 1. Calcular média móvel de base targets recentes
-2. Calcular timespan real vs timespan alvo para janela rolante
+2. Calcular timespan real vs timespan alvo para a janela móvel
 3. Ajustar base target proporcionalmente
 4. Limitar para prevenir oscilações extremas
 
@@ -972,6 +960,7 @@ avg_base_target = moving_average(base targets recentes)
 
 // Correção híbrida: tempo de relógio ajustado pelos deadlines com Time Bending
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target de cada bloco na janela (seu deadline bruto, sem Time Bending)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ O bloco seguinte ao gênesis usa o base target do gênesis sem alteração.
 
 ---
 
-*Esta documentação reflete a implementação completa do consenso PoCX em outubro de 2025.*
+*Esta documentação reflete a implementação do consenso PoCX na versão v31.3.1-pocx (dezembro de 2026).*
 
 ---
 

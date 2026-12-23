@@ -17,6 +17,7 @@ Bitcoin Coreに統合されたPoCX（次世代容量証明）コンセンサス�
 5. [割り当てシステム](#割り当てシステム)
 6. [ネットワーク伝播](#ネットワーク伝播)
 7. [技術詳細](#技術詳細)
+8. [付録: アルゴリズム仕様](#付録-アルゴリズム仕様)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCXは、BitcoinのProof of Workの完全な代替として、純粋な
 
 **主要特性:**
 - **エネルギー効率**: マイニングは計算ハッシングの代わりに事前生成されたプロットファイルを使用
-- **タイムベンドされたデッドライン**: 分布変換（指数→Weibull、形状 k=3）が長いブロックを削減し、平均ブロック時間を改善
+- **タイムベンドされたデッドライン**: 分布変換（指数→Weibull、形状 k=3）が、120秒の平均を保ちながらブロック時間の分散を低減
 - **割り当てサポート**: プロット所有者はフォージング権限を他のアドレスに委譲可能
 - **ネイティブC++統合**: 暗号アルゴリズムはコンセンサス検証のためにC++で実装
 
@@ -49,7 +50,7 @@ PoCXブロックはBitcoinのブロック構造を追加のコンセンサスフ
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // プロットシード（32バイト）
     std::array<uint8_t, 20> account_id;       // プロットアドレス（20バイトhash160）
-    uint32_t compression;                     // スケーリングレベル（1-6）
+    uint32_t compression;                     // スケーリングレベル。ブロック高さに対する[min, target]の範囲内であること（現在は1-2、最大7）
     uint64_t nonce;                           // マイニングノンス（64ビット）
     uint64_t quality;                         // 主張される品質（PoCハッシュ出力）
 };
@@ -110,6 +111,8 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 
 PoCXはスケーリングレベル（Xn）を通じてプロットファイルのスケーラブルなProof-of-Workをサポートします。
 
+コード、RPCフィールド、エラー名では、スケーリングレベルは*compression*（圧縮）と呼ばれます（`compression`、`minimum_compression_level`、`nPoCXMinCompression`）。この2つの語は同じものを指します。
+
 **動的境界:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **スケーリング増加スケジュール:**
-- 指数間隔: 年4、12、28、60、124（半減期1、3、7、15、31）
-- 最小スケーリングレベルが1増加
-- ターゲットスケーリングレベルが1増加
+- 半減期1、3、7、15、31（およそ4、12、28、60、124年目）で、最小レベルとターゲットレベルがそれぞれ1上がる
 - プロット作成コストと参照コストの安全マージンを維持
 - 最大スケーリングレベル: 7（ターゲット = 最小 + 1、最小は6で頭打ち）
 
@@ -227,18 +228,18 @@ if (base_target != context.base_target) reject;
 
 #### ステップ4: ウォレット検証
 ```cpp
-// 有効な署名者を決定（割り当てを考慮）
+// 実効署名者を決定（割り当てを考慮）
 effective_signer = GetEffectiveSigner(plot_address, height,
                                       view.GetForgingAssignment(plot_address, height));
 
-// ロード済みのすべてのウォレットで有効な署名者の秘密鍵をチェック
+// ロード済みのすべてのウォレットで実効署名者の秘密鍵をチェック
 // haveAccountKey()はAvailable、LockedまたはAbsentを返す
 for (wallet : wallets) availability = wallet->haveAccountKey(effective_signer);
 if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
 if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**割り当てサポート:** プロット所有者はフォージング権限を別のアドレスに割り当て可能。ウォレットは必ずしもプロット所有者ではなく、有効な署名者の鍵を持っている必要があります。利用可能な鍵を持つウォレットが1つあれば十分です。ロックされたウォレットは、運用者がアンロックできるよう別途報告されます。
+**割り当てサポート:** プロット所有者はフォージング権限を別のアドレスに割り当て可能。ウォレットは必ずしもプロット所有者ではなく、実効署名者の鍵を持っている必要があります。利用可能な鍵を持つウォレットが1つあれば十分です。ロックされたウォレットは、運用者がアンロックできるよう別途報告されます。
 
 #### ステップ5: 圧縮検証
 ```cpp
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### ステップ7: タイムベンディング計算
 ```cpp
 // 生の難易度調整デッドライン（秒）
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// タイムベンドされたフォージ時間（秒）
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// タイムベンドされたデッドライン（秒）。poc_timeとしてマイナーに返される
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 ここで:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**目的:** 指数分布からWeibull分布（形状 k=3）への変換。非常に良い解は遅くフォージ（ネットワークがディスクをスキャンする時間を確保）、悪い解は改善。長いブロックを削減、120秒平均を維持。
+**目的:** 指数分布からWeibull分布（形状 k=3）への変換。非常に良い解はより遅くフォージされ（ネットワークがディスクをスキャンする時間を確保）、悪い解はより早くフォージされます。これにより、120秒の平均を保ちながら長いブロックが短縮されます。
 
 **実装:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **防御的フォージング:** 同じティップに対する競合ブロックが到着すると、検証は登録済みのコールバックを通じて`TryDefensiveForge()`を呼び出します。ローカルの解の品質がより良い（低い）場合、ワーカーはデッドラインを待たずに即座にフォージし、受信ブロックは`"pocx-defensive-forge"`で拒否されます。[第5章: 時刻同期とセキュリティ](5-timing-security.md#防御的フォージングメカニズム)を参照。
 
 **ProcessSubmissionロジック:**
-```cpp
+```
 1. 新鮮なコンテキストを取得: GetNewBlockContext(*chainman)
 
 2. 陳腐化チェック（サイレント破棄）:
    - block_hash不一致 → 破棄（高さ、gen_sig、再編成をカバー）
 
 3. タイムベンドされたデッドラインを計算:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. 品質比較（低い = より良い）:
    - 同じティップに対して quality >= current_best → 破棄
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. フォージング状態を更新:
    - 既存のフォージングをキャンセル（より良いものが見つかった場合）
    - 保存: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - 計算: forge_time = block_time + deadline_seconds
+   - 計算: forge_time = tip_block_time + deadline
    - 再編成検出用にティップハッシュを保存
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **デッドライン到達時 - 新鮮なコンテキスト検証:**
-```cpp
+```
 1. 現在のコンテキストを取得: GetNewBlockContext(*chainman)
 
 2. ティップハッシュ検証（高さ、gen_sig、再編成をカバー）:
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. ベースターゲットのエッジケース:
    if (forging_base_target != current_base_target) {
        // 新しいベースターゲットでデッドラインを再計算
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // 再度待機
    }
@@ -407,13 +408,13 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlockプロセス:**
 
-```cpp
-1. 有効な署名者を決定（割り当てサポート）:
+```
+1. 実効署名者を決定（割り当てサポート）:
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
 
 2. Coinbaseスクリプトを作成:
-   coinbase_script = P2WPKH(effective_signer);  // 有効な署名者に支払い
+   coinbase_script = P2WPKH(effective_signer);  // 実効署名者に支払い
 
 3. ブロックテンプレートを作成:
    options.coinbase_output_script = coinbase_script;
@@ -423,7 +424,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 4. オプションのプール支払い分割:
    if (!coinbase_outputs.empty())
-       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // 残額は有効な署名者へ
+       ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // 残額は実効署名者へ
 
 5. PoCX証明を追加:
    block.pocxProof.account_id = plot_address;    // 元のプロットアドレス
@@ -438,7 +439,7 @@ condition_variable.wait_until(forge_time, [&] {
 7. 防御的フォージングの場合のみ: nTimeを元のデッドラインまで進める（署名前）
 
 8. ブロックに署名（wallet->signPoCXBlock）:
-   // 有効な署名者の鍵を使用（プロット所有者とは異なる可能性）
+   // 実効署名者の鍵を使用（プロット所有者とは異なる可能性）
    block.vchPubKey = effective_signer_pubkey;    // 先に設定、ブロックハッシュに含まれるため
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
@@ -463,9 +464,9 @@ condition_variable.wait_until(forge_time, [&] {
 - 署名: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`、`src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **主要な設計決定:**
-- Coinbaseはデフォルトで有効な署名者に支払い（単一出力、割り当てを尊重）。オプションの`coinbase_outputs`分割を指定すると、列挙された出力に支払い、残額を有効な署名者に送る。Coinbaseの宛先はコンセンサスでは強制されない
+- Coinbaseはデフォルトで実効署名者に支払い（単一出力、割り当てを尊重）。オプションの`coinbase_outputs`分割を指定すると、列挙された出力に支払い、残額を実効署名者に送る。Coinbaseの宛先はコンセンサスでは強制されない
 - 証明には元のプロットアドレスを含む（検証用）
-- 有効な署名者の鍵で署名（所有権証明）
+- 実効署名者の鍵で署名（所有権証明）
 - テンプレート作成は自動的にmempoolトランザクションを含む
 
 ---
@@ -588,8 +589,8 @@ bool CheckBlockHeader(
 **拡張署名検証:**
 1. 基本署名検証を実行
 2. 復元された公開鍵からアカウントIDを抽出
-3. プロットアドレスの有効な署名者を取得: `GetEffectiveSigner(plot_address, height, plot_assignment)`
-4. 公開鍵アカウントが有効な署名者と一致することを確認
+3. プロットアドレスの実効署名者を取得: `GetEffectiveSigner(plot_address, height, plot_assignment)`
+4. 公開鍵アカウントが実効署名者と一致することを確認
 
 **割り当てロジック:**
 ```cpp
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### ステージ5: チェーンアクティベーション
 
 **ProcessNewBlockフロー:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → 検証してディスクに保存
     2. ActivateBestChain → これが最良のチェーンならチェーンティップを更新
     3. ネットワークに新しいブロックを通知
-}
 ```
 
 **実装:** `src/validation.cpp:ProcessNewBlock()`
@@ -659,7 +655,7 @@ ActivateBestChain（再編成処理、チェーン拡張）
 
 **ユースケース:**
 - プールマイニング（プロットがプールアドレスに割り当て）
-- コールドストレージ（マイニングキーをプロット所有権から分離）
+- コールドストレージ（マイニング鍵をプロット所有権から分離）
 - マルチパーティマイニング（共有インフラストラクチャ）
 
 ### 割り当てアーキテクチャ
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **トランザクション形式:**
 ```cpp
 Transaction {
-    inputs: [any]  // プロットアドレスの所有権を証明
+    inputs: [...]  // プロットアドレスからのP2WPKH入力が少なくとも1つ（所有権を証明）
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // 単一の44バイトプッシュ（ASSIGNMENT_MARKER）
     ]
@@ -712,7 +708,7 @@ Transaction {
 **トランザクション形式:**
 ```cpp
 Transaction {
-    inputs: [any]  // プロットアドレスの所有権を証明
+    inputs: [...]  // プロットアドレスからのP2WPKH入力が少なくとも1つ（所有権を証明）
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // 単一の24バイトプッシュ（REVOCATION_MARKER）
     ]
@@ -732,7 +728,7 @@ Transaction {
 
 ### マイニング中の割り当て検証
 
-**有効な署名者の決定:**
+**実効署名者の決定:**
 ```cpp
 // submit_nonce検証内
 effective_signer = GetEffectiveSigner(plot_address, height, assignment);
@@ -742,7 +738,7 @@ if (wallet->haveAccountKey(effective_signer) != Available) reject;
 coinbase_script = P2WPKH(effective_signer);  // デフォルトでは報酬はここに
 
 // ブロック署名内
-signature = effective_signer_key.SignCompact(hash);  // 有効な署名者で署名必須
+signature = effective_signer_key.SignCompact(hash);  // 実効署名者で署名必須
 ```
 
 **ブロック検証:**
@@ -755,8 +751,8 @@ if (pubkey_account != effective_signer) reject;
 
 **主要特性:**
 - 証明には常に元のプロットアドレスを含む
-- 署名は有効な署名者からである必要あり
-- Coinbaseはデフォルトで有効な署名者に支払い（オプションの`coinbase_outputs`分割、残額は有効な署名者へ。コンセンサスでは強制されない）
+- 署名は実効署名者からである必要あり
+- Coinbaseはデフォルトで実効署名者に支払い（オプションの`coinbase_outputs`分割、残額は実効署名者へ。コンセンサスでは強制されない）
 - 検証はブロック高さでの割り当て状態を使用
 
 ---
@@ -831,7 +827,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### パフォーマンス最適化
 
 **高速失敗検証:**
-```cpp
+```
 1. フォーマットチェック（即座）
 2. コンテキスト検証（軽量）
 3. ウォレット検証（ローカル）
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // ダブルSHA256
 
 **アカウントID:**
 - 圧縮公開鍵の20バイトHASH160
-- Bitcoinアドレス形式と一致（P2PKH、P2WPKH）
+- P2WPKHのwitness programと同じ20バイトの鍵ハッシュ。PoCXはP2WPKH（bech32）アドレスのみを受け付ける
 
-### 将来の拡張
+### 既知の制限
 
-**文書化された制限:**
 1. パフォーマンスメトリクスなし（送信レート、デッドライン分布）
 2. マイナー向けの詳細なエラー分類なし
 3. フォージャーステータスのクエリ制限（現在のデッドライン、キュー深度）
-
-**潜在的改善:**
-- フォージャーステータス用RPC
-- マイニング効率のメトリクス
-- デバッグ用の拡張ロギング
-- プールプロトコルサポート
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // ダブルSHA256
 
 **数学的定義:**
 ```
-deadline_seconds = quality / base_target（生）
+raw_deadline = quality / base_target  （生）
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 ここで:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### 品質計算
 
 **プロセス:**
-1. 生成署名と高さからスクープを生成
-2. 計算されたスクープのプロットデータを読み取り
+1. 生成署名と高さからスクープインデックス（0–4095）を導出
+2. 主張されたスケーリングレベルでノンスのそのスクープを取得: マイナーはプロットから読み取り、検証者は再生成する（2^level個のベースノンスのXOR）
 3. ハッシュ: `Shabal256Lite(scoop_data, generation_signature)`
-4. 主張されたスケーリングレベルでスクープを生成（2^level個のベースノンスのXOR）
-5. その品質を返す
+4. その結果が品質（小さいほど良い）
 
 **スケーリング:**
 - レベルX0: POC2ベースライン（理論的）
@@ -972,6 +960,7 @@ avg_base_target = moving_average(最近のベースターゲット)
 
 // ハイブリッド補正: ベンドされたデッドラインで調整した実時間
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = ウィンドウ内の各ブロックの quality / base_target（ベンド前の生のデッドライン）
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-*本文書は2025年10月時点の完全なPoCXコンセンサス実装を反映しています。*
+*本文書はv31.3.1-pocx（2026年12月）時点のPoCXコンセンサス実装を反映しています。*
 
 ---
 

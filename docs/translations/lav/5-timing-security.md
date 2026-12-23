@@ -9,10 +9,10 @@
 PoCX konsensam nepieciešama precīza laika sinhronizācija visā tīklā. Šī nodaļa dokumentē ar laiku saistītos drošības mehānismus, pulksteņa nobīdes toleranci un aizsardzības kalšanas uzvedību.
 
 **Galvenie mehānismi**:
-- 15 sekunžu nākotnes tolerance bloku laikspiedogiem
+- 15 sekunžu nākotnes tolerance bloku laika zīmogiem
 - 10 sekunžu pulksteņa nobīdes brīdinājuma sistēma
 - Aizsardzības kalšana (pretpulksteņa manipulācija)
-- Laika līkumo algoritma integrācija
+- Time Bending algoritma integrācija
 
 ---
 
@@ -23,6 +23,7 @@ PoCX konsensam nepieciešama precīza laika sinhronizācija visā tīklā. Šī 
 3. [Aizsardzības kalšanas mehānisms](#aizsardzības-kalšanas-mehānisms)
 4. [Drošības draudu analīze](#drošības-draudu-analīze)
 5. [Labākā prakse mezglu operatoriem](#labākā-prakse-mezglu-operatoriem)
+6. [Dizaina lēmumi un pamatojums](#dizaina-lēmumi-un-pamatojums)
 
 ---
 
@@ -41,16 +42,16 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 sekundes
 
 ### Validācijas pārbaudes
 
-**Bloka laikspiedoga validācija** (`src/validation.cpp:ContextualCheckBlockHeader()`):
+**Bloka laika zīmoga validācija** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monotonā pārbaude: laikspiedogs >= iepriekšējā bloka laikspiedogs
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Nākotnes pārbaude: laikspiedogs <= tagad + 15 sekundes
+// 1. Nākotnes pārbaude: laika zīmogs <= tagad + 15 sekundes
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monotonā pārbaude: laika zīmogs >= iepriekšējā bloka laika zīmogs
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Termiņa pārbaude: pagājušais laiks >= termiņš
@@ -62,26 +63,26 @@ if (poc_time > elapsed_time) {
 
 ### Pulksteņa nobīdes ietekmes tabula
 
-| Pulksteņa nobīde | Var sinhronizēties? | Var kalnrūpniecībā? | Validācijas statuss | Konkurences efekts |
+| Pulksteņa nobīde | Var sinhronizēties? | Var rakt? | Validācijas statuss | Konkurences efekts |
 |--------------|-----------|-----------|-------------------|-------------------|
-| -30s lēns | ❌ NĒ - Nākotnes pārbaude neizdodas | Nav piemerots | **MIRIS MEZGLS** | Nevar piedalīties |
+| -30s lēns | ❌ NĒ - Nākotnes pārbaude neizdodas | Nav piemērojams | Mezgls izolēts | Nevar piedalīties |
 | -14s lēns | ✅ Jā | ✅ Jā | Vēla kalšana, iziet validāciju | Zaudē sacensībās |
 | 0s perfekts | ✅ Jā | ✅ Jā | Optimāls | Optimāls |
 | +14s ātrs | ✅ Jā | ✅ Jā | Agrīna kalšana, iziet validāciju | Uzvar sacensībās ⚠️ |
-| +16s ātrs | ✅ Jā | ❌ Nākotnes pārbaude neizdodas | Nevar izplatīt blokus | Var sinhronizēties, nevar kalnrūpniecībā |
+| +16s ātrs | ✅ Jā | ❌ Nākotnes pārbaude neizdodas | Nevar izplatīt blokus | Var sinhronizēties, nevar rakt |
 
 **Galvenā atziņa**: 15 sekunžu logs ir simetrisks dalībai (±14.9s), bet ātri pulksteņi nodrošina negodīgu konkurences priekšrocību tolerances ietvaros.
 
-### Laika līkumo integrācija
+### Time Bending integrācija
 
-Laika līkumo algoritms (detalizēts [3. nodaļā](3-consensus-and-mining.md#7-solis-laika-līkumo-aprēķins)) transformē neapstrādātos termiņus, izmantojot kubsakni:
+Time Bending algoritms (detalizēts [3. nodaļā](3-consensus-and-mining.md#7-solis-time-bending-aprēķins)) transformē neapstrādātos termiņus, izmantojot kubsakni:
 
 ```
-time_bended_deadline = skala × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Mijiedarbība ar pulksteņa nobīdi**:
-- Labāki risinājumi tiek kalti ātrāk (kubsakne pastiprina kvalitātes atšķirības)
+- Labāki risinājumi joprojām tiek kalti pirmie (transformācija ir monotona), taču ļoti īsi termiņi tiek pastiepti, bet gari — saspiesti
 - Pulksteņa nobīde ietekmē kalšanas laiku attiecībā pret tīklu
 - Aizsardzības kalšana nodrošina uz kvalitāti balstītu konkurenci, neskatoties uz laika dispersiju
 
@@ -94,7 +95,7 @@ time_bended_deadline = skala × (deadline_seconds)^(1/3)
 Bitcoin-PoCX uzrauga laika nobīdi starp lokālo mezglu un tīkla vienaudžiem.
 
 **Brīdinājuma ziņojums** (kad nobīde pārsniedz 10 sekundes):
-> "Jūsu datora datums un laiks šķiet vairāk nekā 10 sekundes ārpus sinhronizācijas ar tīklu, tas var novest pie PoCX konsensa kļūmes. Lūdzu, pārbaudiet savu sistēmas pulksteni."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock." (Jūsu datora datums un laiks, šķiet, par vairāk nekā desmit sekundēm atšķiras no tīkla laika; tas var izraisīt PoCX konsensa kļūmi. Lūdzu, pārbaudiet sistēmas pulksteni.)
 
 **Implementācija**: `src/node/timeoffsets.cpp`
 
@@ -116,18 +117,18 @@ Bitcoin-PoCX uzrauga laika nobīdi starp lokālo mezglu un tīkla vienaudžiem.
 
 ### Kas tas ir
 
-Aizsardzības kalšana ir standarta kalnraču uzvedība Bitcoin-PoCX, kas novērš uz laiku balstītas priekšrocības bloku ražošanā. Kad jūsu kalnracis saņem konkurējošu bloku tajā pašā augstumā, tas automātiski pārbauda, vai jums ir labāks risinājums. Ja tā, tas nekavējoties kaļ jūsu bloku, nodrošinot uz kvalitāti balstītu konkurenci, nevis uz pulksteņa manipulāciju balstītu konkurenci.
+Aizsardzības kalšana ir standarta mezgla uzvedība Bitcoin-PoCX, kas novērš uz laiku balstītas priekšrocības bloku ražošanā. Kad jūsu mezgls saņem konkurējošu bloku, kas būvēts uz tā paša vecākbloka (tas pats augstums, tā pati virsotne), tas automātiski pārbauda, vai jums ir labāks risinājums. Ja tā, tas nekavējoties kaļ jūsu bloku, nodrošinot uz kvalitāti balstītu konkurenci, nevis uz pulksteņa manipulāciju balstītu konkurenci.
 
 ### Problēma
 
-PoCX konsensus ļauj blokus ar laikspiedogiem līdz 15 sekundēm nākotnē. Šī tolerance ir nepieciešama globālai tīkla sinhronizācijai. Tomēr tā rada iespēju pulksteņa manipulācijai:
+PoCX konsenss pieļauj blokus ar laika zīmogiem līdz 15 sekundēm nākotnē. Šī tolerance ir nepieciešama globālai tīkla sinhronizācijai. Tomēr tā rada iespēju pulksteņa manipulācijai:
 
 **Bez aizsardzības kalšanas:**
-- Kalnracis A: Pareizs laiks, kvalitāte 800 (labāka), gaida pienācīgu termiņu
-- Kalnracis B: Ātrs pulkstenis (+14s), kvalitāte 1000 (sliktāka), kaļ 14 sekundes agrāk
-- Rezultāts: Kalnracis B uzvar sacensībās, neraugoties uz zemāku jaudas pierādījuma darbu
+- Racējs A: Pareizs laiks, kvalitāte 800 (labāka), gaida pienācīgu termiņu
+- Racējs B: Ātrs pulkstenis (+14s), kvalitāte 1000 (sliktāka), kaļ 14 sekundes agrāk
+- Rezultāts: Racējs B uzvar sacensībās, neraugoties uz zemāku ietilpības pierādījuma darbu
 
-**Problēma:** Pulksteņa manipulācija nodrošina priekšrocību pat ar sliktāku kvalitāti, graujot jaudas pierādījuma principu.
+**Problēma:** Pulksteņa manipulācija nodrošina priekšrocību pat ar sliktāku kvalitāti, graujot ietilpības pierādījuma principu.
 
 ### Risinājums: Divslāņu aizsardzība
 
@@ -137,28 +138,28 @@ Bitcoin-PoCX uzrauga laika nobīdi starp jūsu mezglu un tīkla vienaudžiem. Ja
 
 #### 2. slānis: Aizsardzības kalšana (reaktīva)
 
-Kad cits kalnracis publicē bloku tajā pašā augstumā, kuru jūs iegūstat:
+Kad cits racējs publicē bloku uz tā paša vecākbloka, uz kura rokat jūs:
 
 1. **Noteikšana**: Jūsu mezgls identificē tā paša augstuma konkurenci
 2. **Validācija**: Iegūst un validē konkurējošā bloka kvalitāti
 3. **Salīdzināšana**: Pārbauda, vai jūsu kvalitāte ir labāka
 4. **Reakcija**: Ja labāka, lokāli noraida konkurējošo bloku (nesodošs `pocx-defensive-forge`) un nekavējoties kaļ jūsu bloku
 
-**Rezultāts:** Pārējais tīkls saņem abus blokus un izvēlas to ar labāku kvalitāti caur standarta dakšas atrisināšanu.
+**Rezultāts:** Pārējais tīkls saņem abus blokus un izvēlas to ar labāku kvalitāti ar standarta sazarojuma atrisināšanu.
 
 ### Kā tas darbojas
 
 #### Scenārijs: Tā paša augstuma konkurence
 
 ```
-Laiks 150s: Kalnracis B (pulkstenis +10s) kaļ ar kvalitāti 1000
-           → Bloka laikspiedogs rāda 160s (10s nākotnē)
+Laiks 150s: Racējs B (pulkstenis +10s) kaļ ar kvalitāti 1000
+           → Bloka laika zīmogs rāda 160s (10s nākotnē)
 
-Laiks 150s: Jūsu mezgls saņem kalnrača B bloku
+Laiks 150s: Jūsu mezgls saņem racēja B bloku
            → Nosaka: tas pats augstums, kvalitāte 1000
            → Jums ir: kvalitāte 800 (labāka!)
-           → Darbība: Lokāli noraidīt kalnrača B bloku, nekavējoties kalt
-           → Bloka laikspiedogs tiek pavirzīts uz priekšu par atlikušo termiņu, lai
+           → Darbība: Lokāli noraidīt racēja B bloku, nekavējoties kalt
+           → Bloka laika zīmogs tiek pavirzīts uz priekšu par atlikušo termiņu, lai
              termiņa pārbaude izdotos (jāpaliek 15s tolerances ietvaros)
 
 Laiks 152s: Pārējie mezgli validē abus blokus
@@ -170,7 +171,7 @@ Laiks 152s: Pārējie mezgli validē abus blokus
 #### Scenārijs: Īsta reorganizācija
 
 ```
-Jūsu kalnrūpniecības augstums 100, konkurents publicē bloku 99
+Jūs rokat augstumā 100, konkurents publicē bloku 99
 → Nav tā paša augstuma konkurence
 → Aizsardzības kalšana NEAKTIVIZĒJAS
 → Normāla reorganizācijas apstrāde turpinās
@@ -183,12 +184,12 @@ Jūsu kalnrūpniecības augstums 100, konkurents publicē bloku 99
 - Pulksteņa manipulācija kļūst ekonomiski bezjēdzīga
 
 **Uz kvalitāti balstīta konkurence tiek nodrošināta**
-- Piespiež kalnračus konkurēt ar faktisko jaudas pierādījuma darbu
+- Piespiež racējus konkurēt ar faktisko ietilpības pierādījuma darbu
 - Saglabā PoCX konsensa integritāti
 
 **Tīkla drošība**
 - Izturīgs pret uz laiku balstītām spēlēšanas stratēģijām
-- Nav nepieciešamas konsensa izmaiņas - tīra kalnraču uzvedība
+- Nav nepieciešamas konsensa izmaiņas - tīra mezgla uzvedība
 
 **Pilnībā automātisks**
 - Nav nepieciešama konfigurācija
@@ -200,32 +201,21 @@ Jūsu kalnrūpniecības augstums 100, konkurents publicē bloku 99
 **Minimāls bāreņu līmeņa pieaugums**
 - Apzināts - uzbrukuma bloki kļūst par bāreņiem
 - Notiek tikai faktiskas pulksteņa manipulācijas mēģinājumu laikā
-- Dabisks uz kvalitāti balstītas dakšas atrisināšanas rezultāts
+- Dabisks uz kvalitāti balstītas sazarojuma atrisināšanas rezultāts
 
 **Īsa tīkla konkurence**
 - Tīkls īslaicīgi redz divus konkurējošus blokus
 - Atrisinājas sekundēs caur standarta validāciju
-- Tāda pati uzvedība kā vienlaicīga kalnrūpniecība Bitcoin
+- Tāda pati uzvedība kā vienlaicīga rakšana Bitcoin
 
 ### Tehniskās detaļas
 
-**Veiktspējas ietekme:** Nenozīmīga
 - Aktivizējas tikai tā paša augstuma konkurencē
 - Izmanto atmiņas datus (nav diska I/O)
 - Validācija pabeidzas milisekundēs
-
-**Resursu lietojums:** Minimāls
 - Kompakta implementācija failos `scheduler.cpp` un `defensive_forge.cpp`
 - Atkārtoti izmanto esošo validācijas infrastruktūru
 - Divas īsas mutex iegūšanas
-
-**Saderība:** Pilna
-- Nav konsensa noteikumu izmaiņu
-- Darbojas ar visām Bitcoin Core funkcijām
-- Neobligāta uzraudzība caur atkļūdošanas žurnāliem
-
-**Statuss**: Aktīvs visos Bitcoin-PoCX laidienos
-**Pirmoreiz ieviests**: 2025-10-10
 
 ---
 
@@ -234,18 +224,18 @@ Jūsu kalnrūpniecības augstums 100, konkurents publicē bloku 99
 ### Ātrā pulksteņa uzbrukums (mazināts ar aizsardzības kalšanu)
 
 **Uzbrukuma vektors**:
-Kalnracis ar pulksteni **+14s uz priekšu** var:
-1. Saņemt blokus normāli (tie izskatās veci viņiem)
-2. Kalst blokus nekavējoties, kad termiņš iziet
+Racējs ar pulksteni **+14s uz priekšu** var:
+1. Saņemt blokus normāli (to laika zīmogi pēc uzbrucēja pulksteņa izskatās veci)
+2. Kalt blokus nekavējoties, kad termiņš iziet
 3. Pārraidīt blokus, kas izskatās 14s "agri" tīklam
 4. **Bloki tiek pieņemti** (15s tolerances ietvaros)
-5. **Uzvar sacensībās** pret godīgiem kalnračiem
+5. **Uzvar sacensībās** pret godīgiem racējiem
 
 **Ietekme bez aizsardzības kalšanas**:
 Priekšrocība ir ierobežota līdz 14.9 sekundēm (nepietiekami, lai izlaistu ievērojamu PoC darbu), bet nodrošina konsekventu priekšrocību bloku sacensībās.
 
 **Mazināšana (aizsardzības kalšana)**:
-- Godīgi kalnrači nosaka tā paša augstuma konkurenci
+- Godīgi racēji nosaka tā paša augstuma konkurenci
 - Salīdzina kvalitātes vērtības
 - Nekavējoties kaļ, ja kvalitāte ir labāka
 - **Rezultāts**: Ātrs pulkstenis palīdz tikai tad, ja jums jau ir labākā kvalitāte
@@ -254,10 +244,10 @@ Priekšrocība ir ierobežota līdz 14.9 sekundēm (nepietiekami, lai izlaistu i
 ### Lēnā pulksteņa kļūme (kritiska)
 
 **Kļūmes režīms**:
-Mezgls **>15s aiz** ir katastrofāls:
+Pulkstenis, kas atpaliek par vairāk nekā 15 s, izolē mezglu:
 - Nevar validēt ienākošos blokus (nākotnes pārbaude neizdodas)
 - Kļūst izolēts no tīkla
-- Nevar kalnrūpniecībā vai sinhronizēties
+- Nevar rakt vai sinhronizēties
 
 **Mazināšana**:
 - Stingrs brīdinājums pie 10s nobīdes dod 5 sekunžu buferi pirms kritiskas kļūmes
@@ -291,10 +281,10 @@ Mezgls **>15s aiz** ir katastrofāls:
 
 3. **Uzraudzīt brīdinājumus**: Sekojiet Bitcoin-PoCX pulksteņa nobīdes brīdinājumiem žurnālos
 
-### Kalnračiem
+### Racējiem
 
 **Nav nepieciešama darbība**:
-- Funkcija vienmēr ir aktīva
+- Aizsardzības kalšana vienmēr ir aktīva
 - Darbojas automātiski
 - Vienkārši uzturiet precīzu sistēmas pulksteni
 
@@ -304,13 +294,13 @@ Mezgls **>15s aiz** ir katastrofāls:
 - Nekavējoties risiniet brīdinājumus, ja tie parādās
 
 **Paredzamā uzvedība**:
-- Solo kalnrūpniecība: Aizsardzības kalšana reti aktivizējas (nav konkurences)
-- Tīkla kalnrūpniecība: Aizsargā pret pulksteņa manipulācijas mēģinājumiem
-- Caurspīdīga darbība: Lielākā daļa kalnraču to nekad nepamana
+- Privāts vai viena racēja tīkls: neaktivizējas nekad (nav konkurējošu bloku)
+- Publisks tīkls: aktivizējas tikai tad, ja pirms jūsu termiņa pienāk sliktāks konkurējošs bloks
+- Caurspīdīga darbība: Lielākā daļa racēju to nekad nepamana
 
 ### Problēmu novēršana
 
-**Brīdinājums: "10 sekundes ārpus sinhronizācijas"**
+**Brīdinājums: "10 seconds out of sync"**
 - Darbība: Pārbaudiet un labojiet sistēmas pulksteņa sinhronizāciju
 - Ietekme: 5 sekunžu buferis pirms kritiskas kļūmes
 - Rīki: NTP, chrony, systemd-timesyncd
@@ -332,7 +322,6 @@ Mezgls **>15s aiz** ir katastrofāls:
 ### Kāpēc 15 sekunžu tolerance?
 
 **Pamatojums**:
-- Bitcoin-PoCX mainīgā termiņa laiks ir mazāk laika kritisks nekā fiksēta laika konsensuss
 - 15s nodrošina adekvātu aizsardzību, vienlaikus novēršot tīkla fragmentāciju
 
 **Kompromisi**:
@@ -351,21 +340,20 @@ Mezgls **>15s aiz** ir katastrofāls:
 
 **Risināmā problēma**:
 - 15 sekunžu tolerance iespējo ātra pulksteņa priekšrocību
-- Uz kvalitāti balstīts konsensuss varētu tikt apgrauts ar laika manipulāciju
+- Uz kvalitāti balstīts konsenss varētu tikt apgrauts ar laika manipulāciju
 
 **Risinājuma ieguvumi**:
 - Nulles izmaksu aizsardzība (nav konsensa izmaiņu)
 - Automātiska darbība
 - Novērš uzbrukuma stimulu
-- Saglabā jaudas pierādījuma principus
+- Saglabā ietilpības pierādījuma principus
 
 ### Kāpēc nav iekštīkla laika sinhronizācijas?
 
 **Drošības pamatojums**:
-- Mūsdienu Bitcoin Core noņēma uz vienaudžiem balstītu laika pielāgošanu
-- Ievainojams pret Sybil uzbrukumiem uztvertajam tīkla laikam
+- Uz vienaudžiem balstīta laika pielāgošana ir ievainojama pret Sybil uzbrukumiem uztvertajam tīkla laikam; Bitcoin Core to ir noņēmis
 - PoCX apzināti izvairās paļauties uz tīkla iekšējiem laika avotiem
-- Sistēmas pulkstenis ir uzticamāks nekā vienaudžu konsensuss
+- Sistēmas pulkstenis ir uzticamāks nekā vienaudžu konsenss
 - Operatoriem jāsinhronizē, izmantojot NTP vai līdzvērtīgu ārēju laika avotu
 - Mezgli uzrauga savu nobīdi un izdod brīdinājumus, ja lokālais pulkstenis par vairāk nekā 10 sekundēm atšķiras no laika nobīdes mediānas, ko ziņo izejošie vienaudži (tikai brīdinājums, pulkstenis nekad netiek koriģēts)
 
@@ -381,14 +369,8 @@ Mezgls **>15s aiz** ir katastrofāls:
 - Aizsardzības kalšana: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Saistītā dokumentācija**:
-- Laika līkumo algoritms: [3. nodaļa: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md#7-solis-laika-līkumo-aprēķins)
+- Time Bending algoritms: [3. nodaļa: Konsensa un rakšanas process](3-consensus-and-mining.md#7-solis-time-bending-aprēķins)
 - Bloku validācija: [3. nodaļa: Bloku validācija](3-consensus-and-mining.md#bloku-validācija)
-
----
-
-**Ģenerēts**: 2025-10-10
-**Statuss**: Pilnīga implementācija
-**Pārklājums**: Laika sinhronizācijas prasības, pulksteņa nobīdes apstrāde, aizsardzības kalšana
 
 ---
 

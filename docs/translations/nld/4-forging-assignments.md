@@ -6,9 +6,7 @@
 
 ## Samenvatting
 
-Dit document beschrijft het **geïmplementeerde** PoCX forging-toewijzingssysteem met een alleen-OP_RETURN-architectuur. Het systeem stelt ploteigenaren in staat om forgingrechten te delegeren aan afzonderlijke adressen via on-chain transacties, met volledige reorg-veiligheid en atomische database-operaties.
-
-**Status:** ✅ Volledig geïmplementeerd en operationeel
+Dit document beschrijft het PoCX forging-toewijzingssysteem met een alleen-OP_RETURN-architectuur. Het systeem stelt ploteigenaren in staat om forgingrechten te delegeren aan afzonderlijke adressen via on-chain transacties, met volledige reorg-veiligheid en atomische database-operaties.
 
 ## Kernontwerpfilosofie
 
@@ -31,10 +29,10 @@ Invoer:
   De wallet plaatst deze invoer als eerste; verdere invoer mag de kosten dekken.
 
 Uitvoer:
-  [0]: OP_RETURN (POCX-markering + plotadres + forge-adres)
+  [0]: OP_RETURN (POCX-markering + plotadres + forgingadres)
        Formaat: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Grootte: 46 bytes totaal (1 byte OP_RETURN + 1 byte lengte + 44 bytes data)
-       Waarde: 0 BTC (onbestedbaar, niet toegevoegd aan UTXO-set)
+       Waarde: 0 BTCX (onbestedbaar, niet toegevoegd aan UTXO-set)
 
   [1]: Wisselgeld terug naar gebruiker (optioneel, standaard P2WPKH)
 ```
@@ -53,7 +51,7 @@ Uitvoer:
   [0]: OP_RETURN (XCOP-markering + plotadres)
        Formaat: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Grootte: 26 bytes totaal (1 byte OP_RETURN + 1 byte lengte + 24 bytes data)
-       Waarde: 0 BTC (onbestedbaar, niet toegevoegd aan UTXO-set)
+       Waarde: 0 BTCX (onbestedbaar, niet toegevoegd aan UTXO-set)
 
   [1]: Wisselgeld terug naar gebruiker (optioneel, standaard P2WPKH)
 ```
@@ -72,7 +70,7 @@ Uitvoer:
 - Standaard Bitcoin-transacties (geen protocolwijzigingen)
 - OP_RETURN-uitvoer zijn aantoonbaar onbestedbaar (nooit toegevoegd aan UTXO-set)
 - Ploteigenaarschap bewezen door een SIGHASH_ALL-handtekening op een willekeurige invoer die van het plotadres besteedt
-- Lage kosten (~200 bytes, doorgaans <0.0001 BTC transactiekosten)
+- Lage kosten (~200 bytes, doorgaans <0.0001 BTCX transactiekosten)
 - Wallet selecteert automatisch grootste UTXO van plotadres om eigenaarschap te bewijzen
 
 ## Database-architectuur
@@ -248,7 +246,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Controleer of het P2WPKH-witnessprogramma overeenkomt met het plotadres
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -273,10 +271,10 @@ Alleen gewone `SIGHASH_ALL` autoriseert de markering: `NONE` en `SINGLE` leggen 
 
 ### Activeringsvertragingen
 
-Toewijzingen en intrekkingen hebben configureerbare activeringsvertragingen om reorg-aanvallen te voorkomen:
+Toewijzingen en intrekkingen hebben vaste, per netwerk bepaalde activeringsvertragingen om snelle hertoewijzingen tijdens blokraces en ketenvorken te voorkomen:
 
 ```cpp
-// Consensusparameters (configureerbaar per netwerk)
+// Consensusparameters (vast per netwerk)
 // Mainnet/testnet-waarden (2-minuten bloktijd); regtest gebruikt 4 en 8
 consensus.nForgingAssignmentDelay = 30;    // Toewijzingsactiveringsvertraging (~1 uur)
 consensus.nForgingRevocationDelay = 720;   // Intrekkingsactiveringsvertraging (~1 dag)
@@ -658,7 +656,7 @@ Als de lokale mempool de transactie niet accepteert (bijvoorbeeld `plot-not-avai
 
 Het wallet-transactiecreatieproces:
 
-```cpp
+```
 1. Parse en valideer adressen (moet P2WPKH bech32 zijn)
 2. Bouw de OP_RETURN-uitvoer
 3. Bepaal het kostentarief; alleen bevestigde coins worden gebruikt
@@ -692,7 +690,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN-formaat, parsing, verificatie
-    │   ├── opcodes.h              # Markeringsdefinities, OP_RETURN-ops, eigenaarschapscontrole
+    │   ├── opcodes.cpp            # Markeringsdefinities, OP_RETURN-ops, eigenaarschapscontrole
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState-helpers
     │   ├── assignment_state.cpp   # Toewijzingsstatus-queryfuncties
     │   ├── replay.h               # Reorg/replay van toewijzingseffecten
@@ -744,23 +742,21 @@ Waarbij n = aantal toewijzingen voor een plot (doorgaans klein, < 10)
 
 **Impact:** ~200 bytes per toewijzing voor altijd
 
-**Toekomstig:** Optioneel prunen van volledig ingetrokken toewijzingen ouder dan N blokken
-
 **Opmerking:** Waarschijnlijk niet nodig - zelfs 1 miljoen toewijzingen = 200 MB
 
 ## Teststatus
 
-### Geimplementeerde tests
+### Geïmplementeerde tests
 
-✅ OP_RETURN-parsing en validatie
-✅ Eigenaarschapsverificatie
-✅ ConnectBlock-toewijzingscreatie
-✅ ConnectBlock-intrekking
-✅ DisconnectBlock-reorg-afhandeling
-✅ Database lees/schrijfoperaties
-✅ Statusovergangen (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC-opdrachten (get_assignment, create_assignment, revoke_assignment)
-✅ Wallet-transactiecreatie
+- ✅ OP_RETURN-parsing en validatie
+- ✅ Eigenaarschapsverificatie
+- ✅ ConnectBlock-toewijzingscreatie
+- ✅ ConnectBlock-intrekking
+- ✅ DisconnectBlock-reorg-afhandeling
+- ✅ Database lees/schrijfoperaties
+- ✅ Statusovergangen (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC-opdrachten (get_assignment, create_assignment, revoke_assignment)
+- ✅ Wallet-transactiecreatie
 
 ### Testdekkingsgebieden
 
@@ -787,7 +783,7 @@ Waarbij n = aantal toewijzingen voor een plot (doorgaans klein, < 10)
 
 - **Toewijzingsactivering:** `assignment_height + nForgingAssignmentDelay`
 - **Intrekkingsactivering:** `revocation_height + nForgingRevocationDelay`
-- **Vertragingen:** Configureerbaar per netwerk (mainnet/testnet: 30 blokken ≈ 1 uur voor toewijzingen, 720 blokken ≈ 1 dag voor intrekkingen; regtest: 4 en 8)
+- **Vertragingen:** Vast per netwerk (mainnet/testnet: 30 blokken ≈ 1 uur voor toewijzingen, 720 blokken ≈ 1 dag voor intrekkingen; regtest: 4 en 8)
 
 ### Blokvalidatie
 
@@ -799,30 +795,12 @@ Waarbij n = aantal toewijzingen voor een plot (doorgaans klein, < 10)
 
 Het PoCX forging-toewijzingssysteem zoals geïmplementeerd biedt:
 
-✅ **Eenvoud:** Standaard Bitcoin-transacties, geen speciale UTXO's
-✅ **Kosteneffectief:** Geen dust-vereiste, alleen transactiekosten
-✅ **Reorg-veiligheid:** Uitgebreide undo-gegevens herstellen correcte status
-✅ **Atomische updates:** Databaseconsistentie via LevelDB-batches
-✅ **Volledige geschiedenis:** Complete audittrail van alle toewijzingen door de tijd
-✅ **Schone architectuur:** Minimale Bitcoin Core-wijzigingen, geïsoleerde PoCX-code
-✅ **Productiegereed:** Volledig geïmplementeerd, getest en operationeel
-
-### Implementatiekwaliteit
-
-- **Code-organisatie:** Uitstekend - duidelijke scheiding tussen Bitcoin Core en PoCX
-- **Foutafhandeling:** Uitgebreide consensusvalidatie
-- **Documentatie:** Code-opmerkingen en structuur goed gedocumenteerd
-- **Testen:** Kernfunctionaliteit getest, integratie geverifieerd
-
-### Gevalideerde ontwerpbeslissingen
-
-1. ✅ Alleen-OP_RETURN-aanpak (vs. UTXO-gebaseerd)
-2. ✅ Afzonderlijke database-opslag (vs. Coin extraData)
-3. ✅ Volledige geschiedenisbijhouding (vs. alleen-huidige)
-4. ✅ Eigenaarschap door handtekening (vs. UTXO-besteding)
-5. ✅ Activeringsvertragingen (voorkomt reorg-aanvallen)
-
-Het systeem bereikt succesvol alle architectuurdoelen met een schone, onderhoudbare implementatie.
+- ✅ **Eenvoud:** Standaard Bitcoin-transacties, geen speciale UTXO's
+- ✅ **Kosteneffectief:** Geen dust-vereiste, alleen transactiekosten
+- ✅ **Reorg-veiligheid:** Uitgebreide undo-gegevens herstellen correcte status
+- ✅ **Atomische updates:** Databaseconsistentie via LevelDB-batches
+- ✅ **Volledige geschiedenis:** Complete audittrail van alle toewijzingen door de tijd
+- ✅ **Schone architectuur:** Minimale Bitcoin Core-wijzigingen, geïsoleerde PoCX-code
 
 ---
 

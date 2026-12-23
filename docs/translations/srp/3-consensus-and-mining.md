@@ -17,6 +17,7 @@
 5. [Систем додељивања](#систем-додељивања)
 6. [Мрежно ширење](#мрежно-ширење)
 7. [Технички детаљи](#технички-детаљи)
+8. [Додатак: Спецификације алгоритама](#додатак-спецификације-алгоритама)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCX имплементира чист механизам консенз
 
 **Кључне особине:**
 - **Енергетски ефикасан:** Рударење користи унапред генерисане плот датотеке уместо рачунарског хеширања
-- **Рокови савијени временом:** Трансформација дистрибуције (експоненцијална→Вејбулова, параметар облика k=3) смањује дуге блокове, побољшава просечна времена блокова
+- **Рокови савијени временом:** Трансформација дистрибуције (експоненцијална→Вејбулова, параметар облика k=3) смањује варијансу времена блока уз очување просека од 120 секунди
 - **Подршка за додељивање:** Власници плотова могу делегирати права ковања другим адресама
 - **Нативна C++ интеграција:** Криптографски алгоритми имплементирани у C++ за валидацију консензуса
 
@@ -49,7 +50,7 @@ PoCX блокови проширују Bitcoin-ову структуру бло�
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed плота (32 бајта)
     std::array<uint8_t, 20> account_id;       // Адреса плота (20-бајтни hash160)
-    uint32_t compression;                     // Ниво скалирања (1-6)
+    uint32_t compression;                     // Ниво скалирања; мора бити унутар [min, target] за висину блока (данас 1-2, највише 7)
     uint64_t nonce;                           // Nonce рударења (64-бит)
     uint64_t quality;                         // Пријављени квалитет (излаз PoC хеша)
 };
@@ -83,7 +84,7 @@ class CBlock : public CBlockHeader {
 
 ### Генерацијски потпис
 
-Генерацијски потпис креира ентропију за рударење и спречава нападе претпретраживања.
+Генерацијски потпис креира ентропију за рударење и спречава нападе израчунавањем унапред.
 
 **Израчунавање:**
 ```
@@ -110,6 +111,8 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 
 PoCX подржава скалабилни доказ рада у плот датотекама кроз нивое скалирања (Xn).
 
+У коду, RPC пољима и називима грешака ниво скалирања се зове *compression* (компресија) (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Обе речи значе исто.
+
 **Динамичке границе:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Распоред повећања скалирања:**
-- Експоненцијални интервали: Године 4, 12, 28, 60, 124 (преполовљавања 1, 3, 7, 15, 31)
-- Минимални ниво скалирања се повећава за 1
-- Циљани ниво скалирања се повећава за 1
+- На преполовљавањима 1, 3, 7, 15 и 31 (приближно године 4, 12, 28, 60 и 124) минимални и циљани ниво се повећавају за по 1
 - Одржава сигурносну маргину између трошкова креирања плота и претраживања
 - Максимални ниво скалирања: 7 (циљани = минимални + 1, при чему минимални достиже највише 6)
 
@@ -195,7 +196,7 @@ coinbase_outputs (опционо)
 
 #### Корак 1: Брза валидација формата
 ```cpp
-// Account ID: 40 хекс карактера = 20 бајтова
+// ID налога: 40 хекс карактера = 20 бајтова
 if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
 // Seed: 64 хекс карактера = 32 бајта
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Корак 7: Израчунавање савијања времена
 ```cpp
 // Сирови рок подешен тежином (секунде)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Време ковања савијено временом (секунде)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Рок савијен временом (секунде), враћа се рудару као poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 где:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Сврха:** Трансформише експоненцијалну у Вејбулову (параметар облика k=3) дистрибуцију. Веома добра решења се кују касније (мрежа има времена да скенира дискове), лоша решења су побољшана. Смањује дуге блокове, одржава просек од 120s.
+**Сврха:** Трансформише експоненцијалну у Вејбулову (параметар облика k=3) дистрибуцију. Веома добра решења се кују касније (мрежа има времена да скенира своје дискове), а лоша решења се кују раније. Тиме се скраћују дуги блокови уз очување просека од 120 секунди.
 
 **Имплементација:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Дефанзивно ковање:** Када стигне конкурентски блок за исти врх, валидација позива `TryDefensiveForge()` преко регистрованог callback-а. Ако локално решење има бољи (нижи) квалитет, радна нит кује одмах уместо да чека свој рок, а долазећи блок се одбија са `"pocx-defensive-forge"`. Видети [Поглавље 5: Синхронизација времена и безбедност](5-timing-security.md#механизам-дефанзивног-ковања).
 
 **Логика ProcessSubmission:**
-```cpp
+```
 1. Добави свеж контекст: GetNewBlockContext(*chainman)
 
 2. Провера застарелости (тихо одбацивање):
    - неподударање block_hash → одбаци (покрива висину, gen_sig и реорге)
 
 3. Израчунај рок савијен временом:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Поређење квалитета (ниже = боље):
    - Ако је quality >= current_best за исти врх → одбаци
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Ажурирај стање ковања:
    - Откажи постојеће ковање (ако је пронађено боље)
    - Складишти: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Израчунај: forge_time = block_time + deadline_seconds
+   - Израчунај: forge_time = tip_block_time + deadline
    - Складишти хеш врха за детекцију реорга
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Када је рок достигнут - валидација свежег контекста:**
-```cpp
+```
 1. Добави тренутни контекст: GetNewBlockContext(*chainman)
 
 2. Валидација хеша врха (покрива висину, gen_sig и реорге):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Гранични случај базног циља:
    if (forging_base_target != current_base_target) {
        // Прерачунај рок са новим базним циљем
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Чекај поново
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Процес ForgeBlock:**
 
-```cpp
+```
 1. Одреди ефективног потписника (подршка за додељивање):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -587,9 +588,9 @@ bool CheckBlockHeader(
 
 **Проширена валидација потписа:**
 1. Изврши основну валидацију потписа
-2. Извуци account ID из повраћеног pubkey-а
+2. Извуци ID налога из повраћеног pubkey-а
 3. Добави ефективног потписника за адресу плота: `GetEffectiveSigner(plot_address, height, plot_assignment)`
-4. Верификуј да account pubkey-а одговара ефективном потписнику
+4. Верификуј да налог pubkey-а одговара ефективном потписнику
 
 **Логика додељивања:**
 ```cpp
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Фаза 5: Активација ланца
 
 **Ток ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Валидирај и сачувај на диск
     2. ActivateBestChain → Ажурирај врх ланца ако је ово најбољи ланац
     3. Обавести мрежу о новом блоку
-}
 ```
 
 **Имплементација:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Формат трансакције:**
 ```cpp
 Transaction {
-    inputs: [any]  // Доказује власништво над адресом плота
+    inputs: [...]  // барем један P2WPKH улаз са адресе плота (доказује власништво)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // један push од 44 бајта (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Формат трансакције:**
 ```cpp
 Transaction {
-    inputs: [any]  // Доказује власништво над адресом плота
+    inputs: [...]  // барем један P2WPKH улаз са адресе плота (доказује власништво)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // један push од 24 бајта (REVOCATION_MARKER)
     ]
@@ -831,7 +827,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### Оптимизације перформанси
 
 **Валидација са брзим неуспехом:**
-```cpp
+```
 1. Провере формата (тренутно)
 2. Валидација контекста (лагана)
 3. Верификација новчаника (локална)
@@ -885,22 +881,15 @@ hash = hasher.GetHash();  // double-SHA256
 - Омогућава поврат јавног кључа
 - Користи се ради ефикасности простора
 
-**Account ID:**
+**ID налога:**
 - 20-бајтни HASH160 компресованог јавног кључа
-- Одговара Bitcoin форматима адреса (P2PKH, P2WPKH)
+- Исти 20-бајтни хеш кључа као P2WPKH witness програм; PoCX прихвата само P2WPKH (bech32) адресе
 
-### Будућа унапређења
+### Позната ограничења
 
-**Документована ограничења:**
 1. Без метрика перформанси (стопе слања, дистрибуције рокова)
 2. Без детаљне категоризације грешака за рударе
 3. Ограничено упитивање статуса ковача (тренутни рок, дубина реда чекања)
-
-**Потенцијална побољшања:**
-- RPC за статус ковача
-- Метрике за ефикасност рударења
-- Побољшано логовање за отклањање грешака
-- Подршка за протокол пулова
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Математичка дефиниција:**
 ```
-deadline_seconds = quality / base_target  (сирово)
+raw_deadline = quality / base_target  (сирово)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 где:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### Израчунавање квалитета
 
 **Процес:**
-1. Генериши scoop из генерацијског потписа и висине
-2. Прочитај податке плота за израчунати scoop
+1. Изведи индекс scoop-а (0–4095) из генерацијског потписа и висине
+2. Прибави тај scoop nonce-а на пријављеном нивоу скалирања: рудар га чита из плота, валидатор га поново генерише (XOR од 2^level базних nonce-ова)
 3. Хеш: `Shabal256Lite(scoop_data, generation_signature)`
-4. Генериши scoop на пријављеном нивоу скалирања (XOR од 2^level базних nonce-ова)
-5. Врати његов квалитет
+4. Резултат је квалитет (нижи је бољи)
 
 **Скалирање:**
 - Ниво X0: POC2 основа (теоријски)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(недавни базни циљеви)
 
 // Хибридна корекција: стварно протекло време кориговано савијеним роковима
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target сваког блока у прозору (његов сирови, несавијени рок)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-*Ова документација одражава комплетну имплементацију PoCX консензуса од октобра 2025.*
+*Ова документација одражава имплементацију PoCX консензуса закључно са v31.3.1-pocx (децембар 2026).*
 
 ---
 

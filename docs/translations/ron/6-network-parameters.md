@@ -16,7 +16,8 @@ Referință completă pentru configurarea rețelei Bitcoin-PoCX în toate tipuri
 4. [Coinbase și recompense de bloc](#coinbase-și-recompense-de-bloc)
 5. [Scalare dinamică](#scalare-dinamică)
 6. [Configurarea rețelei](#configurarea-rețelei)
-7. [Structura directorului de date](#structura-directorului-de-date)
+7. [Configurarea protocolului P2P](#configurarea-protocolului-p2p)
+8. [Structura directorului de date](#structura-directorului-de-date)
 
 ---
 
@@ -63,9 +64,9 @@ Fiecare rețea are propriul mesaj genesis. Consultați `src/kernel/chainparams.c
 - **MAX_FUTURE_BLOCK_TIME**: `15` secunde
 
 **Recompense de bloc**:
-- **Subvenție inițială**: `10 BTC`
+- **Subvenție inițială**: `10 BTCX`
 - **Interval înjumătățire**: `1050000` blocuri (~4 ani)
-- **Număr de înjumătățiri**: Maximum 64 înjumătățiri
+- **Număr de înjumătățiri**: subvenția ajunge la zero la înjumătățirea 30 (1 satoshi în timpul înjumătățirii 29)
 
 **Ajustarea dificultății**:
 - **Fereastră rulantă**: `24` blocuri
@@ -94,7 +95,7 @@ Fiecare rețea are propriul mesaj genesis. Consultați `src/kernel/chainparams.c
 - **Permite dificultate minimă**: `true`
 
 **Recompense de bloc**:
-- **Subvenție inițială**: `10 BTC`
+- **Subvenție inițială**: `10 BTCX`
 - **Interval înjumătățire**: `1050000` blocuri
 
 **Ajustarea dificultății**:
@@ -122,7 +123,7 @@ Fiecare rețea are propriul mesaj genesis. Consultați `src/kernel/chainparams.c
 - **MAX_FUTURE_BLOCK_TIME**: `15` secunde
 
 **Recompense de bloc**:
-- **Subvenție inițială**: `10 BTC`
+- **Subvenție inițială**: `10 BTCX`
 - **Interval înjumătățire**: `500` blocuri
 
 **Ajustarea dificultății**:
@@ -147,7 +148,7 @@ Fiecare rețea are propriul mesaj genesis. Consultați `src/kernel/chainparams.c
 - **MAX_FUTURE_BLOCK_TIME**: `15` secunde
 
 **Recompense de bloc**:
-- **Subvenție inițială**: `10 BTC`
+- **Subvenție inițială**: `10 BTCX`
 - **Interval înjumătățire**: `1050000` blocuri
 
 **Ajustarea dificultății**:
@@ -169,8 +170,7 @@ Fiecare rețea are propriul mesaj genesis. Consultați `src/kernel/chainparams.c
 - Fără aplicare, doar informațional
 
 **Ținte timp bloc**:
-- Mainnet/Testnet/Signet: `120` secunde
-- Regtest: `120` secunde
+- Toate rețelele: `120` secunde
 
 **TIMESTAMP_WINDOW**: `15` secunde (egal cu MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Fiecare rețea are propriul mesaj genesis. Consultați `src/kernel/chainparams.c
 ### Parametri de ajustare a dificultății
 
 **Dimensiunea ferestrei rulante**: `24` blocuri (toate rețelele)
-- Medie mobilă ponderată a timpilor recenți ai blocurilor (stil Burstcoin)
+- Medie mobilă ponderată a țintelor de bază recente (stil Burstcoin), scalată cu intervalul de timp măsurat al ferestrei
 - Ajustare la fiecare bloc
 - Reactiv la schimbările de capacitate
 
-**Implementare**: `src/consensus/params.h`, logica dificultății în crearea blocului
+**Implementare**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Parametri ai sistemului de atribuiri
 
@@ -209,28 +209,28 @@ Fiecare rețea are propriul mesaj genesis. Consultați `src/kernel/chainparams.c
 
 ### Calendarul subvenției de bloc
 
-**Subvenție inițială**: `10 BTC` (toate rețelele)
+**Subvenție inițială**: `10 BTCX` (toate rețelele)
 
 **Calendarul înjumătățirilor**:
 - La fiecare `1050000` blocuri (mainnet/testnet)
 - La fiecare `500` blocuri (regtest)
-- Continuă pentru maximum 64 înjumătățiri
+- Subvenția ajunge la zero la înjumătățirea 30 (blocul 31500000 pe mainnet/testnet)
 
 **Progresia înjumătățirilor**:
 ```
-Înjumătățire 0: 10.00000000 BTC  (blocuri 0 - 1049999)
-Înjumătățire 1:  5.00000000 BTC  (blocuri 1050000 - 2099999)
-Înjumătățire 2:  2.50000000 BTC  (blocuri 2100000 - 3149999)
-Înjumătățire 3:  1.25000000 BTC  (blocuri 3150000 - 4199999)
+Înjumătățire 0: 10.00000000 BTCX (blocuri 0 - 1049999)
+Înjumătățire 1:  5.00000000 BTCX (blocuri 1050000 - 2099999)
+Înjumătățire 2:  2.50000000 BTCX (blocuri 2100000 - 3149999)
+Înjumătățire 3:  1.25000000 BTCX (blocuri 3150000 - 4199999)
 ...
 ```
 
-**Oferta totală**: ~21 milioane BTC (la fel ca Bitcoin)
+**Oferta totală**: ~21 milioane BTCX (la fel ca Bitcoin)
 
 ### Regulile ieșirii coinbase
 
 **Destinația plății**:
-- **Fără atribuire**: Coinbase plătește adresa plot-ului (proof.account_id)
+- **Fără atribuire**: Coinbase plătește adresa de plot (proof.account_id)
 - **Cu atribuire**: Coinbase plătește adresa de forjare (semnatarul efectiv)
 
 **Format ieșire**: Implicit P2WPKH
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Calendarul creșterii scalării
 
-Nivelurile de scalare cresc după un **calendar exponențial** bazat pe intervalele de înjumătățire:
+Nivelurile de scalare cresc după un **calendar cu intervale exponențiale** bazat pe intervalele de înjumătățire:
 
 | Perioadă de timp | Înălțime bloc | Înjumătățiri | Min | Țintă |
 |------------------|---------------|--------------|-----|-------|
@@ -300,9 +300,8 @@ Nivelurile de scalare cresc după un **calendar exponențial** bazat pe interval
 ### Validarea plot-urilor
 
 **Reguli de validare**:
-- Dovezile trimise trebuie să aibă nivel de scalare ≥ minim
-- Dovezile cu scalare > țintă: respinse (`bad-pocx-compression`); intervalul acceptat este [minim, țintă]
-- Dovezile sub minim: respinse (PoW insuficient)
+- Interval acceptat: minim ≤ nivel de scalare ≤ țintă
+- Orice valoare din afara acestui interval este respinsă (`bad-pocx-compression`)
 
 **Obținerea limitelor**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Fișierele de blocuri**:
 - Format standard de bloc Bitcoin
-- **Adăugare PoCX**: Extins cu câmpuri de dovadă PoCX (account_id, seed, nonce, semnătură, pubkey)
+- **Adăugare PoCX**: Extins cu câmpuri de dovadă PoCX (account_id, seed, nonce, compression, quality, semnătură, pubkey)
 
 ### Exemplu de fișier de configurare
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Ținta timp bloc (informațional, aplicată de consens)
-# 120 secunde pentru mainnet/testnet
 ```
 
 ---
 
 ## Referințe cod
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Parametri consens**: `src/consensus/params.h`
-**Limite compresie**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Calculul țintei de bază genesis**: `src/pocx/consensus/params.cpp`
-**Logica plății coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Stocarea stării atribuirilor**: `src/coins.h`, `src/coins.cpp` (extensii CCoinsViewCache)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Parametri consens**: `src/consensus/params.h`
+- **Limite compresie**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Calculul țintei de bază genesis**: `src/pocx/consensus/params.cpp`
+- **Logica plății coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Stocarea stării atribuirilor**: `src/coins.h`, `src/coins.cpp` (extensii CCoinsViewCache)
 
 ---
 

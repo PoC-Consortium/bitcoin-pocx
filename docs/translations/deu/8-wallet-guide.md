@@ -57,7 +57,7 @@ Das Bitcoin-PoCX Qt-Wallet (`bitcoin-qt`) bietet:
 
 **Für Pool-Mining**:
 - Forging-Zuweisung an Pool-Adresse erstellen
-- Wallet auf Pool-Server nicht erforderlich (Pool verwaltet Schlüssel)
+- Kein Wallet auf dem Mining-Rechner nötig; der Node des Pools hält den Forging-Schlüssel in seinem Wallet
 
 ---
 
@@ -67,12 +67,12 @@ Das Bitcoin-PoCX Qt-Wallet (`bitcoin-qt`) bietet:
 
 Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 
-| Einheit     | Satoshis  | Anzeige          |
+| Einheit     | Satoshis  | 1 BTCX wird angezeigt als |
 |-------------|-----------|------------------|
 | **BTCX**    | 100000000 | 1.00000000 BTCX  |
 | **mBTCX**   | 100000    | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100  | 1,000,000.00 bits |
-| **satoshi** | 1         | 100000000 sat    |
+| **satoshi** | 1         | 100,000,000 sat  |
 
 **GUI-Einstellungen**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 
 ### Zugriff auf den Dialog
 
-**Symbolleisten-Reiter**: Mining-Symbol in der Hauptsymbolleiste (sichtbar, wenn mit `ENABLE_POCX=ON` kompiliert)
-**Fenstergröße**: 600×450 Pixel
+- **Symbolleisten-Reiter**: "Forging Assignment" in der Hauptsymbolleiste (sichtbar, wenn mit `ENABLE_POCX=ON` kompiliert). Zuerst muss ein Wallet geladen sein: beim ersten Start auf "Create a new wallet" klicken, dann unter Receive eine Plot-Adresse mit dem Adresstyp "Bech32 (SegWit)" erstellen.
+- **Fenstergröße**: 600×450 Pixel
 
 ### Dialog-Modi
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 **Anforderungen**:
 - Plot-Adresse (P2WPKH bech32, muss privaten Schlüssel besitzen)
 - Forging-Adresse (P2WPKH bech32, unterschiedlich von Plot-Adresse)
-- Wallet entsperrt (falls verschlüsselt)
+- Wallet entsperrt (falls verschlüsselt). Der Dialog fragt nicht nach der Passphrase: zuerst unter Window → Console mit `walletpassphrase "your_passphrase" 300` entsperren
 - Plot-Adresse hat bestätigte UTXOs
 
 **Schritte**:
 1. Modus "Create Assignment" (Zuweisung erstellen) wählen
 2. Plot-Adresse aus Dropdown wählen oder manuell eingeben
 3. Forging-Adresse eingeben (Pool oder Delegierter)
-4. "Send Assignment" (Zuweisung senden) klicken (Schaltfläche aktiviert, wenn Eingaben gültig)
+4. "Send Assignment" (Zuweisung senden) klicken (bis zur Wahl eines Modus mit "Send Transaction" beschriftet; aktiviert, wenn die Eingaben gültig sind)
 5. Transaktion wird sofort gesendet
 6. Zuweisung aktiv nach `nForgingAssignmentDelay` Blöcken:
    - Mainnet/Testnet: 30 Blöcke (~1 Stunde)
@@ -121,11 +121,12 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 
 #### Modus 2: Zuweisung widerrufen
 
-**Zweck**: Forging-Zuweisung aufheben und Rechte an Plotbesitzer zurückgeben.
+**Zweck**: Forging-Zuweisung aufheben und Rechte an Plot-Besitzer zurückgeben.
 
 **Anforderungen**:
 - Plot-Adresse (muss privaten Schlüssel besitzen)
-- Wallet entsperrt (falls verschlüsselt)
+- Plot ist im Zustand ASSIGNED (ein Plot im Zustand ASSIGNING kann erst widerrufen werden, wenn die Zuweisung aktiv ist; andernfalls: "Cannot revoke assignment: plot is in ... state")
+- Wallet entsperrt (falls verschlüsselt); Entsperren wie unter Modus 1 beschrieben
 - Plot-Adresse hat bestätigte UTXOs
 
 **Schritte**:
@@ -139,7 +140,7 @@ Bitcoin-PoCX verwendet die Währungseinheit **BTCX** (nicht BTC):
 
 **Effekt**:
 - Forging-Adresse kann während Verzögerungsperiode noch schmieden
-- Plotbesitzer erhält Rechte nach abgeschlossenem Widerruf zurück
+- Plot-Besitzer erhält Rechte nach abgeschlossenem Widerruf zurück
 - Kann danach neue Zuweisung erstellen
 
 **Transaktionsstruktur**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Anzeige von Zuweisungstransaktionen
 
-**Typ**: "Assignment" (Zuweisung)
-**Symbol**: Mining-Symbol (wie bei geschürften Blöcken)
-
-**Adressspalte**: Plot-Adresse (Adresse deren Forging-Rechte zugewiesen werden)
-**Betragsspalte**: Transaktionsgebühr (negativ, ausgehende Transaktion)
-**Statusspalte**: Bestätigungsanzahl (0-6+)
+- **Typ**: "Assignment" (Zuweisung)
+- **Symbol**: Mining-Symbol (wie bei geminten Blöcken)
+- **Adressspalte**: Plot-Adresse (Adresse, deren Forging-Rechte zugewiesen werden)
+- **Betragsspalte**: Transaktionsgebühr (negativ, ausgehende Transaktion)
+- **Statusspalte**: Bestätigungsanzahl (0-6+)
 
 **Details** (bei Klick):
 - Transaktions-ID
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Anzeige von Widerrufstransaktionen
 
-**Typ**: "Revocation" (Widerruf)
-**Symbol**: Mining-Symbol
-
-**Adressspalte**: Plot-Adresse
-**Betragsspalte**: Transaktionsgebühr (negativ)
-**Statusspalte**: Bestätigungsanzahl
+- **Typ**: "Revocation" (Widerruf)
+- **Symbol**: Mining-Symbol
+- **Adressspalte**: Plot-Adresse
+- **Betragsspalte**: Transaktionsgebühr (negativ)
+- **Statusspalte**: Bestätigungsanzahl
 
 **Details** (bei Klick):
 - Transaktions-ID
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (von RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (Wallet ist gesperrt; die RPCs melden stattdessen "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,42 +306,42 @@ Revocation effective: 13020
 ### Einrichtungsanforderungen
 
 **Node-Konfiguration**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Wallet-Anforderungen**:
 - P2WPKH-Adressen für Plot-Eigentum
-- Private Schlüssel für Mining (oder Forging-Adresse bei Verwendung von Zuweisungen)
+- Privater Schlüssel der Plot-Adresse (oder der Forging-Adresse, solange eine Zuweisung aktiv ist)
 - Bestätigte UTXOs für Transaktionserstellung
 
 **Externe Werkzeuge**:
-- `pocx_plotter`: Plotdateien generieren
+- `pocx_plotter`: Plot-Dateien generieren
 - `pocx_miner`: Plots scannen und Nonces übermitteln
 
 ### Workflow
 
 #### Solo-Mining
 
-1. **Plotdateien generieren**:
+1. **Plot-Dateien generieren**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 Warp = 1 GiB. Das optionale `-x <scaling_level>` legt die Skalierungsstufe des Plots fest (Standard: 1).
 
 2. **Node starten** mit aktiviertem RPC:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Miner konfigurieren**:
-   - Auf Node-RPC-Endpunkt zeigen
-   - Plotdatei-Verzeichnisse angeben
-   - Konto-ID konfigurieren (von Plot-Adresse)
+3. **Miner konfigurieren** in `miner_config.yaml`:
+   - Unter `chains:` den RPC-Endpunkt des Nodes (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), die Cookie-Authentifizierung (`rpc_auth` mit `type: cookie` und `cookie_path`, der auf die `.cookie`-Datei im Datenverzeichnis des Nodes zeigt) und `submission_mode: wallet` einstellen
+   - Die Plot-Datei-Verzeichnisse unter `plot_dirs:` auflisten
 
 4. **Mining starten**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Überwachen**:
@@ -353,7 +352,7 @@ server=1
 
 #### Pool-Mining
 
-1. **Plotdateien generieren** (wie bei Solo-Mining)
+1. **Plot-Dateien generieren** (wie bei Solo-Mining)
 
 2. **Forging-Zuweisung erstellen**:
    - Forging-Zuweisungsdialog öffnen
@@ -375,13 +374,15 @@ server=1
 ### Coinbase-Belohnungen
 
 **Ohne Zuweisung**:
-- Coinbase zahlt direkt an Plotbesitzer-Adresse
+- Coinbase zahlt direkt an Plot-Besitzer-Adresse
 - Kontostand in Plot-Adresse prüfen
 
 **Mit Zuweisung**:
 - Coinbase zahlt an Forging-Adresse
 - Pool erhält Belohnungen
 - Miner erhält Anteil vom Pool
+
+Dies ist das Standardverhalten des Nodes. Ein Pool kann seine Teilnehmer über den Parameter `coinbase_outputs` von `submit_nonce` direkt auszahlen, und das Coinbase-Ziel wird nicht per Konsens erzwungen.
 
 **Belohnungszeitplan**:
 - Initial: 10 BTCX pro Block
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Ursache**: Wallet hat Adresse ohne privaten Schlüssel importiert
-**Lösung**:
-- Privaten Schlüssel über den RPC `importdescriptors` importieren (z.B. ein `wpkh(<WIF>)`-Deskriptor)
-- Oder eine andere Plot-Adresse verwenden, die dem Wallet gehört
+- **Ursache**: Das geladene Wallet wurde mit deaktivierten privaten Schlüsseln erstellt
+- **Lösung**: Ein Wallet mit aktivierten privaten Schlüsseln öffnen oder erstellen (File → Create Wallet…, "Disable Private Keys" nicht ankreuzen), dort den Plot-Schlüssel über den RPC `importdescriptors` importieren (z.B. ein `wpkh(<WIF>)`-Deskriptor) und dieses Wallet auswählen
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Ursache**: Plot ist nicht im Zustand UNASSIGNED oder REVOKED
-**Lösung**:
+- **Ursache**: Plot ist nicht im Zustand UNASSIGNED oder REVOKED
+- **Lösung**:
+
 1. Bestehende Zuweisung widerrufen
 2. Auf Widerrufsverzögerung warten (720 Blöcke Mainnet/Testnet, 8 Blöcke Regtest)
 3. Neue Zuweisung erstellen
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Ursache**: Adresse nicht P2WPKH bech32
-**Lösung**:
-- Adressen verwenden, die mit "pocx1q" (Mainnet) oder "tpocx1q" (Testnet) beginnen
-- Bei Bedarf neue Adresse generieren: `getnewaddress "" "bech32"`
+- **Ursache**: Adresse nicht P2WPKH bech32
+- **Lösung**:
+  - Adressen verwenden, die mit "pocx1q" (Mainnet) oder "tpocx1q" (Testnet) beginnen
+  - Bei Bedarf neue Adresse generieren: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Ursache**: Netzwerk-Mempool-Überlastung oder zu niedrige Relay-Gebühr
-**Lösung**:
-- Gebührenraten-Parameter erhöhen
-- Auf Mempool-Entlastung warten
+- **Ursache**: Netzwerk-Mempool-Überlastung oder zu niedrige Relay-Gebühr
+- **Lösung**:
+  - Den RPC `create_assignment` / `revoke_assignment` mit einer höheren `fee_rate` verwenden (die Gebühr des Dialogs ist fest)
+  - Auf Mempool-Entlastung warten
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Ursache**: Aktivierungsverzögerung noch nicht abgelaufen
-**Lösung**:
-- Status prüfen: verbleibende Blöcke bis Aktivierung
-- Warten bis Verzögerungsperiode abgeschlossen
+- **Ursache**: Aktivierungsverzögerung noch nicht abgelaufen
+- **Lösung**:
+  - Status prüfen: verbleibende Blöcke bis Aktivierung
+  - Warten bis Verzögerungsperiode abgeschlossen
 
 #### "No coins available at the plot address"
 
-**Ursache**: Plot-Adresse hat keine bestätigten UTXOs
-**Lösung**:
+- **Ursache**: Plot-Adresse hat keine bestätigten UTXOs
+- **Lösung**:
+
 1. Guthaben an Plot-Adresse senden
 2. Auf 1 Bestätigung warten
 3. Zuweisungserstellung erneut versuchen
@@ -476,7 +477,7 @@ server=1
 **Schlüsselverwaltung**:
 - Private Schlüssel der Plot-Adresse sicher aufbewahren
 - Zuweisungstransaktionen beweisen Eigentum via Signatur
-- Nur Plotbesitzer kann Zuweisungen erstellen/widerrufen
+- Nur Plot-Besitzer kann Zuweisungen erstellen/widerrufen
 
 **Backup**:
 - Wallet regelmäßig sichern (`backupwallet`)
@@ -488,7 +489,7 @@ server=1
 - Forging-Adresse erhält Blockbelohnungen
 - Forging-Adresse kann Blöcke signieren (Mining)
 - Forging-Adresse **kann** Zuweisung **nicht** ändern oder widerrufen
-- Plotbesitzer behält volle Kontrolle
+- Plot-Besitzer behält volle Kontrolle
 
 **Anwendungsfälle**:
 - **Hot-Wallet-Delegation**: Plot-Schlüssel in Cold Storage, Forging-Schlüssel in Hot-Wallet für Mining
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Best Practices**:
 - Starke Passphrase verwenden (20+ Zeichen)
 - Passphrase nicht im Klartext speichern
-- Wallet nach Zuweisungserstellung sperren
+- Wallet nach der Zuweisungserstellung sperren, es sei denn, dieser Node betreibt Solo-Mining: Das Signieren von Blöcken erfordert ein entsperrtes Wallet. Ein Solo-Mining-Node muss entsperrt bleiben (`walletpassphrase "your_passphrase" <seconds>` mit einem Timeout, der die Mining-Sitzung abdeckt); andernfalls schlägt `submit_nonce` mit "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first" fehl
 
 ---
 
 ## Code-Referenzen
 
-**Forging-Zuweisungsdialog**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Transaktionsanzeige**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Transaktions-Parsing**: `src/qt/transactionrecord.cpp`
-**Wallet-Integration**: `src/pocx/assignments/transactions.cpp`
-**Zuweisungs-RPCs**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI-Hauptdatei**: `src/qt/bitcoingui.cpp`
+- **Forging-Zuweisungsdialog**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Transaktionsanzeige**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Transaktions-Parsing**: `src/qt/transactionrecord.cpp`
+- **Wallet-Integration**: `src/pocx/assignments/transactions.cpp`
+- **Zuweisungs-RPCs**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI-Hauptdatei**: `src/qt/bitcoingui.cpp`
 
 ---
 

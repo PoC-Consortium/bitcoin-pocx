@@ -1,4 +1,4 @@
-[← Eelmine: Graafikuvorming](2-plot-format.md) | [📘 Sisukord](index.md) | [Järgmine: Sepistamisülesanded →](4-forging-assignments.md)
+[← Eelmine: Plotivorming](2-plot-format.md) | [📘 Sisukord](index.md) | [Järgmine: Sepistamismäärangud →](4-forging-assignments.md)
 
 ---
 
@@ -14,9 +14,10 @@ Täielik tehniline spetsifikatsioon PoCX (uue põlvkonna mahtutõestus) konsensu
 2. [Konsensuse arhitektuur](#konsensuse-arhitektuur)
 3. [Kaevandamisprotsess](#kaevandamisprotsess)
 4. [Ploki valideerimine](#ploki-valideerimine)
-5. [Ülesannete süsteem](#ülesannete-süsteem)
+5. [Määrangute süsteem](#määrangute-süsteem)
 6. [Võrgulevik](#võrgulevik)
 7. [Tehnilised detailid](#tehnilised-detailid)
+8. [Lisa: Algoritmide spetsifikatsioonid](#lisa-algoritmide-spetsifikatsioonid)
 
 ---
 
@@ -25,9 +26,9 @@ Täielik tehniline spetsifikatsioon PoCX (uue põlvkonna mahtutõestus) konsensu
 Bitcoin-PoCX implementeerib puhta mahtutõestuse konsensusmehhanismi täieliku asendusena Bitcoin'i tööst tuletatud tõestusele. See on uus ahel ilma tagasiühilduvuse nõueteta.
 
 **Põhiomadused:**
-- **Energiatõhus:** Kaevandamine kasutab eelgenereeritud graafikufaile arvutusräsimise asemel
-- **Ajapaindega tähtajad:** Jaotuse teisendamine (eksponentsiaalne→Weibull, kuju k=3) vähendab pikki plokke, parandab keskmisi plokiaegu
-- **Ülesannete tugi:** Graafikuomanikud saavad delegeerida sepistamisõigusi teistele aadressidele
+- **Energiatõhus:** Kaevandamine kasutab eelgenereeritud plotifaile arvutusräsimise asemel
+- **Ajapaindega tähtajad:** Jaotuse teisendamine (eksponentsiaalne→Weibull, kuju k=3) vähendab plokiaja varieeruvust, säilitades 120-sekundilise keskmise
+- **Määrangute tugi:** Plotiomanikud saavad delegeerida sepistamisõigusi teistele aadressidele
 - **Natiivne C++ integratsioon:** Krüptograafilised algoritmid implementeeritud C++-s konsensuse valideerimiseks
 
 **Kaevandamise voog:**
@@ -47,9 +48,9 @@ PoCX plokid laiendavad Bitcoin'i ploki struktuuri täiendavate konsensuse välja
 
 ```cpp
 struct PoCXProof {
-    std::array<uint8_t, 32> seed;             // Graafiku seeme (32 baiti)
-    std::array<uint8_t, 20> account_id;       // Graafiku aadress (20-baidine hash160)
-    uint32_t compression;                     // Skaleerimistase (1-6)
+    std::array<uint8_t, 32> seed;             // Ploti seeme (32 baiti)
+    std::array<uint8_t, 20> account_id;       // Plotiaadress (20-baidine hash160)
+    uint32_t compression;                     // Skaleerimistase; peab ploki kõrguse jaoks olema vahemikus [min, siht] (täna 1-2, maksimaalselt 7)
     uint64_t nonce;                           // Kaevandamise nonce (64-bit)
     uint64_t quality;                         // Väidetav kvaliteet (PoC räsi väljund)
 };
@@ -108,7 +109,9 @@ Baassihtmärk on raskuse pöördväärtus - kõrgemad väärtused tähendavad ke
 
 ### Skaleerimistasemed
 
-PoCX toetab skaleeritavat tööst tuletatud tõestust graafikufailides läbi skaleerimistasemete (Xn).
+PoCX toetab skaleeritavat tööst tuletatud tõestust plotifailides läbi skaleerimistasemete (Xn).
+
+Koodis, RPC väljades ja veanimedes nimetatakse skaleerimistaset sõnaga *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Need kaks sõna tähendavad sama asja.
 
 **Dünaamilised piirid:**
 ```cpp
@@ -119,10 +122,8 @@ struct PoCXCompressionBounds {
 ```
 
 **Skaleerimise suurendamise ajakava:**
-- Eksponentsiaalsed intervallid: Aastad 4, 12, 28, 60, 124 (poolnemised 1, 3, 7, 15, 31)
-- Minimaalne skaleerimistase suureneb 1 võrra
-- Sihtskaleerimistase suureneb 1 võrra
-- Säilitab ohutuspiiri graafiku loomise ja otsimise kulude vahel
+- Poolnemistel 1, 3, 7, 15 ja 31 (ligikaudu aastatel 4, 12, 28, 60 ja 124) tõusevad minimaalne tase ja sihttase kumbki 1 võrra
+- Säilitab ohutuspiiri ploti loomise ja otsimise kulude vahel
 - Maksimaalne skaleerimistase: 7 (siht = miinimum + 1, kusjuures miinimumi ülempiir on 6)
 
 **Implementatsioon:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
@@ -131,7 +132,7 @@ struct PoCXCompressionBounds {
 
 ## Kaevandamisprotsess
 
-### 1. Kaevandusteabe hankimine
+### 1. Kaevandamisteabe hankimine
 
 **RPC käsk:** `get_mining_info`
 
@@ -165,12 +166,12 @@ Näidatud on ainult PoCX-spetsiifilised väljad. Vastus sisaldab ka standardseid
 ### 2. Väline kaevandamine
 
 **Välise kaevandaja kohustused:**
-1. Loe graafikufaile kettalt
+1. Loe plotifaile kettalt
 2. Arvuta scoop genereerimisallkirja ja kõrguse põhjal
 3. Leia nonce parima tähtajaga
 4. Esita sõlmele `submit_nonce` kaudu
 
-**Graafikufaili vorming:**
+**Plotifaili vorming:**
 - Põhineb POC2 vormingul (Burstcoin)
 - Täiustatud turvaparandustega ja skaleeritavuse täiustustega
 
@@ -195,7 +196,7 @@ coinbase_outputs (valikuline)
 
 #### Samm 1: Kiire vormingu valideerimine
 ```cpp
-// Account ID: 40 hex tähemärki = 20 baiti
+// Konto ID: 40 hex tähemärki = 20 baiti
 if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
 // Seed: 64 hex tähemärki = 32 baiti
@@ -227,7 +228,7 @@ if (base_target != context.base_target) reject;
 
 #### Samm 4: Rahakoti verifitseerimine
 ```cpp
-// Määra efektiivne allkirjastaja (arvestades ülesandeid)
+// Määra efektiivne allkirjastaja (arvestades määranguid)
 effective_signer = GetEffectiveSigner(plot_address, height,
                                       view.GetForgingAssignment(plot_address, height));
 
@@ -238,7 +239,7 @@ if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
 if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Ülesannete tugi:** Graafikuomanik võib määrata sepistamisõigused teisele aadressile. Rahakotis peab olema võti efektiivse allkirjastaja jaoks, mitte tingimata graafikuomaniku jaoks. Piisab ühest rahakotist, kus võti on saadaval; lukus rahakotist teatatakse eraldi, et operaator saaks selle lahti lukustada.
+**Määrangute tugi:** Plotiomanik võib määrata sepistamisõigused teisele aadressile. Rahakotis peab olema võti efektiivse allkirjastaja jaoks, mitte tingimata plotiomaniku jaoks. Piisab ühest rahakotist, kus võti on saadaval; lukus rahakotist teatatakse eraldi, et operaator saaks selle lahti lukustada.
 
 #### Samm 5: Kompressiooni valideerimine
 ```cpp
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Samm 7: Ajapainde arvutamine
 ```cpp
 // Töötlemata raskusega kohandatud tähtaeg (sekundites)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Ajapaindega sepistamisaeg (sekundites)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Ajapaindega tähtaeg (sekundites), tagastatakse kaevandajale väärtusena poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 kus:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Eesmärk:** Teisendab eksponentsiaalse Weibull (kuju k=3) jaotuseks. Väga head lahendused sepistavad hiljem (võrgul on aega kettaid skaneerida), kehvad lahendused paranevad. Vähendab pikki plokke, säilitab 120s keskmise.
+**Eesmärk:** Teisendab eksponentsiaalse Weibull (kuju k=3) jaotuseks. Väga head lahendused sepistavad hiljem (võrgul on aega oma kettaid skaneerida) ja kehvad lahendused sepistavad varem. See lühendab pikki plokke, säilitades 120-sekundilise keskmise.
 
 **Implementatsioon:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Kaitsev sepistamine:** Kui saabub sama tipu jaoks konkureeriv plokk, kutsub valideerimine registreeritud tagasikutse kaudu välja `TryDefensiveForge()`. Kui lokaalsel lahendusel on parem (madalam) kvaliteet, sepistab töötaja kohe, selle asemel et oma tähtaega oodata, ja sissetulev plokk lükatakse tagasi põhjusega `"pocx-defensive-forge"`. Vaata [Peatükk 5: Ajasünkroniseerimine ja turvalisus](5-timing-security.md#kaitsev-sepistamismehhanism).
 
 **ProcessSubmission loogika:**
-```cpp
+```
 1. Hangi värske kontekst: GetNewBlockContext(*chainman)
 
 2. Aegumise kontroll (vaikne loobumine):
    - block_hash mittevastavus → loobu (katab kõrguse, gen_sig-i ja ümberkorraldused)
 
 3. Arvuta ajapaindega tähtaeg:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Kvaliteedi võrdlus (madalam = parem):
    - Kui quality >= current_best sama tipu jaoks → loobu
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Uuenda sepistamise olekut:
    - Tühista olemasolev sepistamine (kui leiti parem)
    - Salvesta: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Arvuta: forge_time = block_time + deadline_seconds
+   - Arvuta: forge_time = tip_block_time + deadline
    - Salvesta tipu räsi ümberkorralduse tuvastamiseks
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Kui tähtaeg saabub - värske konteksti valideerimine:**
-```cpp
+```
 1. Hangi praegune kontekst: GetNewBlockContext(*chainman)
 
 2. Tipu räsi valideerimine (katab kõrguse, gen_sig-i ja ümberkorraldused):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Baassihtmärgi äärjuht:
    if (forging_base_target != current_base_target) {
        // Arvuta tähtaeg ümber uue baassihtmärgiga
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Oota uuesti
    }
@@ -407,8 +408,8 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock protsess:**
 
-```cpp
-1. Määra efektiivne allkirjastaja (ülesannete tugi):
+```
+1. Määra efektiivne allkirjastaja (määrangute tugi):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
 
@@ -426,7 +427,7 @@ condition_variable.wait_until(forge_time, [&] {
        ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // ülejääk efektiivsele allkirjastajale
 
 5. Lisa PoCX tõestus:
-   block.pocxProof.account_id = plot_address;    // Algne graafiku aadress
+   block.pocxProof.account_id = plot_address;    // Algne plotiaadress
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
    block.pocxProof.quality = quality;
@@ -438,7 +439,7 @@ condition_variable.wait_until(forge_time, [&] {
 7. Ainult kaitsva sepistamise korral: nihuta nTime edasi algse tähtajani (enne allkirjastamist)
 
 8. Allkirjasta plokk (wallet->signPoCXBlock):
-   // Kasuta efektiivse allkirjastaja võtit (võib erineda graafikuomanikust)
+   // Kasuta efektiivse allkirjastaja võtit (võib erineda plotiomanikust)
    block.vchPubKey = effective_signer_pubkey;    // määratakse esimesena, ploki räsi katab selle
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
@@ -463,8 +464,8 @@ condition_variable.wait_until(forge_time, [&] {
 - Allkirjastamine: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Põhilised disainiotsused:**
-- Coinbase maksab vaikimisi efektiivsele allkirjastajale (üks väljund, austab ülesandeid); valikuline `coinbase_outputs` jaotus maksab loetletud väljunditele ja saadab ülejäägi efektiivsele allkirjastajale. Coinbase'i sihtkohta konsensus ei jõusta
-- Tõestus sisaldab algset graafiku aadressi (valideerimiseks)
+- Coinbase maksab vaikimisi efektiivsele allkirjastajale (üks väljund, austab määranguid); valikuline `coinbase_outputs` jaotus maksab loetletud väljunditele ja saadab ülejäägi efektiivsele allkirjastajale. Coinbase'i sihtkohta konsensus ei jõusta
+- Tõestus sisaldab algset plotiaadressi (valideerimiseks)
 - Allkiri efektiivse allkirjastaja võtmega (omandi tõestus)
 - Malli loomine kaasab automaatselt mempool'i tehinguid
 
@@ -575,7 +576,7 @@ Sammud 3 ja 4 jäetakse vahele, kui `skip_pocx_proof` on seatud, st päise tões
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Laiendatud allkirja valideerimine ülesannete toega
+    // Laiendatud allkirja valideerimine määrangute toega
     if (pindex->nHeight > 0 && !fJustCheck) {
         auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
         if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
@@ -588,12 +589,12 @@ Sammud 3 ja 4 jäetakse vahele, kui `skip_pocx_proof` on seatud, st päise tões
 **Laiendatud allkirja valideerimine:**
 1. Soorita põhiline allkirja valideerimine
 2. Ekstrakteeri konto ID taastatud pubkey-st
-3. Hangi efektiivne allkirjastaja graafiku aadressi jaoks: `GetEffectiveSigner(plot_address, height, plot_assignment)`
+3. Hangi efektiivne allkirjastaja plotiaadressi jaoks: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Verifitseeri, et pubkey konto vastab efektiivsele allkirjastajale
 
-**Ülesannete loogika:**
+**Määrangute loogika:**
 ```cpp
-// Puhas funktsioon: kutsuja lahendab ülesande
+// Puhas funktsioon: kutsuja lahendab määrangu
 // CCoinsViewCache::GetForgingAssignment(plotAddress, nHeight) kaudu ja annab selle edasi
 std::array<uint8_t, 20> GetEffectiveSigner(
     const std::array<uint8_t, 20>& plotAddress,
@@ -604,28 +605,23 @@ std::array<uint8_t, 20> GetEffectiveSigner(
         return assignment->forgingAddress;  // Tagasta määratud allkirjastaja
     }
 
-    return plotAddress;  // Ülesannet pole - graafikuomanik allkirjastab
+    return plotAddress;  // Määrangut pole - plotiomanik allkirjastab
 }
 ```
 
 **Implementatsioon:**
 - Ühendamine: `src/validation.cpp:ConnectBlock()`
 - Laiendatud valideerimine: `src/pocx/consensus/signature.cpp:VerifyPoCXBlockCompactSignature()`
-- Ülesannete loogika: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
+- Määrangute loogika: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
 
 ### Etapp 5: Ahela aktiveerimine
 
 **ProcessNewBlock voog:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Valideeri ja salvesta kettale
     2. ActivateBestChain → Uuenda ahela tippu, kui see on parim ahel
     3. Teavita võrku uuest plokist
-}
 ```
 
 **Implementatsioon:** `src/validation.cpp:ProcessNewBlock()`
@@ -642,7 +638,7 @@ CheckBlock (tehingud, merkle)
     ↓
 ContextualCheckBlockHeader (kõrgus, gen sig, baassihtmärk, tähtaeg)
     ↓
-ConnectBlock (laiendatud allkiri ülesannetega, oleku üleminekud)
+ConnectBlock (laiendatud allkiri määrangutega, oleku üleminekud)
     ↓
 ActivateBestChain (ümberkorralduste käsitlemine, ahela laiendamine)
     ↓
@@ -651,42 +647,42 @@ Võrgulevik
 
 ---
 
-## Ülesannete süsteem
+## Määrangute süsteem
 
 ### Ülevaade
 
-Ülesanded võimaldavad graafikuomanikel delegeerida sepistamisõigused teistele aadressidele, säilitades samal ajal graafikuomandi.
+Määrangud võimaldavad plotiomanikel delegeerida sepistamisõigused teistele aadressidele, säilitades samal ajal plotiomandi.
 
 **Kasutusjuhud:**
-- Basseinikaevandamine (graafikud määratakse basseini aadressile)
-- Külm hoiustamine (kaevandamisvõti eraldi graafikuomandist)
+- Basseinikaevandamine (plotid määratakse basseini aadressile)
+- Külm hoiustamine (kaevandamisvõti eraldi plotiomandist)
 - Mitme osapoolega kaevandamine (jagatud infrastruktuur)
 
-### Ülesannete arhitektuur
+### Määrangute arhitektuur
 
 **OP_RETURN-ainult disain:**
-- Ülesandeid hoitakse OP_RETURN väljundites (pole UTXO-d)
+- Määranguid hoitakse OP_RETURN väljundites (pole UTXO-d)
 - Pole kulutamisnõudeid (pole tolmu, pole tasusid hoidmise eest)
 - Jälgitakse CCoinsViewCache laiendatud olekus
 - Aktiveeritakse pärast viivitusperioodi (vaikimisi: 30 plokki; 4 regtestis)
 
-**Ülesannete olekud:**
+**Määrangute olekud:**
 ```cpp
 enum class ForgingState : uint8_t {
-    UNASSIGNED = 0,  // Ülesannet pole
-    ASSIGNING = 1,   // Ülesanne ootab aktiveerimist (viivitusperiood)
-    ASSIGNED = 2,    // Ülesanne aktiivne, sepistamine lubatud
+    UNASSIGNED = 0,  // Määrangut pole
+    ASSIGNING = 1,   // Määrang ootab aktiveerimist (viivitusperiood)
+    ASSIGNED = 2,    // Määrang aktiivne, sepistamine lubatud
     REVOKING = 3,    // Tühistamine ootab (viivitusperiood, endiselt aktiivne)
-    REVOKED = 4      // Tühistamine lõppenud, ülesanne enam mitte aktiivne
+    REVOKED = 4      // Tühistamine lõppenud, määrang enam mitte aktiivne
 };
 ```
 
-### Ülesannete loomine
+### Määrangute loomine
 
 **Tehingu vorming:**
 ```cpp
 Transaction {
-    inputs: [any]  // Tõestab graafiku aadressi omandi
+    inputs: [...]  // vähemalt üks P2WPKH sisend plotiaadressilt (tõestab omandi)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // üks 44-baidine push (ASSIGNMENT_MARKER)
     ]
@@ -694,25 +690,25 @@ Transaction {
 ```
 
 **Valideerimisreeglid:**
-1. Sisend peab olema allkirjastatud graafikuomaniku poolt (tõestab omandi): P2WPKH sisend graafiku aadressilt, allkirjastatud lihtsa SIGHASH_ALL-iga
-2. OP_RETURN sisaldab kehtivaid ülesande andmeid
-3. Graafik peab olema UNASSIGNED või REVOKED
-4. Pole duplikaatülesandeid ootamas mempool'is ning plokis on graafiku kohta kõige rohkem üks ülesanne
+1. Sisend peab olema allkirjastatud plotiomaniku poolt (tõestab omandi): P2WPKH sisend plotiaadressilt, allkirjastatud lihtsa SIGHASH_ALL-iga
+2. OP_RETURN sisaldab kehtivaid määrangu andmeid
+3. Plott peab olema UNASSIGNED või REVOKED
+4. Pole duplikaatmääranguid ootamas mempool'is ning plokis on ploti kohta kõige rohkem üks määrang
 5. Minimaalne tehingutasu makstud
 
 **Aktiveerimine:**
-- Ülesanne saab ASSIGNING oleku kinnitamise kõrgusel
+- Määrang saab ASSIGNING oleku kinnitamise kõrgusel
 - Saab ASSIGNED oleku pärast viivitusperioodi (4 plokki regtest, 30 plokki mainnet)
 - Viivitus takistab kiireid ümberseadistusi plokkide võidujooksude ajal
 
 **Implementatsioon:** `src/pocx/assignments/opcodes.h`, valideerimine ConnectBlock'is
 
-### Ülesannete tühistamine
+### Määrangute tühistamine
 
 **Tehingu vorming:**
 ```cpp
 Transaction {
-    inputs: [any]  // Tõestab graafiku aadressi omandi
+    inputs: [...]  // vähemalt üks P2WPKH sisend plotiaadressilt (tõestab omandi)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // üks 24-baidine push (REVOCATION_MARKER)
     ]
@@ -720,17 +716,17 @@ Transaction {
 ```
 
 **Valideerimisreeglid:**
-1. Sama omanditõestus nagu ülesannete puhul
-2. Graafik peab olema ASSIGNED (viga: `"cannot-revoke-inactive"`); ülesannet, mis on alles aktiveerimisviivituses, ei saa tühistada
-3. Plokis on graafiku kohta kõige rohkem üks tühistamine ja see ei tohi olla samas plokis selle graafiku ülesandega
+1. Sama omanditõestus nagu määrangute puhul
+2. Plott peab olema ASSIGNED (viga: `"cannot-revoke-inactive"`); määrangut, mis on alles aktiveerimise viivituses, ei saa tühistada
+3. Plokis on ploti kohta kõige rohkem üks tühistamine ja see ei tohi olla samas plokis selle ploti määranguga
 
 **Tulemus:**
 - Olek läheb üle REVOKING-ks
 - Pärast `nForgingRevocationDelay` plokki (720 mainnet, 8 regtest) läheb olek üle REVOKED-ks
-- Graafikuomanik saab uuesti sepistada pärast tühistamise jõustumist
-- Seejärel saab luua uue ülesande
+- Plotiomanik saab uuesti sepistada pärast tühistamise jõustumist
+- Seejärel saab luua uue määrangu
 
-### Ülesannete valideerimine kaevandamise ajal
+### Määrangute valideerimine kaevandamise ajal
 
 **Efektiivse allkirjastaja määramine:**
 ```cpp
@@ -754,10 +750,10 @@ if (pubkey_account != effective_signer) reject;
 ```
 
 **Põhiomadused:**
-- Tõestus sisaldab alati algset graafiku aadressi
+- Tõestus sisaldab alati algset plotiaadressi
 - Allkiri peab olema efektiivselt allkirjastajalt
 - Coinbase maksab vaikimisi efektiivsele allkirjastajale (valikuline `coinbase_outputs` jaotus, ülejääk efektiivsele allkirjastajale; konsensus seda ei jõusta)
-- Valideerimine kasutab ülesande olekut ploki kõrgusel
+- Valideerimine kasutab määrangu olekut ploki kõrgusel
 
 ---
 
@@ -816,7 +812,7 @@ Lõim B: cs_wallet → cs_main
 **Lahendus:**
 1. **submit_nonce:** `cs_main` võetakse kaks korda lühiajaliselt, seda ei hoita kunagi tõestuse valideerimise ajal
    - `GetNewBlockContext()` käsitleb lukustamist sisemiselt
-   - Teine lühike haaramine ülesande otsinguks
+   - Teine lühike haaramine määrangu otsinguks
    - Kogu valideerimine enne sepistajale esitamist
 
 2. **Sepistaja:** Järjekorrapõhine arhitektuur
@@ -831,7 +827,7 @@ Lõim B: cs_wallet → cs_main
 ### Jõudluse optimeerimised
 
 **Kiire ebaõnnestumine valideerimisel:**
-```cpp
+```
 1. Vormingu kontrollid (kohesed)
 2. Konteksti valideerimine (kerge)
 3. Rahakoti verifitseerimine (lokaalne)
@@ -841,7 +837,7 @@ Lõim B: cs_wallet → cs_main
 **Üks konteksti hankimine:**
 - Üks `GetNewBlockContext()` kutse esitamise kohta
 - Vahemälu tulemused mitmeks kontrolliks
-- Veel üks lühike cs_main haaramine (ülesande otsing RPC-s, tipu aeg sepistajas)
+- Veel üks lühike cs_main haaramine (määrangu otsing RPC-s, tipu aeg sepistajas)
 
 **Järjekorra tõhusus:**
 - Kerge esitamise struktuur
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // topelt-SHA256
 
 **Konto ID:**
 - 20-baidine HASH160 kompresseeritud avalikust võtmest
-- Vastab Bitcoin'i aadressi vormingutele (P2PKH, P2WPKH)
+- Sama 20-baidine võtmeräsi mis P2WPKH tunnistajaprogrammis; PoCX aktsepteerib ainult P2WPKH (bech32) aadresse
 
-### Tulevased täiustused
+### Teadaolevad piirangud
 
-**Dokumenteeritud piirangud:**
 1. Pole jõudluse mõõdikuid (esitamise määrad, tähtaegade jaotused)
 2. Pole detailset vigade kategoriseerimist kaevandajatele
 3. Piiratud sepistaja oleku päringud (praegune tähtaeg, järjekorra sügavus)
-
-**Võimalikud parandused:**
-- RPC sepistaja oleku jaoks
-- Mõõdikud kaevandamise tõhususeks
-- Täiustatud logimine silumiseks
-- Basseini protokolli tugi
 
 ---
 
@@ -911,15 +900,15 @@ hash = hasher.GetHash();  // topelt-SHA256
 - Sepistaja järjekord: `src/pocx/mining/scheduler.cpp`
 - Tõestuse valideerimine: `src/pocx/consensus/proof.cpp`
 - Allkirja valideerimine: `src/pocx/consensus/signature.cpp`
-- Ajapainde: `src/pocx/algorithms/time_bending.cpp`
+- Ajapaine: `src/pocx/algorithms/time_bending.cpp`
 - Ploki valideerimine: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
-- Ülesannete loogika: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
+- Määrangute loogika: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
 - Konteksti haldamine: `src/pocx/mining/block_context.cpp:GetNewBlockContext()`
 
 **Andmestruktuurid:**
 - Ploki vorming: `src/primitives/block.h`
 - Konsensuse parameetrid: `src/consensus/params.h`
-- Ülesannete jälgimine: `src/coins.h` (CCoinsViewCache laiendused)
+- Määrangute jälgimine: `src/coins.h` (CCoinsViewCache laiendused)
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // topelt-SHA256
 
 **Matemaatiline definitsioon:**
 ```
-deadline_seconds = quality / base_target  (töötlemata)
+raw_deadline = quality / base_target  (töötlemata)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 kus:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,17 +935,16 @@ kus:
 ### Kvaliteedi arvutamine
 
 **Protsess:**
-1. Genereeri scoop genereerimisallkirjast ja kõrgusest
-2. Loe graafiku andmed arvutatud scoop'i jaoks
+1. Tuleta scoop'i indeks (0–4095) genereerimisallkirjast ja kõrgusest
+2. Hangi nonce'i see scoop väidetaval skaleerimistasemel: kaevandaja loeb selle plotist, valideerija genereerib selle uuesti (2^tase baas-nonce'i XOR)
 3. Räsi: `Shabal256Lite(scoop_data, generation_signature)`
-4. Genereeri scoop väidetaval skaleerimistasemel (2^tase baas-nonce'i XOR)
-5. Tagasta selle kvaliteet
+4. Tulemus ongi kvaliteet (madalam on parem)
 
 **Skaleerimine:**
 - Tase X0: POC2 baastase (teoreetiline)
 - Tase X1: XOR-transponeeri baastase
 - Tase Xn: 2^(n-1) × X1 töö manustatud
-- Kõrgem skaleerimine = rohkem graafiku genereerimise tööd
+- Kõrgem skaleerimine = rohkem ploti genereerimise tööd
 
 ### Baassihtmärgi kohandamine
 
@@ -972,6 +960,7 @@ avg_base_target = moving_average(hiljutised baassihtmärgid)
 
 // Hübriidkorrektsioon: seinakella aeg, kohandatud painutatud tähtaegadega
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = akna iga ploki quality / base_target (selle töötlemata, painutamata tähtaeg)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,8 +974,8 @@ Geneesisele järgnev plokk kasutab geneesise baassihtmärki muutmata kujul.
 
 ---
 
-*See dokumentatsioon kajastab täielikku PoCX konsensuse implementatsiooni oktoobri 2025 seisuga.*
+*See dokumentatsioon kajastab PoCX konsensuse implementatsiooni versiooni v31.3.1-pocx (detsember 2026) seisuga.*
 
 ---
 
-[← Eelmine: Graafikuvorming](2-plot-format.md) | [📘 Sisukord](index.md) | [Järgmine: Sepistamisülesanded →](4-forging-assignments.md)
+[← Eelmine: Plotivorming](2-plot-format.md) | [📘 Sisukord](index.md) | [Järgmine: Sepistamismäärangud →](4-forging-assignments.md)

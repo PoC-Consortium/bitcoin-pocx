@@ -17,6 +17,7 @@ Volledige technische specificatie van het PoCX (Proof of Capacity neXt generatio
 5. [Toewijzingssysteem](#toewijzingssysteem)
 6. [Netwerkpropagatie](#netwerkpropagatie)
 7. [Technische details](#technische-details)
+8. [Bijlage: Algoritmespecificaties](#bijlage-algoritmespecificaties)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCX implementeert een puur Proof of Capacity-consensusmechanisme als vo
 
 **Belangrijkste eigenschappen:**
 - **Energie-efficiënt:** Mining gebruikt vooraf gegenereerde plotbestanden in plaats van computationeel hashen
-- **Time-bended deadlines:** Distributietransformatie (exponentieel→Weibull, vormparameter k=3) vermindert lange blokken, verbetert gemiddelde bloktijden
+- **Time-bended deadlines:** Distributietransformatie (exponentieel→Weibull, vormparameter k=3) vermindert de bloktijdvariantie met behoud van het gemiddelde van 120 seconden
 - **Toewijzingsondersteuning:** Ploteigenaren kunnen forgingrechten delegeren aan andere adressen
 - **Native C++-integratie:** Cryptografische algoritmen geïmplementeerd in C++ voor consensusvalidatie
 
@@ -49,7 +50,7 @@ PoCX-blokken breiden de blokstructuur van Bitcoin uit met aanvullende consensusv
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Plotseed (32 bytes)
     std::array<uint8_t, 20> account_id;       // Plotadres (20-byte hash160)
-    uint32_t compression;                     // Schaalniveau (1-6)
+    uint32_t compression;                     // Schaalniveau; moet voor de blokhoogte binnen [min, doel] liggen (nu 1-2, hoogstens 7)
     uint64_t nonce;                           // Mining-nonce (64-bit)
     uint64_t quality;                         // Geclaimde kwaliteit (PoC-hash-uitvoer)
 };
@@ -110,6 +111,8 @@ Base target is de inverse van moeilijkheid - hogere waarden betekenen eenvoudige
 
 PoCX ondersteunt schaalbare proof-of-work in plotbestanden via schaalniveaus (Xn).
 
+In code, RPC-velden en foutnamen heet het schaalniveau *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Beide woorden betekenen hetzelfde.
+
 **Dynamische grenzen:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Schema voor schaalverhoging:**
-- Exponentiële intervallen: Jaren 4, 12, 28, 60, 124 (halveringen 1, 3, 7, 15, 31)
-- Minimum schaalniveau neemt toe met 1
-- Doelschaalniveau neemt toe met 1
+- Bij halveringen 1, 3, 7, 15 en 31 (ongeveer jaar 4, 12, 28, 60 en 124) stijgen het minimum- en het doelniveau elk met 1
 - Behoudt veiligheidsmarge tussen plotcreatie- en opzoekkosten
 - Maximaal schaalniveau: 7 (doel = min + 1, waarbij min maximaal 6 wordt)
 
@@ -189,7 +190,7 @@ coinbase_outputs (optional)
 - `raw_quality` is adviserend: de node herberekent de kwaliteit en gebruikt de ingediende waarde niet
 - `coinbase_outputs` is een optionele uitbetalingsverdeling voor pools, een array van `{address, amount_sat}`
 
-**Resultaat:** `{ "raw_quality": ..., "poc_time": ... }` (berekende kwaliteit en Time Bended forgetijd in seconden)
+**Resultaat:** `{ "raw_quality": ..., "poc_time": ... }` (berekende kwaliteit en time-bended forgetijd in seconden)
 
 **Validatieflow (geoptimaliseerde volgorde):**
 
@@ -263,7 +264,7 @@ bool success = pocx_validate_block(
 
 **Algoritme:**
 1. Decodeer generatiehandtekening uit hex
-2. Bereken kwaliteit op het opgegeven compressieniveau
+2. Bereken kwaliteit op het opgegeven schaalniveau
 3. Bereken ruwe deadline = quality / base_target (geen drempelcontrole)
 4. Retourneer ruwe kwaliteitswaarde
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Stap 7: Time Bending-berekening
 ```cpp
 // Ruwe moeilijkheidsaangepaste deadline (seconden)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Time-bended forgetijd (seconden)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Time-bended deadline (seconden), aan de miner teruggegeven als poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 waarbij:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Doel:** Transformeert exponentiële naar Weibull-verdeling (vormparameter k=3). Zeer goede oplossingen forgen later (netwerk heeft tijd om schijven te scannen), slechte oplossingen worden verbeterd. Vermindert lange blokken, behoudt 120s gemiddelde.
+**Doel:** Transformeert exponentiële naar Weibull-verdeling (vormparameter k=3). Zeer goede oplossingen forgen later (het netwerk heeft tijd om zijn schijven te scannen) en slechte oplossingen forgen eerder. Dit verkort lange blokken met behoud van het gemiddelde van 120 seconden.
 
 **Implementatie:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Defensief forgen:** Wanneer een concurrerend blok voor dezelfde tip binnenkomt, roept validatie `TryDefensiveForge()` aan via een geregistreerde callback. Als de lokale oplossing een betere (lagere) kwaliteit heeft, forgt de werkthread onmiddellijk in plaats van op zijn deadline te wachten, en wordt het binnenkomende blok geweigerd met `"pocx-defensive-forge"`. Zie [Hoofdstuk 5: Tijdsynchronisatie en beveiliging](5-timing-security.md#defensief-forgingmechanisme).
 
 **ProcessSubmission-logica:**
-```cpp
+```
 1. Haal verse context op: GetNewBlockContext(*chainman)
 
 2. Verouderingscontrole (stille verwijdering):
    - block_hash komt niet overeen → verwijder (dekt hoogte, gen_sig en reorgs)
 
-3. Bereken Time-bended deadline:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+3. Bereken time-bended deadline:
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Kwaliteitsvergelijking (lager = beter):
    - Als quality >= current_best voor dezelfde tip → verwijder
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Update forging-status:
    - Annuleer bestaande forging (indien beter gevonden)
    - Sla op: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Bereken: forge_time = block_time + deadline_seconds
+   - Bereken: forge_time = tip_block_time + deadline
    - Sla tip-hash op voor reorg-detectie
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Wanneer deadline bereikt - verse contextvalidatie:**
-```cpp
+```
 1. Haal huidige context op: GetNewBlockContext(*chainman)
 
 2. Tip-hashvalidatie (dekt hoogte, gen_sig en reorgs):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Base target-randgeval:
    if (forging_base_target != current_base_target) {
        // Herbereken deadline met nieuwe base target
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Wacht opnieuw
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock-proces:**
 
-```cpp
+```
 1. Bepaal effectieve ondertekenaar (toewijzingsondersteuning):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Fase 5: Ketenactivering
 
 **ProcessNewBlock-flow:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Valideer en sla op schijf op
     2. ActivateBestChain → Update ketentip als dit de beste keten is
     3. Informeer netwerk over nieuw blok
-}
 ```
 
 **Implementatie:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Transactieformaat:**
 ```cpp
 Transaction {
-    inputs: [any]  // Bewijst eigenaarschap van plotadres
+    inputs: [...]  // minstens één P2WPKH-invoer vanaf het plotadres (bewijst eigenaarschap)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // één push van 44 bytes (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Transactieformaat:**
 ```cpp
 Transaction {
-    inputs: [any]  // Bewijst eigenaarschap van plotadres
+    inputs: [...]  // minstens één P2WPKH-invoer vanaf het plotadres (bewijst eigenaarschap)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // één push van 24 bytes (REVOCATION_MARKER)
     ]
@@ -831,7 +827,7 @@ Thread B: cs_wallet → cs_main
 ### Prestatie-optimalisaties
 
 **Fast-fail validatie:**
-```cpp
+```
 1. Formaatcontroles (onmiddellijk)
 2. Contextvalidatie (lichtgewicht)
 3. Walletverificatie (lokaal)
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // dubbele SHA256
 
 **Account-ID:**
 - 20-byte HASH160 van gecomprimeerde publieke sleutel
-- Komt overeen met Bitcoin-adresformaten (P2PKH, P2WPKH)
+- Dezelfde 20-byte sleutelhash als een P2WPKH-witnessprogramma; PoCX accepteert uitsluitend P2WPKH-adressen (bech32)
 
-### Toekomstige verbeteringen
+### Bekende beperkingen
 
-**Gedocumenteerde beperkingen:**
 1. Geen prestatiemetrieken (indieningssnelheden, deadline-distributies)
 2. Geen gedetailleerde foutcategorisatie voor miners
 3. Beperkte forger-statusbevraging (huidige deadline, wachtrijdiepte)
-
-**Mogelijke verbeteringen:**
-- RPC voor forger-status
-- Metrieken voor mining-efficiëntie
-- Verbeterde logging voor debugging
-- Pool-protocolondersteuning
 
 ---
 
@@ -929,28 +918,27 @@ hash = hasher.GetHash();  // dubbele SHA256
 
 **Wiskundige definitie:**
 ```
-deadline_seconds = quality / base_target  (raw)
+raw_deadline = quality / base_target  (raw)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 waarbij:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
 **Implementatie:**
 - Fixed-point rekenkunde (Q42-formaat)
-- Alleen-integer derdemachtswortelberekening
+- Alleen-integer kubuswortelberekening
 - Geoptimaliseerd voor 256-bit rekenkunde
 
 ### Kwaliteitsberekening
 
 **Proces:**
-1. Genereer scoop uit generatiehandtekening en hoogte
-2. Lees plotgegevens voor berekende scoop
+1. Leid de scoop-index (0–4095) af uit de generatiehandtekening en de hoogte
+2. Verkrijg die scoop van de nonce op het geclaimde schaalniveau: een miner leest hem uit het plot, een validator genereert hem opnieuw (XOR van 2^niveau basis-nonces)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Genereer de scoop op het geclaimde schaalniveau (XOR van 2^niveau basis-nonces)
-5. Retourneer de kwaliteit daarvan
+4. Het resultaat is de kwaliteit (lager is beter)
 
 **Schaling:**
 - Niveau X0: POC2-basislijn (theoretisch)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(recent base targets)
 
 // Hybride correctie: kloktijd gecorrigeerd met de gebogen deadlines
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target van elk blok in het venster (de ruwe, niet-gebogen deadline)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ Het blok na genesis gebruikt de genesis-base target ongewijzigd.
 
 ---
 
-*Deze documentatie weerspiegelt de volledige PoCX-consensusimplementatie per oktober 2025.*
+*Deze documentatie weerspiegelt de PoCX-consensusimplementatie per v31.3.1-pocx (december 2026).*
 
 ---
 

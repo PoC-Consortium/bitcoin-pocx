@@ -12,7 +12,7 @@ Los archivos de parcela PoCX contienen valores hash Shabal256 precalculados orga
 
 ### Extensión de archivo
 - **Estándar**: `.pocx` (parcelas completadas)
-- **En progreso**: `.tmp` (durante el graficado, renombrado a `.pocx` al completarse)
+- **En progreso**: `.tmp` (durante el ploteo, renombrado a `.pocx` al completarse)
 
 ## Contexto histórico y evolución de vulnerabilidades
 
@@ -32,12 +32,12 @@ Los archivos de parcela PoCX contienen valores hash Shabal256 precalculados orga
 
 ### Formato POC2 (Burstcoin)
 - ✅ **Fallo de distribución PoW corregido**
-- ❌ **La vulnerabilidad XOR-transposición permaneció sin parchear**
+- ❌ **El ataque de compresión XOR seguía siendo posible**
 - **Disposición**: Mantuvo la optimización secuencial de scoops
 
 ### Formato PoCX (actual)
 - ✅ **Distribución PoW corregida** (heredada de POC2)
-- ✅ **Vulnerabilidad XOR-transposición parcheada** (exclusivo de PoCX)
+- ✅ **Ataque de compresión XOR cerrado** (exclusivo de PoCX)
 - ✅ **Disposición SIMD/GPU mejorada** optimizada para procesamiento paralelo y coalescencia de memoria
 - ✅ **Prueba de trabajo escalable** previene compensaciones tiempo-memoria a medida que crece el poder de cómputo (PoW se realiza solo al crear o actualizar archivos de parcela)
 
@@ -49,7 +49,7 @@ En los formatos POC1/POC2, los atacantes podían explotar la relación matemáti
 
 ### La solución: Endurecimiento XOR-transposición
 
-PoCX deriva su formato de minería (X1) aplicando codificación XOR-transposición a pares de warps base (X0):
+PoCX deriva su formato de minería (X1) aplicando codificación XOR-transposición a pares de warps base (X0). Un warp es un grupo de 4096 nonces (1 GiB):
 
 **Para construir el scoop S del nonce N en un warp X1:**
 1. Tomar el scoop S del nonce N del primer warp X0 (posición directa)
@@ -81,12 +81,12 @@ Todos los metadatos de parcela se codifican en el nombre de archivo usando este 
 
 2. **SEMILLA** (64 caracteres hexadecimales)
    - Valor de semilla de 32 bytes como hexadecimal mayúscula
-   - **Nuevo en PoCX**: Semilla aleatoria de 32 bytes en el nombre de archivo reemplaza la numeración consecutiva de nonces, previniendo superposiciones de parcelas
+   - Semilla aleatoria de 32 bytes en el nombre de archivo reemplaza la numeración consecutiva de nonces, previniendo superposiciones de parcelas
    - Ejemplo: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (número decimal)
-   - **Nueva unidad de tamaño en PoCX**: Reemplaza el dimensionamiento basado en nonces de POC1/POC2
-   - **Diseño resistente a XOR-transposición**: Cada warp = exactamente 4096 nonces (tamaño de partición requerido para la transformación resistente a XOR-transposición)
+   - Tamaño de la parcela en warps; reemplaza el número de nonces usado por POC1/POC2
+   - 1 warp = 4096 nonces, el bloque sobre el que opera la codificación XOR-transposición
    - **Tamaño**: 1 warp = 1073741824 bytes = 1 GiB (unidad conveniente)
    - Ejemplo: `1024` (parcela de 1 TiB = 1024 warps)
 
@@ -127,7 +127,7 @@ Archivo de parcela (SIN ENCABEZADO)
 | **HASH\_SIZE**  | 32 B                   | Salida de un solo hash Shabal256                |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Par de hashes leído en una ronda de minería     |
 | **NUM\_SCOOPS** | 4096 (2¹²)             | Scoops por nonce; uno seleccionado por ronda    |
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | Todos los scoops de un nonce (unidad mínima PoC1/PoC2) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | Todos los scoops de un nonce (unidad mínima POC1/POC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Unidad mínima en PoCX                           |
 
 ### Disposición de archivo de parcela optimizada para SIMD
@@ -159,7 +159,7 @@ El acceso disperso-recolector reduce el rendimiento.
 
 #### Disposición optimizada para SIMD de PoCX
 
-PoCX almacena **posiciones de palabras a través de 16 nonces** de forma contigua:
+PoCX almacena de forma contigua la misma palabra de 4 bytes de 16 nonces consecutivos:
 
 ```
 Línea de caché (64 bytes):
@@ -215,9 +215,9 @@ Pal2: [N0][N1][N2][N3]...[N15]
 
 ### Niveles de escalado
 - **X0**: Nonces base sin codificación XOR-transposición (teórico, no usado para minería)
-- **X1**: Línea base XOR-transposición, primer formato endurecido (1× trabajo)
-- **X2**: 2× trabajo X1 (XOR a través de 2 warps)
-- **X3**: 4× trabajo X1 (XOR a través de 4 warps)
+- **X1**: Línea base XOR-transposición, el primer formato endurecido (1× trabajo; 2× el trabajo de una parcela POC2, ya que cada warp X1 se construye a partir de dos warps X0)
+- **X2**: 2× trabajo X1 (XOR de 2 warps X1 = 4 warps X0)
+- **X3**: 4× trabajo X1 (XOR de 4 warps X1 = 8 warps X0)
 - **…**
 - **Xn**: 2^(n-1) × trabajo X1 incrustado
 
@@ -227,24 +227,20 @@ Pal2: [N0][N1][N2][N3]...[N15]
 
 ### Actualización de parcelas / Compatibilidad retroactiva
 
-Cuando la red aumenta la escala PoW (Prueba de Trabajo) en 1, las parcelas existentes requieren una actualización para mantener el mismo tamaño efectivo de parcela. Esencialmente, ahora necesitas el doble de PoW en tus archivos de parcela para lograr la misma contribución a tu cuenta.
+Cuando la red eleva en uno el nivel de escalado mínimo, una parcela necesita el doble de prueba de trabajo para contar por la misma capacidad. El trabajo ya contenido en la parcela se conserva: una actualización añade el trabajo que falta al archivo existente, por lo que no es necesario replotear.
 
-La buena noticia es que el PoW que ya has completado al crear tus archivos de parcela no se pierde; simplemente necesitas añadir PoW adicional a los archivos existentes. No es necesario volver a graficar.
-
-Alternativamente, puedes continuar usando tus parcelas actuales sin actualizar, pero ten en cuenta que ahora solo contribuirán el 50% de su tamaño efectivo anterior hacia tu cuenta. Tu software de minería puede escalar un archivo de parcela al vuelo.
+Una parcela que no se actualiza puede seguir minándose, porque el software de minería puede escalarla al vuelo, pero entonces solo cuenta por el 50% de su tamaño efectivo anterior.
 
 ## Comparación con formatos heredados
 
 | Característica | POC1 | POC2 | PoCX |
 |----------------|------|------|------|
 | Distribución PoW | ❌ Con fallas | ✅ Corregida | ✅ Corregida |
-| Resistencia XOR-transposición | ❌ Vulnerable | ❌ Vulnerable | ✅ Corregida |
+| Ataque de compresión XOR | ❌ Vulnerable | ❌ Vulnerable | ✅ Corregida |
 | Optimización SIMD | ❌ Ninguna | ❌ Ninguna | ✅ Avanzada |
 | Optimización GPU | ❌ Ninguna | ❌ Ninguna | ✅ Optimizada |
 | Prueba de trabajo escalable | ❌ Ninguna | ❌ Ninguna | ✅ Sí |
 | Soporte de semilla | ❌ Ninguno | ❌ Ninguno | ✅ Sí |
-
-El formato PoCX representa el estado del arte actual en formatos de parcela de Prueba de Capacidad, abordando todas las vulnerabilidades conocidas mientras proporciona mejoras significativas de rendimiento para hardware moderno.
 
 ## Referencias y lecturas adicionales
 

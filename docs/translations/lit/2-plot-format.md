@@ -2,16 +2,16 @@
 
 ---
 
-# 2 skyrius: PoCX grafiko formato specifikacija
+# 2 skyrius: PoCX ploto formato specifikacija
 
-Šis dokumentas aprašo PoCX grafiko formatą - patobulintą POC2 formato versiją su pagerintu saugumu, SIMD optimizacijomis ir keičiamu darbo įrodymu.
+Šis dokumentas aprašo PoCX ploto formatą - patobulintą POC2 formato versiją su pagerintu saugumu, SIMD optimizacijomis ir keičiamu darbo įrodymu.
 
 ## Formato apžvalga
 
-PoCX grafiko failuose yra iš anksto apskaičiuotos Shabal256 maišos reikšmės, organizuotos efektyvioms kasimo operacijoms. Sekant PoC tradiciją nuo POC1, **visi metaduomenys įterpti failo pavadinime** - failo antraštės nėra.
+PoCX ploto failuose yra iš anksto apskaičiuotos Shabal256 maišos reikšmės, organizuotos efektyvioms kasimo operacijoms. Sekant PoC tradiciją nuo POC1, **visi metaduomenys įterpti failo pavadinime** - failo antraštės nėra.
 
 ### Failo plėtinys
-- **Standartinis**: `.pocx` (užbaigti grafikai)
+- **Standartinis**: `.pocx` (užbaigti plotai)
 - **Vykdomas**: `.tmp` (kūrimo metu, pervadinama į `.pocx` kai užbaigta)
 
 ## Istorinis kontekstas ir pažeidžiamumo evoliucija
@@ -20,7 +20,7 @@ PoCX grafiko failuose yra iš anksto apskaičiuotos Shabal256 maišos reikšmės
 **Du pagrindiniai pažeidžiamumai (laiko-atminties kompromisai):**
 
 1. **PoW pasiskirstymo trūkumas**
-   - Netolygus darbo įrodymo pasiskirstymas per scoops
+   - Netolygus darbo įrodymo pasiskirstymas per scoop
    - Maži scoop numeriai galėjo būti skaičiuojami realiu laiku
    - **Poveikis**: Sumažinti saugyklos reikalavimai užpuolikams
 
@@ -32,41 +32,41 @@ PoCX grafiko failuose yra iš anksto apskaičiuotos Shabal256 maišos reikšmės
 
 ### POC2 formatas (Burstcoin)
 - ✅ **Ištaisytas PoW pasiskirstymo trūkumas**
-- ❌ **XOR-transpozicijos pažeidžiamumas liko nepataisytas**
+- ❌ **XOR suspaudimo ataka vis dar įmanoma**
 - **Išdėstymas**: Išlaikytas nuoseklus scoop optimizavimas
 
 ### PoCX formatas (dabartinis)
 - ✅ **Ištaisytas PoW pasiskirstymas** (paveldėtas iš POC2)
-- ✅ **Pataisytas XOR-transpozicijos pažeidžiamumas** (unikalus PoCX)
+- ✅ **Užkirstas kelias XOR suspaudimo atakai** (unikalu PoCX)
 - ✅ **Patobulintas SIMD/GPU išdėstymas** optimizuotas lygiagrečiam apdorojimui ir atminties sujungimui
-- ✅ **Keičiamas darbo įrodymas** apsaugo nuo laiko-atminties kompromisų augant skaičiavimo galiai (PoW atliekamas tik kuriant ar atnaujinant grafiko failus)
+- ✅ **Keičiamas darbo įrodymas** apsaugo nuo laiko-atminties kompromisų augant skaičiavimo galiai (PoW atliekamas tik kuriant ar atnaujinant ploto failus)
 
 ## XOR-transpozicijos kodavimas
 
 ### Problema: 50% laiko-atminties kompromisas
 
-POC1/POC2 formatuose užpuolikai galėjo išnaudoti matematinį ryšį tarp scoops, kad saugotų tik pusę duomenų ir skaičiuotų likusią dalį kasimo metu. Ši "XOR suspaudimo ataka" pakenkė saugyklos garantijai.
+POC1/POC2 formatuose užpuolikai galėjo išnaudoti matematinį ryšį tarp scoop, kad saugotų tik pusę duomenų ir skaičiuotų likusią dalį kasimo metu. Ši "XOR suspaudimo ataka" pakenkė saugyklos garantijai.
 
 ### Sprendimas: XOR-transpozicijos sustiprinimas
 
-PoCX išveda savo kasimo formatą (X1) taikydamas XOR-transpozicijos kodavimą bazinių warp poroms (X0):
+PoCX išveda savo kasimo formatą (X1) taikydamas XOR-transpozicijos kodavimą bazinių warp poroms (X0). Warp yra 4096 nonce grupė (1 GiB):
 
 **X1 warp scoop S nonce N konstrukcijai:**
 1. Imkite scoop S nonce N iš pirmo X0 warp (tiesioginė pozicija)
 2. Imkite scoop N nonce S iš antro X0 warp (transponuota pozicija)
 3. XOR dvi 64 baitų reikšmes gauti X1 scoop
 
-Transpozicijos žingsnis sukeičia scoop ir nonce indeksus. Matricos terminais - kur eilutės reprezentuoja scoops, o stulpeliai reprezentuoja nonces - jis sujungia elementą pozicijoje (S, N) pirmame warp su elementu pozicijoje (N, S) antrame.
+Transpozicijos žingsnis sukeičia scoop ir nonce indeksus. Matricos terminais - kur eilutės reprezentuoja scoop, o stulpeliai reprezentuoja nonce - jis sujungia elementą pozicijoje (S, N) pirmame warp su elementu pozicijoje (N, S) antrame.
 
 ### Kodėl tai pašalina ataką
 
-XOR-transpozicija susieja kiekvieną scoop su visa eilute ir visu stulpeliu pagrindiniuose X0 duomenyse. Vieno X1 scoop atkūrimui reikia prieigos prie duomenų, apimančių visus 4096 scoop indeksus. Bet koks bandymas skaičiuoti trūkstamus duomenis pareikalautų atgeneruoti 4096 pilnus nonces, o ne vieną nonce - pašalinant asimetrinę kaštų struktūrą, kurią išnaudojo XOR ataka.
+XOR-transpozicija susieja kiekvieną scoop su visa eilute ir visu stulpeliu pagrindiniuose X0 duomenyse. Vieno X1 scoop atkūrimui reikia prieigos prie duomenų, apimančių visus 4096 scoop indeksus. Bet koks bandymas skaičiuoti trūkstamus duomenis pareikalautų atgeneruoti 4096 pilnus nonce, o ne vieną nonce - pašalinant asimetrinę kaštų struktūrą, kurią išnaudojo XOR ataka.
 
 Todėl pilno X1 warp saugojimas tampa vienintele skaičiavimų požiūriu perspektyvia strategija kasėjams.
 
 ## Failo pavadinimo metaduomenų struktūra
 
-Visi grafiko metaduomenys užkoduoti failo pavadinime šiuo tiksliu formatu:
+Visi ploto metaduomenys užkoduoti failo pavadinime šiuo tiksliu formatu:
 
 ```
 {ACCOUNT_PAYLOAD}_{SEED}_{WARPS}_{SCALING}.pocx
@@ -81,14 +81,14 @@ Visi grafiko metaduomenys užkoduoti failo pavadinime šiuo tiksliu formatu:
 
 2. **SEED** (64 šešioliktainiai simboliai)
    - 32 baitų sėklos reikšmė kaip didžiosios šešioliktainės
-   - **Nauja PoCX**: Atsitiktinė 32 baitų sėkla failo pavadinime pakeičia nuoseklią nonce numeraciją - apsaugo nuo grafiko persidengimų
+   - Atsitiktinė 32 baitų sėkla failo pavadinime pakeičia nuoseklią nonce numeraciją - apsaugo nuo ploto persidengimų
    - Pavyzdys: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (dešimtainis skaičius)
-   - **NAUJAS dydžio vienetas PoCX**: Pakeičia nonce pagrįstą dydžio nustatymą iš POC1/POC2
-   - **XOR-transpozicijai atsparus dizainas**: Kiekvienas warp = tiksliai 4096 nonces (padalijimo dydis reikalingas XOR-transpozicijai atspariai transformacijai)
+   - Ploto dydis, išreikštas warp; pakeičia POC1/POC2 naudotą nonce skaičių
+   - 1 warp = 4096 nonce - blokas, su kuriuo veikia XOR-transpozicijos kodavimas
    - **Dydis**: 1 warp = 1073741824 baitai = 1 GiB (patogus vienetas)
-   - Pavyzdys: `1024` (1 TiB grafikas = 1024 warp)
+   - Pavyzdys: `1024` (1 TiB plotas = 1024 warp)
 
 4. **SCALING** (dešimtainis skaičius su X priešdėliu)
    - Mastelio lygis kaip `X{level}`
@@ -106,9 +106,9 @@ FEEDFACEDEADC0DE123456789ABCDEF012345678_B00B1E5FEEDC0DEBABEFACE5DEA1DEADC0DE133
 
 ### Hierarchinė organizacija
 ```
-Grafiko failas (BE ANTRAŠTĖS)
+Ploto failas (BE ANTRAŠTĖS)
 ├── Scoop 0
-│   ├── Warp 0 (Visi nonces šiam scoop/warp)
+│   ├── Warp 0 (Visi nonce šiam scoop/warp)
 │   ├── Warp 1
 │   └── ...
 ├── Scoop 1
@@ -126,25 +126,25 @@ Grafiko failas (BE ANTRAŠTĖS)
 | --------------- | ----------------------- | ----------------------------------------------- |
 | **HASH\_SIZE**  | 32 B                   | Vienos Shabal256 maišos išvestis                |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Maišos pora skaitoma kasimo raunde              |
-| **NUM\_SCOOPS** | 4096 (2¹²)             | Scoops per nonce; vienas pasirenkamas per raundą|
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | Visi nonce scoops (PoC1/PoC2 mažiausias vienetas)|
+| **NUM\_SCOOPS** | 4096 (2¹²)             | Scoop per nonce; vienas pasirenkamas per raundą|
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | Visi nonce scoop (POC1/POC2 mažiausias vienetas)|
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Mažiausias vienetas PoCX                        |
 
-### SIMD optimizuotas grafiko failo išdėstymas
+### SIMD optimizuotas ploto failo išdėstymas
 
-PoCX įgyvendina SIMD-sąmoningą nonce prieigos šabloną, kuris įgalina vektorizuotą kelių nonces apdorojimą vienu metu. Jis remiasi konceptais iš [POC2×16 optimizavimo tyrimų](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/), siekiant maksimalaus atminties pralaidumo ir SIMD efektyvumo.
+PoCX įgyvendina SIMD-sąmoningą nonce prieigos šabloną, kuris įgalina vektorizuotą kelių nonce apdorojimą vienu metu. Jis remiasi konceptais iš [POC2×16 optimizavimo tyrimų](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/), siekiant maksimalaus atminties pralaidumo ir SIMD efektyvumo.
 
 ---
 
 #### Tradicinis nuoseklus išdėstymas
 
-Nuoseklus nonces saugojimas:
+Nuoseklus nonce saugojimas:
 
 ```
 [Nonce 0: Scoop duomenys] [Nonce 1: Scoop duomenys] [Nonce 2: Scoop duomenys] ...
 ```
 
-SIMD neefektyvumas: Kiekvienai SIMD juostai reikia to paties žodžio per nonces:
+SIMD neefektyvumas: Kiekvienai SIMD juostai reikia to paties žodžio per nonce:
 
 ```
 Žodis 0 iš Nonce 0 -> poslinkis 0
@@ -159,7 +159,7 @@ Išsklaidytas prieigos būdas sumažina pralaidumą.
 
 #### PoCX SIMD optimizuotas išdėstymas
 
-PoCX saugo **žodžių pozicijas per 16 nonces** greta:
+PoCX saugo tą patį 4 baitų žodį iš 16 iš eilės einančių nonce greta:
 
 ```
 Podėlio eilutė (64 baitai):
@@ -199,7 +199,7 @@ PoCX išdėstymas:
 
 #### SIMD mastelio keitimas
 
-| SIMD       | Vektoriaus plotis* | Nonces | Apdorojimo ciklai per podėlio eilutę |
+| SIMD       | Vektoriaus plotis* | Nonce | Apdorojimo ciklai per podėlio eilutę |
 |------------|-------------------|--------|---------------------------------|
 | SSE2/AVX   | 128-bit           | 4      | 4 ciklai                        |
 | AVX2       | 256-bit           | 8      | 2 ciklai                        |
@@ -214,10 +214,10 @@ PoCX išdėstymas:
 ## Darbo įrodymo mastelio keitimas
 
 ### Mastelio lygiai
-- **X0**: Baziniai nonces be XOR-transpozicijos kodavimo (teorinis, nenaudojamas kasimui)
-- **X1**: XOR-transpozicijos bazinė linija - pirmasis sustiprintas formatas (1× darbas)
-- **X2**: 2× X1 darbas (XOR per 2 warps)
-- **X3**: 4× X1 darbas (XOR per 4 warps)
+- **X0**: Baziniai nonce be XOR-transpozicijos kodavimo (teorinis, nenaudojamas kasimui)
+- **X1**: XOR-transpozicijos bazinė linija, pirmasis sustiprintas formatas (1× darbas; 2× POC2 ploto darbas, nes kiekvienas X1 warp sudaromas iš dviejų X0 warp)
+- **X2**: 2× X1 darbas (2 X1 warp XOR = 4 X0 warp)
+- **X3**: 4× X1 darbas (4 X1 warp XOR = 8 X0 warp)
 - **…**
 - **Xn**: 2^(n-1) × X1 darbas įterptas
 
@@ -225,31 +225,27 @@ PoCX išdėstymas:
 - **Reguliuojamas PoW sudėtingumas**: Padidina skaičiavimo reikalavimus neatsilikti nuo greitesnės aparatinės įrangos
 - **Formato ilgaamžiškumas**: Įgalina lankstų kasimo sudėtingumo mastelio keitimą laikui bėgant
 
-### Grafiko atnaujinimas / atgalinis suderinamumas
+### Ploto atnaujinimas / atgalinis suderinamumas
 
-Kai tinklas padidina PoW (darbo įrodymo) mastelį 1, esamiems grafikams reikia atnaujinimo, kad išlaikytų tą patį efektyvų grafiko dydį. Iš esmės, dabar jums reikia dvigubai daugiau PoW jūsų grafiko failuose, kad pasiektumėte tą patį indėlį į jūsų paskyrą.
+Kai tinklas minimalų mastelio lygį padidina vienetu, plotui reikia dvigubai daugiau darbo įrodymo, kad jis būtų įskaitomas kaip ta pati talpa. Plote jau esantis darbas išlieka: atnaujinimas prideda trūkstamą darbą prie esamo failo, todėl ploto kurti iš naujo nereikia.
 
-Gera žinia ta, kad PoW, kurį jau atlikote kurdami savo grafiko failus, neprarandamas - jums tiesiog reikia pridėti papildomą PoW prie esamų failų. Nereikia pergeneruoti.
-
-Alternatyviai, galite toliau naudoti savo dabartinius grafikus neatnaujindami, tačiau atminkite, kad dabar jie sudarys tik 50% ankstesnio efektyvaus dydžio jūsų paskyroje. Jūsų kasimo programinė įranga gali masteliuoti grafiko failą realiu laiku.
+Neatnaujintu plotu vis dar galima kasti, nes kasimo programinė įranga gali keisti jo mastelį vykdymo metu, tačiau tada jis įskaitomas tik kaip 50% ankstesnio efektyvaus dydžio.
 
 ## Palyginimas su palikimo formatais
 
 | Funkcija | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | PoW pasiskirstymas | ❌ Klaidingas | ✅ Ištaisytas | ✅ Ištaisytas |
-| XOR-transpozicijos atsparumas | ❌ Pažeidžiamas | ❌ Pažeidžiamas | ✅ Ištaisytas |
+| XOR suspaudimo ataka | ❌ Pažeidžiamas | ❌ Pažeidžiamas | ✅ Ištaisyta |
 | SIMD optimizacija | ❌ Nėra | ❌ Nėra | ✅ Pažangi |
 | GPU optimizacija | ❌ Nėra | ❌ Nėra | ✅ Optimizuota |
 | Keičiamas darbo įrodymas | ❌ Nėra | ❌ Nėra | ✅ Taip |
 | Sėklos palaikymas | ❌ Nėra | ❌ Nėra | ✅ Taip |
 
-PoCX formatas reprezentuoja dabartinę pažangiausią Proof of Capacity grafiko formatų būseną, sprendžiant visus žinomus pažeidžiamumus ir kartu teikiant reikšmingus našumo patobulinimus šiuolaikinei aparatinei įrangai.
-
 ## Nuorodos ir papildoma literatūra
 
 - **POC1/POC2 pagrindai**: [Burstcoin kasimo apžvalga](https://www.burstcoin.community/burstcoin-mining/) - išsamus tradicinių Proof of Capacity kasimo formatų vadovas
-- **POC2×16 tyrimai**: [CIP skelbimas: POC2×16 - naujas optimizuotas grafiko formatas](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - originalūs SIMD optimizavimo tyrimai, kurie įkvėpė PoCX
+- **POC2×16 tyrimai**: [CIP skelbimas: POC2×16 - naujas optimizuotas ploto formatas](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - originalūs SIMD optimizavimo tyrimai, kurie įkvėpė PoCX
 - **Shabal maišos algoritmas**: [Saphir projektas: Shabal, pateikimas NIST kriptografinių maišos algoritmų konkursui](https://www.cs.rit.edu/~ark/20090927/Round2Candidates/Shabal.pdf) - Shabal256 algoritmo, naudojamo PoC kasime, techninė specifikacija
 
 ---

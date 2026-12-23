@@ -6,9 +6,7 @@
 
 ## 概要
 
-本文書は、OP_RETURN専用アーキテクチャを使用した**実装済み**のPoCXフォージング割り当てシステムについて説明します。このシステムにより、プロット所有者はオンチェーントランザクションを通じてフォージング権限を別のアドレスに委譲でき、完全な再編成安全性とアトミックなデータベース操作を備えています。
-
-**ステータス:** ✅ 完全に実装され運用中
+本文書は、OP_RETURN専用アーキテクチャを使用したPoCXフォージング割り当てシステムについて説明します。このシステムにより、プロット所有者はオンチェーントランザクションを通じてフォージング権限を別のアドレスに委譲でき、完全な再編成安全性とアトミックなデータベース操作を備えています。
 
 ## コア設計哲学
 
@@ -31,10 +29,10 @@
   ウォレットはこの入力を先頭に配置し、追加の入力で手数料をカバーできる。
 
 出力:
-  [0]: OP_RETURN（POCXマーカー + プロットアドレス + フォージアドレス）
+  [0]: OP_RETURN（POCXマーカー + プロットアドレス + フォージングアドレス）
        形式: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        サイズ: 合計46バイト（1バイトOP_RETURN + 1バイト長さ + 44バイトデータ）
-       値: 0 BTC（支出不可、UTXOセットに追加されない）
+       値: 0 BTCX（支出不可、UTXOセットに追加されない）
 
   [1]: ユーザーへのお釣り（オプション、標準P2WPKH）
 ```
@@ -53,7 +51,7 @@
   [0]: OP_RETURN（XCOPマーカー + プロットアドレス）
        形式: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        サイズ: 合計26バイト（1バイトOP_RETURN + 1バイト長さ + 24バイトデータ）
-       値: 0 BTC（支出不可、UTXOセットに追加されない）
+       値: 0 BTCX（支出不可、UTXOセットに追加されない）
 
   [1]: ユーザーへのお釣り（オプション、標準P2WPKH）
 ```
@@ -72,7 +70,7 @@
 - 標準Bitcoinトランザクション（プロトコル変更なし）
 - OP_RETURN出力は証明可能に支出不可（UTXOセットに追加されない）
 - プロット所有権は、プロットアドレスから支出する任意の入力に対するSIGHASH_ALL署名で証明
-- 低コスト（約200バイト、通常0.0001 BTC未満の手数料）
+- 低コスト（約200バイト、通常0.0001 BTCX未満の手数料）
 - ウォレットは自動的にプロットアドレスから最大のUTXOを選択して所有権を証明
 
 ## データベースアーキテクチャ
@@ -192,7 +190,7 @@ for (const auto& tx : block.vtx) {
 
             view.AddForgingAssignment(assignment);
 
-            // 取り消しデータを保存
+            // undoデータを保存
             blockundo.vforgingundo.emplace_back(UndoType::ADDED, assignment);
         }
         else if (IsRevocationOpReturn(output)) {
@@ -215,7 +213,7 @@ for (const auto& tx : block.vtx) {
             if (plots_assigned_in_block.contains(plot_addr))
                 return state.Invalid("revoke-after-assign-in-block");
 
-            // 取り消し用に古い状態を保存
+            // undo用に古い状態を保存
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
 
             // 取り消し済みとしてマーク
@@ -273,10 +271,10 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ### アクティベーション遅延
 
-割り当てと取り消しには、再編成攻撃を防ぐための設定可能なアクティベーション遅延があります:
+割り当てと取り消しには、ブロック競合やフォーク時の急速な再割り当てを防ぐため、ネットワークごとに固定されたアクティベーション遅延があります:
 
 ```cpp
-// コンセンサスパラメータ（ネットワークごとに設定可能）
+// コンセンサスパラメータ（ネットワークごとに固定）
 // メインネット/テストネットの値（2分ブロック時間）。regtestは4と8を使用
 consensus.nForgingAssignmentDelay = 30;    // 割り当てアクティベーション遅延（約1時間）
 consensus.nForgingRevocationDelay = 720;   // 取り消しアクティベーション遅延（約1日）
@@ -347,7 +345,7 @@ MemPoolAccept::PreChecks() [validation.cpp]
 ConnectBlock() [validation.cpp]
   ✓ すべてのチェックを再検証（多層防御）
   ✓ 状態変更を適用
-  ✓ 取り消し情報を記録
+  ✓ undo情報を記録
 ```
 
 ### 多層防御
@@ -473,14 +471,14 @@ void CCoinsViewDB::WriteAssignmentsToBatch(
 
 ## 再編成処理
 
-### 取り消しデータ構造
+### undoデータ構造
 
 ```cpp
 struct ForgingUndo {
     enum class UndoType : uint8_t {
-        ADDED = 0,      // 割り当てが追加された（取り消し時に削除）
-        MODIFIED = 1,   // 割り当てが変更された（取り消し時に復元）
-        REVOKED = 2     // 割り当てが取り消された（取り消し時に取り消しを解除）
+        ADDED = 0,      // 割り当てが追加された（undo時に削除）
+        MODIFIED = 1,   // 割り当てが変更された（undo時に復元）
+        REVOKED = 2     // 割り当てが取り消された（undo時に取り消しを解除）
     };
 
     UndoType type;
@@ -488,8 +486,8 @@ struct ForgingUndo {
 };
 
 struct CBlockUndo {
-    std::vector<CTxUndo> vtxundo;           // UTXO取り消しデータ
-    std::vector<ForgingUndo> vforgingundo;  // 割り当て取り消しデータ
+    std::vector<CTxUndo> vtxundo;           // UTXOundoデータ
+    std::vector<ForgingUndo> vforgingundo;  // 割り当てundoデータ
 };
 ```
 
@@ -506,13 +504,13 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 {
     // ... 標準UTXO切断 ...
 
-    // ディスクから取り消しデータを読み取り
+    // ディスクからundoデータを読み取り
     CBlockUndo blockUndo;
     if (!ReadBlockUndo(blockUndo, *pindex))
         return DISCONNECT_FAILED;
 
     #ifdef ENABLE_POCX
-    // 割り当て変更を取り消し（逆順で処理）
+    // 割り当て変更をundo（逆順で処理）
     for (auto it = blockUndo.vforgingundo.rbegin();
          it != blockUndo.vforgingundo.rend(); ++it) {
 
@@ -658,7 +656,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 ウォレットトランザクション作成プロセス:
 
-```cpp
+```
 1. アドレスを解析および検証（P2WPKH bech32必須）
 2. OP_RETURN出力を構築
 3. 手数料率を決定。確認済みのコインのみを使用
@@ -720,7 +718,7 @@ src/
 - **割り当て履歴を取得:** O(n) - プロットのすべての割り当てを反復
 - **割り当て作成:** O(1) - 単一挿入
 - **割り当て取り消し:** O(1) - 単一更新
-- **再編成（割り当てごと）:** O(1) - 取り消しデータの直接適用
+- **再編成（割り当てごと）:** O(1) - undoデータの直接適用
 
 nはプロットの割り当て数（通常小さい、< 10）
 
@@ -744,23 +742,21 @@ nはプロットの割り当て数（通常小さい、< 10）
 
 **影響:** 割り当てごとに永久に約200バイト
 
-**将来:** Nブロック以前の完全に取り消された割り当てのオプションプルーニング
-
 **注意:** 必要になる可能性は低い - 100万割り当てでも = 200 MB
 
 ## テストステータス
 
 ### 実装されたテスト
 
-✅ OP_RETURN解析と検証
-✅ 所有権検証
-✅ ConnectBlock割り当て作成
-✅ ConnectBlock取り消し
-✅ DisconnectBlock再編成処理
-✅ データベース読み書き操作
-✅ 状態遷移（UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED）
-✅ RPCコマンド（get_assignment、create_assignment、revoke_assignment）
-✅ ウォレットトランザクション作成
+- ✅ OP_RETURN解析と検証
+- ✅ 所有権検証
+- ✅ ConnectBlock割り当て作成
+- ✅ ConnectBlock取り消し
+- ✅ DisconnectBlock再編成処理
+- ✅ データベース読み書き操作
+- ✅ 状態遷移（UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED）
+- ✅ RPCコマンド（get_assignment、create_assignment、revoke_assignment）
+- ✅ ウォレットトランザクション作成
 
 ### テストカバレッジ領域
 
@@ -787,7 +783,7 @@ nはプロットの割り当て数（通常小さい、< 10）
 
 - **割り当てアクティベーション:** `assignment_height + nForgingAssignmentDelay`
 - **取り消しアクティベーション:** `revocation_height + nForgingRevocationDelay`
-- **遅延:** ネットワークごとに設定可能（メインネット/テストネット: 割り当ては30ブロック ≈ 1時間、取り消しは720ブロック ≈ 1日。regtest: 4と8）
+- **遅延:** ネットワークごとに固定（メインネット/テストネット: 割り当ては30ブロック ≈ 1時間、取り消しは720ブロック ≈ 1日。regtest: 4と8）
 
 ### ブロック検証
 
@@ -799,30 +795,12 @@ nはプロットの割り当て数（通常小さい、< 10）
 
 実装されたPoCXフォージング割り当てシステムは以下を提供します:
 
-✅ **シンプルさ:** 標準Bitcoinトランザクション、特別なUTXOなし
-✅ **コスト効率:** ダスト要件なし、トランザクション手数料のみ
-✅ **再編成安全性:** 包括的な取り消しデータで正しい状態を復元
-✅ **アトミック更新:** LevelDBバッチによるデータベース一貫性
-✅ **完全な履歴:** すべての割り当ての完全な監査証跡
-✅ **クリーンなアーキテクチャ:** Bitcoin Coreの変更を最小限に、PoCXコードを分離
-✅ **本番環境対応:** 完全に実装、テスト済み、運用中
-
-### 実装品質
-
-- **コード構成:** 優秀 - Bitcoin CoreとPoCXのクリーンな分離
-- **エラー処理:** 包括的なコンセンサス検証
-- **文書化:** コードコメントと構造が十分に文書化
-- **テスト:** コア機能がテストされ、統合が検証済み
-
-### 検証された主要設計決定
-
-1. ✅ OP_RETURN専用アプローチ（UTXOベースに対して）
-2. ✅ 別のデータベースストレージ（Coin extraDataに対して）
-3. ✅ 完全な履歴追跡（現在のみに対して）
-4. ✅ 署名による所有権（UTXO支出に対して）
-5. ✅ アクティベーション遅延（再編成攻撃を防止）
-
-システムはすべてのアーキテクチャ目標を達成し、クリーンで保守可能な実装を実現しています。
+- ✅ **シンプルさ:** 標準Bitcoinトランザクション、特別なUTXOなし
+- ✅ **コスト効率:** ダスト要件なし、トランザクション手数料のみ
+- ✅ **再編成安全性:** 包括的なundoデータで正しい状態を復元
+- ✅ **アトミック更新:** LevelDBバッチによるデータベース一貫性
+- ✅ **完全な履歴:** すべての割り当ての完全な監査証跡
+- ✅ **クリーンなアーキテクチャ:** Bitcoin Coreの変更を最小限に、PoCXコードを分離
 
 ---
 

@@ -6,7 +6,7 @@
 
 ## Mikä on Bitcoin-PoCX?
 
-Bitcoin-PoCX on Bitcoin Core -integraatio, joka lisää **Proof of Capacity neXt generation (PoCX)** -konsensustuen. Se säilyttää Bitcoin Coren olemassa olevan arkkitehtuurin ja mahdollistaa samalla energiatehokkaan Proof of Capacity -louhinnan täydellisenä korvaajana Proof of Work -konsensukselle.
+Bitcoin-PoCX on Bitcoin Core -integraatio, joka lisää **Proof of Capacity neXt generation (PoCX)** -konsensustuen. Se säilyttää Bitcoin Coren arkkitehtuurin ja korvaa Proof of Workin kokonaan energiatehokkaalla Proof of Capacity -louhinnalla.
 
 **Keskeinen erottelu**: Tämä on **uusi ketju** ilman taaksepäin yhteensopivuutta Bitcoin PoW:n kanssa. PoCX-lohkot ovat yhteensopimattomia PoW-solmujen kanssa suunnitellusti.
 
@@ -28,11 +28,19 @@ Proof of Capacity (PoC) on konsensusmekanismi, jossa louhintateho on verrannolli
 **Energiatehokkuus**: Plottitiedostot generoidaan kerran ja niitä käytetään uudelleen loputtomasti. Louhinta kuluttaa minimaalisesti prosessoritehoa – pääasiassa levyn I/O:ta.
 
 **PoCX-parannukset**:
-- Korjattu XOR-transpose-pakkaushyökkäys (50 % aika–muisti-vaihtokauppa POC2:ssa)
+- Korjattu XOR-pakkaushyökkäys (50 % aika–muisti-vaihtokauppa POC2:ssa)
 - 16-noncen-tasautettu layout modernille laitteistolle
 - Skaalautuva proof-of-work plotin generoinnissa (Xn-skaalaustasot)
 - Natiivi C++-integraatio suoraan Bitcoin Coreen
 - Time Bending -algoritmi parannetulle lohkoaikajakaumalle
+
+### Tässä dokumentaatiossa käytetyt termit
+
+- **Plotti**: tiedosto, joka sisältää yhteen osoitteeseen sidottuja esigeneroituja tiivisteitä. **Nonce**: plotin yksi 256 KiB:n yksikkö, joka koostuu 4096 **scoopista** (kukin 64 tavua). **Warp**: 4096 noncea (1 GiB).
+- **Plotin osoite**: P2WPKH-osoite, johon plotti on sidottu. **Tilitunniste** (myös *account payload*): osoitteen sisältämä 20-tavuinen avaintiiviste, joka kirjoitetaan 40 heksamerkkinä.
+- **Skaalaustaso** (Xn): plottiin upotetun proof-of-workin määrä. Koodissa, RPC-kentissä ja virheiden nimissä siitä käytetään nimeä *compression*.
+- **Laatu**: 64-bittinen luku, jonka nonce tuottaa nykyiselle lohkolle; pienempi on parempi. **Perustavoite**: vaikeuden käänteisluku. **Deadline**: laadusta ja perustavoitteesta johdettu odotusaika.
+- **Forging**: lohkon tuottaminen ja allekirjoittaminen, kun deadline on kulunut. **Tehollinen allekirjoittaja**: osoite, jonka on allekirjoitettava lohko: plotin osoite tai, delegoinnin ollessa aktiivinen, forging-osoite.
 
 ---
 
@@ -64,7 +72,7 @@ bitcoin-pocx/
 ### 1. Täydellinen konsensuksen korvaaminen
 
 - **Lohkorakenne**: PoCX-spesifiset kentät korvaavat PoW:n noncen ja vaikeusbittien
-  - Generointiallekirjoitus (deterministinen louhintaentropia)
+  - Generoinnin allekirjoitus (deterministinen louhintaentropia)
   - Perustavoite (vaikeuden käänteisluku)
   - PoCX-todiste (tilitunniste, seed, nonce, pakkaus, laatu)
   - Lohkoallekirjoitus (todistaa plotin omistajuuden)
@@ -89,7 +97,7 @@ bitcoin-pocx/
 
 **Käyttötapaukset**:
 - Poolilouhinta (plotit delegoidaan poolin osoitteelle)
-- Kylmäsäilytys (louhintaavain erillään plotin omistajuudesta)
+- Kylmäsäilytys (louhinta-avain erillään plotin omistajuudesta)
 - Monen osapuolen louhinta (jaettu infrastruktuuri)
 
 **Arkkitehtuuri**: Vain OP_RETURN -pohjainen suunnittelu – ei erityisiä UTXO:ita, delegoinnit seurataan erikseen chainstate-tietokannassa.
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Ongelma**: Nopeat kellot voisivat tarjota ajoitusetua 15 sekunnin tulevaisuustoleranssin puitteissa.
 
-**Ratkaisu**: Kun vastaanotetaan kilpaileva lohko samalla korkeudella, tarkista automaattisesti paikallinen laatu. Jos parempi, forgaa välittömästi.
+**Ratkaisu**: Kun samalle korkeudelle vastaanotetaan kilpaileva lohko (rakennettu saman edeltäjälohkon päälle), tarkista automaattisesti paikallinen laatu. Jos parempi, forgaa välittömästi.
 
 **Vaikutus**: Poistaa kannustimet kellon manipuloinnille – nopeat kellot auttavat vain jos sinulla on jo paras ratkaisu.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Dynaaminen pakkausskaalaus
 
-**Taloudellinen yhdenmukaistaminen**: Skaalaustason vaatimukset kasvavat eksponentiaalisella aikataululla (vuodet 4, 12, 28, 60, 124 = puolittamiset 1, 3, 7, 15, 31).
+**Taloudellinen yhdenmukaistaminen**: Skaalaustason vaatimukset kasvavat eksponentiaalisesti harvenevalla aikataululla (vuodet 4, 12, 28, 60, 124 = puolittumiset 1, 3, 7, 15, 31).
 
 **Vaikutus**: Kun lohkopalkkiot pienenevät, plotin generoinnin vaikeus kasvaa. Ylläpitää turvamarginaalia plotin luomis- ja hakukustannusten välillä.
 
@@ -139,7 +147,7 @@ bitcoin-pocx/
 - Yksi kontekstihaku lähetystä kohti (ei toistuvia cs_main-hankintoja)
 - Atomiset tietokantaoperaatiot yhdenmukaisuuden takaamiseksi
 
-### Uudelleenjärjestelyturvallisuus
+### Reorg-turvallisuus
 
 - Täydelliset kumoamistiedot delegointitilan muutoksille
 - Forging-tilan nollaus ketjun kärjen muuttuessa
@@ -153,10 +161,10 @@ bitcoin-pocx/
 |-----------|---------------|--------------|
 | **Louhinnan resurssi** | Laskentateho (hash-nopeus) | Levytila (kapasiteetti) |
 | **Energiankulutus** | Korkea (jatkuva tiivistäminen) | Matala (vain levyn I/O) |
-| **Louhintaprosessi** | Etsi nonce jolla hash < tavoite | Etsi nonce jolla deadline < kulunut aika |
+| **Louhintaprosessi** | Etsi nonce jolla tiiviste < tavoite | Etsi nonce jolla deadline < kulunut aika |
 | **Vaikeus** | `bits`-kenttä, säädetään 2016 lohkon välein | `base_target`-kenttä, säädetään jokaisessa lohkossa |
 | **Lohkoaika** | ~10 minuuttia (eksponentiaalijakauma) | 120 sekuntia (aikataivutettu, pienempi varianssi) |
-| **Palkkio** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Palkkio** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Laitteisto** | ASIC:t (erikoistunut) | HDD:t (tavallinen laitteisto) |
 | **Louhinnan identiteetti** | Anonyymi | Plotin omistaja tai delegoitu |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Samat kuin Bitcoin Corella**:
 - **Prosessori**: Moderni x86_64-prosessori
 - **Muisti**: 4-8 GB RAM
-- **Tallennustila**: Uusi ketju, vielä pieni (voi kasvaa ~5× nopeammin kuin Bitcoin 2 minuutin lohkojen ja delegointitietokannan vuoksi)
+- **Tallennustila**: Voi kasvaa ~5× nopeammin kuin Bitcoinin ketju (2 minuutin lohkot, delegointitietokanta)
 - **Verkko**: Vakaa internet-yhteys
 - **Kello**: NTP-synkronointi suositeltava optimaaliseen toimintaan
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Käynnistä solmu
 
-**Vain solmu**:
 ```bash
-./build/bin/bitcoind
-# tai
-./build/bin/bitcoin-qt
-```
-
-**Louhintaa varten** (sallii RPC-pääsyn ulkoisille louhijoille):
-```bash
-./build/bin/bitcoind
-# tai
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # RPC-palvelin on oletuksena päällä
+./build/bin/bitcoin-qt -server   # GUI; -server sallii RPC:n ulkoisille louhijoille
 ```
 
 **Lisätiedot**: [Luku 6: Verkkoparametrit](6-network-parameters.md)
@@ -224,7 +223,7 @@ Käytä `pocx_plotter`-ohjelmaa (viitetoteutus) PoCX-muotoisten plottitiedostoje
 
 **Lisätiedot**: [Luku 2: Plottimuoto](2-plot-format.md)
 
-### 4. Aseta louhinta
+### 4. Määritä louhinta
 
 Käytä `pocx_miner`-ohjelmaa (viitetoteutus) yhdistyäksesi solmusi RPC-rajapintaan.
 
@@ -237,7 +236,7 @@ Käytä `pocx_miner`-ohjelmaa (viitetoteutus) yhdistyäksesi solmusi RPC-rajapin
 ### Plottimuoto
 
 Perustuu POC2-muotoon (Burstcoin) parannuksineen:
-- Korjattu tietoturvaongelma (XOR-transpose-pakkaushyökkäys)
+- Korjattu tietoturvaongelma (XOR-pakkaushyökkäys)
 - Skaalautuva proof-of-work
 - SIMD-optimoitu layout
 - Seed-toiminnallisuus
@@ -247,20 +246,18 @@ Perustuu POC2-muotoon (Burstcoin) parannuksineen:
 - **pocx_miner**: Viitetoteutus perustuu [scavenger](https://github.com/PoC-Consortium/scavenger)-projektiin
 - **pocx_plotter**: Viitetoteutus perustuu [engraver](https://github.com/PoC-Consortium/engraver)-projektiin
 
-**Täydellinen attribuutio**: [Luku 2: Plottimuoto](2-plot-format.md)
-
 ---
 
 ## Teknisten määrittelyjen yhteenveto
 
 - **Lohkoaika**: 120 sekuntia (kaikki verkot: mainnet, testnet, regtest)
-- **Lohkopalkkio**: 10 BTC aluksi, puolittuen 1050000 lohkon välein (~4 vuotta)
-- **Kokonaistarjonta**: ~21 miljoonaa BTC (sama kuin Bitcoin)
+- **Lohkopalkkio**: 10 BTCX aluksi, puolittuen 1050000 lohkon välein (~4 vuotta)
+- **Kokonaistarjonta**: ~21 miljoonaa BTCX (sama kuin Bitcoin)
 - **Tulevaisuustoleranssi**: 15 sekuntia (enintään 15s tulevaisuudessa olevat lohkot hyväksytään)
 - **Kellovaroitus**: 10 sekuntia (varoittaa operaattoreita aikadriftistä)
 - **Delegoinnin viive**: 30 lohkoa (~1 tunti)
 - **Peruutuksen viive**: 720 lohkoa (~24 tuntia)
-- **Osoitemuoto**: P2WPKH (bech32, pocx1q...) vain PoCX-louhintaoperaatioille ja forging-delegoinneille
+- **Osoitemuoto**: PoCX-louhinta ja forging-delegoinnit hyväksyvät vain P2WPKH-osoitteita (bech32, pocx1q...)
 
 ---
 
@@ -288,7 +285,7 @@ Perustuu POC2-muotoon (Burstcoin) parannuksineen:
 - Vain OP_RETURN -pohjainen suunnittelu (ei UTXO-manipulointia)
 - Transaktion allekirjoitus todistaa plotin omistajuuden
 - Aktivointiviiveet estävät nopean tilan manipuloinnin
-- Uudelleenjärjestelyturvallinen kumoamisdata kaikille tilan muutoksille
+- Reorg-turvallinen kumoamisdata kaikille tilan muutoksille
 
 **Lisätiedot**: [Luku 4: Forging-delegoinnit](4-forging-assignments.md)
 
@@ -305,9 +302,9 @@ Perustuu POC2-muotoon (Burstcoin) parannuksineen:
 
 ## Verkon tila
 
-**Mainnet**: Käytössä (3. toukokuuta 2026 alkaen)
-**Testnet**: Saatavilla testaukseen
-**Regtest**: Täysin toimiva kehitykseen
+- **Mainnet**: Käytössä (3. toukokuuta 2026 alkaen)
+- **Testnet**: Saatavilla testaukseen
+- **Regtest**: Täysin toimiva kehitykseen
 
 **Genesis-lohkon parametrit**: [Luku 6: Verkkoparametrit](6-network-parameters.md)
 

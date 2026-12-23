@@ -1,9 +1,9 @@
 # Bitcoin-PoCX Technische Dokumentation
 
-**Version**: 1.0
-**Bitcoin Core Basis**: v31.3
-**Status**: Mainnet aktiv (seit 3. Mai 2026)
-**Letzte Aktualisierung**: 2026-06-08
+- **Version**: 1.0
+- **Bitcoin Core Basis**: v31.3
+- **Status**: Mainnet aktiv (seit 3. Mai 2026)
+- **Letzte Aktualisierung**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Dies ist die vollständige technische Dokumentation für Bitcoin-PoCX, eine Bitcoin Core Integration, die Unterstützung für den Proof of Capacity neXt generation (PoCX) Konsensmechanismus hinzufügt. Die Dokumentation ist als navigierbare Anleitung mit untereinander verknüpften Kapiteln aufgebaut, die alle Aspekte des Systems abdecken.
 
 **Zielgruppen**:
-- **Node-Betreiber**: Kapitel 1, 5, 6, 8
+- **Node-Betreiber**: Kapitel 1, 6, 8
 - **Miner**: Kapitel 2, 3, 7
+- **Pool-Betreiber**: Kapitel 4, 7
 - **Entwickler**: Alle Kapitel
 - **Forscher**: Kapitel 3, 4, 5
 
@@ -70,6 +71,16 @@ Benutzerhandbuch für das Bitcoin-PoCX Qt-Wallet: Forging-Zuweisungsdialog, Tran
 
 ---
 
+### Weitere Dokumente
+
+**[Whitepaper](whitepaper.md)**
+Designbegründung und Sicherheitsanalyse.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Designnotiz dazu, wie Regtest-Blöcke erzeugt werden (nur auf Englisch).
+
+---
+
 ## Schnellnavigation
 
 ### Für Node-Betreiber
@@ -91,13 +102,13 @@ Benutzerhandbuch für das Bitcoin-PoCX Qt-Wallet: Forging-Zuweisungsdialog, Tran
 → Lesen Sie alle Kapitel der Reihe nach
 → Vergleichen Sie die durchgehend notierten Implementierungsdateien
 → Untersuchen Sie die Verzeichnisstruktur `src/pocx/`
-→ Erstellen Sie Releases mit [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Erstellen Sie Releases mit [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Dokumentationskonventionen
 
-**Dateireferenzen**: Implementierungsdetails verweisen auf Quelldateien als `pfad/zur/datei.cpp:zeile`
+**Dateireferenzen**: Implementierungsdetails verweisen auf Quelldateien als `pfad/zur/datei.cpp:Funktionsname()`
 
 **Code-Integration**: Alle Änderungen sind mit `#ifdef ENABLE_POCX` Feature-gekennzeichnet
 
@@ -136,7 +147,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Release-Builds
 
-Für reproduzierbare Release-Binärdateien verwenden Sie das GUIX-Build-System: Siehe [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Für reproduzierbare Release-Binärdateien verwenden Sie das Guix-Build-System; siehe [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -160,18 +171,6 @@ Für reproduzierbare Release-Binärdateien verwenden Sie das GUIX-Build-System: 
 
 **Browser-Navigation**: Öffnen Sie `index.md` in einem Markdown-Viewer oder Browser. Alle internen Links sind relativ und funktionieren offline.
 
-**PDF-Export**: Diese Dokumentation kann zu einem einzelnen PDF für Offline-Lesen zusammengefügt werden.
-
----
-
-## Projektstatus
-
-**✅ Funktionsumfang abgeschlossen**: Alle Konsensregeln, Mining, Zuweisungen und Wallet-Funktionen implementiert.
-
-**✅ Dokumentation abgeschlossen**: Alle 8 Kapitel vollständig und gegen die Codebasis verifiziert.
-
-**🚀 Mainnet aktiv**: Mainnet ist seit dem 3. Mai 2026 live.
-
 ---
 
 ## Mitwirken
@@ -179,7 +178,7 @@ Für reproduzierbare Release-Binärdateien verwenden Sie das GUIX-Build-System: 
 Beiträge zur Dokumentation sind willkommen. Bitte beachten Sie:
 - Technische Genauigkeit vor Ausführlichkeit
 - Kurze, prägnante Erklärungen
-- Kein Code oder Pseudocode in der Dokumentation (stattdessen auf Quelldateien verweisen)
+- Nur kurze Code-Auszüge; vereinfachten Pseudocode als solchen kennzeichnen
 - Nur Implementiertes (keine spekulativen Funktionen)
 
 ---
@@ -188,7 +187,7 @@ Beiträge zur Dokumentation sind willkommen. Bitte beachten Sie:
 
 Bitcoin-PoCX übernimmt die MIT-Lizenz von Bitcoin Core. Siehe `bitcoin/COPYING` im Repository-Stammverzeichnis.
 
-Attribution zum PoCX-Core-Framework dokumentiert in [Kapitel 2: Plot-Format](2-plot-format.md).
+Attribution zum PoCX-Core-Framework dokumentiert in [Kapitel 1: Einführung](1-introduction.md#attribution).
 
 ---
 

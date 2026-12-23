@@ -1,4 +1,4 @@
-[📘 Sisukord](index.md) | [Järgmine: Graafikuvorming →](2-plot-format.md)
+[📘 Sisukord](index.md) | [Järgmine: Plotivorming →](2-plot-format.md)
 
 ---
 
@@ -6,7 +6,7 @@
 
 ## Mis on Bitcoin-PoCX?
 
-Bitcoin-PoCX on Bitcoin Core'i integratsioon, mis lisab **uue põlvkonna mahtutõestuse (Proof of Capacity neXt generation, PoCX)** konsensuse toe. See säilitab Bitcoin Core'i olemasoleva arhitektuuri, võimaldades samal ajal energiasäästlikku mahtutõestuse kaevandamist täieliku asendusena tööst tuletatud tõestusele (Proof of Work).
+Bitcoin-PoCX on Bitcoin Core'i integratsioon, mis lisab **uue põlvkonna mahtutõestuse (Proof of Capacity neXt generation, PoCX)** konsensuse toe. See säilitab Bitcoin Core'i arhitektuuri ja asendab tööst tuletatud tõestuse (Proof of Work) täielikult energiasäästliku mahtutõestuse kaevandamisega.
 
 **Põhiline erinevus**: See on **uus ahel** ilma tagasiühilduvuseta Bitcoin PoW-ga. PoCX plokid on disaini järgi ühildumatud PoW sõlmedega.
 
@@ -23,16 +23,24 @@ Bitcoin-PoCX on Bitcoin Core'i integratsioon, mis lisab **uue põlvkonna mahtut�
 
 ## Mis on mahtutõestus?
 
-Mahtutõestus (Proof of Capacity, PoC) on konsensusmehhanism, kus kaevandamisvõimsus on proportsionaalne **kettaruumiga**, mitte arvutusvõimsusega. Kaevandajad genereerivad eelnevalt suuri graafikufaile, mis sisaldavad krüptograafilisi räsisid, seejärel kasutavad neid graafikuid kehtivate plokilahenduste leidmiseks.
+Mahtutõestus (Proof of Capacity, PoC) on konsensusmehhanism, kus kaevandamisvõimsus on proportsionaalne **kettaruumiga**, mitte arvutusvõimsusega. Kaevandajad genereerivad eelnevalt suuri plotifaile, mis sisaldavad krüptograafilisi räsisid, seejärel kasutavad neid plotte kehtivate plokilahenduste leidmiseks.
 
-**Energiatõhusus**: Graafikufailid genereeritakse üks kord ja neid kasutatakse määramata ajani. Kaevandamine tarbib minimaalset protsessorivõimsust - peamiselt ketta sisend/väljund operatsioone.
+**Energiatõhusus**: Plotifailid genereeritakse üks kord ja neid kasutatakse määramata ajani. Kaevandamine tarbib minimaalset protsessorivõimsust - peamiselt ketta sisend/väljund operatsioone.
 
 **PoCX täiustused**:
-- Parandatud XOR-transponeeri kompressiooni rünnak (50% aja-mälu kompromiss POC2-s)
+- Parandatud XOR kompressiooni rünnak (50% aja-mälu kompromiss POC2-s)
 - 16-nonce-joondatud paigutus kaasaegsele riistvarale
-- Skaleeritav tööst tuletatud tõestus graafikugenereerimisel (Xn skaleerimistasemed)
+- Skaleeritav tööst tuletatud tõestus ploti genereerimisel (Xn skaleerimistasemed)
 - Natiivne C++ integratsioon otse Bitcoin Core'i
-- Ajapainde algoritm paremaks plokkide aja jaotuseks
+- Ajapainde (Time Bending) algoritm paremaks plokkide aja jaotuseks
+
+### Selles dokumentatsioonis kasutatavad terminid
+
+- **Plott** (plot): eelarvutatud räside fail, mis on seotud ühe aadressiga. **Nonce**: ploti üks 256 KiB suurune ühik, mis koosneb 4096 **scoop'ist**, igaüks 64 baiti. **Warp**: 4096 nonce'i (1 GiB).
+- **Plotiaadress**: P2WPKH aadress, millega plott on seotud. **Konto ID** (ka *konto koorem*, account payload): selles aadressis sisalduv 20-baidine võtmeräsi, kirjutatuna 40 hex tähemärgina.
+- **Skaleerimistase** (Xn): plotti manustatud tööst tuletatud tõestuse hulk. Koodis, RPC väljades ja veanimedes nimetatakse seda *compression* (kompressioon).
+- **Kvaliteet**: 64-bitine arv, mille nonce annab praeguse ploki jaoks; madalam on parem. **Baassihtmärk**: raskuse pöördväärtus. **Tähtaeg**: kvaliteedist ja baassihtmärgist tuletatud ooteaeg.
+- **Sepistamine**: ploki tootmine ja allkirjastamine pärast tähtaja möödumist. **Efektiivne allkirjastaja**: aadress, mis peab ploki allkirjastama: plotiaadress või, kuni määrang on aktiivne, sepistamisaadress.
 
 ---
 
@@ -67,7 +75,7 @@ bitcoin-pocx/
   - Genereerimisallkiri (deterministiline kaevandamise entroopia)
   - Baassihtmärk (raskuse pöördväärtus)
   - PoCX tõestus (konto ID, seeme, nonce, kompressioon, kvaliteet)
-  - Ploki allkiri (tõestab graafikuomanikku)
+  - Ploki allkiri (tõestab plotiomanikku)
 
 - **Valideerimine**: 5-astmeline valideerimise töövoog päise kontrollist ploki ühendamiseni
 
@@ -83,24 +91,24 @@ bitcoin-pocx/
 
 **Detailid**: [Peatükk 3: Konsensus ja kaevandamine](3-consensus-and-mining.md)
 
-### 3. Sepistamisülesannete süsteem
+### 3. Sepistamismäärangute süsteem
 
-**Võimekus**: Graafikuomanikud saavad delegeerida sepistamisõigused teistele aadressidele, säilitades samal ajal graafikuomandi.
+**Võimekus**: Plotiomanikud saavad delegeerida sepistamisõigused teistele aadressidele, säilitades samal ajal plotiomandi.
 
 **Kasutusjuhud**:
-- Basseinikaevandamine (graafikud määratakse basseini aadressile)
-- Külm hoiustamine (kaevandamisvõti eraldi graafikuomandist)
+- Basseinikaevandamine (plotid määratakse basseini aadressile)
+- Külm hoiustamine (kaevandamisvõti eraldi plotiomandist)
 - Mitme osapoolega kaevandamine (jagatud infrastruktuur)
 
-**Arhitektuur**: OP_RETURN-ainult disain - pole erilisi UTXO-sid, ülesandeid jälgitakse eraldi chainstate andmebaasis.
+**Arhitektuur**: OP_RETURN-ainult disain - pole erilisi UTXO-sid, määranguid jälgitakse eraldi chainstate andmebaasis.
 
-**Detailid**: [Peatükk 4: Sepistamisülesanded](4-forging-assignments.md)
+**Detailid**: [Peatükk 4: Sepistamismäärangud](4-forging-assignments.md)
 
 ### 4. Kaitsev sepistamine
 
 **Probleem**: Kiired kellad võivad anda ajastuse eelise 15-sekundilise tuleviku tolerantsi piires.
 
-**Lahendus**: Konkureeriva ploki saamisel samal kõrgusel kontrolli automaatselt kohalikku kvaliteeti. Kui parem, sepista kohe.
+**Lahendus**: Sama kõrguse jaoks (samale emaplokile ehitatud) konkureeriva ploki saamisel kontrolli automaatselt kohalikku kvaliteeti. Kui parem, sepista kohe.
 
 **Tulemus**: Elimineerib kellamanipuleerimise stiimuli - kiired kellad aitavad ainult siis, kui sul juba on parim lahendus.
 
@@ -108,9 +116,9 @@ bitcoin-pocx/
 
 ### 5. Dünaamiline kompressiooni skaleerimine
 
-**Majanduslik joondamine**: Skaleerimistaseme nõuded suurenevad eksponentsiaalse ajakava järgi (aastad 4, 12, 28, 60, 124 = poolnemised 1, 3, 7, 15, 31).
+**Majanduslik joondamine**: Skaleerimistaseme nõuded suurenevad eksponentsiaalsete vahedega ajakava järgi (aastad 4, 12, 28, 60, 124 = poolnemised 1, 3, 7, 15, 31).
 
-**Tulemus**: Kui plokkide tasud vähenevad, graafikugenereerimise raskus suureneb. Säilitab ohutuspiiri graafikukoostamise ja otsimise kulude vahel.
+**Tulemus**: Kui plokkide tasud vähenevad, ploti genereerimise raskus suureneb. Säilitab ohutuspiiri plottimise ja otsimise kulude vahel.
 
 **Takistab**: Mahtude inflatsiooni kiirema riistvara tõttu aja jooksul.
 
@@ -125,7 +133,7 @@ bitcoin-pocx/
 - Kaitsvad programmeerimispraktikad läbivalt
 - Põhjalik vigade käsitlemine valideerimisteedel
 - Pole pesastatud lukke (deadlock'i ennetamine)
-- Aatomilised andmebaasi operatsioonid (UTXO + ülesanded koos)
+- Aatomilised andmebaasi operatsioonid (UTXO + määrangud koos)
 
 ### Modulaarne arhitektuur
 
@@ -141,7 +149,7 @@ bitcoin-pocx/
 
 ### Ümberkorralduste ohutus
 
-- Täielikud tagasivõtmise andmed ülesannete olekumuutusteks
+- Täielikud tagasivõtmise andmed määrangute olekumuutusteks
 - Sepistamise oleku lähtestamine ahela tipu muutustel
 - Aegumise tuvastamine kõigis valideerimispunktides
 
@@ -156,9 +164,9 @@ bitcoin-pocx/
 | **Kaevandamisprotsess** | Leia nonce räsiga < sihtmärk | Leia nonce tähtajaga < möödunud aeg |
 | **Raskus** | `bits` väli, kohandatakse iga 2016 ploki järel | `base_target` väli, kohandatakse igal plokil |
 | **Plokkide aeg** | ~10 minutit (eksponentsiaalne jaotus) | 120 sekundit (ajapaindega, vähendatud varieeruvus) |
-| **Subsiidium** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Subsiidium** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Riistvara** | ASIC-id (spetsialiseeritud) | HDD-d (tavapärane riistvara) |
-| **Kaevandamise identiteet** | Anonüümne | Graafikuomanik või delegaat |
+| **Kaevandamise identiteet** | Anonüümne | Plotiomanik või delegaat |
 
 ---
 
@@ -169,16 +177,16 @@ bitcoin-pocx/
 **Sama mis Bitcoin Core'il**:
 - **Protsessor**: Kaasaegne x86_64 protsessor
 - **Mälu**: 4-8 GB RAM
-- **Hoiustamine**: Uus ahel, veel väike (võib kasvada ~5× kiiremini kui Bitcoin 2-minutiliste plokkide ja ülesannete andmebaasi tõttu)
+- **Hoiustamine**: Võib kasvada ~5× kiiremini kui Bitcoini ahel (2-minutilised plokid, määrangute andmebaas)
 - **Võrk**: Stabiilne internetiühendus
 - **Kell**: NTP sünkroniseerimine soovitatav optimaalseks tööks
 
-**Märkus**: Graafikufailid EI ole sõlme opereerimiseks vajalikud.
+**Märkus**: Plotifailid EI ole sõlme opereerimiseks vajalikud.
 
 ### Kaevandamise nõuded
 
 **Täiendavad nõuded kaevandamiseks**:
-- **Graafikufailid**: Eelgenereeritud kasutades `pocx_plotter` (referentsimplementatsioon)
+- **Plotifailid**: Eelgenereeritud kasutades `pocx_plotter` (referentsimplementatsioon)
 - **Kaevandamistarkvara**: `pocx_miner` (referentsimplementatsioon) ühendub RPC kaudu
 - **Rahakott**: `bitcoind` või `bitcoin-qt` privaatvõtmetega kaevandamise aadressi jaoks. Basseinikaevandamine ei nõua kohalikku rahakotti.
 
@@ -202,27 +210,18 @@ cmake --build build
 
 ### 2. Käivita sõlm
 
-**Ainult sõlm**:
 ```bash
-./build/bin/bitcoind
-# või
-./build/bin/bitcoin-qt
-```
-
-**Kaevandamiseks** (lubab RPC juurdepääsu välistele kaevandajatele):
-```bash
-./build/bin/bitcoind
-# või
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # RPC server on vaikimisi sees
+./build/bin/bitcoin-qt -server   # GUI; -server lubab RPC välistele kaevandajatele
 ```
 
 **Detailid**: [Peatükk 6: Võrguparameetrid](6-network-parameters.md)
 
-### 3. Genereeri graafikufailid
+### 3. Genereeri plotifailid
 
-Kasuta `pocx_plotter` (referentsimplementatsioon) PoCX-vormingus graafikufailide genereerimiseks.
+Kasuta `pocx_plotter` (referentsimplementatsioon) PoCX-vormingus plotifailide genereerimiseks.
 
-**Detailid**: [Peatükk 2: Graafikuvorming](2-plot-format.md)
+**Detailid**: [Peatükk 2: Plotivorming](2-plot-format.md)
 
 ### 4. Seadista kaevandamine
 
@@ -234,10 +233,10 @@ Kasuta `pocx_miner` (referentsimplementatsioon), et ühenduda sinu sõlme RPC li
 
 ## Omistamine
 
-### Graafikuvorming
+### Plotivorming
 
 Põhineb POC2 vormingul (Burstcoin) täiustustega:
-- Parandatud turvaviga (XOR-transponeeri kompressiooni rünnak)
+- Parandatud turvaviga (XOR kompressiooni rünnak)
 - Skaleeritav tööst tuletatud tõestus
 - SIMD-optimeeritud paigutus
 - Seemefunktsioon
@@ -247,20 +246,18 @@ Põhineb POC2 vormingul (Burstcoin) täiustustega:
 - **pocx_miner**: Referentsimplementatsioon põhineb [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Referentsimplementatsioon põhineb [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Täielik omistamine**: [Peatükk 2: Graafikuvorming](2-plot-format.md)
-
 ---
 
 ## Tehniliste spetsifikatsioonide kokkuvõte
 
 - **Plokkide aeg**: 120 sekundit (kõik võrgud: mainnet, testnet, regtest)
-- **Ploki subsiidium**: 10 BTC algne, poolnemine iga 1050000 ploki järel (~4 aastat)
-- **Kogumaht**: ~21 miljonit BTC (sama mis Bitcoinil)
+- **Ploki subsiidium**: 10 BTCX algne, poolnemine iga 1050000 ploki järel (~4 aastat)
+- **Kogumaht**: ~21 miljonit BTCX (sama mis Bitcoinil)
 - **Tuleviku tolerants**: 15 sekundit (plokid kuni 15s ees aktsepteeritakse)
 - **Kella hoiatus**: 10 sekundit (hoiatab operaatoreid ajanihkest)
-- **Ülesande viivitus**: 30 plokki (~1 tund)
+- **Määrangu viivitus**: 30 plokki (~1 tund)
 - **Tühistamise viivitus**: 720 plokki (~24 tundi)
-- **Aadressi vorming**: P2WPKH (bech32, pocx1q...) ainult PoCX kaevandamisoperatsioonide ja sepistamisülesannete jaoks
+- **Aadressi vorming**: PoCX kaevandamine ja sepistamismäärangud aktsepteerivad ainult P2WPKH aadresse (bech32, pocx1q...)
 
 ---
 
@@ -279,18 +276,18 @@ Põhineb POC2 vormingul (Burstcoin) täiustustega:
 - 15-sekundiline tuleviku tolerants takistab võrgu fragmenteerumist
 - 10-sekundiline hoiatuslävi teavitab operaatoreid kellanihetest
 - Kaitsev sepistamine elimineerib kellamanipuleerimise stiimuli
-- Ajapainde vähendab ajastuse varieeruvuse mõju
+- Ajapaine vähendab ajastuse varieeruvuse mõju
 
 **Detailid**: [Peatükk 5: Ajastuse turvalisus](5-timing-security.md)
 
-### Ülesannete turvalisus
+### Määrangute turvalisus
 
 - OP_RETURN-ainult disain (pole UTXO manipuleerimist)
-- Tehingu allkiri tõestab graafikuomandit
+- Tehingu allkiri tõestab plotiomandit
 - Aktiveerimise viivitused takistavad kiiret olekumanipuleerimist
 - Ümberkorralduskindlad tagasivõtmise andmed kõigi olekumuutuste jaoks
 
-**Detailid**: [Peatükk 4: Sepistamisülesanded](4-forging-assignments.md)
+**Detailid**: [Peatükk 4: Sepistamismäärangud](4-forging-assignments.md)
 
 ### Konsensuse turvalisus
 
@@ -305,9 +302,9 @@ Põhineb POC2 vormingul (Burstcoin) täiustustega:
 
 ## Võrgu staatus
 
-**Mainnet**: Töötab (alates 3. maist 2026)
-**Testivõrk**: Saadaval testimiseks
-**Regtest**: Täielikult funktsionaalne arenduseks
+- **Mainnet**: Töötab (alates 3. maist 2026)
+- **Testivõrk**: Saadaval testimiseks
+- **Regtest**: Täielikult funktsionaalne arenduseks
 
 **Geneesisploki parameetrid**: [Peatükk 6: Võrguparameetrid](6-network-parameters.md)
 
@@ -315,7 +312,7 @@ Põhineb POC2 vormingul (Burstcoin) täiustustega:
 
 ## Järgmised sammud
 
-**PoCX mõistmiseks**: Jätka [Peatükk 2: Graafikuvorming](2-plot-format.md), et õppida graafikufaili struktuuri ja vormingu arengut.
+**PoCX mõistmiseks**: Jätka [Peatükk 2: Plotivorming](2-plot-format.md), et õppida plotifaili struktuuri ja vormingu arengut.
 
 **Kaevandamise seadistamiseks**: Hüppa [Peatükk 7: RPC viide](7-rpc-reference.md) integratsiooni detailide jaoks.
 
@@ -323,4 +320,4 @@ Põhineb POC2 vormingul (Burstcoin) täiustustega:
 
 ---
 
-[📘 Sisukord](index.md) | [Järgmine: Graafikuvorming →](2-plot-format.md)
+[📘 Sisukord](index.md) | [Järgmine: Plotivorming →](2-plot-format.md)

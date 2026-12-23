@@ -23,6 +23,7 @@ A PoCX konszenzus pontos időszinkronizációt igényel a hálózaton keresztül
 3. [Védelmi Kovácsolási Mechanizmus](#védelmi-kovácsolási-mechanizmus)
 4. [Biztonsági Fenyegetés Elemzés](#biztonsági-fenyegetés-elemzés)
 5. [Legjobb Gyakorlatok Csomópont-üzemeltetőknek](#legjobb-gyakorlatok-csomópont-üzemeltetőknek)
+6. [Tervezési Döntések és Indoklás](#tervezési-döntések-és-indoklás)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 másodperc
 
 **Blokk Időbélyeg Validáció** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monoton ellenőrzés: időbélyeg >= előző blokk időbélyeg
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Jövő ellenőrzés: időbélyeg <= most + 15 másodperc
+// 1. Jövő ellenőrzés: időbélyeg <= most + 15 másodperc
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monoton ellenőrzés: időbélyeg >= előző blokk időbélyeg
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Határidő ellenőrzés: eltelt idő >= határidő
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Óra Eltolás | Szinkronizálhat? | Bányászhat? | Validációs Állapot | Versenyképességi Hatás |
 |-------------|------------------|-------------|---------------------|------------------------|
-| -30mp lassú | ❌ NEM - Jövő ellenőrzés sikertelen | N/A | **HALOTT CSOMÓPONT** 💀 | Nem tud részt venni |
+| -30mp lassú | ❌ NEM - Jövő ellenőrzés sikertelen | N/A | Csomópont elszigetelve | Nem tud részt venni |
 | -14mp lassú | ✅ Igen | ✅ Igen | Késői kovácsolás, validáción átmegy | Versenyeket veszít |
 | 0mp tökéletes | ✅ Igen | ✅ Igen | Optimális | Optimális |
 | +14mp gyors | ✅ Igen | ✅ Igen | Korai kovácsolás, validáción átmegy | Versenyeket nyer ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 A Time Bending algoritmus (részletesen a [3. Fejezet](3-consensus-and-mining.md#7-lépés-time-bending-számítás)) köbgyökkel transzformálja a nyers határidőket:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Kölcsönhatás az Óraeltéréssel**:
-- A jobb megoldások hamarabb kovácsolódnak (a köbgyök felerősíti a minőségbeli különbségeket)
+- A jobb megoldások továbbra is elsőként kovácsolódnak (a transzformáció monoton), de a nagyon rövid határidők megnyúlnak, a hosszúak pedig összenyomódnak
 - Az óraeltérés befolyásolja a kovácsolási időt a hálózathoz képest
 - A védelmi kovácsolás biztosítja a minőség-alapú versenyt az időzítési variancia ellenére
 
@@ -116,7 +117,7 @@ A Bitcoin-PoCX figyeli az időeltolást a helyi csomópont és a hálózati tár
 
 ### Mi Ez
 
-A védelmi kovácsolás szabványos bányász viselkedés a Bitcoin-PoCX-ben, amely megszünteti az időzítés-alapú előnyöket a blokkgyártásban. Amikor a bányász versengő blokkot kap azonos magasságon, automatikusan ellenőrzi, hogy van-e jobb megoldása. Ha igen, azonnal kovácsol, biztosítva a minőség-alapú versenyt az óramanipuláció-alapú verseny helyett.
+A védelmi kovácsolás szabványos csomópont viselkedés a Bitcoin-PoCX-ben, amely megszünteti az időzítés-alapú előnyöket a blokkgyártásban. Amikor a csomópontja ugyanarra a szülőre épülő (azonos magasság, azonos csúcs) versengő blokkot kap, automatikusan ellenőrzi, hogy van-e jobb megoldása. Ha igen, azonnal kovácsol, biztosítva a minőség-alapú versenyt az óramanipuláció-alapú verseny helyett.
 
 ### A Probléma
 
@@ -137,7 +138,7 @@ A Bitcoin-PoCX figyeli az időeltolást a csomópont és a hálózati társak k�
 
 #### 2. Szint: Védelmi Kovácsolás (Reaktív)
 
-Amikor másik bányász blokkot publikál ugyanazon a magasságon, ahol bányászik:
+Amikor másik bányász blokkot publikál ugyanarra a szülőre, amelyre Ön is bányászik:
 
 1. **Észlelés**: A csomópont azonosítja az azonos magasságú versenyt
 2. **Validáció**: Kinyeri és validálja a versengő blokk minőségét
@@ -188,7 +189,7 @@ Az Ön bányászati magassága 100, versenyző 99-es blokkot publikál
 
 **Hálózati Biztonság**
 - Ellenáll az időzítés-alapú játékstratégiáknak
-- Nincs szükség konszenzus változtatásra - tisztán bányász viselkedés
+- Nincs szükség konszenzus változtatásra - tisztán csomópont viselkedés
 
 **Teljesen Automatikus**
 - Nincs szükség konfigurációra
@@ -209,23 +210,12 @@ Az Ön bányászati magassága 100, versenyző 99-es blokkot publikál
 
 ### Műszaki Részletek
 
-**Teljesítmény Hatás:** Elhanyagolható
 - Csak azonos magasságú versenynél aktiválódik
 - Memóriában lévő adatokat használ (nincs lemez I/O)
 - Validáció milliszekundumok alatt befejeződik
-
-**Erőforrás Használat:** Minimális
 - Kompakt implementáció a `scheduler.cpp` és a `defensive_forge.cpp` fájlban
 - Újrafelhasználja a meglévő validációs infrastruktúrát
 - Két rövid mutex beszerzés
-
-**Kompatibilitás:** Teljes
-- Nincs konszenzus szabály változás
-- Működik minden Bitcoin Core funkcióval
-- Opcionális monitorozás debug naplókon keresztül
-
-**Állapot**: Aktív minden Bitcoin-PoCX kiadásban
-**Első Bevezetés**: 2025-10-10
 
 ---
 
@@ -235,7 +225,7 @@ Az Ön bányászati magassága 100, versenyző 99-es blokkot publikál
 
 **Támadási Vektor**:
 Egy bányász **+14mp előre járó** órával:
-1. Normálisan fogad blokkokat (régebbinek tűnnek neki)
+1. Normálisan fogad blokkokat (időbélyegeik a támadó órája szerint réginek tűnnek)
 2. Azonnal kovácsol blokkokat, amikor a határidő lejár
 3. Blokkokat közvetít, amelyek 14mp "korainak" tűnnek a hálózatnak
 4. **Blokkok elfogadva** (15mp tűrésen belül)
@@ -254,7 +244,7 @@ Az előny 14.9 másodpercre korlátozott (nem elég jelentős PoC munka kihagyá
 ### Lassú Óra Hiba (Kritikus)
 
 **Hiba Mód**:
-Egy **>15mp-cel lemaradó** csomópont katasztrofális:
+A több mint 15 másodperccel késő óra elszigeteli a csomópontot:
 - Nem tudja validálni a bejövő blokkokat (jövő ellenőrzés sikertelen)
 - Elszigetelődik a hálózattól
 - Nem tud bányászni vagy szinkronizálni
@@ -294,7 +284,7 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 ### Bányászoknak
 
 **Nincs Szükség Beavatkozásra**:
-- A funkció mindig aktív
+- A védelmi kovácsolás mindig aktív
 - Automatikusan működik
 - Csak tartsa pontosan a rendszeróráját
 
@@ -304,8 +294,8 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 - Azonnal foglalkozzon a figyelmeztetésekkel, ha megjelennek
 
 **Elvárt Viselkedés**:
-- Szóló bányászat: Védelmi kovácsolás ritkán aktiválódik (nincs verseny)
-- Hálózati bányászat: Véd az óramanipulációs kísérletek ellen
+- Privát vagy egyetlen bányászból álló hálózat: soha nem aktiválódik (nincsenek versengő blokkok)
+- Nyilvános hálózat: csak akkor aktiválódik, ha az Ön határideje előtt rosszabb versengő blokk érkezik
 - Átlátható működés: A legtöbb bányász soha nem veszi észre
 
 ### Hibaelhárítás
@@ -332,7 +322,6 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 ### Miért 15 Másodperces Tűrés?
 
 **Indoklás**:
-- A Bitcoin-PoCX változó határidő időzítése kevésbé időkritikus, mint a fix-időzítésű konszenzus
 - 15mp megfelelő védelmet biztosít, miközben megakadályozza a hálózati fragmentációt
 
 **Kompromisszumok**:
@@ -362,8 +351,7 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 ### Miért Nincs Hálózaton Belüli Időszinkronizáció?
 
 **Biztonsági Indoklás**:
-- A modern Bitcoin Core eltávolította a társ-alapú idő beállítást
-- Sebezhető Sybil támadásokra az észlelt hálózati idő ellen
+- A társ-alapú idő beállítás sebezhető az észlelt hálózati idő elleni Sybil támadásokra; a Bitcoin Core eltávolította
 - A PoCX szándékosan kerüli a hálózat-belső időforrásokra támaszkodást
 - A rendszeróra megbízhatóbb, mint a társ konszenzus
 - Az üzemeltetőknek NTP-vel vagy egyenértékű külső időforrással kell szinkronizálniuk
@@ -383,12 +371,6 @@ Egy **>15mp-cel lemaradó** csomópont katasztrofális:
 **Kapcsolódó Dokumentáció**:
 - Time Bending algoritmus: [3. Fejezet: Konszenzus és Bányászat](3-consensus-and-mining.md#7-lépés-time-bending-számítás)
 - Blokk validáció: [3. Fejezet: Blokk Validáció](3-consensus-and-mining.md#blokk-validáció)
-
----
-
-**Generálva**: 2025-10-10
-**Állapot**: Teljes Implementáció
-**Lefedettség**: Időszinkronizációs követelmények, óraeltérés kezelés, védelmi kovácsolás
 
 ---
 

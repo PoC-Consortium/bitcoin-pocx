@@ -6,9 +6,7 @@
 
 ## Streszczenie wykonawcze
 
-Ten dokument opisuje **zaimplementowany** system przydziału kucia PoCX wykorzystujący architekturę opartą wyłącznie na OP_RETURN. System umożliwia właścicielom plotów delegowanie praw kucia na oddzielne adresy poprzez transakcje on-chain, z pełnym bezpieczeństwem wobec reorganizacji i atomowymi operacjami bazodanowymi.
-
-**Status:** ✅ W pełni zaimplementowany i działający
+Ten dokument opisuje system przydziału kucia PoCX wykorzystujący architekturę opartą wyłącznie na OP_RETURN. System umożliwia właścicielom plotów delegowanie praw kucia na oddzielne adresy poprzez transakcje on-chain, z pełnym bezpieczeństwem wobec reorganizacji i atomowymi operacjami bazodanowymi.
 
 ## Podstawowa filozofia projektowa
 
@@ -16,7 +14,7 @@ Ten dokument opisuje **zaimplementowany** system przydziału kucia PoCX wykorzys
 
 - Brak specjalnych UTXO do śledzenia lub wydawania
 - Stan przydziału przechowywany oddzielnie od zbioru UTXO
-- Własność udowadniana przez sygnaturę transakcji, nie przez wydawanie UTXO
+- Własność udowadniana przez podpis transakcji, nie przez wydawanie UTXO
 - Pełne śledzenie historii dla kompletnej ścieżki audytu
 - Atomowe aktualizacje bazy danych poprzez zapisy wsadowe LevelDB
 
@@ -34,7 +32,7 @@ Wyjścia:
   [0]: OP_RETURN (znacznik POCX + adres plotu + adres kucia)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Rozmiar: 46 bajtów łącznie (1 bajt OP_RETURN + 1 bajt długość + 44 bajty dane)
-       Wartość: 0 BTC (niewydawalne, niedodawane do zbioru UTXO)
+       Wartość: 0 BTCX (niewydawalne, niedodawane do zbioru UTXO)
 
   [1]: Reszta zwracana użytkownikowi (opcjonalne, standardowe P2WPKH)
 ```
@@ -53,7 +51,7 @@ Wyjścia:
   [0]: OP_RETURN (znacznik XCOP + adres plotu)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Rozmiar: 26 bajtów łącznie (1 bajt OP_RETURN + 1 bajt długość + 24 bajty dane)
-       Wartość: 0 BTC (niewydawalne, niedodawane do zbioru UTXO)
+       Wartość: 0 BTCX (niewydawalne, niedodawane do zbioru UTXO)
 
   [1]: Reszta zwracana użytkownikowi (opcjonalne, standardowe P2WPKH)
 ```
@@ -71,8 +69,8 @@ Wyjścia:
 
 - Standardowe transakcje Bitcoina (brak zmian protokołu)
 - Wyjścia OP_RETURN są niewydawalne z definicji (nigdy niedodawane do zbioru UTXO)
-- Własność plotu udowodniona przez sygnaturę SIGHASH_ALL na dowolnym wejściu wydającym z adresu plotu
-- Niski koszt (~200 bajtów, typowo <0.0001 BTC opłaty)
+- Własność plotu udowodniona przez podpis SIGHASH_ALL na dowolnym wejściu wydającym z adresu plotu
+- Niski koszt (~200 bajtów, typowo <0.0001 BTCX opłaty)
 - Portfel automatycznie wybiera największe UTXO z adresu plotu, aby udowodnić własność
 
 ## Architektura bazy danych
@@ -203,7 +201,7 @@ for (const auto& tx : block.vtx) {
             if (!VerifyPlotOwnership(tx, plot_addr, view))
                 return state.Invalid("bad-revocation-ownership");
 
-            // Pobierz aktualny przydział — musi być w stanie ASSIGNED, aby odwołać
+            // Pobierz aktualny przydział — musi być w stanie ASSIGNED, aby cofnąć
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
@@ -248,7 +246,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Sprawdź, czy program witness P2WPKH odpowiada adresowi plotu
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -256,8 +254,8 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            // Witness P2WPKH to <signature> <pubkey>; ostatni bajt sygnatury
-            // to typ hasha. Samą sygnaturę sprawdza walidacja skryptu.
+            // Witness P2WPKH to <signature> <pubkey>; ostatni bajt podpisu
+            // to typ hasha. Sam podpis sprawdza walidacja skryptu.
             const auto& stack = input.scriptWitness.stack;
             if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
                 return true;
@@ -273,10 +271,10 @@ Tylko zwykły `SIGHASH_ALL` autoryzuje znacznik: `NONE` i `SINGLE` nie zobowiąz
 
 ### Opóźnienia aktywacji
 
-Przydziały i cofnięcia mają konfigurowalne opóźnienia aktywacji, aby zapobiec atakom reorganizacyjnym:
+Przydziały i cofnięcia mają stałe, ustalone osobno dla każdej sieci opóźnienia aktywacji, aby zapobiec szybkim zmianom przydziału podczas wyścigów bloków i forków:
 
 ```cpp
-// Parametry konsensusu (konfigurowalne na sieć)
+// Parametry konsensusu (stałe dla danej sieci)
 // Wartości mainnet/testnet (2-minutowy czas bloku); regtest używa 4 i 8
 consensus.nForgingAssignmentDelay = 30;    // Opóźnienie aktywacji przydziału (~1 godzina)
 consensus.nForgingRevocationDelay = 720;   // Opóźnienie aktywacji cofnięcia (~1 dzień)
@@ -658,7 +656,7 @@ Jeśli lokalny mempool nie zaakceptuje transakcji (na przykład `plot-not-availa
 
 Proces tworzenia transakcji przez portfel:
 
-```cpp
+```
 1. Parsuj i waliduj adresy (muszą być P2WPKH bech32)
 2. Zbuduj wyjście OP_RETURN
 3. Ustal stawkę opłaty; używane są tylko potwierdzone monety
@@ -744,23 +742,21 @@ Gdzie n = liczba przydziałów dla plotu (typowo mała, < 10)
 
 **Wpływ:** ~200 bajtów na przydział na zawsze
 
-**Przyszłość:** Opcjonalne przycinanie w pełni cofniętych przydziałów starszych niż N bloków
-
 **Uwaga:** Mało prawdopodobne, że będzie potrzebne — nawet 1 milion przydziałów = 200 MB
 
 ## Status testów
 
 ### Zaimplementowane testy
 
-✅ Parsowanie i walidacja OP_RETURN
-✅ Weryfikacja własności
-✅ Tworzenie przydziału w ConnectBlock
-✅ Cofnięcie w ConnectBlock
-✅ Obsługa reorgów w DisconnectBlock
-✅ Operacje odczytu/zapisu bazy danych
-✅ Przejścia stanów (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ Polecenia RPC (get_assignment, create_assignment, revoke_assignment)
-✅ Tworzenie transakcji przez portfel
+- ✅ Parsowanie i walidacja OP_RETURN
+- ✅ Weryfikacja własności
+- ✅ Tworzenie przydziału w ConnectBlock
+- ✅ Cofnięcie w ConnectBlock
+- ✅ Obsługa reorgów w DisconnectBlock
+- ✅ Operacje odczytu/zapisu bazy danych
+- ✅ Przejścia stanów (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Polecenia RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Tworzenie transakcji przez portfel
 
 ### Obszary pokrycia testami
 
@@ -787,7 +783,7 @@ Gdzie n = liczba przydziałów dla plotu (typowo mała, < 10)
 
 - **Aktywacja przydziału:** `assignment_height + nForgingAssignmentDelay`
 - **Aktywacja cofnięcia:** `revocation_height + nForgingRevocationDelay`
-- **Opóźnienia:** Konfigurowalne na sieć (mainnet/testnet: 30 bloków ≈ 1 godzina dla przydziałów, 720 bloków ≈ 1 dzień dla cofnięć; regtest: 4 i 8)
+- **Opóźnienia:** Stałe dla danej sieci (mainnet/testnet: 30 bloków ≈ 1 godzina dla przydziałów, 720 bloków ≈ 1 dzień dla cofnięć; regtest: 4 i 8)
 
 ### Walidacja bloku
 
@@ -799,30 +795,12 @@ Gdzie n = liczba przydziałów dla plotu (typowo mała, < 10)
 
 Zaimplementowany system przydziału kucia PoCX zapewnia:
 
-✅ **Prostota:** Standardowe transakcje Bitcoina, brak specjalnych UTXO
-✅ **Ekonomiczność:** Brak wymagania kurzu, tylko opłaty transakcyjne
-✅ **Bezpieczeństwo reorgów:** Kompleksowe dane cofania przywracają poprawny stan
-✅ **Atomowe aktualizacje:** Spójność bazy danych poprzez wsady LevelDB
-✅ **Pełna historia:** Kompletna ścieżka audytu wszystkich przydziałów w czasie
-✅ **Czysta architektura:** Minimalne modyfikacje Bitcoin Core, izolowany kod PoCX
-✅ **Gotowość produkcyjna:** W pełni zaimplementowany, przetestowany i działający
-
-### Jakość implementacji
-
-- **Organizacja kodu:** Doskonała - czyste rozdzielenie między Bitcoin Core a PoCX
-- **Obsługa błędów:** Kompleksowa walidacja konsensusu
-- **Dokumentacja:** Komentarze w kodzie i struktura dobrze udokumentowane
-- **Testowanie:** Główna funkcjonalność przetestowana, integracja zweryfikowana
-
-### Zatwierdzone kluczowe decyzje projektowe
-
-1. ✅ Podejście oparte wyłącznie na OP_RETURN (vs. oparte na UTXO)
-2. ✅ Oddzielne przechowywanie w bazie danych (vs. Coin extraData)
-3. ✅ Pełne śledzenie historii (vs. tylko aktualny stan)
-4. ✅ Własność przez sygnaturę (vs. wydawanie UTXO)
-5. ✅ Opóźnienia aktywacji (zapobiega atakom reorganizacyjnym)
-
-System skutecznie osiąga wszystkie cele architektoniczne z czystą, łatwą w utrzymaniu implementacją.
+- ✅ **Prostota:** Standardowe transakcje Bitcoina, brak specjalnych UTXO
+- ✅ **Ekonomiczność:** Brak wymagania kurzu, tylko opłaty transakcyjne
+- ✅ **Bezpieczeństwo reorgów:** Kompleksowe dane cofania przywracają poprawny stan
+- ✅ **Atomowe aktualizacje:** Spójność bazy danych poprzez wsady LevelDB
+- ✅ **Pełna historia:** Kompletna ścieżka audytu wszystkich przydziałów w czasie
+- ✅ **Czysta architektura:** Minimalne modyfikacje Bitcoin Core, izolowany kod PoCX
 
 ---
 

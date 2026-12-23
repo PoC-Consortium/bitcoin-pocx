@@ -6,9 +6,7 @@
 
 ## Resumé
 
-Dette dokument beskriver det **implementerede** PoCX forging assignment-system ved hjælp af en ren OP_RETURN-arkitektur. Systemet gør det muligt for plotejere at delegere forging-rettigheder til separate adresser gennem on-chain-transaktioner med fuld reorg-sikkerhed og atomare databaseoperationer.
-
-**Status:** ✅ Fuldt implementeret og operationelt
+Dette dokument beskriver PoCX forging assignment-systemet, der bruger en ren OP_RETURN-arkitektur. Systemet gør det muligt for plotejere at delegere forging-rettigheder til separate adresser gennem on-chain-transaktioner med fuld reorg-sikkerhed og atomare databaseoperationer.
 
 ## Kernedesignfilosofi
 
@@ -27,14 +25,14 @@ Dette dokument beskriver det **implementerede** PoCX forging assignment-system v
 ```
 Inputs:
   Mindst et input skal forbruge et P2WPKH-output fra plotadressen,
-  underskrevet med ren SIGHASH_ALL (beviser ejerskab + betaler gebyrer).
+  signeret med ren SIGHASH_ALL (beviser ejerskab + betaler gebyrer).
   Walleten placerer dette input først; yderligere inputs kan dække gebyrer.
 
 Outputs:
-  [0]: OP_RETURN (POCX-markør + plotadresse + forgeadresse)
+  [0]: OP_RETURN (POCX-markør + plotadresse + forging-adresse)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Størrelse: 46 bytes total (1 byte OP_RETURN + 1 byte længde + 44 bytes data)
-       Værdi: 0 BTC (ikke-forbrugelig, tilføjes ikke til UTXO-sæt)
+       Værdi: 0 BTCX (ikke-forbrugelig, tilføjes ikke til UTXO-sæt)
 
   [1]: Byttepenge tilbage til bruger (valgfrit, standard P2WPKH)
 ```
@@ -46,14 +44,14 @@ Outputs:
 ```
 Inputs:
   Mindst et input skal forbruge et P2WPKH-output fra plotadressen,
-  underskrevet med ren SIGHASH_ALL (beviser ejerskab + betaler gebyrer).
+  signeret med ren SIGHASH_ALL (beviser ejerskab + betaler gebyrer).
   Walleten placerer dette input først; yderligere inputs kan dække gebyrer.
 
 Outputs:
   [0]: OP_RETURN (XCOP-markør + plotadresse)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Størrelse: 26 bytes total (1 byte OP_RETURN + 1 byte længde + 24 bytes data)
-       Værdi: 0 BTC (ikke-forbrugelig, tilføjes ikke til UTXO-sæt)
+       Værdi: 0 BTCX (ikke-forbrugelig, tilføjes ikke til UTXO-sæt)
 
   [1]: Byttepenge tilbage til bruger (valgfrit, standard P2WPKH)
 ```
@@ -72,7 +70,7 @@ Outputs:
 - Standard Bitcoin-transaktioner (ingen protokolændringer)
 - OP_RETURN-outputs er bevisligt ikke-forbrugelige (tilføjes aldrig til UTXO-sæt)
 - Plotejerskab bevist ved en SIGHASH_ALL-signatur på et vilkårligt input, der forbruger fra plotadressen
-- Lav omkostning (~200 bytes, typisk <0.0001 BTC gebyr)
+- Lav omkostning (~200 bytes, typisk <0.0001 BTCX gebyr)
 - Wallet vælger automatisk største UTXO fra plotadresse for at bevise ejerskab
 
 ## Databasearkitektur
@@ -168,10 +166,10 @@ Assignment- og tilbagekaldelses-OP_RETURNs behandles under blokforbindelse i `va
 for (const auto& tx : block.vtx) {
     for (const CTxOut& output : tx.vout) {
         if (IsAssignmentOpReturn(output)) {
-            // Parse OP_RETURN data
+            // Pars OP_RETURN-data
             auto [plot_addr, forge_addr] = ParseAssignmentOpReturn(output);
 
-            // Bekræft ejerskab (tx skal være underskrevet af plotejer)
+            // Bekræft ejerskab (tx skal være signeret af plotejer)
             if (!VerifyPlotOwnership(tx, plot_addr, view))
                 return state.Invalid("bad-assignment-ownership");
 
@@ -196,7 +194,7 @@ for (const auto& tx : block.vtx) {
             blockundo.vforgingundo.emplace_back(UndoType::ADDED, assignment);
         }
         else if (IsRevocationOpReturn(output)) {
-            // Parse OP_RETURN data
+            // Pars OP_RETURN-data
             auto plot_addr = ParseRevocationOpReturn(output);
 
             // Bekræft ejerskab
@@ -243,12 +241,12 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Kontroller at mindst et input er underskrevet af plotejer med ren SIGHASH_ALL
+    // Kontroller at mindst et input er signeret af plotejer med ren SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Kontroller, om P2WPKH-witness-programmet matcher plotadressen
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -273,10 +271,10 @@ Kun ren `SIGHASH_ALL` autoriserer markøren: `NONE` og `SINGLE` forpligter sig i
 
 ### Aktiveringsforsinkelser
 
-Assignments og tilbagekaldelser har konfigurerbare aktiveringsforsinkelser for at forebygge reorg-angreb:
+Assignments og tilbagekaldelser har faste aktiveringsforsinkelser pr. netværk for at forebygge hurtig omtildeling under blokvæddeløb og forks:
 
 ```cpp
-// Konsensusparametre (konfigurerbare pr. netværk)
+// Konsensusparametre (faste pr. netværk)
 // Mainnet/testnet-værdier (2-minutters bloktid); regtest bruger 4 og 8
 consensus.nForgingAssignmentDelay = 30;    // Assignment-aktiveringsforsinkelse (~1 time)
 consensus.nForgingRevocationDelay = 720;   // Aktiveringsforsinkelse for tilbagekaldelse (~1 dag)
@@ -306,13 +304,13 @@ Udført i `src/validation.cpp` med fuld kæde-tilstand og mempool-adgang:
 
 #### Assignment-validering
 
-1. **Plotejerskab:** Transaktion skal være underskrevet af plotejer (ren SIGHASH_ALL)
+1. **Plotejerskab:** Transaktion skal være signeret af plotejer (ren SIGHASH_ALL)
 2. **Plottilstand:** Plot skal være UNASSIGNED (0) eller REVOKED (4)
 3. **Mempool-konflikter:** Ingen anden assignment for dette plot i mempool (`assignment-conflict`), medmindre denne transaktion erstatter den via RBF
 
 #### Tilbagekaldelsesvalidering
 
-1. **Plotejerskab:** Transaktion skal være underskrevet af plotejer (ren SIGHASH_ALL)
+1. **Plotejerskab:** Transaktion skal være signeret af plotejer (ren SIGHASH_ALL)
 2. **Aktiv assignment:** Plot må kun være i tilstanden ASSIGNED (2)
 3. **Mempool-konflikter:** Ingen anden tilbagekaldelse for dette plot i mempool (`revocation-conflict`), medmindre denne transaktion erstatter den via RBF
 
@@ -488,8 +486,8 @@ struct ForgingUndo {
 };
 
 struct CBlockUndo {
-    std::vector<CTxUndo> vtxundo;           // UTXO undo data
-    std::vector<ForgingUndo> vforgingundo;  // Assignment undo data
+    std::vector<CTxUndo> vtxundo;           // UTXO-undo-data
+    std::vector<ForgingUndo> vforgingundo;  // Assignment-undo-data
 };
 ```
 
@@ -549,7 +547,7 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 ```cpp
 class CCoinsViewCache {
 private:
-    // Assignment caches
+    // Assignment-caches
     mutable PendingAssignmentsMap pendingAssignments;      // plot → afventende assignment-rækker
     mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Spor modificerede plots
     mutable DeletedAssignmentsSet deletedAssignments;      // Tombstones: rækker (plot, height, txid), der slettes ved flush
@@ -573,7 +571,7 @@ public:
             deletedAssignments.insert(AssignmentRowKey(assignment));
             dirtyPlots.insert(plotAddress);
         }
-        // 3. Log en advarsel, hvis assignmentet ikke blev fundet nogen af stederne
+        // 3. Log en advarsel, hvis assignmenten ikke blev fundet nogen af stederne
     }
 
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
@@ -628,7 +626,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 Opretter en assignment-transaktion:
 - Vælger automatisk største UTXO fra plotadresse for at bevise ejerskab
 - Bygger transaktion med OP_RETURN + byttepenge-output (byttepenge udelades, hvis de ville være dust)
-- Underskriver med plotejerens nøgle
+- Signerer med plotejerens nøgle
 - Udsender til netværk
 
 Returnerer `txid`, `hex`, `plot_address` og `forging_address`. Den valgfri `fee_rate` angives i BTCX/kvB.
@@ -643,7 +641,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 Opretter en tilbagekaldelsestransaktion:
 - Vælger automatisk største UTXO fra plotadresse for at bevise ejerskab
 - Bygger transaktion med OP_RETURN + byttepenge-output (byttepenge udelades, hvis de ville være dust)
-- Underskriver med plotejerens nøgle
+- Signerer med plotejerens nøgle
 - Udsender til netværk
 
 Returnerer `txid`, `hex` og `plot_address`.
@@ -658,14 +656,14 @@ Hvis den lokale mempool ikke accepterer transaktionen (for eksempel `plot-not-av
 
 Wallet-transaktionsoprettelsesprocessen:
 
-```cpp
+```
 1. Parse og valider adresser (skal være P2WPKH bech32)
 2. Byg OP_RETURN-outputtet
 3. Bestem gebyrsatsen; kun bekræftede coins bruges
 4. Start med største UTXO fra plotadressen (beviser ejerskab)
 5. Tilføj yderligere plot-inputs, derefter andre wallet-inputs, indtil gebyret er dækket
 6. Tilføj et byttepenge-output, eller undlad det, hvis byttepengene ville være dust
-7. Underskriv én gang med SIGHASH_ALL
+7. Signer én gang med SIGHASH_ALL
 8. RPC'en committer og udsender transaktionen
 ```
 
@@ -692,7 +690,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN-format, parsing, verifikation
-    │   ├── opcodes.cpp            #Markør-definitioner, OP_RETURN-ops, ejerskabskontrol
+    │   ├── opcodes.cpp            # Markør-definitioner, OP_RETURN-ops, ejerskabskontrol
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState-hjælpere
     │   ├── assignment_state.cpp   # Assignment-tilstandsforespørgselsfunktioner
     │   ├── replay.h               # Reorg/replay af assignment-effekter
@@ -744,23 +742,21 @@ Hvor n = antal assignments for et plot (typisk lille, < 10)
 
 **Konsekvens:** ~200 bytes pr. assignment for evigt
 
-**Fremtid:** Valgfri beskæring af fuldt tilbagekaldte assignments ældre end N blokke
-
 **Bemærkning:** Usandsynligt at være nødvendigt - selv 1 million assignments = 200 MB
 
 ## Teststatus
 
 ### Implementerede tests
 
-✅ OP_RETURN-parsing og validering
-✅ Ejerskabsverifikation
-✅ ConnectBlock assignment-oprettelse
-✅ ConnectBlock tilbagekaldelse
-✅ DisconnectBlock reorg-håndtering
-✅ Database læs/skriv-operationer
-✅ Tilstandsovergange (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC-kommandoer (get_assignment, create_assignment, revoke_assignment)
-✅ Wallet-transaktionsoprettelse
+- ✅ OP_RETURN-parsing og validering
+- ✅ Ejerskabsverifikation
+- ✅ ConnectBlock assignment-oprettelse
+- ✅ ConnectBlock tilbagekaldelse
+- ✅ DisconnectBlock reorg-håndtering
+- ✅ Database læs/skriv-operationer
+- ✅ Tilstandsovergange (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC-kommandoer (get_assignment, create_assignment, revoke_assignment)
+- ✅ Wallet-transaktionsoprettelse
 
 ### Testdækningsområder
 
@@ -771,14 +767,14 @@ Hvor n = antal assignments for et plot (typisk lille, < 10)
 
 ### Assignment-oprettelsesregler
 
-1. **Ejerskab:** Transaktion skal være underskrevet af plotejer (P2WPKH-input fra plotadressen, ren SIGHASH_ALL)
+1. **Ejerskab:** Transaktion skal være signeret af plotejer (P2WPKH-input fra plotadressen, ren SIGHASH_ALL)
 2. **Tilstand:** Plot skal være i tilstanden UNASSIGNED eller REVOKED
 3. **Format:** Gyldig OP_RETURN med POCX-markør + 2x 20-byte adresser
 4. **Unikhed:** Én aktiv assignment pr. plot ad gangen og højst én assignment pr. plot pr. blok
 
 ### Tilbagekaldelsesregler
 
-1. **Ejerskab:** Transaktion skal være underskrevet af plotejer (P2WPKH-input fra plotadressen, ren SIGHASH_ALL)
+1. **Ejerskab:** Transaktion skal være signeret af plotejer (P2WPKH-input fra plotadressen, ren SIGHASH_ALL)
 2. **Tilstand:** Plot skal være i tilstanden ASSIGNED (ikke ASSIGNING, REVOKING eller REVOKED)
 3. **Format:** Gyldig OP_RETURN med XCOP-markør + 20-byte adresse
 4. **Unikhed:** Højst én tilbagekaldelse pr. plot pr. blok, og ingen for et plot, der er tildelt i samme blok
@@ -787,7 +783,7 @@ Hvor n = antal assignments for et plot (typisk lille, < 10)
 
 - **Assignment-aktivering:** `assignment_height + nForgingAssignmentDelay`
 - **Tilbagekaldelsesaktivering:** `revocation_height + nForgingRevocationDelay`
-- **Forsinkelser:** Konfigurerbare pr. netværk (mainnet/testnet: 30 blokke ≈ 1 time for assignments, 720 blokke ≈ 1 dag for tilbagekaldelser; regtest: 4 og 8)
+- **Forsinkelser:** Faste pr. netværk (mainnet/testnet: 30 blokke ≈ 1 time for assignments, 720 blokke ≈ 1 dag for tilbagekaldelser; regtest: 4 og 8)
 
 ### Blokvalidering
 
@@ -799,31 +795,12 @@ Hvor n = antal assignments for et plot (typisk lille, < 10)
 
 PoCX forging assignment-systemet som implementeret giver:
 
-✅ **Enkelhed:** Standard Bitcoin-transaktioner, ingen specielle UTXO'er
-✅ **Omkostningseffektivitet:** Intet dust-krav, kun transaktionsgebyrer
-✅ **Reorg-sikkerhed:** Omfattende undo-data gendanner korrekt tilstand
-✅ **Atomare opdateringer:** Databasekonsistens gennem LevelDB-batches
-✅ **Fuld historik:** Komplet revisionssti af alle assignments over tid
-✅ **Ren arkitektur:** Minimale Bitcoin Core-modifikationer, isoleret PoCX-kode
-✅ **Produktionsklar:** Fuldt implementeret, testet og operationel
-
-### Implementeringskvalitet
-
-- **Kodeorganisering:** Fremragende - klar adskillelse mellem Bitcoin Core og PoCX
-- **Fejlhåndtering:** Omfattende konsensusvalidering
-- **Dokumentation:** Kodekommentarer og struktur veldokumenteret
-- **Test:** Kernefunktionalitet testet, integration verificeret
-
-### Vigtige designbeslutninger valideret
-
-1. ✅ Ren OP_RETURN-tilgang (vs UTXO-baseret)
-2. ✅ Separat databaselagring (vs Coin extraData)
-3. ✅ Fuld historiesporing (vs kun nuværende)
-4. ✅ Ejerskab ved signatur (vs UTXO-forbrug)
-5. ✅ Aktiveringsforsinkelser (forebygger reorg-angreb)
-
-Systemet opnår med succes alle arkitekturmål med en ren, vedligeholdelig implementering.
-
+- ✅ **Enkelhed:** Standard Bitcoin-transaktioner, ingen specielle UTXO'er
+- ✅ **Omkostningseffektivitet:** Intet dust-krav, kun transaktionsgebyrer
+- ✅ **Reorg-sikkerhed:** Omfattende undo-data gendanner korrekt tilstand
+- ✅ **Atomare opdateringer:** Databasekonsistens gennem LevelDB-batches
+- ✅ **Fuld historik:** Komplet revisionssti af alle assignments over tid
+- ✅ **Ren arkitektur:** Minimale Bitcoin Core-modifikationer, isoleret PoCX-kode
 ---
 
 [← Forrige: Konsensus og mining](3-consensus-and-mining.md) | [📘 Indholdsfortegnelse](index.md) | [Næste: Tidssynkronisering →](5-timing-security.md)

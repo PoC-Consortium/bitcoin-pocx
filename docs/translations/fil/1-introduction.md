@@ -6,7 +6,7 @@
 
 ## Ano ang Bitcoin-PoCX?
 
-Ang Bitcoin-PoCX ay isang integrasyon sa Bitcoin Core na nagdadagdag ng suporta para sa **Proof of Capacity neXt generation (PoCX)** na consensus. Pinapanatili nito ang kasalukuyang arkitektura ng Bitcoin Core habang pinapagana ang isang energy-efficient na alternatibong Proof of Capacity mining bilang kumpletong kapalit ng Proof of Work.
+Ang Bitcoin-PoCX ay isang integrasyon sa Bitcoin Core na nagdadagdag ng suporta para sa **Proof of Capacity neXt generation (PoCX)** na consensus. Pinapanatili nito ang arkitektura ng Bitcoin Core at ganap na pinapalitan ang Proof of Work ng energy-efficient na Proof of Capacity mining.
 
 **Mahalagang Pagkakaiba**: Ito ay isang **bagong chain** na walang backward compatibility sa Bitcoin PoW. Ang mga PoCX block ay hindi compatible sa mga PoW node ayon sa disenyo.
 
@@ -28,11 +28,19 @@ Ang Proof of Capacity (PoC) ay isang mekanismo ng consensus kung saan ang kapang
 **Kahusayan sa Enerhiya**: Ang mga plot file ay nalilikha nang isang beses at ginagamit ulit nang walang hanggan. Ang mining ay kumukonsumo ng kaunting CPU power—pangunahin ay disk I/O lamang.
 
 **Mga Pagpapahusay ng PoCX**:
-- Naayos ang XOR-transpose compression attack (50% time-memory tradeoff sa POC2)
+- Naayos ang XOR compression attack (50% time-memory tradeoff sa POC2)
 - 16-nonce-aligned na layout para sa modernong hardware
 - Scalable proof-of-work sa plot generation (mga Xn scaling level)
 - Native C++ integration direkta sa Bitcoin Core
 - Time Bending algorithm para sa pinahusay na distribusyon ng block time
+
+### Mga Terminong Ginagamit sa Dokumentasyong Ito
+
+- **Plot**: isang file ng mga precomputed na hash na nakatali sa iisang address. **Nonce**: isang 256 KiB na yunit ng plot, na binubuo ng 4096 **scoop** na tig-64 byte. **Warp**: 4096 nonce (1 GiB).
+- **Plot address**: ang P2WPKH address kung saan nakatali ang isang plot. **Account ID** (tinatawag ding *account payload*): ang 20-byte na key hash sa loob ng address na iyon, na isinusulat bilang 40 hex character.
+- **Scaling level** (Xn): ang dami ng proof-of-work na naka-embed sa isang plot. Sa code, mga RPC field at pangalan ng error, tinatawag itong *compression*.
+- **Quality**: ang 64-bit na numerong ibinibigay ng isang nonce para sa kasalukuyang block; mas mababa, mas mabuti. **Base target**: ang kabaligtaran ng difficulty. **Deadline**: ang oras ng paghihintay na hinango mula sa quality at base target.
+- **Forging**: ang paggawa at paglagda ng isang block kapag lumipas na ang deadline. **Effective signer**: ang address na dapat lumagda sa block: ang plot address, o ang forging address habang aktibo ang isang assignment.
 
 ---
 
@@ -66,7 +74,7 @@ bitcoin-pocx/
 - **Istruktura ng Block**: Ang mga field na tiyak sa PoCX ay pumapalit sa PoW nonce at difficulty bits
   - Generation signature (deterministikong entropy para sa mining)
   - Base target (kabaligtaran ng difficulty)
-  - PoCX proof (account ID, seed, nonce, compression, kalidad)
+  - PoCX proof (account ID, seed, nonce, compression, quality)
   - Block signature (nagpapatunay ng pagmamay-ari ng plot)
 
 - **Validation**: 5-yugto na validation pipeline mula sa header check hanggang block connection
@@ -96,11 +104,11 @@ bitcoin-pocx/
 
 **Detalye**: [Kabanata 4: Mga Forging Assignment](4-forging-assignments.md)
 
-### 4. Depensibong Forging (Defensive Forging)
+### 4. Defensive Forging
 
 **Problema**: Ang mabilis na mga orasan ay maaaring magbigay ng timing advantage sa loob ng 15-segundo na future tolerance.
 
-**Solusyon**: Kapag nakatanggap ng nakikipagkumpitensyang block sa parehong taas, awtomatikong suriin ang lokal na kalidad. Kung mas mabuti, mag-forge kaagad.
+**Solusyon**: Kapag nakatanggap ng nakikipagkumpitensyang block para sa parehong height (nakapatong sa parehong parent), awtomatikong suriin ang lokal na quality. Kung mas mabuti, mag-forge kaagad.
 
 **Epekto**: Inaalis ang insentibo para sa clock manipulation—ang mabilis na mga orasan ay tumutulong lamang kung mayroon ka nang pinakamahusay na solusyon.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Dynamic na Compression Scaling
 
-**Pagkakahanay sa Ekonomiya**: Ang mga kinakailangan sa scaling level ay tumataas sa exponential na iskedyul (Taon 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
+**Pagkakahanay sa Ekonomiya**: Ang mga kinakailangan sa scaling level ay tumataas ayon sa iskedyul na may exponential na pagitan (Taon 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
 
 **Epekto**: Habang bumababa ang mga block reward, tumataas ang difficulty ng plot generation. Pinapanatili ang safety margin sa pagitan ng plot creation at lookup cost.
 
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Proseso ng Mining** | Maghanap ng nonce na may hash < target | Maghanap ng nonce na may deadline < lumipas na oras |
 | **Difficulty** | field ng `bits`, inaayos bawat 2016 block | field ng `base_target`, inaayos bawat block |
 | **Block Time** | ~10 minuto (exponential distribution) | 120 segundo (time-bended, nabawasang variance) |
-| **Subsidy** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Subsidy** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Hardware** | ASIC (espesyalisado) | HDD (commodity hardware) |
 | **Pagkakakilanlan sa Mining** | Anonymous | May-ari ng plot o delegado |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Pareho sa Bitcoin Core**:
 - **CPU**: Modernong x86_64 processor
 - **Memorya**: 4-8 GB RAM
-- **Storage**: Bagong chain, maliit pa (maaaring lumaki ng ~5× na mas mabilis kaysa Bitcoin dahil sa 2-minutong mga block at assignment database)
+- **Storage**: Maaaring lumaki nang ~5× na mas mabilis kaysa sa chain ng Bitcoin (2-minutong mga block, assignment database)
 - **Network**: Matatag na koneksyon sa internet
 - **Orasan**: Inirerekomenda ang NTP synchronization para sa optimal na operasyon
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Patakbuhin ang Node
 
-**Node lamang**:
 ```bash
-./build/bin/bitcoind
-# o
-./build/bin/bitcoin-qt
-```
-
-**Para sa mining** (pinapagana ang RPC access para sa mga external miner):
-```bash
-./build/bin/bitcoind
-# o
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # naka-on ang RPC server bilang default
+./build/bin/bitcoin-qt -server   # GUI; pinapagana ng -server ang RPC para sa mga external miner
 ```
 
 **Detalye**: [Kabanata 6: Mga Parameter ng Network](6-network-parameters.md)
@@ -237,7 +236,7 @@ Gamitin ang `pocx_miner` (reference implementation) upang kumonekta sa RPC inter
 ### Format ng Plot
 
 Batay sa POC2 format (Burstcoin) na may mga pagpapahusay:
-- Naayos ang security flaw (XOR-transpose compression attack)
+- Naayos ang security flaw (XOR compression attack)
 - Scalable na proof-of-work
 - SIMD-optimized na layout
 - Functionality ng seed
@@ -247,20 +246,18 @@ Batay sa POC2 format (Burstcoin) na may mga pagpapahusay:
 - **pocx_miner**: Reference implementation na batay sa [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Reference implementation na batay sa [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Buong Attribution**: [Kabanata 2: Format ng Plot](2-plot-format.md)
-
 ---
 
 ## Buod ng mga Teknikal na Ispesipikasyon
 
 - **Block Time**: 120 segundo (lahat ng network: mainnet, testnet, regtest)
-- **Block Subsidy**: 10 BTC initial, nagha-halving bawat 1050000 block (~4 na taon)
-- **Kabuuang Supply**: ~21 milyong BTC (pareho sa Bitcoin)
+- **Block Subsidy**: 10 BTCX initial, nagha-halving bawat 1050000 block (~4 na taon)
+- **Kabuuang Supply**: ~21 milyong BTCX (pareho sa Bitcoin)
 - **Future Tolerance**: 15 segundo (mga block na hanggang 15s nang maaga ay tinatanggap)
 - **Clock Warning**: 10 segundo (nagbabala sa mga operator tungkol sa time drift)
 - **Assignment Delay**: 30 block (~1 oras)
 - **Revocation Delay**: 720 block (~24 oras)
-- **Format ng Address**: P2WPKH (bech32, pocx1q...) lamang para sa mga operasyon ng PoCX mining at forging assignment
+- **Format ng Address**: Ang PoCX mining at mga forging assignment ay tumatanggap lamang ng mga P2WPKH address (bech32, pocx1q...)
 
 ---
 
@@ -305,9 +302,9 @@ Batay sa POC2 format (Burstcoin) na may mga pagpapahusay:
 
 ## Katayuan ng Network
 
-**Mainnet**: Live na (mula 3 Mayo 2026)
-**Testnet**: Available para sa pagsubok
-**Regtest**: Ganap na gumagana para sa development
+- **Mainnet**: Live na (mula 3 Mayo 2026)
+- **Testnet**: Available para sa pagsubok
+- **Regtest**: Ganap na gumagana para sa development
 
 **Mga Parameter ng Genesis Block**: [Kabanata 6: Mga Parameter ng Network](6-network-parameters.md)
 

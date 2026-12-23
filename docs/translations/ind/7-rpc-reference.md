@@ -14,8 +14,9 @@ Referensi lengkap untuk perintah RPC Bitcoin-PoCX, termasuk RPC penambangan, man
 2. [RPC Penambangan PoCX](#rpc-penambangan-pocx)
 3. [RPC Penugasan](#rpc-penugasan)
 4. [RPC Blockchain yang Dimodifikasi](#rpc-blockchain-yang-dimodifikasi)
-5. [RPC yang Dinonaktifkan](#rpc-yang-dinonaktifkan)
+5. [RPC yang Dinonaktifkan dan Dibatasi](#rpc-yang-dinonaktifkan-dan-dibatasi)
 6. [Contoh Integrasi](#contoh-integrasi)
+7. [Penanganan Kesalahan](#penanganan-kesalahan)
 
 ---
 
@@ -23,7 +24,7 @@ Referensi lengkap untuk perintah RPC Bitcoin-PoCX, termasuk RPC penambangan, man
 
 ### RPC Penambangan
 
-`get_mining_info` selalu tersedia ketika dikompilasi dengan `ENABLE_POCX=ON`; `submit_nonce` juga memerlukan build dengan dukungan dompet (`ENABLE_WALLET`). Autentikasi RPC standar diperlukan. RPC penambangan dibatasi lajunya oleh kapasitas antrian.
+`get_mining_info` selalu tersedia ketika dikompilasi dengan `ENABLE_POCX=ON`; `submit_nonce` juga memerlukan build dengan dukungan dompet (`ENABLE_WALLET`). Autentikasi RPC standar diperlukan. `submit_nonce` hanya dibatasi oleh antrian pengiriman (1000 entri); ketika antrian penuh panggilan gagal dan penambang sebaiknya mencoba lagi.
 
 **Implementasi**: `src/pocx/rpc/mining.cpp`
 
@@ -37,12 +38,12 @@ Referensi lengkap untuk perintah RPC Bitcoin-PoCX, termasuk RPC penambangan, man
 
 **Memerlukan Dompet**: Tidak
 
-**Tujuan**: Mengembalikan parameter penambangan saat ini yang diperlukan untuk miner eksternal untuk memindai file plot dan menghitung deadline.
+**Tujuan**: Mengembalikan parameter penambangan saat ini yang diperlukan penambang eksternal untuk memindai file plot dan menghitung deadline.
 
 **Parameter**: Tidak ada
 
 **Nilai Kembalian**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // numerik, tinggi blok saat ini
   "currentblockweight": 4000,                // numerik, opsional (blok terakhir yang dirakit)
@@ -54,7 +55,7 @@ Referensi lengkap untuk perintah RPC Bitcoin-PoCX, termasuk RPC penambangan, man
   "generation_signature": "abc123...",       // hex, 64 karakter
   "base_target": 36650387592,                // numerik
   "height": 12345,                           // numerik, tinggi blok berikutnya
-  "block_hash": "def456...",                 // hex, blok sebelumnya
+  "block_hash": "def456...",                 // hex, chain tip saat ini
   "target_quality": 18446744073709551615,    // uint64_max (semua solusi diterima)
   "minimum_compression_level": 1,            // numerik
   "target_compression_level": 2,             // numerik
@@ -67,10 +68,10 @@ Referensi lengkap untuk perintah RPC Bitcoin-PoCX, termasuk RPC penambangan, man
 - `generation_signature`: Entropi penambangan deterministik untuk tinggi blok ini
 - `base_target`: Kesulitan saat ini (lebih tinggi = lebih mudah)
 - `height`: Tinggi blok yang harus ditargetkan penambang
-- `block_hash`: Hash blok sebelumnya (informasional)
+- `block_hash`: Hash chain tip saat ini (induk dari blok yang sedang ditambang). Harus dikirim kembali tanpa perubahan ke `submit_nonce`; ketidakcocokan ditolak sebagai usang
 - `target_quality`: Ambang kualitas (saat ini uint64_max, tanpa penyaringan)
-- `minimum_compression_level`: Kompresi minimum yang diperlukan untuk validasi
-- `target_compression_level`: Kompresi yang direkomendasikan untuk penambangan optimal
+- `minimum_compression_level`: Tingkat penskalaan minimum yang diterima
+- `target_compression_level`: Tingkat penskalaan yang direkomendasikan
 
 **Kode Kesalahan**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node sedang mengimpor atau mengindeks ulang blok (tidak dimunculkan selama sinkronisasi jaringan normal)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategori**: mining
+
 **Memerlukan Dompet**: Ya (untuk kunci privat)
 
 **Tujuan**: Mengirim solusi penambangan PoCX. Memvalidasi bukti, mengantri untuk forging time-bended, dan secara otomatis membuat blok pada waktu yang dijadwalkan.
 
 **Parameter**:
-1. `block_hash` (string hex, wajib) - Hash blok sebelumnya
-2. `height` (numerik, wajib) - Tinggi blok
+1. `block_hash` (string hex, wajib) - Hash chain tip saat ini (`block_hash` dari `get_mining_info`)
+2. `height` (numerik, wajib) - Tinggi blok yang sedang ditambang (`height` dari `get_mining_info`)
 3. `generation_signature` (string hex, wajib) - Tanda tangan generasi (64 karakter)
 4. `base_target` (numerik, wajib) - Base target untuk blok ini
-5. `account_id` (string hex, wajib) - Account ID (tepat 40 karakter hex = 20 byte; alamat tidak diterima)
+5. `account_id` (string hex, wajib) - ID akun (tepat 40 karakter hex = 20 byte; alamat tidak diterima)
 6. `seed` (string hex, wajib) - Seed plot (64 karakter hex = 32 byte)
 7. `nonce` (numerik, wajib) - Nonce penambangan
-8. `compression` (numerik, wajib) - Tingkat kompresi yang digunakan (1-6)
-9. `raw_quality` (numerik, wajib) - Kualitas mentah dari validasi bukti
+8. `compression` (numerik, wajib) - Tingkat penskalaan plot; harus berada dalam `minimum_compression_level`..`target_compression_level` dari `get_mining_info` (saat ini 1-2)
+9. `raw_quality` (numerik, wajib) - Kualitas yang dihitung oleh penambang (bersifat informatif; node menghitungnya ulang)
 10. `coinbase_outputs` (array, opsional) - Pembagian pembayaran pool `[{"address": "...", "amount_sat": n}, ...]`; sisanya (hadiah yang tidak dialokasikan ditambah semua biaya) masuk ke penanda tangan efektif. Jika dihilangkan = satu output ke penanda tangan efektif
 
 **Nilai Kembalian** (sukses):
-```json
+```jsonc
 {
   "raw_quality": 120,       // kualitas mentah dari validasi bukti
   "poc_time": 45            // waktu forge time-bended dalam detik
@@ -115,7 +117,7 @@ Tidak ada field `accepted`. Saat ditolak, RPC **tidak** mengembalikan objek JSON
 
 **Langkah Validasi**:
 1. **Validasi Format** (gagal-cepat):
-   - Account ID: tepat 40 karakter hex
+   - ID akun: tepat 40 karakter hex
    - Seed: tepat 64 karakter hex
 2. **Validasi Konteks**:
    - Hash blok harus cocok dengan tip saat ini
@@ -141,7 +143,7 @@ Tidak ada field `accepted`. Saat ditolak, RPC **tidak** mengembalikan objek JSON
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Antrian pengiriman penuh
 - `RPC_INTERNAL_ERROR`: Gagal menginisialisasi scheduler PoCX
 
-**Kode Kesalahan Validasi Bukti**:
+**Kode Kesalahan Validasi Bukti** (`error_code` dalam pesan `PoCX validation failed: ...` dari kesalahan `RPC_VERIFY_REJECTED`; `-2`, `-107`, dan `-108` hanya terjadi dalam validasi blok, tidak pernah dari `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Kunci privat untuk plot_address ada di dompet
 - Kedua alamat harus P2WPKH (format bech32: pocx1q... mainnet, tpocx1q... testnet)
 - Alamat plot harus memiliki UTXO yang dikonfirmasi (membuktikan kepemilikan)
-- Plot tidak boleh memiliki penugasan aktif (gunakan revoke terlebih dahulu)
+- Plot harus UNASSIGNED atau REVOKED (plot ASSIGNING, ASSIGNED, atau REVOKING ditolak; cabut terlebih dahulu dan tunggu penundaan pencabutan)
 
 **Struktur Transaksi**:
 - Input: UTXO dari alamat plot (membuktikan kepemilikan)
@@ -363,9 +365,9 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **Efek**:
 - Status bertransisi ke REVOKING setelah pencabutan terkonfirmasi (sampai saat itu `get_assignment` melaporkannya sebagai `pending`)
-- Alamat forging masih dapat melakukan forge selama periode penundaan
+- Alamat forging masih dapat melakukan forging selama periode penundaan
 - Menjadi REVOKED setelah `nForgingRevocationDelay` blok
-- Pemilik plot dapat melakukan forge setelah pencabutan efektif
+- Pemilik plot dapat melakukan forging setelah pencabutan efektif
 - Dapat membuat penugasan baru setelah pencabutan selesai
 
 **Kode Kesalahan**:
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## RPC yang Dinonaktifkan
+### submitblock
 
-RPC khusus PoW berikut **dinonaktifkan** dalam mode PoCX:
+**Modifikasi PoCX**:
+- Jika blok yang dikirim tidak membawa tanda tangan, node menandatanganinya di tempat dengan kunci dompet penanda tangan efektif (dompet yang menyimpan kunci tersebut harus dimuat dan tidak terkunci)
+- Blok yang sudah ditandatangani diproses apa adanya
+- `RPC_INVALID_ADDRESS_OR_KEY` dilempar jika blok tidak dapat ditandatangani
+
+**Implementasi**: `src/rpc/mining.cpp`
+
+---
+
+## RPC yang Dinonaktifkan dan Dibatasi
+
+RPC khusus PoW berikut dinonaktifkan atau dibatasi dalam mode PoCX:
 
 ### getnetworkhashps
 - **Alasan**: Hash rate tidak berlaku untuk Proof of Capacity
@@ -536,8 +549,8 @@ RPC khusus PoW berikut **dinonaktifkan** dalam mode PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Tersedia sebagai perintah tersembunyi (`generatetoaddress`, `generatetodescriptor`, `generateblock` berfungsi di regtest untuk pengujian; `generate` adalah stub yang selalu mengembalikan `RPC_METHOD_NOT_FOUND`, seperti di Bitcoin Core)
-- **Catatan**: Dalam mode PoCX regtest, perintah-perintah ini memindai bukti PoCX yang valid secara langsung (on-the-fly)
-- **Produksi**: Gunakan plotter eksternal + miner + `submit_nonce`
+- **Catatan**: Di regtest, perintah-perintah ini mem-forge blok dengan bukti sintetis deterministik yang ditandatangani oleh akun regtest bawaan; tidak ada file plot maupun dompet yang terlibat. Dengan mocktime diatur (`-mocktime` / `setmocktime`) jam dimajukan ke waktu forge; jika tidak, panggilan gagal dengan "block not yet forgeable" sampai deadline berlalu. Lihat [Rebuilding Regtest](../../rebuilding-regtest.md)
+- **Produksi**: Gunakan plotter eksternal + penambang + `submit_nonce`
 
 **Implementasi**: `src/rpc/mining.cpp`
 
@@ -545,7 +558,7 @@ RPC khusus PoW berikut **dinonaktifkan** dalam mode PoCX:
 
 ## Contoh Integrasi
 
-### Integrasi Miner Eksternal
+### Integrasi Penambang Eksternal
 
 **Loop Penambangan Dasar**:
 ```python
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Loop penambangan
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Pindai file plot (implementasi eksternal)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Kirim solusi terbaik (melempar JSONRPCError saat ditolak)
+    # 3. Kirim solusi terbaik (rpc_call melempar RuntimeError saat ditolak)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Tunggu blok berikutnya
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Solusi**: Impor kunci untuk alamat plot atau forging
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Referensi Kode
 
-**RPC Penambangan**: `src/pocx/rpc/mining.cpp`
-**RPC Penugasan**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**RPC Blockchain**: `src/rpc/blockchain.cpp`
-**Validasi Bukti**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Status Penugasan**: `src/pocx/assignments/assignment_state.cpp`
-**Pembuatan Transaksi**: `src/pocx/assignments/transactions.cpp`
+- **RPC Penambangan**: `src/pocx/rpc/mining.cpp`
+- **RPC Penugasan**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **RPC Blockchain**: `src/rpc/blockchain.cpp`
+- **Validasi Bukti**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Status Penugasan**: `src/pocx/assignments/assignment_state.cpp`
+- **Pembuatan Transaksi**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

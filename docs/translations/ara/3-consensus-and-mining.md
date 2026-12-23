@@ -17,6 +17,7 @@
 5. [نظام التعيين](#نظام-التعيين)
 6. [نشر الشبكة](#نشر-الشبكة)
 7. [التفاصيل التقنية](#التفاصيل-التقنية)
+8. [الملحق: مواصفات الخوارزميات](#الملحق-مواصفات-الخوارزميات)
 
 ---
 
@@ -26,7 +27,7 @@
 
 **الخصائص الرئيسية:**
 - **كفاءة الطاقة:** التعدين يستخدم ملفات رسم مُولّدة مسبقاً بدلاً من التجزئة الحسابية
-- **مواعيد نهائية مثنية الوقت:** تحويل التوزيع (أسي→Weibull (shape k=3)) يقلل الكتل الطويلة، يحسّن متوسط أوقات الكتل
+- **مواعيد نهائية مثنية:** تحويل التوزيع (أسي→Weibull، shape k=3) يقلل تباين وقت الكتلة مع الحفاظ على متوسط 120 ثانية
 - **دعم التعيين:** يمكن لمالكي الرسم تفويض حقوق الصياغة لعناوين أخرى
 - **تكامل C++ أصلي:** خوارزميات التشفير منفذة بـ C++ للتحقق من الإجماع
 
@@ -49,7 +50,7 @@
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // بذرة الرسم (32 بايت)
     std::array<uint8_t, 20> account_id;       // عنوان الرسم (hash160 20 بايت)
-    uint32_t compression;                     // مستوى المقياس (1-6)
+    uint32_t compression;                     // مستوى التحجيم؛ يجب أن يقع ضمن [الأدنى، المستهدف] لارتفاع الكتلة (1-2 حالياً، 7 كحد أقصى)
     uint64_t nonce;                           // nonce التعدين (64-bit)
     uint64_t quality;                         // الجودة المُدّعاة (مخرج تجزئة PoC)
 };
@@ -106,9 +107,11 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 
 **التنفيذ:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (يُحسب في `src/node/blockstorage.cpp` عند إنشاء مدخلة فهرس الكتلة ويُخزَّن مؤقتاً في `CBlockIndex::nNextBaseTarget`)؛ حجم النافذة في `src/consensus/params.h`
 
-### مستويات المقياس
+### مستويات التحجيم
 
-يدعم PoCX إثبات العمل القابل للتطوير في ملفات الرسم من خلال مستويات المقياس (Xn).
+يدعم PoCX إثبات العمل القابل للتحجيم في ملفات الرسم من خلال مستويات التحجيم (Xn).
+
+في الكود وحقول RPC وأسماء الأخطاء يُسمى مستوى التحجيم *compression* (`compression`، `minimum_compression_level`، `nPoCXMinCompression`). الكلمتان تعنيان الشيء نفسه.
 
 **الحدود الديناميكية:**
 ```cpp
@@ -118,12 +121,10 @@ struct PoCXCompressionBounds {
 };
 ```
 
-**جدول زيادة المقياس:**
-- فترات أسية: السنوات 4، 12، 28، 60، 124 (التنصيفات 1، 3، 7، 15، 31)
-- الحد الأدنى لمستوى المقياس يزداد بـ 1
-- المستوى المستهدف للمقياس يزداد بـ 1
+**جدول زيادة التحجيم:**
+- عند التنصيفات 1، 3، 7، 15، 31 (السنوات 4، 12، 28، 60، 124 تقريباً) يرتفع كل من المستوى الأدنى والمستوى المستهدف بمقدار 1
 - يحافظ على هامش الأمان بين تكاليف إنشاء الرسم والبحث
-- أقصى مستوى مقياس: 7 (المستهدف = الحد الأدنى + 1، مع توقف الحد الأدنى عند 6)
+- أقصى مستوى تحجيم: 7 (المستهدف = الحد الأدنى + 1، مع توقف الحد الأدنى عند 6)
 
 **التنفيذ:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
 
@@ -172,7 +173,7 @@ struct PoCXCompressionBounds {
 
 **صيغة ملف الرسم:**
 - مبنية على صيغة POC2 (Burstcoin)
-- معززة بإصلاحات أمنية وتحسينات قابلية التوسع
+- معززة بإصلاحات أمنية وتحسينات قابلية التحجيم
 
 **تنفيذ المُعدّن:** خارجي (مثلاً، مبني على Scavenger)
 
@@ -195,10 +196,10 @@ coinbase_outputs (optional)
 
 #### الخطوة 1: التحقق السريع من الصيغة
 ```cpp
-// Account ID: 40 حرف hex = 20 بايت
+// معرف الحساب: 40 حرف hex = 20 بايت
 if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
-// Seed: 64 حرف hex = 32 بايت
+// البذرة: 64 حرف hex = 32 بايت
 if (seed.length() != 64 || !IsHex(seed)) reject;
 ```
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### الخطوة 7: حساب ثني الوقت
 ```cpp
 // الموعد النهائي الخام المُعدّل للصعوبة (بالثواني)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// وقت الصياغة المثني (بالثواني)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// الموعد النهائي المثني (بالثواني)، يُعاد للمُعدّن باسم poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 حيث:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**الغرض:** يحوّل التوزيع الأسي إلى توزيع Weibull (shape k=3). الحلول الجيدة جداً تُصاغ لاحقاً (للشبكة وقت لمسح الأقراص)، الحلول الضعيفة تتحسن. يقلل الكتل الطويلة، يحافظ على متوسط 120 ثانية.
+**الغرض:** يحوّل التوزيع الأسي إلى توزيع Weibull (shape k=3). الحلول الجيدة جداً تُصاغ لاحقاً (فيكون للشبكة وقت لمسح أقراصها) والحلول الضعيفة تُصاغ أبكر. هذا يقصّر الكتل الطويلة مع الحفاظ على متوسط 120 ثانية.
 
 **التنفيذ:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,23 +350,23 @@ while (!shutdown) {
 **الصياغة الدفاعية:** عند وصول كتلة منافسة لنفس رأس السلسلة، يستدعي التحقق `TryDefensiveForge()` عبر رد نداء مُسجَّل. إذا كانت جودة الحل المحلي أفضل (أقل)، يصوغ العامل فوراً بدلاً من انتظار موعده النهائي، وتُرفض الكتلة الواردة بـ `"pocx-defensive-forge"`. راجع [الفصل الخامس: مزامنة الوقت والأمان](5-timing-security.md#آلية-الصياغة-الدفاعية).
 
 **منطق ProcessSubmission:**
-```cpp
+```
 1. الحصول على سياق جديد: GetNewBlockContext(*chainman)
 
 2. فحص القِدم (تجاهل صامت):
    - عدم تطابق block_hash → تجاهل (يغطي الارتفاع وتوقيع التوليد وإعادة التنظيم)
 
-3. حساب الموعد النهائي المثني للوقت:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+3. حساب الموعد النهائي المثني:
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. مقارنة الجودة (الأقل = الأفضل):
    - إذا كانت الجودة >= الأفضل الحالي لنفس رأس السلسلة → تجاهل
 
 5. تحديث حالة الصياغة:
-   - إلغاء الصياغة الموجودة (إذا وُجد أفضل)
+   - إيقاف الصياغة الجارية (إذا وُجد أفضل)
    - تخزين: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - حساب: forge_time = block_time + deadline_seconds
-   - تخزين تجزئة الرأس لكشف إعادة التنظيم
+   - حساب: forge_time = tip_block_time + deadline
+   - تخزين تجزئة رأس السلسلة لكشف إعادة التنظيم
 ```
 
 **التنفيذ:** `src/pocx/mining/scheduler.cpp:ProcessSubmission()`
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **عند الوصول للموعد النهائي - التحقق من السياق الجديد:**
-```cpp
+```
 1. الحصول على السياق الحالي: GetNewBlockContext(*chainman)
 
 2. التحقق من تجزئة رأس السلسلة (يغطي الارتفاع وتوقيع التوليد وإعادة التنظيم):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. حالة حافة الهدف الأساسي:
    if (forging_base_target != current_base_target) {
        // إعادة حساب الموعد النهائي مع الهدف الأساسي الجديد
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // انتظار مرة أخرى
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **عملية ForgeBlock:**
 
-```cpp
+```
 1. تحديد المُوقّع الفعال (دعم التعيين):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -545,13 +546,13 @@ bool CheckBlockHeader(
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
 
-    // الخطوة 6: التحقق من توقيت الموعد النهائي (الموعد النهائي المثني للوقت <= الوقت المنقضي)
+    // الخطوة 6: التحقق من توقيت الموعد النهائي (الموعد النهائي المثني <= الوقت المنقضي)
     if (!PermittedTimingTransition(pindexPrev->nTime, block.nTime, block.pocxProof.quality,
                                    block.nBaseTarget, consensusParams.nPowTargetSpacing)) {
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // الخطوة 7: الصياغة الدفاعية (ليست قاعدة صلاحية، ولا يُعاقَب النظير)
+    // الخطوة 7: الصياغة الدفاعية (ليست قاعدة صلاحية، ولا يُعاقَب القرين)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
@@ -564,7 +565,7 @@ bool CheckBlockHeader(
 3. **الهدف الأساسي:** يجب أن يطابق القيمة المحسوبة مسبقاً من الكتلة السابقة
 4. **حد المستقبل:** الطابع الزمني يسبق الساعة المحلية بـ 15 ثانية على الأكثر
 5. **زمن غير متناقص:** الطابع الزمني ليس أسبق من طابع الكتلة السابقة
-6. **توقيت الموعد النهائي:** يجب أن يكون الموعد النهائي المثني للوقت ≤ الوقت المنقضي
+6. **توقيت الموعد النهائي:** يجب أن يكون الموعد النهائي المثني ≤ الوقت المنقضي
 7. **الصياغة الدفاعية:** تُرفض الكتلة إذا كان الصائغ المحلي يملك حلاً أفضل لنفس رأس السلسلة (راجع [الفصل الخامس](5-timing-security.md#آلية-الصياغة-الدفاعية))
 
 **التنفيذ:** `src/validation.cpp:ContextualCheckBlockHeader()`
@@ -587,7 +588,7 @@ bool CheckBlockHeader(
 
 **التحقق الموسع من التوقيع:**
 1. تنفيذ التحقق الأساسي من التوقيع
-2. استخراج account ID من pubkey المسترد
+2. استخراج معرف الحساب من pubkey المسترد
 3. الحصول على المُوقّع الفعال لعنوان الرسم: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. التحقق من تطابق حساب pubkey مع المُوقّع الفعال
 
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### المرحلة 5: تفعيل السلسلة
 
 **تدفق ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → التحقق والتخزين على القرص
     2. ActivateBestChain → تحديث رأس السلسلة إذا كانت هذه أفضل سلسلة
     3. إخطار الشبكة بالكتلة الجديدة
-}
 ```
 
 **التنفيذ:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **صيغة المعاملة:**
 ```cpp
 Transaction {
-    inputs: [any]  // يثبت ملكية عنوان الرسم
+    inputs: [...]  // مدخل P2WPKH واحد على الأقل من عنوان الرسم (يثبت الملكية)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // push واحد من 44 بايت (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **صيغة المعاملة:**
 ```cpp
 Transaction {
-    inputs: [any]  // يثبت ملكية عنوان الرسم
+    inputs: [...]  // مدخل P2WPKH واحد على الأقل من عنوان الرسم (يثبت الملكية)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // push واحد من 24 بايت (REVOCATION_MARKER)
     ]
@@ -831,7 +827,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### تحسينات الأداء
 
 **التحقق بالفشل السريع:**
-```cpp
+```
 1. فحوصات الصيغة (فورية)
 2. التحقق من السياق (خفيف)
 3. التحقق من المحفظة (محلي)
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // double-SHA256
 
 **معرف الحساب:**
 - HASH160 20 بايت للمفتاح العام المضغوط
-- يطابق صيغ عناوين Bitcoin (P2PKH، P2WPKH)
+- نفس تجزئة المفتاح ذات 20 بايت المستخدمة كبرنامج witness في P2WPKH؛ PoCX يقبل عناوين P2WPKH (bech32) فقط
 
-### التحسينات المستقبلية
+### القيود المعروفة
 
-**القيود الموثقة:**
 1. لا مقاييس أداء (معدلات الإرسال، توزيعات المواعيد النهائية)
 2. لا تصنيف مفصل للأخطاء للمُعدّنين
 3. استعلام محدود لحالة الصائغ (الموعد النهائي الحالي، عمق الطابور)
-
-**التحسينات المحتملة:**
-- RPC لحالة الصائغ
-- مقاييس كفاءة التعدين
-- تسجيل معزز للتصحيح
-- دعم بروتوكول المجمع
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **التعريف الرياضي:**
 ```
-deadline_seconds = quality / base_target  (خام)
+raw_deadline = quality / base_target  (خام)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 حيث:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,17 +935,16 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### حساب الجودة
 
 **العملية:**
-1. توليد scoop من توقيع التوليد والارتفاع
-2. قراءة بيانات الرسم لـ scoop المحسوب
+1. اشتقاق فهرس scoop (0–4095) من توقيع التوليد والارتفاع
+2. الحصول على ذلك الـ scoop من nonce عند مستوى التحجيم المُدّعى: المُعدّن يقرؤه من الرسم، والمُحقق يعيد توليده (XOR لعدد 2^level من nonces الأساسية)
 3. التجزئة: `Shabal256Lite(scoop_data, generation_signature)`
-4. توليد scoop عند مستوى المقياس المُدّعى (XOR لعدد 2^level من nonces الأساسية)
-5. إرجاع جودته
+4. النتيجة هي الجودة (الأقل أفضل)
 
-**المقياس:**
+**التحجيم:**
 - المستوى X0: خط أساس POC2 (نظري)
 - المستوى X1: خط أساس XOR-transpose
 - المستوى Xn: 2^(n-1) × عمل X1 مضمّن
-- مقياس أعلى = عمل توليد رسم أكثر
+- تحجيم أعلى = عمل توليد رسم أكثر
 
 ### تعديل الهدف الأساسي
 
@@ -972,6 +960,7 @@ avg_base_target = moving_average(الأهداف الأساسية الأخيرة)
 
 // تصحيح هجين: وقت الساعة الفعلي مُعدَّلاً بالمواعيد النهائية المثنية
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target لكل كتلة في النافذة (موعدها النهائي الخام غير المثني)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-*يعكس هذا التوثيق التنفيذ الكامل لإجماع PoCX اعتباراً من أكتوبر 2025.*
+*يعكس هذا التوثيق تنفيذ إجماع PoCX اعتباراً من v31.3.1-pocx (ديسمبر 2026).*
 
 ---
 

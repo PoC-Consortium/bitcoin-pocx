@@ -23,6 +23,7 @@ Der PoCX-Konsens erfordert präzise Zeitsynchronisation im gesamten Netzwerk. Di
 3. [Defensiver Forging-Mechanismus](#defensiver-forging-mechanismus)
 4. [Sicherheitsbedrohungsanalyse](#sicherheitsbedrohungsanalyse)
 5. [Best Practices für Node-Betreiber](#best-practices-für-node-betreiber)
+6. [Designentscheidungen und Begründung](#designentscheidungen-und-begründung)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 Sekunden
 
 **Block-Zeitstempel-Validierung** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monotonie-Prüfung: Zeitstempel >= vorheriger Block-Zeitstempel
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Zukunftsprüfung: Zeitstempel <= jetzt + 15 Sekunden
+// 1. Zukunftsprüfung: Zeitstempel <= jetzt + 15 Sekunden
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monotonie-Prüfung: Zeitstempel >= vorheriger Block-Zeitstempel
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Deadline-Prüfung: verstrichene Zeit >= Deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Uhrenabweichung | Sync möglich? | Mining möglich? | Validierungsstatus | Wettbewerbseffekt |
 |-----------------|---------------|-----------------|-------------------|-------------------|
-| -30s langsam | ❌ NEIN - Zukunftsprüfung schlägt fehl | N/A | **TOTER NODE** 💀 | Kann nicht teilnehmen |
+| -30s langsam | ❌ NEIN - Zukunftsprüfung schlägt fehl | N/A | Node isoliert | Kann nicht teilnehmen |
 | -14s langsam | ✅ Ja | ✅ Ja | Spätes Forging, besteht Validierung | Verliert Rennen |
 | 0s perfekt | ✅ Ja | ✅ Ja | Optimal | Optimal |
 | +14s schnell | ✅ Ja | ✅ Ja | Frühes Forging, besteht Validierung | Gewinnt Rennen ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Der Time-Bending-Algorithmus (detailliert in [Kapitel 3](3-consensus-and-mining.md#schritt-7-time-bending-berechnung)) transformiert rohe Deadlines mittels Kubikwurzel:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interaktion mit Uhrendrift**:
-- Bessere Lösungen schmieden früher (Kubikwurzel verstärkt Qualitätsunterschiede)
+- Bessere Lösungen werden weiterhin zuerst geschmiedet (die Transformation ist monoton), aber sehr kurze Deadlines werden gestreckt und lange gestaucht
 - Uhrendrift beeinflusst Forging-Zeit relativ zum Netzwerk
 - Defensives Forging stellt qualitätsbasierten Wettbewerb trotz Zeitvarianz sicher
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX überwacht die Zeitabweichung zwischen lokalem Node und Netzwerk-Pe
 
 ### Was es ist
 
-Defensives Forging ist ein Standardverhalten für Miner in Bitcoin-PoCX, das zeitbasierte Vorteile bei der Blockproduktion eliminiert. Wenn Ihr Miner einen konkurrierenden Block auf gleicher Höhe empfängt, prüft er automatisch, ob Sie eine bessere Lösung haben. Falls ja, schmiedet er sofort Ihren Block und stellt qualitätsbasierten Wettbewerb statt uhrenmanipulationsbasierten Wettbewerb sicher.
+Defensives Forging ist ein Standardverhalten des Nodes in Bitcoin-PoCX, das zeitbasierte Vorteile bei der Blockproduktion eliminiert. Wenn Ihr Node einen konkurrierenden Block empfängt, der auf demselben Elternblock aufbaut (gleiche Höhe, gleicher Tip), prüft er automatisch, ob Sie eine bessere Lösung haben. Falls ja, schmiedet er sofort Ihren Block und stellt qualitätsbasierten Wettbewerb statt uhrenmanipulationsbasierten Wettbewerb sicher.
 
 ### Das Problem
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX überwacht die Zeitabweichung zwischen Ihrem Node und Netzwerk-Peer
 
 #### Schicht 2: Defensives Forging (Reaktiv)
 
-Wenn ein anderer Miner einen Block auf der gleichen Höhe veröffentlicht, die Sie minen:
+Wenn ein anderer Miner einen Block auf demselben Elternblock veröffentlicht, auf dem Sie minen:
 
 1. **Erkennung**: Ihr Node identifiziert Konkurrenz auf gleicher Höhe
 2. **Validierung**: Extrahiert und validiert die Qualität des konkurrierenden Blocks
@@ -190,7 +191,7 @@ Ihre Mining-Höhe 100, Konkurrent veröffentlicht Block 99
 
 **Netzwerksicherheit**
 - Resistent gegen zeitbasierte Gaming-Strategien
-- Keine Konsensänderungen erforderlich - reines Miner-Verhalten
+- Keine Konsensänderungen erforderlich - reines Node-Verhalten
 
 **Vollständig automatisch**
 - Keine Konfiguration erforderlich
@@ -211,23 +212,12 @@ Ihre Mining-Höhe 100, Konkurrent veröffentlicht Block 99
 
 ### Technische Details
 
-**Leistungsauswirkung:** Vernachlässigbar
 - Wird nur bei Konkurrenz auf gleicher Höhe ausgelöst
 - Verwendet In-Memory-Daten (kein Festplatten-I/O)
 - Validierung ist in Millisekunden abgeschlossen
-
-**Ressourcenverbrauch:** Minimal
 - Kompakte Implementierung in `scheduler.cpp` und `defensive_forge.cpp`
 - Nutzt bestehende Validierungsinfrastruktur wieder
 - Zwei kurze Mutex-Erfassungen
-
-**Kompatibilität:** Vollständig
-- Keine Konsensregeländerungen
-- Funktioniert mit allen Bitcoin Core-Funktionen
-- Optionales Monitoring via Debug-Logs
-
-**Status**: Aktiv in allen Bitcoin-PoCX-Releases
-**Erstmals eingeführt**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Ihre Mining-Höhe 100, Konkurrent veröffentlicht Block 99
 
 **Angriffsvektor**:
 Ein Miner mit einer Uhr **+14s voraus** kann:
-1. Blöcke normal empfangen (erscheinen ihm alt)
+1. Blöcke normal empfangen (ihre Zeitstempel erscheinen der Uhr des Angreifers alt)
 2. Blöcke sofort schmieden, wenn Deadline abläuft
 3. Blöcke senden, die dem Netzwerk 14s "früh" erscheinen
 4. **Blöcke werden akzeptiert** (innerhalb 15s-Toleranz)
@@ -256,7 +246,7 @@ Der Vorteil ist auf 14.9 Sekunden begrenzt (nicht genug, um signifikante PoC-Arb
 ### Langsame-Uhr-Ausfall (Kritisch)
 
 **Ausfallmodus**:
-Ein Node **>15s zurück** ist katastrophal:
+Eine Uhr, die mehr als 15 s nachgeht, isoliert den Node:
 - Kann eingehende Blöcke nicht validieren (Zukunftsprüfung schlägt fehl)
 - Wird vom Netzwerk isoliert
 - Kann nicht minen oder syncen
@@ -296,7 +286,7 @@ Ein Node **>15s zurück** ist katastrophal:
 ### Für Miner
 
 **Keine Aktion erforderlich**:
-- Funktion ist immer aktiv
+- Defensives Forging ist immer aktiv
 - Funktioniert automatisch
 - Halten Sie einfach Ihre Systemuhr genau
 
@@ -306,8 +296,8 @@ Ein Node **>15s zurück** ist katastrophal:
 - Warnungen bei Erscheinen umgehend beheben
 
 **Erwartetes Verhalten**:
-- Solo-Mining: Defensives Forging löst selten aus (keine Konkurrenz)
-- Netzwerk-Mining: Schützt vor Uhrenmanipulationsversuchen
+- Privates Netzwerk oder Netzwerk mit nur einem Miner: löst nie aus (keine konkurrierenden Blöcke)
+- Öffentliches Netzwerk: löst nur aus, wenn ein schlechterer konkurrierender Block vor Ihrer Deadline eintrifft
 - Transparenter Betrieb: Die meisten Miner bemerken es nie
 
 ### Fehlerbehebung
@@ -334,7 +324,6 @@ Ein Node **>15s zurück** ist katastrophal:
 ### Warum 15-Sekunden-Toleranz?
 
 **Begründung**:
-- Bitcoin-PoCX variable Deadline-Timing ist weniger zeitkritisch als Festzeit-Konsens
 - 15s bietet angemessenen Schutz bei gleichzeitiger Vermeidung von Netzwerkfragmentierung
 
 **Kompromisse**:
@@ -364,8 +353,7 @@ Ein Node **>15s zurück** ist katastrophal:
 ### Warum keine netzwerkinterne Zeitsynchronisation?
 
 **Sicherheitsbegründung**:
-- Modernes Bitcoin Core hat Peer-basierte Zeitanpassung entfernt
-- Anfällig für Sybil-Angriffe auf wahrgenommene Netzwerkzeit
+- Peer-basierte Zeitanpassung ist anfällig für Sybil-Angriffe auf die wahrgenommene Netzwerkzeit; Bitcoin Core hat sie entfernt
 - PoCX vermeidet bewusst Abhängigkeit von netzwerkinternen Zeitquellen
 - Systemuhr ist vertrauenswürdiger als Peer-Konsens
 - Betreiber sollten mit NTP oder gleichwertiger externer Zeitquelle synchronisieren
@@ -385,12 +373,6 @@ Ein Node **>15s zurück** ist katastrophal:
 **Verwandte Dokumentation**:
 - Time-Bending-Algorithmus: [Kapitel 3: Konsens und Mining](3-consensus-and-mining.md#schritt-7-time-bending-berechnung)
 - Blockvalidierung: [Kapitel 3: Blockvalidierung](3-consensus-and-mining.md#blockvalidierung)
-
----
-
-**Erstellt**: 2025-10-10
-**Status**: Vollständige Implementierung
-**Abdeckung**: Zeitsynchronisationsanforderungen, Uhrendrift-Behandlung, defensives Forging
 
 ---
 

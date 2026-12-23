@@ -6,9 +6,7 @@
 
 ## Tóm tắt Điều hành
 
-Tài liệu này mô tả hệ thống ủy quyền forging PoCX **đã triển khai** sử dụng kiến trúc chỉ OP_RETURN. Hệ thống cho phép chủ sở hữu plot ủy quyền quyền forging cho các địa chỉ riêng biệt thông qua các giao dịch on-chain, với an toàn reorg đầy đủ và các hoạt động cơ sở dữ liệu nguyên tử.
-
-**Trạng thái:** ✅ Đã Triển khai và Hoạt động Đầy đủ
+Tài liệu này mô tả hệ thống ủy quyền forging PoCX sử dụng kiến trúc chỉ OP_RETURN. Hệ thống cho phép chủ sở hữu plot ủy quyền quyền forging cho các địa chỉ riêng biệt thông qua các giao dịch on-chain, với an toàn reorg đầy đủ và các hoạt động cơ sở dữ liệu nguyên tử.
 
 ## Triết lý Thiết kế Cốt lõi
 
@@ -31,10 +29,10 @@ Inputs:
   Ví đặt input này ở vị trí đầu tiên; các input khác có thể chi trả phí.
 
 Outputs:
-  [0]: OP_RETURN (POCX marker + địa chỉ plot + địa chỉ forge)
+  [0]: OP_RETURN (POCX marker + địa chỉ plot + địa chỉ forging)
        Định dạng: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Kích thước: 46 byte tổng (1 byte OP_RETURN + 1 byte length + 44 byte data)
-       Giá trị: 0 BTC (không thể chi tiêu, không được thêm vào tập UTXO)
+       Giá trị: 0 BTCX (không thể chi tiêu, không được thêm vào tập UTXO)
 
   [1]: Tiền thừa trả về người dùng (tùy chọn, P2WPKH tiêu chuẩn)
 ```
@@ -53,7 +51,7 @@ Outputs:
   [0]: OP_RETURN (XCOP marker + địa chỉ plot)
        Định dạng: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Kích thước: 26 byte tổng (1 byte OP_RETURN + 1 byte length + 24 byte data)
-       Giá trị: 0 BTC (không thể chi tiêu, không được thêm vào tập UTXO)
+       Giá trị: 0 BTCX (không thể chi tiêu, không được thêm vào tập UTXO)
 
   [1]: Tiền thừa trả về người dùng (tùy chọn, P2WPKH tiêu chuẩn)
 ```
@@ -72,7 +70,7 @@ Outputs:
 - Giao dịch Bitcoin tiêu chuẩn (không thay đổi giao thức)
 - Đầu ra OP_RETURN chứng minh không thể chi tiêu (không bao giờ được thêm vào tập UTXO)
 - Quyền sở hữu plot được chứng minh bằng chữ ký SIGHASH_ALL trên bất kỳ input nào chi tiêu từ địa chỉ plot
-- Chi phí thấp (~200 byte, thường <0.0001 BTC phí)
+- Chi phí thấp (~200 byte, thường <0.0001 BTCX phí)
 - Ví tự động chọn UTXO lớn nhất từ địa chỉ plot để chứng minh quyền sở hữu
 
 ## Kiến trúc Cơ sở Dữ liệu
@@ -273,10 +271,10 @@ Chỉ `SIGHASH_ALL` thuần mới cho phép marker: `NONE` và `SINGLE` không c
 
 ### Độ trễ Kích hoạt
 
-Ủy quyền và thu hồi có độ trễ kích hoạt có thể cấu hình để ngăn tấn công reorg:
+Ủy quyền và thu hồi có độ trễ kích hoạt cố định theo từng mạng để ngăn tái ủy quyền nhanh trong các cuộc đua khối và fork:
 
 ```cpp
-// Tham số đồng thuận (có thể cấu hình cho mỗi mạng)
+// Tham số đồng thuận (cố định theo từng mạng)
 // Giá trị mainnet/testnet (thời gian khối 2 phút); regtest dùng 4 và 8
 consensus.nForgingAssignmentDelay = 30;    // Độ trễ kích hoạt ủy quyền (~1 giờ)
 consensus.nForgingRevocationDelay = 720;   // Độ trễ kích hoạt thu hồi (~1 ngày)
@@ -658,7 +656,7 @@ Nếu mempool cục bộ không chấp nhận giao dịch (ví dụ `plot-not-av
 
 Quy trình tạo giao dịch ví:
 
-```cpp
+```
 1. Phân tích và xác thực địa chỉ (phải là P2WPKH bech32)
 2. Xây dựng đầu ra OP_RETURN
 3. Xác định mức phí; chỉ các coin đã xác nhận được sử dụng
@@ -707,7 +705,7 @@ src/
     │   └── assignments_wallet.cpp # RPC create_assignment, revoke_assignment
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, mục tiêu cơ sở genesis, lịch trình nén
+        └── params.h               # PoCXCompressionBounds, base target genesis, lịch trình nén
 ```
 
 > **Lưu ý:** Các hằng số độ trễ ủy quyền `nForgingAssignmentDelay` / `nForgingRevocationDelay` nằm trong `Consensus::Params` của Bitcoin Core (`src/consensus/params.h`) và được đặt theo từng mạng trong `src/kernel/chainparams.cpp` — không phải trong `pocx/consensus/params.h`.
@@ -743,8 +741,6 @@ Trong đó n = số ủy quyền cho một plot (thường nhỏ, < 10)
 **Hiện tại:** Tất cả ủy quyền được lưu vô thời hạn
 
 **Tác động:** ~200 byte mỗi ủy quyền mãi mãi
-
-**Tương lai:** Cắt tỉa tùy chọn các ủy quyền đã thu hồi hoàn toàn cũ hơn N khối
 
 **Lưu ý:** Không chắc cần thiết - ngay cả 1 triệu ủy quyền = 200 MB
 
@@ -787,7 +783,7 @@ Trong đó n = số ủy quyền cho một plot (thường nhỏ, < 10)
 
 - **Kích hoạt ủy quyền:** `assignment_height + nForgingAssignmentDelay`
 - **Kích hoạt thu hồi:** `revocation_height + nForgingRevocationDelay`
-- **Độ trễ:** Có thể cấu hình cho mỗi mạng (mainnet/testnet: 30 khối ≈ 1 giờ cho ủy quyền, 720 khối ≈ 1 ngày cho thu hồi; regtest: 4 và 8)
+- **Độ trễ:** Cố định theo từng mạng (mainnet/testnet: 30 khối ≈ 1 giờ cho ủy quyền, 720 khối ≈ 1 ngày cho thu hồi; regtest: 4 và 8)
 
 ### Xác thực Khối
 
@@ -805,25 +801,6 @@ Hệ thống ủy quyền forging PoCX như đã triển khai cung cấp:
 - ✅ **Cập nhật Nguyên tử:** Nhất quán cơ sở dữ liệu thông qua batch LevelDB
 - ✅ **Lịch sử Đầy đủ:** Dấu vết kiểm toán hoàn chỉnh của tất cả ủy quyền theo thời gian
 - ✅ **Kiến trúc Sạch:** Sửa đổi Bitcoin Core tối thiểu, mã PoCX cô lập
-- ✅ **Sẵn sàng Production:** Đã triển khai đầy đủ, tested và hoạt động
-
-### Chất lượng Triển khai
-
-- **Tổ chức mã:** Xuất sắc - tách biệt rõ ràng giữa Bitcoin Core và PoCX
-- **Xử lý lỗi:** Xác thực đồng thuận toàn diện
-- **Tài liệu:** Comment mã và cấu trúc được tài liệu tốt
-- **Testing:** Chức năng lõi đã test, tích hợp đã xác minh
-
-### Quyết định Thiết kế Chính Đã Xác nhận
-
-1. ✅ Cách tiếp cận chỉ OP_RETURN (so với dựa trên UTXO)
-2. ✅ Lưu trữ cơ sở dữ liệu riêng (so với Coin extraData)
-3. ✅ Theo dõi lịch sử đầy đủ (so với chỉ hiện tại)
-4. ✅ Quyền sở hữu bằng chữ ký (so với chi tiêu UTXO)
-5. ✅ Độ trễ kích hoạt (ngăn tấn công reorg)
-
-Hệ thống thành công đạt được tất cả mục tiêu kiến trúc với triển khai sạch, dễ bảo trì.
-
 ---
 
 [← Trước: Đồng thuận và Đào](3-consensus-and-mining.md) | [Mục lục](index.md) | [Tiếp: Đồng bộ Thời gian →](5-timing-security.md)

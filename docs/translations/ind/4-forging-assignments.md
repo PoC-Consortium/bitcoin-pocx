@@ -6,9 +6,7 @@
 
 ## Ringkasan Eksekutif
 
-Dokumen ini menjelaskan sistem penugasan forging PoCX yang **telah diimplementasikan** menggunakan arsitektur hanya-OP_RETURN. Sistem ini memungkinkan pemilik plot untuk mendelegasikan hak forging ke alamat terpisah melalui transaksi on-chain, dengan keamanan reorganisasi penuh dan operasi database atomik.
-
-**Status:** ✅ Sepenuhnya Diimplementasikan dan Beroperasi
+Dokumen ini menjelaskan sistem penugasan forging PoCX menggunakan arsitektur hanya-OP_RETURN. Sistem ini memungkinkan pemilik plot untuk mendelegasikan hak forging ke alamat terpisah melalui transaksi on-chain, dengan keamanan reorganisasi penuh dan operasi database atomik.
 
 ## Filosofi Desain Inti
 
@@ -31,10 +29,10 @@ Input:
   Dompet menempatkan input ini di urutan pertama; input lainnya dapat menutupi biaya.
 
 Output:
-  [0]: OP_RETURN (marker POCX + alamat plot + alamat forge)
+  [0]: OP_RETURN (marker POCX + alamat plot + alamat forging)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Ukuran: 46 byte total (1 byte OP_RETURN + 1 byte panjang + 44 byte data)
-       Nilai: 0 BTC (tidak dapat dibelanjakan, tidak ditambahkan ke set UTXO)
+       Nilai: 0 BTCX (tidak dapat dibelanjakan, tidak ditambahkan ke set UTXO)
 
   [1]: Kembalian ke pengguna (opsional, P2WPKH standar)
 ```
@@ -53,7 +51,7 @@ Output:
   [0]: OP_RETURN (marker XCOP + alamat plot)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Ukuran: 26 byte total (1 byte OP_RETURN + 1 byte panjang + 24 byte data)
-       Nilai: 0 BTC (tidak dapat dibelanjakan, tidak ditambahkan ke set UTXO)
+       Nilai: 0 BTCX (tidak dapat dibelanjakan, tidak ditambahkan ke set UTXO)
 
   [1]: Kembalian ke pengguna (opsional, P2WPKH standar)
 ```
@@ -72,7 +70,7 @@ Output:
 - Transaksi Bitcoin standar (tidak ada perubahan protokol)
 - Output OP_RETURN terbukti tidak dapat dibelanjakan (tidak pernah ditambahkan ke set UTXO)
 - Kepemilikan plot dibuktikan oleh tanda tangan SIGHASH_ALL pada input mana pun yang membelanjakan dari alamat plot
-- Biaya rendah (~200 byte, biasanya <0.0001 BTC)
+- Biaya rendah (~200 byte, biasanya <0.0001 BTCX)
 - Dompet secara otomatis memilih UTXO terbesar dari alamat plot untuk membuktikan kepemilikan
 
 ## Arsitektur Database
@@ -273,10 +271,10 @@ Hanya `SIGHASH_ALL` biasa yang mengotorisasi marker: `NONE` dan `SINGLE` tidak b
 
 ### Penundaan Aktivasi
 
-Penugasan dan pencabutan memiliki penundaan aktivasi yang dapat dikonfigurasi untuk mencegah serangan reorg:
+Penugasan dan pencabutan memiliki penundaan aktivasi yang tetap per jaringan untuk mencegah penugasan ulang cepat selama perlombaan blok dan fork:
 
 ```cpp
-// Parameter konsensus (dapat dikonfigurasi per jaringan)
+// Parameter konsensus (tetap per jaringan)
 // Nilai mainnet/testnet (waktu blok 2 menit); regtest menggunakan 4 dan 8
 consensus.nForgingAssignmentDelay = 30;    // Penundaan aktivasi penugasan (~1 jam)
 consensus.nForgingRevocationDelay = 720;   // Penundaan aktivasi pencabutan (~1 hari)
@@ -658,7 +656,7 @@ Jika mempool lokal tidak menerima transaksi (misalnya `plot-not-available-for-as
 
 Proses pembuatan transaksi dompet:
 
-```cpp
+```
 1. Parse dan validasi alamat (harus P2WPKH bech32)
 2. Bangun output OP_RETURN
 3. Tentukan tarif biaya; hanya coin terkonfirmasi yang digunakan
@@ -744,23 +742,21 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 **Dampak:** ~200 byte per penugasan selamanya
 
-**Masa depan:** Pemangkasan opsional penugasan yang sepenuhnya dicabut lebih lama dari N blok
-
 **Catatan:** Tidak mungkin dibutuhkan - bahkan 1 juta penugasan = 200 MB
 
 ## Status Pengujian
 
 ### Pengujian yang Diimplementasikan
 
-✅ Parsing dan validasi OP_RETURN
-✅ Verifikasi kepemilikan
-✅ Pembuatan penugasan ConnectBlock
-✅ Pencabutan ConnectBlock
-✅ Penanganan reorg DisconnectBlock
-✅ Operasi baca/tulis database
-✅ Transisi status (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ Perintah RPC (get_assignment, create_assignment, revoke_assignment)
-✅ Pembuatan transaksi dompet
+- ✅ Parsing dan validasi OP_RETURN
+- ✅ Verifikasi kepemilikan
+- ✅ Pembuatan penugasan ConnectBlock
+- ✅ Pencabutan ConnectBlock
+- ✅ Penanganan reorg DisconnectBlock
+- ✅ Operasi baca/tulis database
+- ✅ Transisi status (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Perintah RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Pembuatan transaksi dompet
 
 ### Area Cakupan Pengujian
 
@@ -787,7 +783,7 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 - **Aktivasi penugasan:** `assignment_height + nForgingAssignmentDelay`
 - **Aktivasi pencabutan:** `revocation_height + nForgingRevocationDelay`
-- **Penundaan:** Dapat dikonfigurasi per jaringan (mainnet/testnet: 30 blok ≈ 1 jam untuk penugasan, 720 blok ≈ 1 hari untuk pencabutan; regtest: 4 dan 8)
+- **Penundaan:** Tetap per jaringan (mainnet/testnet: 30 blok ≈ 1 jam untuk penugasan, 720 blok ≈ 1 hari untuk pencabutan; regtest: 4 dan 8)
 
 ### Validasi Blok
 
@@ -799,30 +795,12 @@ Di mana n = jumlah penugasan untuk plot (biasanya kecil, < 10)
 
 Sistem penugasan forging PoCX sebagaimana diimplementasikan menyediakan:
 
-✅ **Kesederhanaan:** Transaksi Bitcoin standar, tanpa UTXO khusus
-✅ **Hemat Biaya:** Tidak ada persyaratan dust, hanya biaya transaksi
-✅ **Keamanan Reorg:** Data undo komprehensif memulihkan status yang benar
-✅ **Pembaruan Atomik:** Konsistensi database melalui batch LevelDB
-✅ **Riwayat Lengkap:** Jejak audit lengkap dari semua penugasan dari waktu ke waktu
-✅ **Arsitektur Bersih:** Modifikasi Bitcoin Core minimal, kode PoCX terisolasi
-✅ **Siap Produksi:** Sepenuhnya diimplementasikan, diuji, dan beroperasi
-
-### Kualitas Implementasi
-
-- **Organisasi kode:** Sangat baik - pemisahan jelas antara Bitcoin Core dan PoCX
-- **Penanganan kesalahan:** Validasi konsensus komprehensif
-- **Dokumentasi:** Komentar kode dan struktur terdokumentasi dengan baik
-- **Pengujian:** Fungsionalitas inti diuji, integrasi diverifikasi
-
-### Keputusan Desain Utama yang Divalidasi
-
-1. ✅ Pendekatan hanya OP_RETURN (vs berbasis UTXO)
-2. ✅ Penyimpanan database terpisah (vs Coin extraData)
-3. ✅ Pelacakan riwayat penuh (vs hanya saat ini)
-4. ✅ Kepemilikan oleh tanda tangan (vs pengeluaran UTXO)
-5. ✅ Penundaan aktivasi (mencegah serangan reorg)
-
-Sistem berhasil mencapai semua tujuan arsitektur dengan implementasi yang bersih dan dapat dipelihara.
+- ✅ **Kesederhanaan:** Transaksi Bitcoin standar, tanpa UTXO khusus
+- ✅ **Hemat Biaya:** Tidak ada persyaratan dust, hanya biaya transaksi
+- ✅ **Keamanan Reorg:** Data undo komprehensif memulihkan status yang benar
+- ✅ **Pembaruan Atomik:** Konsistensi database melalui batch LevelDB
+- ✅ **Riwayat Lengkap:** Jejak audit lengkap dari semua penugasan dari waktu ke waktu
+- ✅ **Arsitektur Bersih:** Modifikasi Bitcoin Core minimal, kode PoCX terisolasi
 
 ---
 

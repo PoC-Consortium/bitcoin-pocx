@@ -1,9 +1,9 @@
 # Dokumentacja techniczna Bitcoin-PoCX
 
-**Wersja**: 1.0
-**Baza Bitcoin Core**: v31.3
-**Status**: Mainnet uruchomiony (od 3 maja 2026)
-**Ostatnia aktualizacja**: 2026-06-08
+- **Wersja**: 1.0
+- **Baza Bitcoin Core**: v31.3
+- **Status**: Mainnet uruchomiony (od 3 maja 2026)
+- **Ostatnia aktualizacja**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Jest to kompletna dokumentacja techniczna Bitcoin-PoCX, integracji Bitcoin Core dodającej wsparcie dla konsensusu Proof of Capacity neXt generation (PoCX). Dokumentacja jest zorganizowana jako przewodnik z wzajemnie powiązanymi rozdziałami obejmującymi wszystkie aspekty systemu.
 
 **Grupy docelowe**:
-- **Operatorzy węzłów**: Rozdziały 1, 5, 6, 8
+- **Operatorzy węzłów**: Rozdziały 1, 6, 8
 - **Górnicy**: Rozdziały 2, 3, 7
+- **Operatorzy pul**: Rozdziały 4, 7
 - **Deweloperzy**: Wszystkie rozdziały
 - **Badacze**: Rozdziały 3, 4, 5
 
@@ -72,6 +73,16 @@ Przewodnik użytkownika portfela Bitcoin-PoCX Qt: dialog przydziału kucia, hist
 
 ---
 
+### Dalsze dokumenty
+
+**[Whitepaper](whitepaper.md)**
+Uzasadnienie projektu i analiza bezpieczeństwa.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Nota projektowa o tym, jak powstają bloki regtest (tylko po angielsku).
+
+---
+
 ## Szybka nawigacja
 
 ### Dla operatorów węzłów
@@ -93,13 +104,13 @@ Przewodnik użytkownika portfela Bitcoin-PoCX Qt: dialog przydziału kucia, hist
 → Przeczytaj wszystkie rozdziały po kolei
 → Korzystaj z odniesień do plików implementacji umieszczonych w całej dokumentacji
 → Zbadaj strukturę katalogu `src/pocx/`
-→ Buduj wydania przy użyciu [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Buduj wydania przy użyciu [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Konwencje dokumentacji
 
-**Odniesienia do plików**: Szczegóły implementacji odwołują się do plików źródłowych jako `ścieżka/do/pliku.cpp:linia`
+**Odniesienia do plików**: Szczegóły implementacji odwołują się do plików źródłowych jako `ścieżka/do/pliku.cpp:NazwaFunkcji()`
 
 **Integracja kodu**: Wszystkie zmiany są oznaczone flagą funkcji `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Kompilacje wydaniowe
 
-Dla reprodukowalnych plików binarnych wydania użyj systemu kompilacji GUIX: Zobacz [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Dla reprodukowalnych plików binarnych wydania użyj systemu kompilacji Guix; zobacz [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -162,18 +173,6 @@ Dla reprodukowalnych plików binarnych wydania użyj systemu kompilacji GUIX: Zo
 
 **Nawigacja w przeglądarce**: Otwórz `index.md` w przeglądarce markdown lub przeglądarce internetowej. Wszystkie wewnętrzne linki są względne i działają offline.
 
-**Eksport PDF**: Tę dokumentację można połączyć w pojedynczy plik PDF do czytania offline.
-
----
-
-## Status projektu
-
-**✅ Funkcje ukończone**: Wszystkie reguły konsensusu, wydobycie, przydziały i funkcje portfela zaimplementowane.
-
-**✅ Dokumentacja ukończona**: Wszystkie 8 rozdziałów ukończonych i zweryfikowanych względem bazy kodu.
-
-**🚀 Mainnet uruchomiony**: Mainnet działa od 3 maja 2026.
-
 ---
 
 ## Współpraca
@@ -181,7 +180,7 @@ Dla reprodukowalnych plików binarnych wydania użyj systemu kompilacji GUIX: Zo
 Wkład w dokumentację jest mile widziany. Prosimy o utrzymanie:
 - Dokładności technicznej nad rozwlekłością
 - Krótkich, rzeczowych wyjaśnień
-- Brak kodu lub pseudokodu w dokumentacji (zamiast tego odniesienia do plików źródłowych)
+- Tylko krótkie fragmenty kodu; uproszczony pseudokod należy oznaczać jako taki
 - Tylko zaimplementowane funkcje (bez spekulacyjnych funkcji)
 
 ---
@@ -190,7 +189,7 @@ Wkład w dokumentację jest mile widziany. Prosimy o utrzymanie:
 
 Bitcoin-PoCX dziedziczy licencję MIT Bitcoin Core. Zobacz `bitcoin/COPYING` w katalogu głównym repozytorium.
 
-Atrybucja frameworka PoCX core udokumentowana w [Rozdziale 2: Format plot](2-plot-format.md).
+Atrybucja frameworka PoCX core udokumentowana w [Rozdziale 1: Wprowadzenie](1-introduction.md#atrybucja).
 
 ---
 

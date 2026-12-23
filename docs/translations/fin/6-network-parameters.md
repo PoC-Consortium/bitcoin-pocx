@@ -16,7 +16,8 @@ Täydellinen viite Bitcoin-PoCX-verkon konfiguraatiolle kaikille verkkotyypeille
 4. [Coinbase ja lohkopalkkiot](#coinbase-ja-lohkopalkkiot)
 5. [Dynaaminen skaalaus](#dynaaminen-skaalaus)
 6. [Verkkokonfiguraatio](#verkkokonfiguraatio)
-7. [Datahakemiston rakenne](#datahakemiston-rakenne)
+7. [P2P-protokollan konfiguraatio](#p2p-protokollan-konfiguraatio)
+8. [Datahakemiston rakenne](#datahakemiston-rakenne)
 
 ---
 
@@ -63,9 +64,9 @@ Jokaisella verkolla on oma genesis-viestinsä. Katso lisätiedot tiedostosta `sr
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekuntia
 
 **Lohkopalkkiot**:
-- **Alkuperäinen palkkio**: `10 BTC`
+- **Alkuperäinen palkkio**: `10 BTCX`
 - **Puolittumisväli**: `1050000` lohkoa (~4 vuotta)
-- **Puolittumismäärä**: Maksimissaan 64 puolittumista
+- **Puolittumismäärä**: palkkio päättyy nollaan puolittumisessa 30 (1 satoshi puolittumisen 29 aikana)
 
 **Vaikeuden säätö**:
 - **Liukuva ikkuna**: `24` lohkoa
@@ -94,7 +95,7 @@ Jokaisella verkolla on oma genesis-viestinsä. Katso lisätiedot tiedostosta `sr
 - **Salli minimivaikeus**: `true`
 
 **Lohkopalkkiot**:
-- **Alkuperäinen palkkio**: `10 BTC`
+- **Alkuperäinen palkkio**: `10 BTCX`
 - **Puolittumisväli**: `1050000` lohkoa
 
 **Vaikeuden säätö**:
@@ -122,7 +123,7 @@ Jokaisella verkolla on oma genesis-viestinsä. Katso lisätiedot tiedostosta `sr
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekuntia
 
 **Lohkopalkkiot**:
-- **Alkuperäinen palkkio**: `10 BTC`
+- **Alkuperäinen palkkio**: `10 BTCX`
 - **Puolittumisväli**: `500` lohkoa
 
 **Vaikeuden säätö**:
@@ -147,7 +148,7 @@ Jokaisella verkolla on oma genesis-viestinsä. Katso lisätiedot tiedostosta `sr
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekuntia
 
 **Lohkopalkkiot**:
-- **Alkuperäinen palkkio**: `10 BTC`
+- **Alkuperäinen palkkio**: `10 BTCX`
 - **Puolittumisväli**: `1050000` lohkoa
 
 **Vaikeuden säätö**:
@@ -169,8 +170,7 @@ Jokaisella verkolla on oma genesis-viestinsä. Katso lisätiedot tiedostosta `sr
 - Ei pakoteta, vain tiedoksi
 
 **Lohkoajan tavoitteet**:
-- Mainnet/Testnet/Signet: `120` sekuntia
-- Regtest: `120` sekuntia
+- Kaikki verkot: `120` sekuntia
 
 **TIMESTAMP_WINDOW**: `15` sekuntia (yhtä suuri kuin MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Jokaisella verkolla on oma genesis-viestinsä. Katso lisätiedot tiedostosta `sr
 ### Vaikeuden säätöparametrit
 
 **Liukuvan ikkunan koko**: `24` lohkoa (kaikki verkot)
-- Viimeaikaisten lohkoaikojen painotettu liukuva keskiarvo (Burstcoin-tyylinen)
+- Viimeaikaisten perustavoitteiden painotettu liukuva keskiarvo (Burstcoin-tyylinen), skaalattuna ikkunan mitatulla aikavälillä
 - Säätö joka lohkossa
 - Reagoi kapasiteetin muutoksiin
 
-**Toteutus**: `src/consensus/params.h`, vaikeuslogiikka lohkon luonnissa
+**Toteutus**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Delegointijärjestelmän parametrit
 
@@ -209,23 +209,23 @@ Jokaisella verkolla on oma genesis-viestinsä. Katso lisätiedot tiedostosta `sr
 
 ### Lohkopalkkioaikataulu
 
-**Alkuperäinen palkkio**: `10 BTC` (kaikki verkot)
+**Alkuperäinen palkkio**: `10 BTCX` (kaikki verkot)
 
 **Puolittumisaikataulu**:
 - Joka `1050000` lohko (mainnet/testnet)
 - Joka `500` lohko (regtest)
-- Jatkuu maksimissaan 64 puolittumista
+- Palkkio päättyy nollaan puolittumisessa 30 (lohko 31500000 mainnetissä/testnetissä)
 
 **Puolittumisen eteneminen**:
 ```
-Puolittuminen 0: 10.00000000 BTC  (lohkot 0 - 1049999)
-Puolittuminen 1:  5.00000000 BTC  (lohkot 1050000 - 2099999)
-Puolittuminen 2:  2.50000000 BTC  (lohkot 2100000 - 3149999)
-Puolittuminen 3:  1.25000000 BTC  (lohkot 3150000 - 4199999)
+Puolittuminen 0: 10.00000000 BTCX (lohkot 0 - 1049999)
+Puolittuminen 1:  5.00000000 BTCX (lohkot 1050000 - 2099999)
+Puolittuminen 2:  2.50000000 BTCX (lohkot 2100000 - 3149999)
+Puolittuminen 3:  1.25000000 BTCX (lohkot 3150000 - 4199999)
 ...
 ```
 
-**Kokonaistarjonta**: ~21 miljoonaa BTC (sama kuin Bitcoin)
+**Kokonaistarjonta**: ~21 miljoonaa BTCX (sama kuin Bitcoin)
 
 ### Coinbase-tulosteen säännöt
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Skaalauksen kasvatusaikataulu
 
-Skaalaustasot kasvavat **eksponentiaalisella aikataululla** puolittumisvälien perusteella:
+Skaalaustasot kasvavat **eksponentiaalisesti harvenevalla aikataululla** puolittumisvälien perusteella:
 
 | Aikajakso | Lohkon korkeus | Puolittumisia | Minimi | Tavoite |
 |-------------|--------------|----------|-----|--------|
@@ -300,9 +300,8 @@ Skaalaustasot kasvavat **eksponentiaalisella aikataululla** puolittumisvälien p
 ### Plotin validointi
 
 **Validointisäännöt**:
-- Lähetettyjen todisteiden skaalaustason on oltava ≥ minimi
-- Todisteet skaalauksella > tavoite: hylätään (`bad-pocx-compression`); hyväksytty alue on [minimi, tavoite]
-- Todisteet alle minimin: hylätään (riittämätön PoW)
+- Hyväksytty alue: minimi ≤ skaalaustaso ≤ tavoite
+- Kaikki tämän alueen ulkopuolella hylätään (`bad-pocx-compression`)
 
 **Rajojen haku**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Lohkotiedostot**:
 - Vakio Bitcoin-lohkomuoto
-- **PoCX-lisäys**: Laajennettu PoCX-todistekentillä (account_id, seed, nonce, allekirjoitus, pubkey)
+- **PoCX-lisäys**: Laajennettu PoCX-todistekentillä (account_id, seed, nonce, compression, quality, allekirjoitus, pubkey)
 
 ### Esimerkki konfiguraatiotiedostosta
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Lohkoajan tavoite (tiedoksi, konsensus pakottaa)
-# 120 sekuntia mainnet/testnet
 ```
 
 ---
 
 ## Koodiviittaukset
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Konsensusparametrit**: `src/consensus/params.h`
-**Pakkausrajat**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genesis-perustavoitteen laskenta**: `src/pocx/consensus/params.cpp`
-**Coinbase-maksulogiikka**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Delegointitilan tallennus**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-laajennukset)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Konsensusparametrit**: `src/consensus/params.h`
+- **Pakkausrajat**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Genesis-perustavoitteen laskenta**: `src/pocx/consensus/params.cpp`
+- **Coinbase-maksulogiikka**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Delegointitilan tallennus**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-laajennukset)
 
 ---
 

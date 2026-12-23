@@ -14,8 +14,9 @@ Išsami Bitcoin-PoCX RPC komandų informacija, įskaitant kasimo RPC, priskyrimo
 2. [PoCX kasimo RPC](#pocx-kasimo-rpc)
 3. [Priskyrimo RPC](#priskyrimo-rpc)
 4. [Modifikuotos blockchain RPC](#modifikuotos-blockchain-rpc)
-5. [Išjungtos RPC](#išjungtos-rpc)
+5. [Išjungtos ir apribotos RPC](#išjungtos-ir-apribotos-rpc)
 6. [Integracijos pavyzdžiai](#integracijos-pavyzdžiai)
+7. [Klaidų tvarkymas](#klaidų-tvarkymas)
 
 ---
 
@@ -23,7 +24,7 @@ Išsami Bitcoin-PoCX RPC komandų informacija, įskaitant kasimo RPC, priskyrimo
 
 ### Kasimo RPC
 
-`get_mining_info` visada prieinama, kai kompiliuojama su `ENABLE_POCX=ON`; `submit_nonce` papildomai reikalauja kompiliacijos su piniginės palaikymu (`ENABLE_WALLET`). Reikalinga standartinė RPC autentifikacija. Kasimo RPC ribojamos eilės talpa.
+`get_mining_info` visada prieinama, kai kompiliuojama su `ENABLE_POCX=ON`; `submit_nonce` papildomai reikalauja kompiliacijos su piniginės palaikymu (`ENABLE_WALLET`). Reikalinga standartinė RPC autentifikacija. `submit_nonce` riboja tik pateikimo eilė (1000 įrašų); kai eilė pilna, iškvietimas nepavyksta ir kasėjas turėtų bandyti dar kartą.
 
 **Įgyvendinimas**: `src/pocx/rpc/mining.cpp`
 
@@ -37,12 +38,12 @@ Išsami Bitcoin-PoCX RPC komandų informacija, įskaitant kasimo RPC, priskyrimo
 
 **Reikalauja piniginės**: Ne
 
-**Paskirtis**: Grąžina dabartinius kasimo parametrus, reikalingus išoriniams kasėjams nuskaityti grafiko failus ir skaičiuoti terminus.
+**Paskirtis**: Grąžina dabartinius kasimo parametrus, reikalingus išoriniams kasėjams nuskaityti ploto failus ir skaičiuoti terminus.
 
 **Parametrai**: Nėra
 
 **Grąžinamos reikšmės**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // skaitinis, dabartinis bloko aukštis
   "currentblockweight": 4000,                // skaitinis, neprivalomas (paskutinis surinktas blokas)
@@ -54,7 +55,7 @@ Išsami Bitcoin-PoCX RPC komandų informacija, įskaitant kasimo RPC, priskyrimo
   "generation_signature": "abc123...",       // hex, 64 simboliai
   "base_target": 36650387592,                // skaitinis
   "height": 12345,                           // skaitinis, kito bloko aukštis
-  "block_hash": "def456...",                 // hex, ankstesnis blokas
+  "block_hash": "def456...",                 // hex, dabartinė grandinės viršūnė
   "target_quality": 18446744073709551615,    // uint64_max (visi sprendimai priimami)
   "minimum_compression_level": 1,            // skaitinis
   "target_compression_level": 2,             // skaitinis
@@ -67,10 +68,10 @@ Išsami Bitcoin-PoCX RPC komandų informacija, įskaitant kasimo RPC, priskyrimo
 - `generation_signature`: Deterministinė kasimo entropija šiam bloko aukščiui
 - `base_target`: Dabartinis sudėtingumas (didesnis = lengviau)
 - `height`: Bloko aukštis, kurį kasėjai turėtų taikyti
-- `block_hash`: Ankstesnio bloko maiša (informacinis)
+- `block_hash`: Dabartinės grandinės viršūnės (kasamo bloko pirminio bloko) maiša. Turi būti nepakeista perduota atgal į `submit_nonce`; neatitikimas atmetamas kaip pasenęs
 - `target_quality`: Kokybės riba (šiuo metu uint64_max, jokio filtravimo)
-- `minimum_compression_level`: Minimalus suspaudimas reikalingas validacijai
-- `target_compression_level`: Rekomenduojamas suspaudimas optimaliam kasimui
+- `minimum_compression_level`: Minimalus priimamas mastelio lygis
+- `target_compression_level`: Rekomenduojamas mastelio lygis
 
 **Klaidų kodai**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Mazgas importuoja arba perindeksuoja blokus (įprasto tinklo sinchronizavimo metu ši klaida nekeliama)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategorija**: kasimas
+
 **Reikalauja piniginės**: Taip (privatiems raktams)
 
 **Paskirtis**: Pateikti PoCX kasimo sprendimą. Validuoja įrodymą, įdeda į eilę laiko lenktam kalimui ir automatiškai sukuria bloką numatytu laiku.
 
 **Parametrai**:
-1. `block_hash` (eilutė hex, privalomas) - Ankstesnio bloko maiša
-2. `height` (skaitinis, privalomas) - Bloko aukštis
+1. `block_hash` (eilutė hex, privalomas) - Dabartinės grandinės viršūnės maiša (`block_hash` iš `get_mining_info`)
+2. `height` (skaitinis, privalomas) - Kasamo bloko aukštis (`height` iš `get_mining_info`)
 3. `generation_signature` (eilutė hex, privalomas) - Generavimo parašas (64 simboliai)
 4. `base_target` (skaitinis, privalomas) - Šio bloko bazinis tikslas
 5. `account_id` (eilutė hex, privalomas) - Paskyros ID (tiksliai 40 hex simbolių = 20 baitų; adresas nepriimamas)
-6. `seed` (eilutė hex, privalomas) - Grafiko sėkla (64 hex simboliai = 32 baitai)
+6. `seed` (eilutė hex, privalomas) - Ploto sėkla (64 hex simboliai = 32 baitai)
 7. `nonce` (skaitinis, privalomas) - Kasimo nonce
-8. `compression` (skaitinis, privalomas) - Naudotas suspaudimo lygis (1-6)
-9. `raw_quality` (skaitinis, privalomas) - Neapdorota kokybė iš įrodymo validacijos
+8. `compression` (skaitinis, privalomas) - Ploto mastelio lygis; turi patekti į intervalą `minimum_compression_level`..`target_compression_level` iš `get_mining_info` (šiuo metu 1-2)
+9. `raw_quality` (skaitinis, privalomas) - Kasėjo apskaičiuota kokybė (informacinė; mazgas ją perskaičiuoja)
 10. `coinbase_outputs` (masyvas, neprivalomas) - Baseino išmokų paskirstymas `[{"address": "...", "amount_sat": n}, ...]`; likutis (nepaskirstytas atlygis ir visi mokesčiai) atitenka efektyviajam pasirašytojui. Nenurodžius - viena išvestis efektyviajam pasirašytojui
 
 **Grąžinamos reikšmės** (sėkmė):
-```json
+```jsonc
 {
   "raw_quality": 120,       // neapdorota kokybė iš įrodymo validacijos
   "poc_time": 45            // laiko lenktas kalimo laikas sekundėmis
@@ -141,7 +143,7 @@ Nėra `accepted` lauko. Atmetimo atveju RPC **negrąžina** JSON objekto — jis
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Pateikimo eilė pilna
 - `RPC_INTERNAL_ERROR`: Nepavyko inicializuoti PoCX planuotojo
 
-**Įrodymo validacijos klaidų kodai**:
+**Įrodymo validacijos klaidų kodai** (`error_code` klaidos `RPC_VERIFY_REJECTED` pranešime `PoCX validation failed: ...`; `-2`, `-107` ir `-108` pasitaiko tik bloko validacijoje ir niekada negrąžinami iš `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -167,8 +169,8 @@ bitcoin-cli submit_nonce \
 
 **Pastabos**:
 - Pateikimas yra asinchroninis - RPC grąžina iš karto, blokas kalamas vėliau
-- Laiko lenkimas atideda gerus sprendimus, kad tinklas spėtų nuskaityti grafikus
-- Priskyrimo sistema: jei grafikas priskirtas, piniginė turi turėti kalimo adreso raktą
+- Laiko lenkimas atideda gerus sprendimus, kad tinklas spėtų nuskaityti plotus
+- Priskyrimo sistema: jei plotas priskirtas, piniginė turi turėti kalimo adreso raktą
 - Suspaudimo ribos dinamiškai koreguojamos pagal bloko aukštį
 
 **Įgyvendinimas**: `src/pocx/rpc/mining.cpp:submit_nonce()`
@@ -183,10 +185,10 @@ bitcoin-cli submit_nonce \
 
 **Reikalauja piniginės**: Ne
 
-**Paskirtis**: Užklausti kalimo priskyrimo būseną grafiko adresui. Tik skaitymas, piniginė nereikalinga.
+**Paskirtis**: Užklausti kalimo priskyrimo būseną ploto adresui. Tik skaitymas, piniginė nereikalinga.
 
 **Parametrai**:
-1. `plot_address` (eilutė, privalomas) - Grafiko adresas (bech32 P2WPKH formatas)
+1. `plot_address` (eilutė, privalomas) - Ploto adresas (bech32 P2WPKH formatas)
 2. `height` (skaitinis, neprivalomas) - Bloko aukštis užklausai (numatytas: dabartinė viršūnė)
 
 **Grąžinamos reikšmės** (nėra priskyrimo):
@@ -249,14 +251,14 @@ bitcoin-cli submit_nonce \
 }
 ```
 
-`pending` atsiranda tik tada, kai `height` nenurodytas ir mempool yra nepatvirtintas šio grafiko priskyrimas arba atšaukimas. `type` yra `"assignment"` arba `"revocation"`; `forging_address` pateikiamas tik priskyrimui. Visi kiti laukai ir toliau rodo patvirtintą būseną.
+`pending` atsiranda tik tada, kai `height` nenurodytas ir mempool yra nepatvirtintas šio ploto priskyrimas arba atšaukimas. `type` yra `"assignment"` arba `"revocation"`; `forging_address` pateikiamas tik priskyrimui. Visi kiti laukai ir toliau rodo patvirtintą būseną.
 
 **Priskyrimo būsenos**:
 - `UNASSIGNED`: Nėra priskyrimo
 - `ASSIGNING`: Priskyrimo tx patvirtinta, aktyvacijos atidėjimas vyksta
 - `ASSIGNED`: Priskyrimas aktyvus, kalimo teisės deleguotos
 - `REVOKING`: Atšaukimo tx patvirtinta, vis dar aktyvi kol praeina atidėjimas
-- `REVOKED`: Atšaukimas užbaigtas, kalimo teisės grąžintos grafiko savininkui
+- `REVOKED`: Atšaukimas užbaigtas, kalimo teisės grąžintos ploto savininkui
 
 **Klaidų kodai**:
 - `RPC_INVALID_ADDRESS_OR_KEY`: Neteisingas adresas arba ne P2WPKH (bech32)
@@ -280,9 +282,9 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Paskirtis**: Sukurti kalimo priskyrimo transakciją deleguoti kalimo teises kitam adresui (pvz., kasimo baseinui).
 
 **Parametrai**:
-1. `plot_address` (eilutė, privalomas) - Grafiko savininko adresas (turi turėti privatų raktą, P2WPKH bech32)
+1. `plot_address` (eilutė, privalomas) - Ploto savininko adresas (turi turėti privatų raktą, P2WPKH bech32)
 2. `forging_address` (eilutė, privalomas) - Adresas, kuriam priskirti kalimo teises (P2WPKH bech32)
-3. `fee_rate` (skaitinis, neprivalomas) - Mokesčio dažnis BTCX/kvB (numatytas: `0` → piniginės standartinis minimalaus mokesčio įvertis; 10× minRelayFee numatytoji reikšmė taikoma tik Qt GUI dialogui, ne šiam RPC)
+3. `fee_rate` (skaitinis, neprivalomas) - Mokesčio tarifas BTCX/kvB (numatytas: `0` → piniginės standartinis minimalaus mokesčio įvertis; 10× minRelayFee numatytoji reikšmė taikoma tik Qt GUI dialogui, ne šiam RPC)
 
 **Grąžinamos reikšmės**:
 ```json
@@ -298,11 +300,11 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Piniginė įkelta ir atrakinta
 - Privatus raktas plot_address piniginėje
 - Abu adresai turi būti P2WPKH (bech32 formatas: pocx1q... pagrindinis tinklas, tpocx1q... testinis tinklas)
-- Grafiko adresas turi turėti patvirtintų UTXO (įrodo nuosavybę)
-- Grafikas neturi turėti aktyvaus priskyrimo (pirmiausia naudokite atšaukimą)
+- Ploto adresas turi turėti patvirtintų UTXO (įrodo nuosavybę)
+- Plotas turi būti UNASSIGNED arba REVOKED būsenos (ASSIGNING, ASSIGNED ar REVOKING būsenos plotas atmetamas; pirmiausia atšaukite priskyrimą ir palaukite, kol praeis atšaukimo atidėjimas)
 
 **Transakcijos struktūra**:
-- Įvestis: UTXO iš grafiko adreso (įrodo nuosavybę)
+- Įvestis: UTXO iš ploto adreso (įrodo nuosavybę)
 - Išvestis: OP_RETURN scenarijus (46 baitai) = `OP_RETURN` opkodas + 1 baito stūmimo ilgis + 44 baitų duomenų naudingoji apkrova (`POCX` žymeklis 4 + plot_address 20 + forging_address 20)
 - Išvestis: Grąža grąžinama į piniginę
 
@@ -314,8 +316,8 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Klaidų kodai**:
 - `RPC_WALLET_NOT_FOUND`: Nėra prieinamos piniginės
 - `RPC_WALLET_UNLOCK_NEEDED`: Piniginė užšifruota ir užrakinta
-- `RPC_WALLET_ERROR`: Transakcijos kūrimas nepavyko (ne P2WPKH adresas, nėra monetų grafiko adrese, nepakanka lėšų, mokesčio įvertinimas, pasirašymas)
-- `RPC_TRANSACTION_REJECTED`: Vietinis mempool atmetė transakciją (pvz., `plot-not-available-for-assignment`, `assignment-conflict`); piniginė jos atsisako, todėl grafiko monetą vėl galima išleisti
+- `RPC_WALLET_ERROR`: Transakcijos kūrimas nepavyko (ne P2WPKH adresas, nėra monetų ploto adrese, nepakanka lėšų, mokesčio įvertinimas, pasirašymas)
+- `RPC_TRANSACTION_REJECTED`: Vietinis mempool atmetė transakciją (pvz., `plot-not-available-for-assignment`, `assignment-conflict`); piniginė jos atsisako, todėl ploto monetą vėl galima išleisti
 
 Su `-walletbroadcast=0` transakcija tik įrašoma piniginėje, nepateikiama, ir mempool tikrinimas neatliekamas.
 
@@ -335,11 +337,11 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **Reikalauja piniginės**: Taip (turi būti įkelta ir atrakinta)
 
-**Paskirtis**: Atšaukti esamą kalimo priskyrimą, grąžinant kalimo teises grafiko savininkui.
+**Paskirtis**: Atšaukti esamą kalimo priskyrimą, grąžinant kalimo teises ploto savininkui.
 
 **Parametrai**:
-1. `plot_address` (eilutė, privalomas) - Grafiko adresas (turi turėti privatų raktą, P2WPKH bech32)
-2. `fee_rate` (skaitinis, neprivalomas) - Mokesčio dažnis BTCX/kvB (numatytas: `0` → piniginės standartinis minimalaus mokesčio įvertis; 10× minRelayFee numatytoji reikšmė taikoma tik Qt GUI dialogui, ne šiam RPC)
+1. `plot_address` (eilutė, privalomas) - Ploto adresas (turi turėti privatų raktą, P2WPKH bech32)
+2. `fee_rate` (skaitinis, neprivalomas) - Mokesčio tarifas BTCX/kvB (numatytas: `0` → piniginės standartinis minimalaus mokesčio įvertis; 10× minRelayFee numatytoji reikšmė taikoma tik Qt GUI dialogui, ne šiam RPC)
 
 **Grąžinamos reikšmės**:
 ```json
@@ -353,11 +355,11 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 **Reikalavimai**:
 - Piniginė įkelta ir atrakinta
 - Privatus raktas plot_address piniginėje
-- Grafiko adresas turi būti P2WPKH (bech32 formatas)
-- Grafiko adresas turi turėti patvirtintų UTXO
+- Ploto adresas turi būti P2WPKH (bech32 formatas)
+- Ploto adresas turi turėti patvirtintų UTXO
 
 **Transakcijos struktūra**:
-- Įvestis: UTXO iš grafiko adreso (įrodo nuosavybę)
+- Įvestis: UTXO iš ploto adreso (įrodo nuosavybę)
 - Išvestis: OP_RETURN scenarijus (26 baitai) = `OP_RETURN` opkodas + 1 baito stūmimo ilgis + 24 baitų duomenų naudingoji apkrova (`XCOP` žymeklis 4 + plot_address 20)
 - Išvestis: Grąža grąžinama į piniginę
 
@@ -365,14 +367,14 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 - Būsena pereina į REVOKING, kai atšaukimas patvirtinamas (iki tol `get_assignment` rodo jį kaip `pending`)
 - Kalimo adresas vis dar gali kalti atidėjimo periodo metu
 - Tampa REVOKED po `nForgingRevocationDelay` blokų
-- Grafiko savininkas gali kalti po atšaukimo įsigaliojimo
+- Ploto savininkas gali kalti po atšaukimo įsigaliojimo
 - Gali sukurti naują priskyrimą po atšaukimo užbaigimo
 
 **Klaidų kodai**:
 - `RPC_WALLET_NOT_FOUND`: Nėra prieinamos piniginės
 - `RPC_WALLET_UNLOCK_NEEDED`: Piniginė užšifruota ir užrakinta
-- `RPC_WALLET_ERROR`: Transakcijos kūrimas nepavyko (ne P2WPKH adresas, nėra monetų grafiko adrese, nepakanka lėšų, mokesčio įvertinimas, pasirašymas)
-- `RPC_TRANSACTION_REJECTED`: Vietinis mempool atmetė transakciją (pvz., `cannot-revoke-inactive`, `revocation-conflict`); piniginė jos atsisako, todėl grafiko monetą vėl galima išleisti
+- `RPC_WALLET_ERROR`: Transakcijos kūrimas nepavyko (ne P2WPKH adresas, nėra monetų ploto adrese, nepakanka lėšų, mokesčio įvertinimas, pasirašymas)
+- `RPC_TRANSACTION_REJECTED`: Vietinis mempool atmetė transakciją (pvz., `cannot-revoke-inactive`, `revocation-conflict`); piniginė jos atsisako, todėl ploto monetą vėl galima išleisti
 
 Su `-walletbroadcast=0` transakcija tik įrašoma piniginėje, nepateikiama, ir mempool tikrinimas neatliekamas.
 
@@ -383,7 +385,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 ```
 
 **Pastabos**:
-- Atšaukti galima tik ASSIGNED būsenos grafiką; bet kurioje kitoje būsenoje iškvietimas baigiasi klaida `RPC_TRANSACTION_REJECTED`, o transakcijos atsisakoma
+- Atšaukti galima tik ASSIGNED būsenos plotą; bet kurioje kitoje būsenoje iškvietimas baigiasi klaida `RPC_TRANSACTION_REJECTED`, o transakcijos atsisakoma
 - Negalima atšaukti atšaukimo po pateikimo
 
 **Įgyvendinimas**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
@@ -420,8 +422,8 @@ bitcoin-cli getdifficulty
 - `base_target` (skaitinis) - PoCX sudėtingumo bazinis tikslas
 - `generation_signature` (eilutė hex) - Generavimo parašas
 - `pocx_proof` (objektas):
-  - `account_id` (eilutė) - Grafiko paskyra kaip bech32 adresas
-  - `seed` (eilutė hex) - Grafiko sėkla (32 baitai)
+  - `account_id` (eilutė) - Ploto paskyra kaip bech32 adresas
+  - `seed` (eilutė hex) - Ploto sėkla (32 baitai)
   - `nonce` (skaitinis) - Kasimo nonce
   - `compression` (skaitinis) - Naudojamas mastelio lygis
   - `quality` (skaitinis) - Deklaruota kokybės reikšmė
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## Išjungtos RPC
+### submitblock
 
-Šios PoW specifinės RPC yra **išjungtos** PoCX režime:
+**PoCX modifikacijos**:
+- Jei pateiktas blokas neturi parašo, mazgas jį pasirašo vietoje efektyviojo pasirašytojo piniginės raktu (piniginė, turinti šį raktą, turi būti įkelta ir atrakinta)
+- Jau pasirašytas blokas apdorojamas toks, koks yra
+- Jei bloko pasirašyti nepavyksta, išmetama `RPC_INVALID_ADDRESS_OR_KEY`
+
+**Įgyvendinimas**: `src/rpc/mining.cpp`
+
+---
+
+## Išjungtos ir apribotos RPC
+
+Šios PoW specifinės RPC PoCX režime yra išjungtos arba apribotos:
 
 ### getnetworkhashps
 - **Priežastis**: Maišos greitis netaikomas Proof of Capacity
@@ -536,8 +549,8 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Būsena**: Prieinamos kaip paslėptos komandos (`generatetoaddress`, `generatetodescriptor`, `generateblock` veikia regtest tinkle testavimui; `generate` yra tik stub, visada grąžinantis `RPC_METHOD_NOT_FOUND`, kaip ir Bitcoin Core)
-- **Pastaba**: Regtest PoCX režime šios komandos galiojančių PoCX įrodymų ieško vykdymo metu
-- **Gamybinė aplinka**: Naudokite išorinį grafikų kūrėją + kasėją + `submit_nonce`
+- **Pastaba**: Regtest tinkle šios komandos kala blokus su deterministiniu sintetiniu įrodymu, pasirašytu integruotos regtest paskyros; nei ploto failai, nei piniginė nenaudojami. Kai nustatytas mocktime (`-mocktime` / `setmocktime`), laikrodis pastumiamas iki kalimo laiko; kitu atveju iškvietimas baigiasi klaida "block not yet forgeable", kol nepraėjo terminas. Žr. [Rebuilding Regtest](../../rebuilding-regtest.md)
+- **Gamybinė aplinka**: Naudokite išorinį ploterį + kasėją + `submit_nonce`
 
 **Įgyvendinimas**: `src/rpc/mining.cpp`
 
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Kasimo ciklas
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
-    # 2. Nuskaityti grafiko failus (išorinis įgyvendinimas)
+    # 2. Nuskaityti ploto failus (išorinis įgyvendinimas)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Pateikti geriausią sprendimą (atmetus išmetamas JSONRPCError)
+    # 3. Pateikti geriausią sprendimą (atmetus rpc_call išmeta RuntimeError)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Laukti kito bloko
@@ -622,7 +635,7 @@ bitcoin-cli create_assignment "pocx1qminer_plot..." "pocx1qpool..."
 # Baseinas tikrina priskyrimo būseną
 bitcoin-cli get_assignment "pocx1qminer_plot..."
 
-# Baseinas dabar gali pateikti nonces šiam grafikui
+# Baseinas dabar gali pateikti nonce šiam plotui
 # (baseino piniginė turi turėti pocx1qpool... privatų raktą)
 ```
 
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,10 +701,10 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
-**Sprendimas**: Importuoti raktą grafikui arba kalimo adresui
+**Sprendimas**: Importuoti raktą plotui arba kalimo adresui
 
 **Priskyrimo aktyvacija laukia**:
 ```json
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Kodo nuorodos
 
-**Kasimo RPC**: `src/pocx/rpc/mining.cpp`
-**Priskyrimo RPC**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**Blockchain RPC**: `src/rpc/blockchain.cpp`
-**Įrodymo validacija**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Priskyrimo būsena**: `src/pocx/assignments/assignment_state.cpp`
-**Transakcijos kūrimas**: `src/pocx/assignments/transactions.cpp`
+- **Kasimo RPC**: `src/pocx/rpc/mining.cpp`
+- **Priskyrimo RPC**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **Blockchain RPC**: `src/rpc/blockchain.cpp`
+- **Įrodymo validacija**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Priskyrimo būsena**: `src/pocx/assignments/assignment_state.cpp`
+- **Transakcijos kūrimas**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

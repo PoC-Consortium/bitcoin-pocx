@@ -17,6 +17,7 @@ PoCX (Proof of Capacity neXt generation) -konsensusmekanismin ja louhintaprosess
 5. [Delegointijärjestelmä](#delegointijärjestelmä)
 6. [Verkkopropagaatio](#verkkopropagaatio)
 7. [Tekniset yksityiskohdat](#tekniset-yksityiskohdat)
+8. [Liite: Algoritmimäärittelyt](#liite-algoritmimäärittelyt)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCX toteuttaa puhtaan Proof of Capacity -konsensusmekanismin täydellis
 
 **Keskeiset ominaisuudet:**
 - **Energiatehokas:** Louhinta käyttää esigeneroituja plottitiedostoja laskennallisen tiivistämisen sijaan
-- **Aikataivutetut deadlinet:** Jakauman muunnos (eksponentiaalinen→Weibull, muoto k=3) vähentää pitkiä lohkoja, parantaa keskimääräisiä lohkoaikoja
+- **Aikataivutetut deadlinet:** Jakauman muunnos (eksponentiaalinen→Weibull, muoto k=3) pienentää lohkoajan varianssia ja säilyttää 120 sekunnin keskiarvon
 - **Delegointituki:** Plotin omistajat voivat delegoida forging-oikeudet muille osoitteille
 - **Natiivi C++-integraatio:** Kryptografiset algoritmit toteutettu C++:lla konsensusvalidointia varten
 
@@ -49,7 +50,7 @@ PoCX-lohkot laajentavat Bitcoinin lohkorakennetta lisäkonsensuskentillä:
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Plotin seed (32 tavua)
     std::array<uint8_t, 20> account_id;       // Plotin osoite (20-tavuinen hash160)
-    uint32_t compression;                     // Skaalaustaso (1-6)
+    uint32_t compression;                     // Skaalaustaso; oltava lohkon korkeuden mukaisella välillä [minimi, tavoite] (nyt 1-2, enintään 7)
     uint64_t nonce;                           // Louhinnan nonce (64-bittinen)
     uint64_t quality;                         // Väitetty laatu (PoC-tiivisteen tuloste)
 };
@@ -110,6 +111,8 @@ Perustavoite on vaikeuden käänteisluku – korkeammat arvot tarkoittavat helpo
 
 PoCX tukee skaalautuvaa proof-of-workia plottitiedostoissa skaalaustason (Xn) kautta.
 
+Koodissa, RPC-kentissä ja virheiden nimissä skaalaustasosta käytetään nimeä *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Sanat tarkoittavat samaa asiaa.
+
 **Dynaamiset rajat:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Skaalauksen kasvatusaikataulu:**
-- Eksponentiaaliset välit: Vuodet 4, 12, 28, 60, 124 (puolittamiset 1, 3, 7, 15, 31)
-- Vähimmäisskaalaustaso kasvaa yhdellä
-- Tavoiteskaalaustaso kasvaa yhdellä
+- Puolittumisissa 1, 3, 7, 15 ja 31 (noin vuosina 4, 12, 28, 60 ja 124) sekä vähimmäis- että tavoitetaso nousevat yhdellä
 - Ylläpitää turvamarginaalia plotin luomis- ja hakukustannusten välillä
 - Maksimiskaalaustaso: 7 (tavoite = minimi + 1, ja minimin yläraja on 6)
 
@@ -269,27 +270,27 @@ bool success = pocx_validate_block(
 
 **Toteutus:** `src/pocx/consensus/proof.cpp:pocx_validate_block()`
 
-#### Vaihe 7: Aikataivutuksen laskenta
+#### Vaihe 7: Time Bendingin laskenta
 ```cpp
 // Raaka vaikeussäädetty deadline (sekunteja)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Aikataivutettu forging-aika (sekunteja)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Aikataivutettu deadline (sekunteja), palautetaan louhijalle kentässä poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
-**Aikataivutuskaava:**
+**Time Bending -kaava:**
 ```
 Y = scale * (X^(1/3))
 missä:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Tarkoitus:** Muuntaa eksponentiaalijakauman Weibull (muoto k=3) -jakaumaksi. Erittäin hyvät ratkaisut forgataan myöhemmin (verkolla on aikaa skannata levyt), huonot ratkaisut parannetaan. Vähentää pitkiä lohkoja, säilyttää 120s keskiarvon.
+**Tarkoitus:** Muuntaa eksponentiaalijakauman Weibull (muoto k=3) -jakaumaksi. Erittäin hyvät ratkaisut forgataan myöhemmin (verkolla on aikaa skannata levynsä) ja huonot ratkaisut aikaisemmin. Tämä lyhentää pitkiä lohkoja ja säilyttää 120 sekunnin keskiarvon.
 
 **Toteutus:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Puolustava forging:** Kun samalle kärjelle saapuu kilpaileva lohko, validointi kutsuu `TryDefensiveForge()`-funktiota rekisteröidyn takaisinkutsun kautta. Jos paikallisen ratkaisun laatu on parempi (pienempi), työsäie forgaa välittömästi deadlinensa odottamisen sijaan, ja saapuva lohko hylätään syyllä `"pocx-defensive-forge"`. Katso [Luku 5: Aikasynkronointi ja turvallisuus](5-timing-security.md#puolustava-forging-mekanismi).
 
 **ProcessSubmission-logiikka:**
-```cpp
+```
 1. Hae tuore konteksti: GetNewBlockContext(*chainman)
 
 2. Vanhentumistarkistus (hiljainen hylkäys):
    - block_hash ei täsmää → hylkää (kattaa korkeuden, gen_sigin ja reorgit)
 
 3. Laske aikataivutettu deadline:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Laadun vertailu (pienempi = parempi):
    - Jos quality >= current_best samalle kärjelle → hylkää
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Päivitä forging-tila:
    - Peruuta olemassa oleva forging (jos parempi löytyi)
    - Tallenna: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Laske: forge_time = block_time + deadline_seconds
+   - Laske: forge_time = tip_block_time + deadline
    - Tallenna kärjen tiiviste reorg-tunnistusta varten
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Kun deadline saavutetaan – tuoreen kontekstin validointi:**
-```cpp
+```
 1. Hae nykyinen konteksti: GetNewBlockContext(*chainman)
 
 2. Kärjen tiivisteen validointi (kattaa korkeuden, gen_sigin ja reorgit):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Perustavoitteen reunatapaus:
    if (forging_base_target != current_base_target) {
        // Laske deadline uudelleen uudella perustavoitteella
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Odota uudelleen
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock-prosessi:**
 
-```cpp
+```
 1. Määritä tehollinen allekirjoittaja (delegointituki):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Vaihe 5: Ketjun aktivointi
 
 **ProcessNewBlock-virta:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Validoi ja tallenna levylle
     2. ActivateBestChain → Päivitä ketjun kärki jos tämä on paras ketju
     3. Ilmoita verkolle uudesta lohkosta
-}
 ```
 
 **Toteutus:** `src/validation.cpp:ProcessNewBlock()`
@@ -640,7 +636,7 @@ CheckBlockHeader (allekirjoitus, pakkaus, PoC-todiste, laadun vastaavuus)
     ↓
 CheckBlock (transaktiot, merkle)
     ↓
-ContextualCheckBlockHeader (korkeus, gen sig, base target, deadline)
+ContextualCheckBlockHeader (korkeus, gen sig, perustavoite, deadline)
     ↓
 ConnectBlock (laajennettu allekirjoitus delegoinneilla, tilasiirtymät)
     ↓
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Transaktiomuoto:**
 ```cpp
 Transaction {
-    inputs: [any]  // Todistaa plotin osoitteen omistajuuden
+    inputs: [...]  // vähintään yksi P2WPKH-syöte plotin osoitteesta (todistaa omistajuuden)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // yksi 44 tavun push (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Transaktiomuoto:**
 ```cpp
 Transaction {
-    inputs: [any]  // Todistaa plotin osoitteen omistajuuden
+    inputs: [...]  // vähintään yksi P2WPKH-syöte plotin osoitteesta (todistaa omistajuuden)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // yksi 24 tavun push (REVOCATION_MARKER)
     ]
@@ -831,7 +827,7 @@ Säie B: cs_wallet → cs_main
 ### Suorituskykyoptimoinnit
 
 **Nopean epäonnistumisen validointi:**
-```cpp
+```
 1. Muototarkistukset (välitön)
 2. Kontekstivalidointi (kevyt)
 3. Lompakkovarmistus (paikallinen)
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // kaksois-SHA256
 
 **Tilitunniste:**
 - 20-tavuinen pakatun julkisen avaimen HASH160
-- Vastaa Bitcoin-osoitemuotoja (P2PKH, P2WPKH)
+- Sama 20-tavuinen avaintiiviste kuin P2WPKH-todistajaohjelmassa; PoCX hyväksyy vain P2WPKH (bech32) -osoitteita
 
-### Tulevat parannukset
+### Tunnetut rajoitukset
 
-**Dokumentoidut rajoitukset:**
 1. Ei suorituskykymittareita (lähetysnopeudet, deadline-jakaumat)
 2. Ei yksityiskohtaista virhekategorisointia louhijoille
 3. Rajoitettu forger-tilan kysely (nykyinen deadline, jonon syvyys)
-
-**Mahdolliset parannukset:**
-- RPC forger-tilaa varten
-- Mittarit louhintatehokkuudelle
-- Laajennettu lokitus virheenkorjausta varten
-- Pool-protokollatuki
 
 ---
 
@@ -911,7 +900,7 @@ hash = hasher.GetHash();  // kaksois-SHA256
 - Forger-jono: `src/pocx/mining/scheduler.cpp`
 - Todisteen validointi: `src/pocx/consensus/proof.cpp`
 - Allekirjoituksen validointi: `src/pocx/consensus/signature.cpp`
-- Aikataivutus: `src/pocx/algorithms/time_bending.cpp`
+- Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Lohkon validointi: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Delegointilogiikka: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
 - Kontekstin hallinta: `src/pocx/mining/block_context.cpp:GetNewBlockContext()`
@@ -925,16 +914,16 @@ hash = hasher.GetHash();  // kaksois-SHA256
 
 ## Liite: Algoritmimäärittelyt
 
-### Aikataivutuskaava
+### Time Bending -kaava
 
 **Matemaattinen määritelmä:**
 ```
-deadline_seconds = quality / base_target  (raaka)
+raw_deadline = quality / base_target  (raaka)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 missä:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ missä:
 ### Laadun laskenta
 
 **Prosessi:**
-1. Generoi scoop generoinnin allekirjoituksesta ja korkeudesta
-2. Lue plottidataa lasketulle scoopille
+1. Johda scoop-indeksi (0–4095) generoinnin allekirjoituksesta ja korkeudesta
+2. Hae noncen kyseinen scoop väitetyllä skaalaustasolla: louhija lukee sen plotista, validoija generoi sen uudelleen (2^taso perus-noncen XOR)
 3. Tiivistä: `Shabal256Lite(scoop_data, generation_signature)`
-4. Generoi scoop väitetyllä skaalaustasolla (2^taso perus-noncen XOR)
-5. Palauta sen laatu
+4. Tulos on laatu (pienempi on parempi)
 
 **Skaalaus:**
 - Taso X0: POC2-perustaso (teoreettinen)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(viimeaikaiset perustavoitteet)
 
 // Hybridikorjaus: seinäkelloaika, jota korjataan taivutetuilla deadlineilla
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = ikkunan kunkin lohkon quality / base_target (sen raaka, taivuttamaton deadline)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ Genesistä seuraava lohko käyttää genesis-perustavoitetta muuttumattomana.
 
 ---
 
-*Tämä dokumentaatio heijastaa täydellistä PoCX-konsensustoteutusta lokakuussa 2025.*
+*Tämä dokumentaatio kuvaa PoCX-konsensustoteutusta versiossa v31.3.1-pocx (joulukuu 2026).*
 
 ---
 

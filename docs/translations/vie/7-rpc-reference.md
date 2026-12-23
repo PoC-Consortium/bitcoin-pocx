@@ -14,8 +14,9 @@ Tham chiếu đầy đủ cho các lệnh RPC Bitcoin-PoCX, bao gồm các RPC �
 2. [RPC Đào PoCX](#rpc-đào-pocx)
 3. [RPC Ủy quyền](#rpc-ủy-quyền)
 4. [RPC Blockchain Được sửa đổi](#rpc-blockchain-được-sửa-đổi)
-5. [RPC Bị vô hiệu hóa](#rpc-bị-vô-hiệu-hóa)
+5. [RPC Bị vô hiệu hóa và Bị hạn chế](#rpc-bị-vô-hiệu-hóa-và-bị-hạn-chế)
 6. [Ví dụ Tích hợp](#ví-dụ-tích-hợp)
+7. [Xử lý Lỗi](#xử-lý-lỗi)
 
 ---
 
@@ -23,7 +24,7 @@ Tham chiếu đầy đủ cho các lệnh RPC Bitcoin-PoCX, bao gồm các RPC �
 
 ### RPC Đào
 
-`get_mining_info` luôn khả dụng khi được biên dịch với `ENABLE_POCX=ON`; `submit_nonce` còn yêu cầu bản build có hỗ trợ ví (`ENABLE_WALLET`). Yêu cầu xác thực RPC tiêu chuẩn. Các RPC đào bị giới hạn tốc độ bởi dung lượng hàng đợi.
+`get_mining_info` luôn khả dụng khi được biên dịch với `ENABLE_POCX=ON`; `submit_nonce` còn yêu cầu bản build có hỗ trợ ví (`ENABLE_WALLET`). Yêu cầu xác thực RPC tiêu chuẩn. `submit_nonce` chỉ bị giới hạn bởi hàng đợi submission (1000 mục); khi hàng đợi đầy, lệnh gọi thất bại và thợ đào nên thử lại.
 
 **Triển khai**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@ Tham chiếu đầy đủ cho các lệnh RPC Bitcoin-PoCX, bao gồm các RPC �
 **Tham số**: Không
 
 **Giá trị Trả về**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // số, chiều cao khối hiện tại
   "currentblockweight": 4000,                // số, tùy chọn (khối được lắp ráp gần nhất)
@@ -54,7 +55,7 @@ Tham chiếu đầy đủ cho các lệnh RPC Bitcoin-PoCX, bao gồm các RPC �
   "generation_signature": "abc123...",       // hex, 64 ký tự
   "base_target": 36650387592,                // số
   "height": 12345,                           // số, chiều cao khối tiếp theo
-  "block_hash": "def456...",                 // hex, khối trước
+  "block_hash": "def456...",                 // hex, đỉnh chuỗi hiện tại
   "target_quality": 18446744073709551615,    // uint64_max (tất cả lời giải được chấp nhận)
   "minimum_compression_level": 1,            // số
   "target_compression_level": 2,             // số
@@ -67,10 +68,10 @@ Tham chiếu đầy đủ cho các lệnh RPC Bitcoin-PoCX, bao gồm các RPC �
 - `generation_signature`: Entropy đào xác định cho chiều cao khối này
 - `base_target`: Độ khó hiện tại (cao hơn = dễ hơn)
 - `height`: Chiều cao khối thợ đào nên nhắm đến
-- `block_hash`: Hash khối trước (thông tin)
+- `block_hash`: Hash của đỉnh chuỗi hiện tại (khối cha của khối đang được đào). Phải được truyền lại nguyên vẹn cho `submit_nonce`; nếu không khớp, submission bị từ chối vì lỗi thời
 - `target_quality`: Ngưỡng chất lượng (hiện tại uint64_max, không lọc)
-- `minimum_compression_level`: Nén tối thiểu cần thiết cho xác thực
-- `target_compression_level`: Nén khuyến nghị cho đào tối ưu
+- `minimum_compression_level`: Cấp độ mở rộng tối thiểu được chấp nhận
+- `target_compression_level`: Cấp độ mở rộng khuyến nghị
 
 **Mã Lỗi**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node đang import hoặc reindex khối (không phát sinh trong quá trình đồng bộ mạng thông thường)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Danh mục**: mining
+
 **Yêu cầu Ví**: Có (cho khóa riêng)
 
 **Mục đích**: Gửi lời giải đào PoCX. Xác thực bằng chứng, xếp hàng cho forging time-bended, và tự động tạo khối tại thời gian đã lên lịch.
 
 **Tham số**:
-1. `block_hash` (chuỗi hex, bắt buộc) - Hash khối trước
-2. `height` (số, bắt buộc) - Chiều cao khối
+1. `block_hash` (chuỗi hex, bắt buộc) - Hash của đỉnh chuỗi hiện tại (`block_hash` từ `get_mining_info`)
+2. `height` (số, bắt buộc) - Chiều cao của khối đang được đào (`height` từ `get_mining_info`)
 3. `generation_signature` (chuỗi hex, bắt buộc) - Chữ ký sinh (64 ký tự)
 4. `base_target` (số, bắt buộc) - Base target cho khối này
 5. `account_id` (chuỗi hex, bắt buộc) - Account ID (chính xác 40 ký tự hex = 20 byte; không chấp nhận địa chỉ)
 6. `seed` (chuỗi hex, bắt buộc) - Seed plot (64 ký tự hex = 32 byte)
 7. `nonce` (số, bắt buộc) - Mining nonce
-8. `compression` (số, bắt buộc) - Cấp độ nén được sử dụng (1-6)
-9. `raw_quality` (số, bắt buộc) - Chất lượng thô từ xác thực bằng chứng
-10. `coinbase_outputs` (mảng, tùy chọn) - Phần chia thanh toán pool `[{"address": "...", "amount_sat": n}, ...]`; phần còn lại (phần thưởng chưa phân bổ cộng toàn bộ phí) thuộc về người ký hiệu quả. Bỏ qua = một đầu ra duy nhất cho người ký hiệu quả
+8. `compression` (số, bắt buộc) - Cấp độ mở rộng của plot; phải nằm trong khoảng `minimum_compression_level`..`target_compression_level` từ `get_mining_info` (hiện tại 1-2)
+9. `raw_quality` (số, bắt buộc) - Chất lượng do thợ đào tính (chỉ mang tính tham khảo; node tính lại nó)
+10. `coinbase_outputs` (mảng, tùy chọn) - Phần chia thanh toán pool `[{"address": "...", "amount_sat": n}, ...]`; phần còn lại (phần thưởng chưa phân bổ cộng toàn bộ phí) thuộc về người ký hiệu lực. Bỏ qua = một đầu ra duy nhất cho người ký hiệu lực
 
 **Giá trị Trả về** (thành công):
-```json
+```jsonc
 {
   "raw_quality": 120,       // chất lượng thô từ xác thực bằng chứng
   "poc_time": 45            // thời gian forge time-bended tính bằng giây
@@ -118,13 +120,13 @@ Không có trường `accepted`. Khi bị từ chối, RPC **không** trả về
    - Account ID: chính xác 40 ký tự hex
    - Seed: chính xác 64 ký tự hex
 2. **Xác thực Ngữ cảnh**:
-   - Hash khối phải khớp tip hiện tại
-   - Chiều cao phải khớp tip hiện tại + 1
+   - Hash khối phải khớp đỉnh chuỗi hiện tại
+   - Chiều cao phải khớp đỉnh chuỗi hiện tại + 1
    - Chữ ký sinh phải khớp hiện tại
    - Base target phải khớp hiện tại
 3. **Xác minh Ví**:
-   - Xác định người ký hiệu quả (kiểm tra ủy quyền hoạt động)
-   - Xác minh ví có khóa riêng cho người ký hiệu quả
+   - Xác định người ký hiệu lực (kiểm tra ủy quyền hoạt động)
+   - Xác minh ví có khóa riêng cho người ký hiệu lực
 4. **Xác thực Bằng chứng** (tốn kém):
    - Xác thực bằng chứng PoCX với giới hạn nén
    - Tính chất lượng thô
@@ -135,13 +137,13 @@ Không có trường `accepted`. Khi bị từ chối, RPC **không** trả về
 **Mã Lỗi** (được ném dưới dạng `JSONRPCError`):
 - `RPC_INVALID_PARAMETER`: Định dạng không hợp lệ (account_id, seed), chiều cao không khớp (`"Invalid height: expected X, got Y"`), cấp độ nén nằm ngoài [tối thiểu, target], hoặc mục `coinbase_outputs` sai định dạng
 - `RPC_VERIFY_REJECTED`: Hash khối không khớp, chữ ký sinh không khớp, base target không khớp, hoặc xác thực bằng chứng thất bại
-- `RPC_INVALID_ADDRESS_OR_KEY`: Không có khóa riêng cho người ký hiệu quả, hoặc địa chỉ không hợp lệ trong `coinbase_outputs`
+- `RPC_INVALID_ADDRESS_OR_KEY`: Không có khóa riêng cho người ký hiệu lực, hoặc địa chỉ không hợp lệ trong `coinbase_outputs`
 - `RPC_TYPE_ERROR`: `amount_sat` nằm ngoài phạm vi trong `coinbase_outputs`
-- `RPC_WALLET_UNLOCK_NEEDED`: Ví giữ khóa của người ký hiệu quả đang bị khóa (mở khóa bằng `walletpassphrase`)
+- `RPC_WALLET_UNLOCK_NEEDED`: Ví giữ khóa của người ký hiệu lực đang bị khóa (mở khóa bằng `walletpassphrase`)
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Hàng đợi submission đầy
 - `RPC_INTERNAL_ERROR`: Không thể khởi tạo PoCX scheduler
 
-**Mã Lỗi Xác thực Bằng chứng**:
+**Mã Lỗi Xác thực Bằng chứng** (`error_code` trong thông báo `PoCX validation failed: ...` của lỗi `RPC_VERIFY_REJECTED`; `-2`, `-107` và `-108` chỉ xảy ra trong xác thực khối, không bao giờ đến từ `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -187,7 +189,7 @@ bitcoin-cli submit_nonce \
 
 **Tham số**:
 1. `plot_address` (chuỗi, bắt buộc) - Địa chỉ plot (định dạng P2WPKH bech32)
-2. `height` (số, tùy chọn) - Chiều cao khối để truy vấn (mặc định: tip hiện tại)
+2. `height` (số, tùy chọn) - Chiều cao khối để truy vấn (mặc định: đỉnh chuỗi hiện tại)
 
 **Giá trị Trả về** (không có ủy quyền):
 ```json
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Khóa riêng cho plot_address trong ví
 - Cả hai địa chỉ phải là P2WPKH (định dạng bech32: pocx1q... mainnet, tpocx1q... testnet)
 - Địa chỉ plot phải có UTXO đã xác nhận (chứng minh quyền sở hữu)
-- Plot không được có ủy quyền hoạt động (thu hồi trước)
+- Plot phải ở trạng thái UNASSIGNED hoặc REVOKED (plot đang ASSIGNING, ASSIGNED hoặc REVOKING bị từ chối; hãy thu hồi và chờ hết độ trễ thu hồi trước)
 
 **Cấu trúc Giao dịch**:
 - Input: UTXO từ địa chỉ plot (chứng minh quyền sở hữu)
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## RPC Bị vô hiệu hóa
+### submitblock
 
-Các RPC đặc thù PoW sau đây bị **vô hiệu hóa** trong chế độ PoCX:
+**Sửa đổi PoCX**:
+- Nếu khối được gửi không mang chữ ký, node ký nó tại chỗ bằng khóa ví của người ký hiệu lực (ví giữ khóa đó phải được tải và mở khóa)
+- Một khối đã được ký sẽ được xử lý nguyên trạng
+- `RPC_INVALID_ADDRESS_OR_KEY` được ném nếu không thể ký khối
+
+**Triển khai**: `src/rpc/mining.cpp`
+
+---
+
+## RPC Bị vô hiệu hóa và Bị hạn chế
+
+Các RPC đặc thù PoW sau đây bị vô hiệu hóa hoặc bị hạn chế trong chế độ PoCX:
 
 ### getnetworkhashps
 - **Lý do**: Hash rate không áp dụng cho Proof of Capacity
@@ -536,8 +549,8 @@ Các RPC đặc thù PoW sau đây bị **vô hiệu hóa** trong chế độ Po
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Trạng thái**: Khả dụng dưới dạng lệnh ẩn (`generatetoaddress`, `generatetodescriptor`, `generateblock` hoạt động trong regtest để testing; `generate` là một stub luôn trả về `RPC_METHOD_NOT_FOUND`, như trong Bitcoin Core)
-- **Lưu ý**: Trong chế độ PoCX regtest, các lệnh này quét tìm bằng chứng PoCX hợp lệ ngay khi chạy (on-the-fly)
-- **Production**: Sử dụng plotter + miner bên ngoài + `submit_nonce`
+- **Lưu ý**: Trên regtest, các lệnh này forge khối bằng một bằng chứng tổng hợp tất định được ký bởi tài khoản regtest tích hợp sẵn; không cần tệp plot và không cần ví. Khi đã đặt mocktime (`-mocktime` / `setmocktime`), đồng hồ được đẩy tới thời điểm forge; nếu không, lệnh gọi thất bại với "block not yet forgeable" cho đến khi deadline đã trôi qua. Xem [Rebuilding Regtest](../../rebuilding-regtest.md)
+- **Production**: Sử dụng plotter + phần mềm đào bên ngoài + `submit_nonce`
 
 **Triển khai**: `src/rpc/mining.cpp`
 
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Vòng lặp đào
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Quét tệp plot (triển khai bên ngoài)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Gửi lời giải tốt nhất (ném JSONRPCError khi bị từ chối)
+    # 3. Gửi lời giải tốt nhất (rpc_call ném RuntimeError khi bị từ chối)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Chờ khối tiếp theo
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Giải pháp**: Import khóa cho địa chỉ plot hoặc forging
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Tham chiếu Mã
 
-**RPC Đào**: `src/pocx/rpc/mining.cpp`
-**RPC Ủy quyền**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**RPC Blockchain**: `src/rpc/blockchain.cpp`
-**Xác thực Bằng chứng**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Trạng thái Ủy quyền**: `src/pocx/assignments/assignment_state.cpp`
-**Tạo Giao dịch**: `src/pocx/assignments/transactions.cpp`
+- **RPC Đào**: `src/pocx/rpc/mining.cpp`
+- **RPC Ủy quyền**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **RPC Blockchain**: `src/rpc/blockchain.cpp`
+- **Xác thực Bằng chứng**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Trạng thái Ủy quyền**: `src/pocx/assignments/assignment_state.cpp`
+- **Tạo Giao dịch**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

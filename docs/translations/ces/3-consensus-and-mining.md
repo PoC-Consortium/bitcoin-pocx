@@ -17,6 +17,7 @@ Kompletní technická specifikace konsensuálního mechanismu a procesu těžby 
 5. [Systém přiřazení](#systém-přiřazení)
 6. [Šíření po síti](#šíření-po-síti)
 7. [Technické podrobnosti](#technické-podrobnosti)
+8. [Příloha: Specifikace algoritmů](#příloha-specifikace-algoritmů)
 
 ---
 
@@ -26,13 +27,13 @@ Bitcoin-PoCX implementuje čistý konsensuální mechanismus Proof of Capacity j
 
 **Klíčové vlastnosti:**
 - **Energeticky účinný:** Těžba používá předgenerované plot soubory místo výpočetního hashování
-- **Time-bended deadliny:** Transformace distribuce (exponenciální→Weibull (shape k=3)) redukuje dlouhé bloky, zlepšuje průměrné časy bloků
+- **Time-bended deadliny:** Transformace distribuce (exponenciální→Weibull, shape k=3) redukuje varianci času bloků při zachování průměru 120 sekund
 - **Podpora přiřazení:** Vlastníci plotů mohou delegovat práva na forging na jiné adresy
 - **Nativní C++ integrace:** Kryptografické algoritmy implementovány v C++ pro validaci konsenzu
 
 **Tok těžby:**
 ```
-Externí miner → get_mining_info → Výpočet nonce → submit_nonce →
+Externí těžař → get_mining_info → Výpočet nonce → submit_nonce →
 Fronta forgeru → Čekání na deadline → Forging bloku → Šíření po síti →
 Validace bloku → Rozšíření řetězce
 ```
@@ -49,8 +50,8 @@ PoCX bloky rozšiřují strukturu bloku Bitcoinu o další konsensuální pole:
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed plotu (32 bajtů)
     std::array<uint8_t, 20> account_id;       // Adresa plotu (20bajtový hash160)
-    uint32_t compression;                     // Úroveň škálování (1-6)
-    uint64_t nonce;                           // Těžební nonce (64bitový)
+    uint32_t compression;                     // Úroveň škálování; pro danou výšku bloku musí ležet v [min, cíl] (dnes 1-2, nejvýše 7)
+    uint64_t nonce;                           // Těžební nonce (64bitová)
     uint64_t quality;                         // Deklarovaná kvalita (výstup PoC hashe)
 };
 
@@ -101,7 +102,7 @@ Base target je inverzí obtížnosti - vyšší hodnoty znamenají jednodušší
 **Algoritmus úpravy:**
 - Cílový čas bloku: 120 sekund (všechny sítě)
 - Interval úpravy: Každý blok
-- Používá klouzavý průměr nedávných base targets
+- Používá klouzavý průměr nedávných base targetů
 - Omezeno pro prevenci extrémních výkyvů obtížnosti
 
 **Implementace:** `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()` (vypočítáno v `src/node/blockstorage.cpp` při vytvoření záznamu indexu bloku a uloženo v cache jako `CBlockIndex::nNextBaseTarget`); velikost okna v `src/consensus/params.h`
@@ -109,6 +110,8 @@ Base target je inverzí obtížnosti - vyšší hodnoty znamenají jednodušší
 ### Úrovně škálování
 
 PoCX podporuje škálovatelný proof-of-work v plot souborech prostřednictvím úrovní škálování (Xn).
+
+V kódu, RPC polích a názvech chyb se úroveň škálování nazývá *compression*, česky komprese (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Oba výrazy znamenají totéž.
 
 **Dynamické hranice:**
 ```cpp
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Harmonogram zvyšování škálování:**
-- Exponenciální intervaly: Roky 4, 12, 28, 60, 124 (halvings 1, 3, 7, 15, 31)
-- Minimální úroveň škálování se zvyšuje o 1
-- Cílová úroveň škálování se zvyšuje o 1
+- S halvingy 1, 3, 7, 15 a 31 (přibližně roky 4, 12, 28, 60 a 124) se minimální i cílová úroveň zvýší vždy o 1
 - Udržuje bezpečnostní marži mezi náklady na vytvoření plotu a vyhledávání
 - Maximální úroveň škálování: 7 (cíl = min + 1, přičemž min končí na 6)
 
@@ -164,7 +165,7 @@ Zobrazena jsou pouze pole specifická pro PoCX. Odpověď obsahuje také standar
 
 ### 2. Externí těžba
 
-**Odpovědnosti externího mineru:**
+**Odpovědnosti externího těžaře:**
 1. Číst plot soubory z disku
 2. Vypočítat scoop na základě generačního podpisu a výšky
 3. Najít nonce s nejlepším deadline
@@ -174,7 +175,7 @@ Zobrazena jsou pouze pole specifická pro PoCX. Odpověď obsahuje také standar
 - Založeno na formátu POC2 (Burstcoin)
 - Vylepšeno o bezpečnostní opravy a vylepšení škálovatelnosti
 
-**Implementace mineru:** Externí (např. založeno na Scavenger)
+**Implementace těžaře:** Externí (např. založeno na Scavenger)
 
 ### 3. Odeslání a validace nonce
 
@@ -189,7 +190,7 @@ coinbase_outputs (volitelné)
 - `raw_quality` je pouze informativní: uzel kvalitu přepočítá a odeslanou hodnotu nepoužívá
 - `coinbase_outputs` je volitelné rozdělení výplaty poolu, pole položek `{address, amount_sat}`
 
-**Výsledek:** `{ "raw_quality": ..., "poc_time": ... }` (vypočítaná kvalita a Time Bended čas forgu v sekundách)
+**Výsledek:** `{ "raw_quality": ..., "poc_time": ... }` (vypočítaná kvalita a Time Bended čas forgingu v sekundách)
 
 **Tok validace (optimalizované pořadí):**
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Krok 7: Výpočet Time Bending
 ```cpp
 // Surový deadline upravený na obtížnost (sekundy)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Čas forgu s Time Bending (sekundy)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Time-bended deadline (sekundy), vrácený těžaři jako poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 kde:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Účel:** Transformuje exponenciální na Weibull distribuci (shape k=3). Velmi dobrá řešení se vytvářejí později (síť má čas prohledat disky), špatná řešení jsou vylepšena. Redukuje dlouhé bloky, udržuje průměr 120s.
+**Účel:** Transformuje exponenciální na Weibull distribuci (shape k=3). Velmi dobrá řešení se forgují později (síť má čas prohledat své disky) a špatná řešení dříve. Tím se zkracují dlouhé bloky při zachování průměru 120 sekund.
 
 **Implementace:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -346,17 +347,17 @@ while (!shutdown) {
 }
 ```
 
-**Obranný forging:** Když dorazí konkurenční blok pro stejný tip, validace zavolá `TryDefensiveForge()` prostřednictvím registrovaného callbacku. Pokud má lokální řešení lepší (nižší) kvalitu, pracovní vlákno provede forging okamžitě, místo aby čekalo na svůj deadline, a příchozí blok je odmítnut s `"pocx-defensive-forge"`. Viz [Kapitola 5: Časová synchronizace a bezpečnost](5-timing-security.md#mechanismus-obranného-forgingu).
+**Obranný forging:** Když dorazí konkurenční blok pro stejný tip, validace zavolá `TryDefensiveForge()` prostřednictvím registrovaného callbacku. Pokud má lokální řešení lepší (nižší) kvalitu, pracovní vlákno forguje okamžitě, místo aby čekalo na svůj deadline, a příchozí blok je odmítnut s `"pocx-defensive-forge"`. Viz [Kapitola 5: Časová synchronizace a bezpečnost](5-timing-security.md#mechanismus-obranného-forgingu).
 
 **Logika ProcessSubmission:**
-```cpp
+```
 1. Získat čerstvý kontext: GetNewBlockContext(*chainman)
 
 2. Kontrola zastarání (tiché zahození):
    - Nesoulad block_hash → zahodit (pokrývá výšku, gen_sig i reorgy)
 
 3. Vypočítat Time Bended deadline:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Porovnání kvality (nižší = lepší):
    - Pokud quality >= current_best pro stejný tip → zahodit
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Aktualizovat stav forgingu:
    - Zrušit existující forging (pokud nalezeno lepší)
    - Uložit: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Vypočítat: forge_time = block_time + deadline_seconds
+   - Vypočítat: forge_time = tip_block_time + deadline
    - Uložit hash tipu pro detekci reorgu
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Když je dosaženo deadline - validace čerstvého kontextu:**
-```cpp
+```
 1. Získat aktuální kontext: GetNewBlockContext(*chainman)
 
 2. Validace hashe tipu (pokrývá výšku, gen_sig i reorgy):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Hraniční případ base target:
    if (forging_base_target != current_base_target) {
        // Přepočítat deadline s novým base target
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Čekat znovu
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Proces ForgeBlock:**
 
-```cpp
+```
 1. Určit efektivního podpisujícího (podpora přiřazení):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Fáze 5: Aktivace řetězce
 
 **Tok ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Validovat a uložit na disk
     2. ActivateBestChain → Aktualizovat tip řetězce, pokud je to nejlepší řetězec
     3. Oznámit síti nový blok
-}
 ```
 
 **Implementace:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Formát transakce:**
 ```cpp
 Transaction {
-    inputs: [any]  // Prokazuje vlastnictví adresy plotu
+    inputs: [...]  // alespoň jeden P2WPKH vstup z adresy plotu (prokazuje vlastnictví)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // jeden 44bajtový push (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Formát transakce:**
 ```cpp
 Transaction {
-    inputs: [any]  // Prokazuje vlastnictví adresy plotu
+    inputs: [...]  // alespoň jeden P2WPKH vstup z adresy plotu (prokazuje vlastnictví)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // jeden 24bajtový push (REVOCATION_MARKER)
     ]
@@ -727,7 +723,7 @@ Transaction {
 **Efekt:**
 - Stav přechází na REVOKING
 - Po `nForgingRevocationDelay` blocích (720 mainnet, 8 regtest) přechází na REVOKED
-- Vlastník plotu může znovu provádět forging poté, co revokace nabude účinnosti
+- Vlastník plotu může znovu forgovat poté, co revokace nabude účinnosti
 - Poté může vytvořit nové přiřazení
 
 ### Validace přiřazení během těžby
@@ -766,7 +762,7 @@ if (pubkey_account != effective_signer) reject;
 ### Oznámení bloku
 
 **Standardní P2P protokol Bitcoinu:**
-1. Vykovaný blok odeslán přes `ProcessNewBlock()`
+1. Vyforgovaný blok odeslán přes `ProcessNewBlock()`
 2. Blok validován a přidán do řetězce
 3. Síťová notifikace: `m_options.signals->BlockConnected()`
 4. P2P vrstva vysílá blok peerům
@@ -831,7 +827,7 @@ Vlákno B: cs_wallet → cs_main
 ### Optimalizace výkonu
 
 **Validace s rychlým selháním:**
-```cpp
+```
 1. Kontroly formátu (okamžité)
 2. Validace kontextu (lehká)
 3. Ověření peněženky (lokální)
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Account ID:**
 - 20bajtový HASH160 komprimovaného veřejného klíče
-- Odpovídá formátům adres Bitcoinu (P2PKH, P2WPKH)
+- Stejný 20bajtový hash klíče jako witness program P2WPKH; PoCX přijímá pouze P2WPKH (bech32) adresy
 
-### Budoucí vylepšení
+### Známá omezení
 
-**Dokumentovaná omezení:**
 1. Žádné metriky výkonu (míry odesílání, distribuce deadlinů)
 2. Žádná detailní kategorizace chyb pro těžaře
 3. Omezené dotazování stavu forgeru (aktuální deadline, hloubka fronty)
-
-**Potenciální vylepšení:**
-- RPC pro stav forgeru
-- Metriky pro efektivitu těžby
-- Vylepšené logování pro ladění
-- Podpora protokolu poolů
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Matematická definice:**
 ```
-deadline_seconds = quality / base_target  (surový)
+raw_deadline = quality / base_target  (surový)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 kde:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ kde:
 ### Výpočet kvality
 
 **Proces:**
-1. Vygenerovat scoop z generačního podpisu a výšky
-2. Přečíst data plotu pro vypočítaný scoop
+1. Odvodit index scoopu (0–4095) z generačního podpisu a výšky
+2. Získat tento scoop dané nonce na deklarované úrovni škálování: těžař jej čte z plotu, validátor jej znovu generuje (XOR 2^level základních nonce)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Vygenerovat scoop na deklarované úrovni škálování (XOR 2^level základních nonce)
-5. Vrátit jeho kvalitu
+4. Výsledkem je kvalita (nižší je lepší)
 
 **Škálování:**
 - Úroveň X0: POC2 baseline (teoretická)
@@ -961,17 +949,18 @@ kde:
 ### Úprava base target
 
 **Úprava při každém bloku:**
-1. Vypočítat klouzavý průměr nedávných base targets
+1. Vypočítat klouzavý průměr nedávných base targetů
 2. Vypočítat skutečný časový rozsah vs cílový časový rozsah pro klouzavé okno
 3. Upravit base target proporcionálně
 4. Omezit pro prevenci extrémních výkyvů
 
 **Vzorec:**
 ```
-avg_base_target = moving_average(nedávné base targets)
+avg_base_target = moving_average(nedávné base targety)
 
 // Hybridní korekce: reálný čas upravený o bended deadliny
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target každého bloku v okně (jeho surový deadline bez Time Bending)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ Blok následující po genesis používá base target genesis beze změny.
 
 ---
 
-*Tato dokumentace odráží kompletní implementaci konsenzu PoCX k říjnu 2025.*
+*Tato dokumentace odráží implementaci konsenzu PoCX k verzi v31.3.1-pocx (prosinec 2026).*
 
 ---
 

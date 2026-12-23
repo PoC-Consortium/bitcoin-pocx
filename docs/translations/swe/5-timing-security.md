@@ -1,4 +1,4 @@
-[← Föregående: Forging Assignments](4-forging-assignments.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Nätverksparametrar →](6-network-parameters.md)
+[← Föregående: Forgningstilldelningar](4-forging-assignments.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Nätverksparametrar →](6-network-parameters.md)
 
 ---
 
@@ -23,6 +23,7 @@ PoCX-konsensus kräver exakt tidssynkronisering över nätverket. Detta kapitel 
 3. [Defensiv forgningsmekanism](#defensiv-forgningsmekanism)
 4. [Säkerhetshotanalys](#säkerhetshotanalys)
 5. [Bästa praxis för nodoperatörer](#bästa-praxis-för-nodoperatörer)
+6. [Designbeslut och motivering](#designbeslut-och-motivering)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 sekunder
 
 **Blocktidsstämpelvalidering** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monoton kontroll: tidsstämpel >= föregående blocks tidsstämpel
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Framtidskontroll: tidsstämpel <= nu + 15 sekunder
+// 1. Framtidskontroll: tidsstämpel <= nu + 15 sekunder
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monoton kontroll: tidsstämpel >= föregående blocks tidsstämpel
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Deadline-kontroll: förfluten tid >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Klockavvikelse | Kan synka? | Kan mina? | Valideringsstatus | Konkurrenseffekt |
 |----------------|------------|-----------|-------------------|------------------|
-| -30s långsam | ❌ NEJ - Framtidskontroll misslyckas | N/A | **DÖD NOD** 💀 | Kan inte delta |
+| -30s långsam | ❌ NEJ - Framtidskontroll misslyckas | N/A | Noden isolerad | Kan inte delta |
 | -14s långsam | ✅ Ja | ✅ Ja | Sen forgning, passerar validering | Förlorar races |
 | 0s perfekt | ✅ Ja | ✅ Ja | Optimal | Optimal |
 | +14s snabb | ✅ Ja | ✅ Ja | Tidig forgning, passerar validering | Vinner races ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Time Bending-algoritmen (detaljerad i [Kapitel 3](3-consensus-and-mining.md#steg-7-time-bending-beräkning)) omvandlar råa deadlines med kubikrot:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interaktion med klockdrift**:
-- Bättre lösningar forgas tidigare (kubikrot förstärker kvalitetsskillnader)
+- Bättre lösningar forgas fortfarande först (transformationen är monoton), men mycket korta deadlines sträcks ut och långa komprimeras
 - Klockdrift påverkar forgningstid relativt nätverket
 - Defensiv forgning säkerställer kvalitetsbaserad konkurrens trots tidsvarians
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX övervakar tidsavvikelse mellan lokal nod och nätverkspeers.
 
 ### Vad det är
 
-Defensiv forgning är ett standard-minerbeteende i Bitcoin-PoCX som eliminerar tidsbaserade fördelar i blockproduktion. När din miner tar emot ett konkurrerande block på samma höjd kontrollerar den automatiskt om du har en bättre lösning. Om så är fallet forgar den omedelbart ditt block, vilket säkerställer kvalitetsbaserad konkurrens snarare än klockmanipulationsbaserad konkurrens.
+Defensiv forgning är ett standardbeteende hos noden i Bitcoin-PoCX som eliminerar tidsbaserade fördelar i blockproduktion. När din nod tar emot ett konkurrerande block som bygger på samma föräldrablock (samma höjd, samma tipp) kontrollerar den automatiskt om du har en bättre lösning. Om så är fallet forgar den omedelbart ditt block, vilket säkerställer kvalitetsbaserad konkurrens snarare än klockmanipulationsbaserad konkurrens.
 
 ### Problemet
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX övervakar tidsavvikelse mellan din nod och nätverkspeers. Om din 
 
 #### Skikt 2: Defensiv forgning (reaktiv)
 
-När en annan miner publicerar ett block på samma höjd du minar:
+När en annan miner publicerar ett block på samma föräldrablock som du minar på:
 
 1. **Detektering**: Din nod identifierar samma-höjd-konkurrens
 2. **Validering**: Extraherar och validerar det konkurrerande blockets kvalitet
@@ -190,7 +191,7 @@ Din mininghöjd 100, konkurrent publicerar block 99
 
 **Nätverkssäkerhet**
 - Motståndskraftig mot tidsbaserade spelstrategier
-- Inga konsensusändringar krävs - rent minerbeteende
+- Inga konsensusändringar krävs - rent nodbeteende
 
 **Helt automatiskt**
 - Ingen konfiguration behövs
@@ -211,23 +212,12 @@ Din mininghöjd 100, konkurrent publicerar block 99
 
 ### Tekniska detaljer
 
-**Prestandapåverkan:** Försumbar
 - Triggas endast vid samma-höjd-konkurrens
 - Använder minnesdata (ingen disk-I/O)
 - Validering slutförs på millisekunder
-
-**Resursanvändning:** Minimal
 - Kompakt implementation i `scheduler.cpp` och `defensive_forge.cpp`
 - Återanvänder befintlig valideringsinfrastruktur
 - Två korta mutex-förvärv
-
-**Kompatibilitet:** Full
-- Inga konsensusregeländringar
-- Fungerar med alla Bitcoin Core-funktioner
-- Valfri övervakning via debug-loggar
-
-**Status**: Aktiv i alla Bitcoin-PoCX-releaser
-**Först introducerad**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Din mininghöjd 100, konkurrent publicerar block 99
 
 **Attackvektor**:
 En miner med en klocka **+14s före** kan:
-1. Ta emot block normalt (verkar gamla för dem)
+1. Ta emot block normalt (deras tidsstämplar ser gamla ut för angriparens klocka)
 2. Forga block omedelbart när deadline passerar
 3. Sända block som verkar 14s "tidiga" för nätverket
 4. **Block accepteras** (inom 15s tolerans)
@@ -256,7 +246,7 @@ Fördelen är begränsad till 14.9 sekunder (inte tillräckligt för att hoppa �
 ### Långsam klocka-fel (kritiskt)
 
 **Felläge**:
-En nod **>15s efter** är katastrofalt:
+En klocka som ligger mer än 15 s efter isolerar noden:
 - Kan inte validera inkommande block (framtidskontroll misslyckas)
 - Blir isolerad från nätverket
 - Kan inte mina eller synka
@@ -296,7 +286,7 @@ En nod **>15s efter** är katastrofalt:
 ### För miners
 
 **Ingen åtgärd krävs**:
-- Funktionen är alltid aktiv
+- Defensiv forgning är alltid aktiv
 - Fungerar automatiskt
 - Håll bara din systemklocka korrekt
 
@@ -306,8 +296,8 @@ En nod **>15s efter** är katastrofalt:
 - Åtgärda varningar omgående om de dyker upp
 
 **Förväntat beteende**:
-- Solo mining: Defensiv forgning triggas sällan (ingen konkurrens)
-- Nätverksmining: Skyddar mot klockmanipulationsförsök
+- Privat nätverk eller nätverk med en enda miner: triggas aldrig (inga konkurrerande block)
+- Publikt nätverk: triggas endast när ett sämre konkurrerande block anländer före din deadline
 - Transparent drift: De flesta miners märker det aldrig
 
 ### Felsökning
@@ -334,7 +324,6 @@ En nod **>15s efter** är katastrofalt:
 ### Varför 15-sekunders tolerans?
 
 **Motivering**:
-- Bitcoin-PoCX:s variabla deadline-timing är mindre tidskritisk än fast-timing-konsensus
 - 15s ger adekvat skydd samtidigt som nätverksfragmentering förhindras
 
 **Avvägningar**:
@@ -364,8 +353,7 @@ En nod **>15s efter** är katastrofalt:
 ### Varför ingen intra-nätverks-tidssynkronisering?
 
 **Säkerhetsresonemang**:
-- Modern Bitcoin Core tog bort peer-baserad tidsjustering
-- Sårbar för Sybil-attacker på uppfattad nätverkstid
+- Peer-baserad tidsjustering är sårbar för Sybil-attacker på uppfattad nätverkstid; Bitcoin Core har tagit bort den
 - PoCX undviker medvetet att förlita sig på nätverksinterna tidskällor
 - Systemklocka är mer pålitlig än peer-konsensus
 - Operatörer bör synkronisera med NTP eller motsvarande extern tidskälla
@@ -388,10 +376,4 @@ En nod **>15s efter** är katastrofalt:
 
 ---
 
-**Genererad**: 2025-10-10
-**Status**: Fullständig implementation
-**Täckning**: Krav på tidssynkronisering, klockdriftshantering, defensiv forgning
-
----
-
-[← Föregående: Forging Assignments](4-forging-assignments.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Nätverksparametrar →](6-network-parameters.md)
+[← Föregående: Forgningstilldelningar](4-forging-assignments.md) | [📘 Innehållsförteckning](index.md) | [Nästa: Nätverksparametrar →](6-network-parameters.md)

@@ -6,7 +6,7 @@
 
 ## Hvad er Bitcoin-PoCX?
 
-Bitcoin-PoCX er en Bitcoin Core-integration, der tilføjer understøttelse af **Proof of Capacity neXt generation (PoCX)**-konsensus. Den bevarer Bitcoin Cores eksisterende arkitektur, mens den muliggør et energieffektivt Proof of Capacity-miningalternativ som en komplet erstatning for Proof of Work.
+Bitcoin-PoCX er en Bitcoin Core-integration, der tilføjer understøttelse af **Proof of Capacity neXt generation (PoCX)**-konsensus. Den bevarer Bitcoin Cores arkitektur og erstatter Proof of Work fuldstændigt med energieffektiv Proof of Capacity-mining.
 
 **Vigtig distinktion**: Dette er en **ny kæde** uden bagudkompatibilitet med Bitcoin PoW. PoCX-blokke er inkompatible med PoW-noder designmæssigt.
 
@@ -28,11 +28,19 @@ Proof of Capacity (PoC) er en konsensusmekanisme, hvor miningkraft er proportion
 **Energieffektivitet**: Plotfiler genereres en gang og genbruges på ubestemt tid. Mining bruger minimal CPU-kraft – primært disk-I/O.
 
 **PoCX-forbedringer**:
-- Rettet XOR-transpose-kompressionsangreb (50% tid–hukommelse-afvejning i POC2)
+- Rettet XOR-kompressionsangrebet (50% tid–hukommelse-afvejning i POC2)
 - 16-nonce-justeret layout til moderne hardware
 - Skalerbar proof-of-work i plotgenerering (Xn-skaleringsniveauer)
 - Nativ C++-integration direkte i Bitcoin Core
 - Time Bending-algoritme til forbedret bloktidsfordeling
+
+### Begreber i denne dokumentation
+
+- **Plot**: en fil med forberegnede hashes, bundet til én adresse. **Nonce**: en enhed på 256 KiB i et plot, bestående af 4096 **scoops** à 64 bytes. **Warp**: 4096 nonces (1 GiB).
+- **Plotadresse**: den P2WPKH-adresse, et plot er bundet til. **Konto-ID** (også *konto-payload*): den 20-byte nøglehash i adressen, skrevet som 40 hex-tegn.
+- **Skaleringsniveau** (Xn): mængden af proof-of-work, der er indlejret i et plot. I kode, RPC-felter og fejlnavne hedder det *compression*.
+- **Kvalitet**: det 64-bit tal, en nonce giver for den aktuelle blok; lavere er bedre. **Base target**: det omvendte af sværhedsgraden. **Deadline**: ventetiden afledt af kvalitet og base target.
+- **Forging**: at producere og signere en blok, når deadlinen er udløbet. **Effektiv underskriver**: den adresse, der skal signere blokken: plotadressen eller, mens en assignment er aktiv, forging-adressen.
 
 ---
 
@@ -63,15 +71,15 @@ bitcoin-pocx/
 
 ### 1. Komplet konsensusudskiftning
 
-- **Blokstruktur**: PoCX-specifikke felter erstatter PoW-nonce og difficulty bits
+- **Blokstruktur**: PoCX-specifikke felter erstatter PoW-nonce og sværhedsgrads-bits
   - Generationssignatur (deterministisk mining-entropi)
-  - Base target (omvendt af difficulty)
+  - Base target (det omvendte af sværhedsgraden)
   - PoCX-bevis (konto-ID, seed, nonce, kompression, kvalitet)
-  - Bloksignatur (beviser plot-ejerskab)
+  - Bloksignatur (beviser plotejerskab)
 
 - **Validering**: 5-trins valideringspipeline fra header-kontrol til blokforbindelse
 
-- **Difficulty-justering**: Justering ved hver blok ved hjælp af glidende gennemsnit af nylige base targets
+- **Sværhedsjustering**: Justering ved hver blok ved hjælp af glidende gennemsnit af nylige base targets
 
 ### 2. Time Bending-algoritme
 
@@ -88,8 +96,8 @@ bitcoin-pocx/
 **Kapabilitet**: Plotejere kan delegere forging-rettigheder til andre adresser, mens de bevarer plotejerskabet.
 
 **Anvendelsestilfælde**:
-- Pool-mining (plots tildeles pool-adresse)
-- Cold storage (mining-nøgle adskilt fra plotejerskab)
+- Pool-mining (plots tildeles pooladresse)
+- Cold storage (miningnøgle adskilt fra plotejerskab)
 - Multi-party mining (delt infrastruktur)
 
 **Arkitektur**: Rent OP_RETURN-design – ingen specielle UTXO'er, assignments spores separat i chainstate-databasen.
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Problem**: Hurtige ure kunne give timing-fordele inden for 15-sekunders fremtidstolerance.
 
-**Løsning**: Når en konkurrerende blok modtages på samme højde, kontrolleres automatisk lokal kvalitet. Hvis bedre, forges med det samme.
+**Løsning**: Når en konkurrerende blok modtages for samme højde (bygget på samme forælderblok), kontrolleres automatisk lokal kvalitet. Hvis bedre, forges med det samme.
 
 **Effekt**: Eliminerer incitament til urmanipulation – hurtige ure hjælper kun, hvis du allerede har den bedste løsning.
 
@@ -108,9 +116,9 @@ bitcoin-pocx/
 
 ### 5. Dynamisk kompressionsskalering
 
-**Økonomisk tilpasning**: Krav til skaleringsniveau stiger efter eksponentiel tidsplan (år 4, 12, 28, 60, 124 = halveringer 1, 3, 7, 15, 31).
+**Økonomisk tilpasning**: Krav til skaleringsniveau stiger efter en tidsplan med eksponentielt voksende intervaller (år 4, 12, 28, 60, 124 = halveringer 1, 3, 7, 15, 31).
 
-**Effekt**: Efterhånden som blokbelønninger falder, stiger plotgenereringssværhedsgraden. Opretholder sikkerhedsmargin mellem plotoprettelse og opslagsomkostninger.
+**Effekt**: Efterhånden som blokbelønninger falder, stiger sværhedsgraden for plotgenerering. Opretholder sikkerhedsmargin mellem plotoprettelse og opslagsomkostninger.
 
 **Forebygger**: Kapacitetsinflation fra hurtigere hardware over tid.
 
@@ -154,9 +162,9 @@ bitcoin-pocx/
 | **Mining-ressource** | Beregningskraft (hashrate) | Diskplads (kapacitet) |
 | **Energiforbrug** | Højt (kontinuerlig hashing) | Lavt (kun disk-I/O) |
 | **Mining-proces** | Find nonce med hash < target | Find nonce med deadline < forløbet tid |
-| **Difficulty** | `bits`-felt, justeret hver 2016 blok | `base_target`-felt, justeret ved hver blok |
+| **Sværhedsgrad** | `bits`-felt, justeret hver 2016 blok | `base_target`-felt, justeret ved hver blok |
 | **Bloktid** | ~10 minutter (eksponentiel fordeling) | 120 sekunder (time-bended, reduceret varians) |
-| **Subsidie** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Subsidie** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Hardware** | ASIC'er (specialiseret) | HDD'er (standardhardware) |
 | **Mining-identitet** | Anonym | Plotejer eller delegeret |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Samme som Bitcoin Core**:
 - **CPU**: Moderne x86_64-processor
 - **Hukommelse**: 4-8 GB RAM
-- **Lagring**: Ny kæde, stadig lille (kan vokse ~5× hurtigere end Bitcoin på grund af 2-minutters blokke og assignment-database)
+- **Lagring**: Kan vokse ~5× hurtigere end Bitcoins kæde (2-minutters blokke, assignment-database)
 - **Netværk**: Stabil internetforbindelse
 - **Ur**: NTP-synkronisering anbefales til optimal drift
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Kør node
 
-**Kun node**:
 ```bash
-./build/bin/bitcoind
-# eller
-./build/bin/bitcoin-qt
-```
-
-**Til mining** (aktiverer RPC-adgang for eksterne minere):
-```bash
-./build/bin/bitcoind
-# eller
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # RPC-serveren er slået til som standard
+./build/bin/bitcoin-qt -server   # GUI; -server aktiverer RPC for eksterne minere
 ```
 
 **Detaljer**: [Kapitel 6: Netværksparametre](6-network-parameters.md)
@@ -237,7 +236,7 @@ Brug `pocx_miner` (referenceimplementering) til at forbinde til din nodes RPC-gr
 ### Plotformat
 
 Baseret på POC2-format (Burstcoin) med forbedringer:
-- Rettet sikkerhedsfejl (XOR-transpose-kompressionsangreb)
+- Rettet sikkerhedsfejl (XOR-kompressionsangreb)
 - Skalerbar proof-of-work
 - SIMD-optimeret layout
 - Seed-funktionalitet
@@ -247,20 +246,18 @@ Baseret på POC2-format (Burstcoin) med forbedringer:
 - **pocx_miner**: Referenceimplementering baseret på [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Referenceimplementering baseret på [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Fuld tilskrivning**: [Kapitel 2: Plotformat](2-plot-format.md)
-
 ---
 
 ## Oversigt over tekniske specifikationer
 
 - **Bloktid**: 120 sekunder (alle netværk: mainnet, testnet, regtest)
-- **Bloksubsidie**: 10 BTC indledningsvis, halvering hver 1050000 blok (~4 år)
-- **Samlet forsyning**: ~21 millioner BTC (samme som Bitcoin)
+- **Bloksubsidie**: 10 BTCX indledningsvis, halvering hver 1050000 blok (~4 år)
+- **Samlet forsyning**: ~21 millioner BTCX (samme som Bitcoin)
 - **Fremtidstolerance**: 15 sekunder (blokke op til 15s forud accepteres)
 - **Uradvarsel**: 10 sekunder (advarer operatører om tidsdrift)
 - **Assignment-forsinkelse**: 30 blokke (~1 time)
 - **Tilbagekaldelsesforsinkelse**: 720 blokke (~24 timer)
-- **Adresseformat**: P2WPKH (bech32, pocx1q...) kun til PoCX-miningoperationer og forging assignments
+- **Adresseformat**: PoCX-mining og forging assignments accepterer kun P2WPKH-adresser (bech32, pocx1q...)
 
 ---
 
@@ -297,7 +294,7 @@ Baseret på POC2-format (Burstcoin) med forbedringer:
 - Signatur ekskluderet fra blokhash (forebygger formbarhed)
 - Begrænsede signaturstørrelser (forebygger DoS)
 - Kompressionsgrænsevalidering (forebygger svage beviser)
-- Difficulty-justering ved hver blok (responsiv over for kapacitetsændringer)
+- Sværhedsjustering ved hver blok (responsiv over for kapacitetsændringer)
 
 **Detaljer**: [Kapitel 3: Konsensus og mining](3-consensus-and-mining.md)
 
@@ -305,9 +302,9 @@ Baseret på POC2-format (Burstcoin) med forbedringer:
 
 ## Netværksstatus
 
-**Mainnet**: Aktivt (siden 3. maj 2026)
-**Testnet**: Tilgængeligt til test
-**Regtest**: Fuldt funktionelt til udvikling
+- **Mainnet**: Aktivt (siden 3. maj 2026)
+- **Testnet**: Tilgængeligt til test
+- **Regtest**: Fuldt funktionelt til udvikling
 
 **Genesis-blokparametre**: [Kapitel 6: Netværksparametre](6-network-parameters.md)
 

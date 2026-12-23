@@ -6,9 +6,7 @@
 
 ## Vezetői Összefoglaló
 
-Ez a dokumentum az **implementált** PoCX kovácsolási megbízási rendszert írja le, OP_RETURN-alapú architektúrával. A rendszer lehetővé teszi a plot tulajdonosoknak, hogy kovácsolási jogokat delegáljanak külön címekre on-chain tranzakciókon keresztül, teljes reorganizációs biztonsággal és atomi adatbázis műveletekkel.
-
-**Állapot:** ✅ Teljesen Implementálva és Működőképes
+Ez a dokumentum a PoCX kovácsolási megbízási rendszert írja le, OP_RETURN-alapú architektúrával. A rendszer lehetővé teszi a plot tulajdonosoknak, hogy kovácsolási jogokat delegáljanak külön címekre on-chain tranzakciókon keresztül, teljes reorganizációs biztonsággal és atomi adatbázis műveletekkel.
 
 ## Központi Tervezési Filozófia
 
@@ -34,7 +32,7 @@ Kimenetek:
   [0]: OP_RETURN (POCX jelölő + plot cím + kovácsolási cím)
        Formátum: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Méret: 46 bájt összesen (1 bájt OP_RETURN + 1 bájt hossz + 44 bájt adat)
-       Érték: 0 BTC (elkölthetetlen, nem adódik az UTXO halmazhoz)
+       Érték: 0 BTCX (elkölthetetlen, nem adódik az UTXO halmazhoz)
 
   [1]: Visszajáró a felhasználónak (opcionális, szabványos P2WPKH)
 ```
@@ -53,7 +51,7 @@ Kimenetek:
   [0]: OP_RETURN (XCOP jelölő + plot cím)
        Formátum: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Méret: 26 bájt összesen (1 bájt OP_RETURN + 1 bájt hossz + 24 bájt adat)
-       Érték: 0 BTC (elkölthetetlen, nem adódik az UTXO halmazhoz)
+       Érték: 0 BTCX (elkölthetetlen, nem adódik az UTXO halmazhoz)
 
   [1]: Visszajáró a felhasználónak (opcionális, szabványos P2WPKH)
 ```
@@ -72,7 +70,7 @@ Kimenetek:
 - Szabványos Bitcoin tranzakciók (nincs protokoll változás)
 - OP_RETURN kimenetek bizonyíthatóan elkölthetetlenek (soha nem kerülnek az UTXO halmazba)
 - Plot tulajdonjog bármely, a plot címről költő bemeneten lévő SIGHASH_ALL aláírással bizonyítva
-- Alacsony költség (~200 bájt, jellemzően <0.0001 BTC díj)
+- Alacsony költség (~200 bájt, jellemzően <0.0001 BTCX díj)
 - A tárca automatikusan a legnagyobb UTXO-t választja a plot címről a tulajdonjog bizonyításához
 
 ## Adatbázis Architektúra
@@ -192,7 +190,7 @@ for (const auto& tx : block.vtx) {
 
             view.AddForgingAssignment(assignment);
 
-            // Visszavonási adat tárolása
+            // Undo adat tárolása
             blockundo.vforgingundo.emplace_back(UndoType::ADDED, assignment);
         }
         else if (IsRevocationOpReturn(output)) {
@@ -215,7 +213,7 @@ for (const auto& tx : block.vtx) {
             if (plots_assigned_in_block.contains(plot_addr))
                 return state.Invalid("revoke-after-assign-in-block");
 
-            // Régi állapot tárolása visszavonáshoz
+            // Régi állapot tárolása a visszagörgetéshez
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
 
             // Visszavontként jelölés
@@ -248,7 +246,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Ellenőrzés, hogy a P2WPKH witness program egyezik-e a plot címmel
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -256,7 +254,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
         if (std::equal(wit_program.begin(), wit_program.end(),
                       plotAddress.begin())) {
-            // A P2WPKH tanú <aláírás> <pubkey>; az aláírás utolsó
+            // A P2WPKH witness <aláírás> <pubkey>; az aláírás utolsó
             // bájtja a hash típus. Magát az aláírást a script validáció ellenőrzi.
             const auto& stack = input.scriptWitness.stack;
             if (stack.size() == 2 && !stack[0].empty() && stack[0].back() == SIGHASH_ALL)
@@ -273,10 +271,10 @@ Csak a sima `SIGHASH_ALL` hitelesíti a jelölőt: a `NONE` és a `SINGLE` nem f
 
 ### Aktiválási Késleltetések
 
-A megbízások és visszavonások konfigurálható aktiválási késleltetésekkel rendelkeznek a reorg támadások megakadályozására:
+A megbízások és visszavonások rögzített, hálózatonkénti aktiválási késleltetésekkel rendelkeznek, hogy megakadályozzák a megbízások gyors váltogatását blokkversenyek és elágazások során:
 
 ```cpp
-// Konszenzus paraméterek (hálózatonként konfigurálható)
+// Konszenzus paraméterek (hálózatonként rögzített)
 // Mainnet/testnet értékek (2 perces blokkidő); regtest 4-et és 8-at használ
 consensus.nForgingAssignmentDelay = 30;    // Megbízás aktiválási késleltetés (~1 óra)
 consensus.nForgingRevocationDelay = 720;   // Visszavonás aktiválási késleltetés (~1 nap)
@@ -347,7 +345,7 @@ Blokk Bányászat
 ConnectBlock() [validation.cpp]
   ✓ Minden ellenőrzés újravalidálása (mélységi védelem)
   ✓ Állapotváltozások alkalmazása
-  ✓ Visszavonási info rögzítése
+  ✓ Undo info rögzítése
 ```
 
 ### Mélységi Védelem
@@ -473,14 +471,14 @@ void CCoinsViewDB::WriteAssignmentsToBatch(
 
 ## Reorg Kezelés
 
-### Visszavonási Adat Struktúra
+### Undo Adat Struktúra
 
 ```cpp
 struct ForgingUndo {
     enum class UndoType : uint8_t {
-        ADDED = 0,      // Megbízás hozzáadva (törlés visszavonáskor)
-        MODIFIED = 1,   // Megbízás módosítva (visszaállítás visszavonáskor)
-        REVOKED = 2     // Megbízás visszavonva (visszavonás visszaállítása)
+        ADDED = 0,      // Megbízás hozzáadva (törlés visszagörgetéskor)
+        MODIFIED = 1,   // Megbízás módosítva (visszaállítás visszagörgetéskor)
+        REVOKED = 2     // Megbízás visszavonva (a visszavonás törlése visszagörgetéskor)
     };
 
     UndoType type;
@@ -488,8 +486,8 @@ struct ForgingUndo {
 };
 
 struct CBlockUndo {
-    std::vector<CTxUndo> vtxundo;           // UTXO visszavonási adat
-    std::vector<ForgingUndo> vforgingundo;  // Megbízás visszavonási adat
+    std::vector<CTxUndo> vtxundo;           // UTXO undo adat
+    std::vector<ForgingUndo> vforgingundo;  // Megbízás undo adat
 };
 ```
 
@@ -506,13 +504,13 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 {
     // ... szabványos UTXO leválasztás ...
 
-    // Visszavonási adat olvasása lemezről
+    // Undo adat olvasása lemezről
     CBlockUndo blockUndo;
     if (!ReadBlockUndo(blockUndo, *pindex))
         return DISCONNECT_FAILED;
 
     #ifdef ENABLE_POCX
-    // Megbízás változások visszavonása (fordított sorrendben feldolgozva)
+    // Megbízás változások visszagörgetése (fordított sorrendben feldolgozva)
     for (auto it = blockUndo.vforgingundo.rbegin();
          it != blockUndo.vforgingundo.rend(); ++it) {
 
@@ -658,7 +656,7 @@ Ha a helyi mempool nem fogadja el a tranzakciót (például `plot-not-available-
 
 A tárca tranzakció létrehozási folyamat:
 
-```cpp
+```
 1. Címek elemzése és validálása (P2WPKH bech32 kell legyen)
 2. OP_RETURN kimenet felépítése
 3. Díjráta meghatározása; csak megerősített érmék használhatók
@@ -707,7 +705,7 @@ src/
     │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPC-k
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, genezis alap célérték, kompressziós ütemterv
+        └── params.h               # PoCXCompressionBounds, genezis alap célérték, tömörítési ütemterv
 ```
 
 > **Megjegyzés:** A megbízás-késleltetési konstansok `nForgingAssignmentDelay` / `nForgingRevocationDelay` a Bitcoin Core `Consensus::Params` struktúrájában (`src/consensus/params.h`) találhatók, és hálózatonként a `src/kernel/chainparams.cpp`-ben vannak beállítva — nem a `pocx/consensus/params.h`-ban.
@@ -720,7 +718,7 @@ src/
 - **Megbízás előzmény lekérése:** O(n) - minden megbízás iterálása a plothoz
 - **Megbízás létrehozása:** O(1) - egyetlen beszúrás
 - **Megbízás visszavonása:** O(1) - egyetlen frissítés
-- **Reorg (megbízásonként):** O(1) - közvetlen visszavonási adat alkalmazás
+- **Reorg (megbízásonként):** O(1) - közvetlen undo adat alkalmazás
 
 Ahol n = megbízások száma plotonként (jellemzően kicsi, < 10)
 
@@ -744,23 +742,21 @@ Ahol n = megbízások száma plotonként (jellemzően kicsi, < 10)
 
 **Hatás:** ~200 bájt megbízásonként örökké
 
-**Jövő:** Opcionális pruning a teljesen visszavont, N blokknál régebbi megbízásokhoz
-
 **Megjegyzés:** Valószínűleg nem lesz szükség — még 1 millió megbízás is = 200 MB
 
 ## Tesztelési Állapot
 
 ### Implementált Tesztek
 
-✅ OP_RETURN elemzés és validáció
-✅ Tulajdonjog ellenőrzés
-✅ ConnectBlock megbízás létrehozás
-✅ ConnectBlock visszavonás
-✅ DisconnectBlock reorg kezelés
-✅ Adatbázis olvasás/írás műveletek
-✅ Állapot átmenetek (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC parancsok (get_assignment, create_assignment, revoke_assignment)
-✅ Tárca tranzakció létrehozás
+- ✅ OP_RETURN elemzés és validáció
+- ✅ Tulajdonjog ellenőrzés
+- ✅ ConnectBlock megbízás létrehozás
+- ✅ ConnectBlock visszavonás
+- ✅ DisconnectBlock reorg kezelés
+- ✅ Adatbázis olvasás/írás műveletek
+- ✅ Állapot átmenetek (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC parancsok (get_assignment, create_assignment, revoke_assignment)
+- ✅ Tárca tranzakció létrehozás
 
 ### Teszt Lefedettségi Területek
 
@@ -787,7 +783,7 @@ Ahol n = megbízások száma plotonként (jellemzően kicsi, < 10)
 
 - **Megbízás aktiválás:** `assignment_height + nForgingAssignmentDelay`
 - **Visszavonás aktiválás:** `revocation_height + nForgingRevocationDelay`
-- **Késleltetések:** Hálózatonként konfigurálható (mainnet/testnet: 30 blokk ≈ 1 óra megbízásokhoz, 720 blokk ≈ 1 nap visszavonásokhoz; regtest: 4 és 8)
+- **Késleltetések:** Hálózatonként rögzített (mainnet/testnet: 30 blokk ≈ 1 óra megbízásokhoz, 720 blokk ≈ 1 nap visszavonásokhoz; regtest: 4 és 8)
 
 ### Blokk Validáció
 
@@ -799,30 +795,12 @@ Ahol n = megbízások száma plotonként (jellemzően kicsi, < 10)
 
 Az implementált PoCX kovácsolási megbízási rendszer biztosítja:
 
-✅ **Egyszerűség:** Szabványos Bitcoin tranzakciók, nincs speciális UTXO
-✅ **Költséghatékonyság:** Nincs dust követelmény, csak tranzakciós díjak
-✅ **Reorg Biztonság:** Átfogó visszavonási adatok helyreállítják a helyes állapotot
-✅ **Atomi Frissítések:** Adatbázis konzisztencia LevelDB batch-eken keresztül
-✅ **Teljes Előzmény:** Teljes audit nyomvonal minden megbízásról időben
-✅ **Tiszta Architektúra:** Minimális Bitcoin Core módosítások, izolált PoCX kód
-✅ **Termelési Kész:** Teljesen implementálva, tesztelve és működőképes
-
-### Implementációs Minőség
-
-- **Kód szervezés:** Kiváló - tiszta elválasztás a Bitcoin Core és PoCX között
-- **Hibakezelés:** Átfogó konszenzus validáció
-- **Dokumentáció:** Kód megjegyzések és struktúra jól dokumentált
-- **Tesztelés:** Központi funkcionalitás tesztelve, integráció ellenőrizve
-
-### Fő Tervezési Döntések Validálva
-
-1. ✅ Csak OP_RETURN megközelítés (vs UTXO-alapú)
-2. ✅ Különálló adatbázis tárolás (vs Coin extraData)
-3. ✅ Teljes előzmény nyilvántartás (vs csak aktuális)
-4. ✅ Aláírás általi tulajdonjog (vs UTXO költés)
-5. ✅ Aktiválási késleltetések (megakadályozza a reorg támadásokat)
-
-A rendszer sikeresen eléri az összes architekturális célt egy tiszta, karbantartható implementációval.
+- ✅ **Egyszerűség:** Szabványos Bitcoin tranzakciók, nincs speciális UTXO
+- ✅ **Költséghatékonyság:** Nincs dust követelmény, csak tranzakciós díjak
+- ✅ **Reorg Biztonság:** Átfogó undo adatok helyreállítják a helyes állapotot
+- ✅ **Atomi Frissítések:** Adatbázis konzisztencia LevelDB batch-eken keresztül
+- ✅ **Teljes Előzmény:** Teljes audit nyomvonal minden megbízásról időben
+- ✅ **Tiszta Architektúra:** Minimális Bitcoin Core módosítások, izolált PoCX kód
 
 ---
 

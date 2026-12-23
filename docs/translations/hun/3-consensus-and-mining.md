@@ -17,6 +17,7 @@ A PoCX (Proof of Capacity neXt generation) konszenzus mechanizmus és bányásza
 5. [Megbízási Rendszer](#megbízási-rendszer)
 6. [Hálózati Terjesztés](#hálózati-terjesztés)
 7. [Műszaki Részletek](#műszaki-részletek)
+8. [Függelék: Algoritmus Specifikációk](#függelék-algoritmus-specifikációk)
 
 ---
 
@@ -26,7 +27,7 @@ A Bitcoin-PoCX egy tiszta Proof of Capacity konszenzus mechanizmust valósít me
 
 **Fő Tulajdonságok:**
 - **Energiahatékony:** A bányászat előre generált plotfájlokat használ számítási hash-elés helyett
-- **Time Bended Határidők:** Eloszlás transzformáció (exponenciálisról Weibull-ra, alak k=3) csökkenti a hosszú blokkokat, javítja az átlagos blokkidőket
+- **Time-Bended Határidők:** Eloszlás transzformáció (exponenciálisról Weibull-ra, alak k=3) csökkenti a blokkidő szórását, miközben megtartja a 120 másodperces átlagot
 - **Megbízás Támogatás:** Plot tulajdonosok kovácsolási jogokat delegálhatnak más címekre
 - **Natív C++ Integráció:** Kriptográfiai algoritmusok C++-ban implementálva konszenzus validációhoz
 
@@ -49,7 +50,7 @@ A PoCX blokkok kibővítik a Bitcoin blokk szerkezetét további konszenzus mez�
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Plot seed (32 bájt)
     std::array<uint8_t, 20> account_id;       // Plot cím (20 bájtos hash160)
-    uint32_t compression;                     // Skálázási szint (1-6)
+    uint32_t compression;                     // Skálázási szint; a blokk magasságához tartozó [min, cél] tartományban kell lennie (ma 1-2, legfeljebb 7)
     uint64_t nonce;                           // Bányászati nonce (64-bit)
     uint64_t quality;                         // Igényelt minőség (PoC hash kimenet)
 };
@@ -110,6 +111,8 @@ Az alap célérték a nehézség inverze — magasabb értékek könnyebb bány�
 
 A PoCX támogatja a skálázható proof-of-work-öt a plotfájlokban skálázási szinteken (Xn) keresztül.
 
+A kódban, az RPC mezőkben és a hibanevekben a skálázási szint neve *compression* (tömörítés) (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). A két szó ugyanazt jelenti.
+
 **Dinamikus Határok:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Skálázás Növelési Ütemterv:**
-- Exponenciális intervallumok: 4., 12., 28., 60., 124. év (1., 3., 7., 15., 31. felezés)
-- Minimum skálázási szint 1-gyel növekszik
-- Cél skálázási szint 1-gyel növekszik
+- Az 1., 3., 7., 15. és 31. felezésnél (körülbelül a 4., 12., 28., 60. és 124. évben) a minimum és a cél szint egyaránt 1-gyel emelkedik
 - Fenntartja a biztonsági határt a plot létrehozási és keresési költségek között
 - Maximum skálázási szint: 7 (cél = min + 1, ahol a min legfeljebb 6 lehet)
 
@@ -189,7 +190,7 @@ coinbase_outputs (optional)
 - A `raw_quality` tájékoztató jellegű: a csomópont újraszámítja a minőséget, és nem használja a beküldött értéket
 - A `coinbase_outputs` opcionális pool kifizetési felosztás, `{address, amount_sat}` elemek tömbje
 
-**Eredmény:** `{ "raw_quality": ..., "poc_time": ... }` (a számított minőség és a Time Bended kovácsolási idő másodpercben)
+**Eredmény:** `{ "raw_quality": ..., "poc_time": ... }` (a számított minőség és a time-bended kovácsolási idő másodpercben)
 
 **Validációs Folyamat (Optimalizált Sorrend):**
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### 7. Lépés: Time Bending Számítás
 ```cpp
 // Nyers nehézség-állított határidő (másodperc)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Time Bended kovácsolási idő (másodperc)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Time-bended határidő (másodperc), a bányásznak poc_time néven visszaadva
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 ahol:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Cél:** Exponenciálist Weibull (alak k=3) eloszlássá transzformál. A nagyon jó megoldások később kovácsolódnak (a hálózatnak van ideje átnézni a lemezeket), a gyenge megoldások javulnak. Csökkenti a hosszú blokkokat, fenntartja a 120mp átlagot.
+**Cél:** Exponenciálist Weibull (alak k=3) eloszlássá transzformál. A nagyon jó megoldások később kovácsolódnak (a hálózatnak van ideje átnézni a lemezeit), a gyenge megoldások pedig hamarabb. Ez lerövidíti a hosszú blokkokat, miközben megtartja a 120 másodperces átlagot.
 
 **Implementáció:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Védelmi Kovácsolás:** Amikor ugyanarra a csúcsra versengő blokk érkezik, a validáció egy regisztrált callbacken keresztül meghívja a `TryDefensiveForge()` függvényt. Ha a helyi megoldás minősége jobb (alacsonyabb), a munkaszál azonnal kovácsol, ahelyett hogy megvárná a határidejét, a bejövő blokk pedig `"pocx-defensive-forge"` indokkal elutasításra kerül. Lásd [5. Fejezet: Időszinkronizáció és Biztonság](5-timing-security.md#védelmi-kovácsolási-mechanizmus).
 
 **ProcessSubmission Logika:**
-```cpp
+```
 1. Friss kontextus lekérése: GetNewBlockContext(*chainman)
 
 2. Elavultság ellenőrzés (csendes eldobás):
    - block_hash eltérés → eldobás (lefedi a magasságot, a gen_sig-et és a reorg-okat)
 
-3. Time Bended határidő számítása:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+3. Time-bended határidő számítása:
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Minőség összehasonlítás (alacsonyabb = jobb):
    - Ha quality >= current_best ugyanarra a csúcsra → eldobás
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Kovácsolási állapot frissítése:
    - Meglévő kovácsolás törlése (ha jobb találat)
    - Tárolás: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Számítás: forge_time = block_time + deadline_seconds
+   - Számítás: forge_time = tip_block_time + deadline
    - Csúcs hash tárolása reorg észleléshez
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Amikor a Határidő Lejár - Friss Kontextus Validáció:**
-```cpp
+```
 1. Aktuális kontextus lekérése: GetNewBlockContext(*chainman)
 
 2. Csúcs hash validáció (lefedi a magasságot, a gen_sig-et és a reorg-okat):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Alap célérték szélső eset:
    if (forging_base_target != current_base_target) {
        // Határidő újraszámítása új alap célértékkel
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Újra várakozás
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock Folyamat:**
 
-```cpp
+```
 1. Effektív aláíró meghatározása (megbízás támogatás):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -497,7 +498,7 @@ bool CheckBlockHeader(
 3. **Proof of Capacity**: Teljes PoC bizonyíték validáció `ValidateProofOfCapacity()`-vel (hiba: `"bad-pocx-proof"`)
 4. **Minőség Egyezés**: A beküldött minőségnek egyeznie kell a számított minőséggel (hiba: `"bad-pocx-quality-mismatch"`)
 
-A 3. és 4. lépés kimarad, ha a `skip_pocx_proof` be van állítva, azaz a fejléc bizonyítéka már validálva lett (kötegelt validáció fejléc-szinkronizálás közben, `src/pocx/consensus/batch_validation.cpp`). Regteszten ezek helyett egy determinisztikus szintetikus bizonyíték is elfogadott (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
+A 3. és 4. lépés kimarad, ha a `skip_pocx_proof` be van állítva, azaz a fejléc bizonyítéka már validálva lett (kötegelt validáció fejléc-szinkronizálás közben, `src/pocx/consensus/batch_validation.cpp`). Regtesten ezek helyett egy determinisztikus szintetikus bizonyíték is elfogadott (`fPoCXAllowSyntheticRegtestProof`, `src/pocx/regtest/proof.cpp`).
 
 **Implementáció:** `src/validation.cpp:CheckBlockHeader()`, `src/pocx/consensus/signature.cpp`, `src/pocx/consensus/proof.cpp`
 
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### 5. Szakasz: Lánc Aktiválás
 
 **ProcessNewBlock Folyamat:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Validálás és lemezre tárolás
     2. ActivateBestChain → Lánccsúcs frissítése, ha ez a legjobb lánc
     3. Hálózat értesítése az új blokkról
-}
 ```
 
 **Implementáció:** `src/validation.cpp:ProcessNewBlock()`
@@ -668,7 +664,7 @@ A megbízások lehetővé teszik a plot tulajdonosoknak, hogy kovácsolási jogo
 - Megbízások OP_RETURN kimenetekben tárolva (nincs UTXO)
 - Nincsenek költési követelmények (nincs dust, nincs díj a tartásért)
 - CCoinsViewCache kiterjesztett állapotában nyilvántartva
-- Késleltetési periódus után aktiválódik (alapértelmezett: 30 blokk; 4 regteszten)
+- Késleltetési periódus után aktiválódik (alapértelmezett: 30 blokk; 4 regtesten)
 
 **Megbízás Állapotok:**
 ```cpp
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Tranzakció Formátum:**
 ```cpp
 Transaction {
-    inputs: [any]  // Plot tulajdonjog bizonyítása
+    inputs: [...]  // legalább egy P2WPKH bemenet a plot címről (tulajdonjog bizonyítása)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // egyetlen 44 bájtos push (ASSIGNMENT_MARKER)
     ]
@@ -703,7 +699,7 @@ Transaction {
 **Aktiválás:**
 - Megbízás ASSIGNING-gá válik megerősítési magasságnál
 - ASSIGNED lesz késleltetési periódus után (4 blokk regtest, 30 blokk mainnet)
-- Késleltetés megakadályozza a gyors újrahozzárendelést blokkversenyek során
+- Késleltetés megakadályozza a megbízások gyors váltogatását blokkversenyek során
 
 **Implementáció:** `src/pocx/assignments/opcodes.h`, validáció ConnectBlock-ban
 
@@ -712,7 +708,7 @@ Transaction {
 **Tranzakció Formátum:**
 ```cpp
 Transaction {
-    inputs: [any]  // Plot tulajdonjog bizonyítása
+    inputs: [...]  // legalább egy P2WPKH bemenet a plot címről (tulajdonjog bizonyítása)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // egyetlen 24 bájtos push (REVOCATION_MARKER)
     ]
@@ -831,7 +827,7 @@ B Szál: cs_wallet → cs_main
 ### Teljesítmény Optimalizációk
 
 **Gyors-Hiba Validáció:**
-```cpp
+```
 1. Formátum ellenőrzések (azonnali)
 2. Kontextus validáció (könnyűsúlyú)
 3. Tárca ellenőrzés (helyi)
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // dupla SHA256
 
 **Account ID:**
 - 20 bájtos HASH160 a tömörített publikus kulcsból
-- Megegyezik a Bitcoin cím formátumokkal (P2PKH, P2WPKH)
+- Ugyanaz a 20 bájtos kulcs hash, mint egy P2WPKH witness program; a PoCX csak P2WPKH (bech32) címeket fogad el
 
-### Jövőbeli Fejlesztések
+### Ismert Korlátozások
 
-**Dokumentált Korlátozások:**
 1. Nincsenek teljesítménymutatók (beküldési ráták, határidő eloszlások)
 2. Nincs részletes hibakategorizáció bányászoknak
 3. Korlátozott kovácsoló állapot lekérdezés (aktuális határidő, sormélység)
-
-**Lehetséges Fejlesztések:**
-- RPC kovácsoló állapothoz
-- Mutatók bányászati hatékonysághoz
-- Fejlett naplózás hibakereséshez
-- Pool protokoll támogatás
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // dupla SHA256
 
 **Matematikai Definíció:**
 ```
-deadline_seconds = quality / base_target  (nyers)
+raw_deadline = quality / base_target  (nyers)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 ahol:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ ahol:
 ### Minőség Számítás
 
 **Folyamat:**
-1. Scoop generálása generációs aláírásból és magasságból
-2. Plot adat olvasása a számított scoop-hoz
+1. A scoop index (0–4095) származtatása a generációs aláírásból és a magasságból
+2. A nonce adott scoop-jának megszerzése az állított skálázási szinten: a bányász a plotból olvassa ki, a validátor újragenerálja (2^szint alap nonce XOR-ja)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Scoop generálása az állított skálázási szinten (2^szint alap nonce XOR-ja)
-5. Annak minőségének visszaadása
+4. Az eredmény a minőség (az alacsonyabb a jobb)
 
 **Skálázás:**
 - X0 szint: POC2 alapvonal (elméleti)
@@ -970,8 +958,9 @@ ahol:
 ```
 avg_base_target = moving_average(legutóbbi alap célértékek)
 
-// Hibrid korrekció: a falióra szerinti idő a hajlított határidőkkel korrigálva
+// Hibrid korrekció: a falióra szerinti idő a time-bended határidőkkel korrigálva
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = az ablak minden blokkjának quality / base_target értéke (a nyers, Time Bending előtti határideje)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ A genezist követő blokk változatlanul a genezis alap célértékét használj
 
 ---
 
-*Ez a dokumentáció a teljes PoCX konszenzus implementációt tükrözi 2025 októberi állapot szerint.*
+*Ez a dokumentáció a PoCX konszenzus implementációt tükrözi a v31.3.1-pocx (2026. december) állapot szerint.*
 
 ---
 

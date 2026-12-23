@@ -6,7 +6,7 @@
 
 ## Apa itu Bitcoin-PoCX?
 
-Bitcoin-PoCX adalah integrasi Bitcoin Core yang menambahkan dukungan konsensus **Proof of Capacity generasi berikutnya (PoCX)**. Ia mempertahankan arsitektur Bitcoin Core yang ada sambil mengaktifkan alternatif penambangan Proof of Capacity yang hemat energi sebagai pengganti lengkap untuk Proof of Work.
+Bitcoin-PoCX adalah integrasi Bitcoin Core yang menambahkan dukungan konsensus **Proof of Capacity generasi berikutnya (PoCX)**. Ia mempertahankan arsitektur Bitcoin Core dan sepenuhnya menggantikan Proof of Work dengan penambangan Proof of Capacity yang hemat energi.
 
 **Perbedaan Utama**: Ini adalah **rantai baru** tanpa kompatibilitas mundur dengan Bitcoin PoW. Blok PoCX tidak kompatibel dengan node PoW secara sengaja.
 
@@ -28,11 +28,19 @@ Proof of Capacity (PoC) adalah mekanisme konsensus di mana kekuatan penambangan 
 **Efisiensi Energi**: File plot dihasilkan sekali dan digunakan kembali tanpa batas. Penambangan mengonsumsi daya CPU minimal—terutama I/O disk.
 
 **Peningkatan PoCX**:
-- Memperbaiki serangan kompresi XOR-transpose (tradeoff waktu–memori 50% di POC2)
+- Memperbaiki serangan kompresi XOR (tradeoff waktu–memori 50% di POC2)
 - Tata letak selaras 16-nonce untuk perangkat keras modern
 - Proof-of-work yang dapat diskalakan dalam pembuatan plot (tingkat penskalaan Xn)
 - Integrasi C++ native langsung ke Bitcoin Core
 - Algoritma Time Bending untuk distribusi waktu blok yang lebih baik
+
+### Istilah yang Digunakan dalam Dokumentasi Ini
+
+- **Plot**: file berisi hash yang telah dihitung sebelumnya dan terikat pada satu alamat. **Nonce**: satu unit plot berukuran 256 KiB, terdiri dari 4096 **scoop** berukuran 64 byte. **Warp**: 4096 nonce (1 GiB).
+- **Alamat plot**: alamat P2WPKH tempat sebuah plot terikat. **ID akun** (juga *payload akun*): hash kunci 20-byte di dalam alamat tersebut, ditulis sebagai 40 karakter hex.
+- **Tingkat penskalaan** (Xn): jumlah proof-of-work yang tertanam dalam sebuah plot. Kode, field RPC, dan nama kesalahan menyebutnya *compression* (kompresi).
+- **Kualitas**: angka 64-bit yang dihasilkan sebuah nonce untuk blok saat ini; lebih rendah lebih baik. **Base target**: kebalikan dari kesulitan. **Deadline**: waktu tunggu yang diturunkan dari kualitas dan base target.
+- **Forging**: menghasilkan dan menandatangani blok setelah deadline berlalu. **Penanda tangan efektif**: alamat yang harus menandatangani blok: alamat plot, atau alamat forging selama sebuah penugasan aktif.
 
 ---
 
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Masalah**: Jam yang cepat dapat memberikan keuntungan waktu dalam toleransi masa depan 15 detik.
 
-**Solusi**: Ketika menerima blok pesaing pada ketinggian yang sama, secara otomatis periksa kualitas lokal. Jika lebih baik, forge segera.
+**Solusi**: Ketika menerima blok pesaing untuk ketinggian yang sama (dibangun di atas induk yang sama), secara otomatis periksa kualitas lokal. Jika lebih baik, forge segera.
 
 **Efek**: Menghilangkan insentif untuk manipulasi jam—jam cepat hanya membantu jika Anda sudah memiliki solusi terbaik.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Penskalaan Kompresi Dinamis
 
-**Penyelarasan Ekonomi**: Persyaratan tingkat penskalaan meningkat pada jadwal eksponensial (Tahun 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
+**Penyelarasan Ekonomi**: Persyaratan tingkat penskalaan meningkat pada jadwal berjarak eksponensial (Tahun 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
 
 **Efek**: Seiring hadiah blok menurun, kesulitan pembuatan plot meningkat. Mempertahankan margin keamanan antara biaya pembuatan dan pencarian plot.
 
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Proses Penambangan** | Temukan nonce dengan hash < target | Temukan nonce dengan deadline < waktu berlalu |
 | **Kesulitan** | Field `bits`, disesuaikan setiap 2016 blok | Field `base_target`, disesuaikan setiap blok |
 | **Waktu Blok** | ~10 menit (distribusi eksponensial) | 120 detik (time-bended, varians berkurang) |
-| **Subsidi** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Subsidi** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Perangkat Keras** | ASIC (khusus) | HDD (perangkat keras komoditas) |
 | **Identitas Penambangan** | Anonim | Pemilik plot atau delegasi |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Sama dengan Bitcoin Core**:
 - **CPU**: Prosesor x86_64 modern
 - **Memori**: 4-8 GB RAM
-- **Penyimpanan**: Rantai baru, masih kecil (dapat tumbuh ~5× lebih cepat dari Bitcoin karena blok 2 menit dan database penugasan)
+- **Penyimpanan**: Dapat tumbuh ~5× lebih cepat dari rantai Bitcoin (blok 2 menit, database penugasan)
 - **Jaringan**: Koneksi internet yang stabil
 - **Jam**: Sinkronisasi NTP direkomendasikan untuk operasi optimal
 
@@ -179,7 +187,7 @@ bitcoin-pocx/
 
 **Persyaratan tambahan untuk penambangan**:
 - **File Plot**: Pra-dihasilkan menggunakan `pocx_plotter` (implementasi referensi)
-- **Perangkat Lunak Miner**: `pocx_miner` (implementasi referensi) terhubung via RPC
+- **Perangkat Lunak Penambang**: `pocx_miner` (implementasi referensi) terhubung via RPC
 - **Dompet**: `bitcoind` atau `bitcoin-qt` dengan kunci privat untuk alamat penambangan. Penambangan pool tidak memerlukan dompet lokal.
 
 ---
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Jalankan Node
 
-**Hanya node**:
 ```bash
-./build/bin/bitcoind
-# atau
-./build/bin/bitcoin-qt
-```
-
-**Untuk penambangan** (mengaktifkan akses RPC untuk miner eksternal):
-```bash
-./build/bin/bitcoind
-# atau
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # server RPC aktif secara default
+./build/bin/bitcoin-qt -server   # GUI; -server mengaktifkan RPC untuk penambang eksternal
 ```
 
 **Detail**: [Bab 6: Parameter Jaringan](6-network-parameters.md)
@@ -224,7 +223,7 @@ Gunakan `pocx_plotter` (implementasi referensi) untuk menghasilkan file plot for
 
 **Detail**: [Bab 2: Format Plot](2-plot-format.md)
 
-### 4. Setup Penambangan
+### 4. Siapkan Penambangan
 
 Gunakan `pocx_miner` (implementasi referensi) untuk terhubung ke antarmuka RPC node Anda.
 
@@ -237,7 +236,7 @@ Gunakan `pocx_miner` (implementasi referensi) untuk terhubung ke antarmuka RPC n
 ### Format Plot
 
 Berbasis format POC2 (Burstcoin) dengan peningkatan:
-- Memperbaiki celah keamanan (serangan kompresi XOR-transpose)
+- Memperbaiki celah keamanan (serangan kompresi XOR)
 - Proof-of-work yang dapat diskalakan
 - Tata letak yang dioptimalkan SIMD
 - Fungsionalitas seed
@@ -247,20 +246,18 @@ Berbasis format POC2 (Burstcoin) dengan peningkatan:
 - **pocx_miner**: Implementasi referensi berbasis [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Implementasi referensi berbasis [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Atribusi Lengkap**: [Bab 2: Format Plot](2-plot-format.md)
-
 ---
 
 ## Ringkasan Spesifikasi Teknis
 
 - **Waktu Blok**: 120 detik (semua jaringan: mainnet, testnet, regtest)
-- **Subsidi Blok**: 10 BTC awal, halving setiap 1050000 blok (~4 tahun)
-- **Total Pasokan**: ~21 juta BTC (sama dengan Bitcoin)
+- **Subsidi Blok**: 10 BTCX awal, halving setiap 1050000 blok (~4 tahun)
+- **Total Pasokan**: ~21 juta BTCX (sama dengan Bitcoin)
 - **Toleransi Masa Depan**: 15 detik (blok hingga 15s ke depan diterima)
 - **Peringatan Jam**: 10 detik (memperingatkan operator tentang penyimpangan waktu)
 - **Penundaan Penugasan**: 30 blok (~1 jam)
 - **Penundaan Pencabutan**: 720 blok (~24 jam)
-- **Format Alamat**: P2WPKH (bech32, pocx1q...) saja untuk operasi penambangan PoCX dan penugasan forging
+- **Format Alamat**: Penambangan PoCX dan penugasan forging hanya menerima alamat P2WPKH (bech32, pocx1q...)
 
 ---
 
@@ -305,9 +302,9 @@ Berbasis format POC2 (Burstcoin) dengan peningkatan:
 
 ## Status Jaringan
 
-**Mainnet**: Aktif (sejak 3 Mei 2026)
-**Testnet**: Tersedia untuk pengujian
-**Regtest**: Berfungsi penuh untuk pengembangan
+- **Mainnet**: Aktif (sejak 3 Mei 2026)
+- **Testnet**: Tersedia untuk pengujian
+- **Regtest**: Berfungsi penuh untuk pengembangan
 
 **Parameter Blok Genesis**: [Bab 6: Parameter Jaringan](6-network-parameters.md)
 
@@ -317,7 +314,7 @@ Berbasis format POC2 (Burstcoin) dengan peningkatan:
 
 **Untuk Memahami PoCX**: Lanjutkan ke [Bab 2: Format Plot](2-plot-format.md) untuk mempelajari struktur file plot dan evolusi format.
 
-**Untuk Setup Penambangan**: Langsung ke [Bab 7: Referensi RPC](7-rpc-reference.md) untuk detail integrasi.
+**Untuk Menyiapkan Penambangan**: Langsung ke [Bab 7: Referensi RPC](7-rpc-reference.md) untuk detail integrasi.
 
 **Untuk Menjalankan Node**: Tinjau [Bab 6: Parameter Jaringan](6-network-parameters.md) untuk opsi konfigurasi.
 

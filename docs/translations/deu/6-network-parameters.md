@@ -16,7 +16,8 @@ Vollständige Referenz für Bitcoin-PoCX-Netzwerkkonfiguration über alle Netzwe
 4. [Coinbase und Blockbelohnungen](#coinbase-und-blockbelohnungen)
 5. [Dynamische Skalierung](#dynamische-skalierung)
 6. [Netzwerkkonfiguration](#netzwerkkonfiguration)
-7. [Datenverzeichnisstruktur](#datenverzeichnisstruktur)
+7. [P2P-Protokollkonfiguration](#p2p-protokollkonfiguration)
+8. [Datenverzeichnisstruktur](#datenverzeichnisstruktur)
 
 ---
 
@@ -63,9 +64,9 @@ Jedes Netzwerk hat seine eigene Genesis-Nachricht. Details siehe `src/kernel/cha
 - **MAX_FUTURE_BLOCK_TIME**: `15` Sekunden
 
 **Blockbelohnungen**:
-- **Initiale Subvention**: `10 BTC`
+- **Initiale Subvention**: `10 BTCX`
 - **Halving-Intervall**: `1050000` Blöcke (~4 Jahre)
-- **Halving-Anzahl**: Maximal 64 Halvings
+- **Halving-Anzahl**: Die Subvention erreicht bei Halving 30 null (1 Satoshi während Halving 29)
 
 **Schwierigkeitsanpassung**:
 - **Gleitendes Fenster**: `24` Blöcke
@@ -94,7 +95,7 @@ Jedes Netzwerk hat seine eigene Genesis-Nachricht. Details siehe `src/kernel/cha
 - **Min-Schwierigkeit erlauben**: `true`
 
 **Blockbelohnungen**:
-- **Initiale Subvention**: `10 BTC`
+- **Initiale Subvention**: `10 BTCX`
 - **Halving-Intervall**: `1050000` Blöcke
 
 **Schwierigkeitsanpassung**:
@@ -117,12 +118,12 @@ Jedes Netzwerk hat seine eigene Genesis-Nachricht. Details siehe `src/kernel/cha
 - SECRET_KEY: `239`
 
 **Block-Timing**:
-- **Blockzeit-Ziel**: `120` Sekunden (auf Anfrage via `generatetoaddress` im Regtest gemined)
+- **Blockzeit-Ziel**: `120` Sekunden (auf Anfrage via `generatetoaddress` im Regtest gemint)
 - **Ziel-Zeitspanne**: `86400` Sekunden (1 Tag)
 - **MAX_FUTURE_BLOCK_TIME**: `15` Sekunden
 
 **Blockbelohnungen**:
-- **Initiale Subvention**: `10 BTC`
+- **Initiale Subvention**: `10 BTCX`
 - **Halving-Intervall**: `500` Blöcke
 
 **Schwierigkeitsanpassung**:
@@ -147,7 +148,7 @@ Jedes Netzwerk hat seine eigene Genesis-Nachricht. Details siehe `src/kernel/cha
 - **MAX_FUTURE_BLOCK_TIME**: `15` Sekunden
 
 **Blockbelohnungen**:
-- **Initiale Subvention**: `10 BTC`
+- **Initiale Subvention**: `10 BTCX`
 - **Halving-Intervall**: `1050000` Blöcke
 
 **Schwierigkeitsanpassung**:
@@ -169,8 +170,7 @@ Jedes Netzwerk hat seine eigene Genesis-Nachricht. Details siehe `src/kernel/cha
 - Keine Durchsetzung, nur informativ
 
 **Blockzeit-Ziele**:
-- Mainnet/Testnet/Signet: `120` Sekunden
-- Regtest: `120` Sekunden
+- Alle Netzwerke: `120` Sekunden
 
 **TIMESTAMP_WINDOW**: `15` Sekunden (entspricht MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Jedes Netzwerk hat seine eigene Genesis-Nachricht. Details siehe `src/kernel/cha
 ### Schwierigkeitsanpassungsparameter
 
 **Gleitendes Fenster**: `24` Blöcke (alle Netzwerke)
-- Gewichteter gleitender Durchschnitt der letzten Blockzeiten (Burstcoin-Stil)
+- Gewichteter gleitender Durchschnitt der letzten Basisziele (Burstcoin-Stil), skaliert mit der gemessenen Zeitspanne des Fensters
 - Anpassung bei jedem Block
 - Reagiert auf Kapazitätsänderungen
 
-**Implementierung**: `src/consensus/params.h`, Schwierigkeitslogik bei Blockerstellung
+**Implementierung**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Zuweisungssystem-Parameter
 
@@ -209,23 +209,23 @@ Jedes Netzwerk hat seine eigene Genesis-Nachricht. Details siehe `src/kernel/cha
 
 ### Blocksubventions-Zeitplan
 
-**Initiale Subvention**: `10 BTC` (alle Netzwerke)
+**Initiale Subvention**: `10 BTCX` (alle Netzwerke)
 
 **Halving-Zeitplan**:
 - Alle `1050000` Blöcke (Mainnet/Testnet)
 - Alle `500` Blöcke (Regtest)
-- Läuft für maximal 64 Halvings
+- Die Subvention erreicht bei Halving 30 null (Block 31500000 auf Mainnet/Testnet)
 
 **Halving-Progression**:
 ```
-Halving 0: 10.00000000 BTC  (Blöcke 0 - 1049999)
-Halving 1:  5.00000000 BTC  (Blöcke 1050000 - 2099999)
-Halving 2:  2.50000000 BTC  (Blöcke 2100000 - 3149999)
-Halving 3:  1.25000000 BTC  (Blöcke 3150000 - 4199999)
+Halving 0: 10.00000000 BTCX (Blöcke 0 - 1049999)
+Halving 1:  5.00000000 BTCX (Blöcke 1050000 - 2099999)
+Halving 2:  2.50000000 BTCX (Blöcke 2100000 - 3149999)
+Halving 3:  1.25000000 BTCX (Blöcke 3150000 - 4199999)
 ...
 ```
 
-**Gesamtangebot**: ~21 Millionen BTC (wie bei Bitcoin)
+**Gesamtangebot**: ~21 Millionen BTCX (wie bei Bitcoin)
 
 ### Coinbase-Ausgaberegeln
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Zeitplan für Skalierungserhöhung
 
-Skalierungsstufen erhöhen sich nach **exponentiellem Zeitplan** basierend auf Halving-Intervallen:
+Skalierungsstufen erhöhen sich nach einem **exponentiell gestaffelten Zeitplan** basierend auf Halving-Intervallen:
 
 | Zeitraum | Blockhöhe | Halvings | Min | Ziel |
 |----------|-----------|----------|-----|------|
@@ -300,9 +300,8 @@ Skalierungsstufen erhöhen sich nach **exponentiellem Zeitplan** basierend auf H
 ### Plot-Validierung
 
 **Validierungsregeln**:
-- Übermittelte Beweise müssen Skalierungsstufe ≥ Minimum haben
-- Beweise mit Skalierung > Ziel: abgelehnt (`bad-pocx-compression`); akzeptierter Bereich ist [Minimum, Ziel]
-- Beweise unter Minimum: abgelehnt (unzureichendes PoW)
+- Akzeptierter Bereich: Minimum ≤ Skalierungsstufe ≤ Ziel
+- Alles außerhalb dieses Bereichs wird abgelehnt (`bad-pocx-compression`)
 
 **Grenzenabfrage**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Blockdateien**:
 - Standard Bitcoin-Blockformat
-- **PoCX-Ergänzung**: Erweitert um PoCX-Beweisfelder (account_id, seed, nonce, signature, pubkey)
+- **PoCX-Ergänzung**: Erweitert um PoCX-Beweisfelder (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Konfigurationsdatei-Beispiel
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Blockzeit-Ziel (informativ, Konsens erzwungen)
-# 120 Sekunden für Mainnet/Testnet
 ```
 
 ---
 
 ## Code-Referenzen
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Konsensparameter**: `src/consensus/params.h`
-**Kompressionsgrenzen**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genesis-Basisziel-Berechnung**: `src/pocx/consensus/params.cpp`
-**Coinbase-Zahlungslogik**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Zuweisungszustandsspeicherung**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-Erweiterungen)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Konsensparameter**: `src/consensus/params.h`
+- **Kompressionsgrenzen**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Genesis-Basisziel-Berechnung**: `src/pocx/consensus/params.cpp`
+- **Coinbase-Zahlungslogik**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Zuweisungszustandsspeicherung**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-Erweiterungen)
 
 ---
 

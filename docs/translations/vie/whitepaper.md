@@ -1,20 +1,20 @@
 # Bitcoin-PoCX: Đồng thuận Tiết kiệm Năng lượng cho Bitcoin Core
 
-**Phiên bản**: 2.1
-**Ngày**: Tháng 12 năm 2026
-**Tổ chức**: Proof of Capacity Consortium
+- **Phiên bản**: 2.1
+- **Ngày**: Tháng 12 năm 2026
+- **Tổ chức**: Proof of Capacity Consortium
 
 ---
 
 ## Tóm tắt
 
-Đồng thuận Proof-of-Work (PoW) của Bitcoin cung cấp bảo mật mạnh mẽ nhưng tiêu thụ năng lượng đáng kể do tính toán hash liên tục theo thời gian thực. Chúng tôi trình bày Bitcoin-PoCX, một fork Bitcoin thay thế PoW bằng Proof of Capacity (PoC), trong đó thợ đào tính toán trước và lưu trữ các tập hash lớn trên đĩa trong quá trình tạo plot và sau đó đào bằng cách thực hiện các tra cứu nhẹ thay vì hash liên tục. Bằng cách chuyển việc tính toán từ giai đoạn đào sang giai đoạn tạo plot một lần, Bitcoin-PoCX giảm đáng kể mức tiêu thụ năng lượng đồng thời cho phép đào trên phần cứng phổ thông, hạ thấp rào cản tham gia và giảm thiểu áp lực tập trung hóa vốn có trong PoW bị thống trị bởi ASIC, tất cả đồng thời bảo toàn các giả định bảo mật và hành vi kinh tế của Bitcoin.
+Đồng thuận Proof-of-Work (PoW) của Bitcoin cung cấp bảo mật mạnh mẽ nhưng tiêu thụ năng lượng đáng kể do tính toán hash liên tục theo thời gian thực. Chúng tôi trình bày Bitcoin-PoCX, một chuỗi mới được xây dựng trên một fork của Bitcoin Core, thay thế PoW bằng Proof of Capacity (PoC), trong đó thợ đào tính toán trước các tập hash lớn và lưu chúng trên đĩa trong quá trình tạo plot và sau đó đào bằng cách thực hiện các tra cứu nhẹ thay vì hash liên tục. Bằng cách chuyển việc tính toán từ giai đoạn đào sang giai đoạn tạo plot một lần, Bitcoin-PoCX giảm đáng kể mức tiêu thụ năng lượng đồng thời cho phép đào trên phần cứng phổ thông, hạ thấp rào cản tham gia và giảm thiểu áp lực tập trung hóa vốn có trong PoW bị thống trị bởi ASIC, tất cả đồng thời bảo toàn các giả định bảo mật và hành vi kinh tế của Bitcoin.
 
 Triển khai của chúng tôi giới thiệu một số đổi mới quan trọng:
 (1) Định dạng plot được gia cố loại bỏ tất cả các tấn công đánh đổi thời gian-bộ nhớ đã biết trong các hệ thống PoC hiện có, đảm bảo năng lực đào hiệu quả vẫn tỷ lệ nghiêm ngặt với dung lượng lưu trữ cam kết;
-(2) Thuật toán Time-Bending biến đổi phân phối deadline từ mũ sang Weibull (hình dạng k=3), giảm variance thời gian khối mà không thay đổi trung bình;
+(2) Thuật toán Time Bending biến đổi phân phối deadline từ mũ sang Weibull (hình dạng k=3), giảm variance thời gian khối mà không thay đổi trung bình;
 (3) Cơ chế ủy quyền forging dựa trên OP_RETURN cho phép đào pool không giám sát; và
-(4) Mở rộng nén động, tăng độ khó tạo plot phù hợp với lịch trình halving để duy trì biên độ bảo mật dài hạn khi phần cứng cải thiện.
+(4) Mở rộng động, tăng độ khó tạo plot phù hợp với lịch trình halving để duy trì biên độ bảo mật dài hạn khi phần cứng cải thiện.
 
 Bitcoin-PoCX duy trì kiến trúc Bitcoin Core thông qua các sửa đổi tối thiểu, được đánh dấu tính năng, cô lập logic PoC khỏi mã đồng thuận hiện có. Hệ thống bảo toàn chính sách tiền tệ của Bitcoin bằng cách nhắm mục tiêu khoảng khối 120 giây và điều chỉnh trợ cấp khối xuống 10 BTCX. Trợ cấp giảm bù đắp cho việc tăng tần suất khối gấp năm lần, giữ tỷ lệ phát hành dài hạn phù hợp với lịch trình ban đầu của Bitcoin và duy trì nguồn cung tối đa ~21 triệu.
 
@@ -26,11 +26,11 @@ Bitcoin-PoCX duy trì kiến trúc Bitcoin Core thông qua các sửa đổi t�
 
 Đồng thuận Proof-of-Work (PoW) của Bitcoin đã được chứng minh an toàn hơn một thập kỷ, nhưng với chi phí đáng kể: thợ đào phải liên tục tiêu tốn tài nguyên tính toán, dẫn đến tiêu thụ năng lượng cao. Ngoài những lo ngại về hiệu quả, còn có động lực rộng hơn: khám phá các cơ chế đồng thuận thay thế duy trì bảo mật đồng thời hạ thấp rào cản tham gia. PoC cho phép hầu như bất kỳ ai có phần cứng lưu trữ phổ thông đều có thể đào hiệu quả, giảm áp lực tập trung hóa thấy trong đào PoW bị thống trị bởi ASIC.
 
-Proof of Capacity (PoC) đạt được điều này bằng cách suy ra năng lực đào từ cam kết lưu trữ thay vì tính toán liên tục. Thợ đào tính toán trước các tập hash lớn được lưu trên đĩa - plot - trong giai đoạn tạo plot một lần. Đào sau đó bao gồm các tra cứu nhẹ, giảm đáng kể việc sử dụng năng lượng đồng thời bảo toàn các giả định bảo mật của đồng thuận dựa trên tài nguyên.
+Proof of Capacity (PoC) đạt được điều này bằng cách suy ra năng lực đào từ cam kết lưu trữ thay vì tính toán liên tục. Thợ đào tính toán trước các tập hash lớn và lưu chúng trên đĩa - dưới dạng plot - trong giai đoạn tạo plot một lần. Đào sau đó bao gồm các tra cứu nhẹ, giảm đáng kể việc sử dụng năng lượng đồng thời bảo toàn các giả định bảo mật của đồng thuận dựa trên tài nguyên.
 
 ### 1.2 Tích hợp với Bitcoin Core
 
-Bitcoin-PoCX tích hợp đồng thuận PoC vào Bitcoin Core thay vì tạo blockchain mới. Cách tiếp cận này tận dụng bảo mật đã được chứng minh của Bitcoin Core, ngăn xếp mạng trưởng thành và công cụ được áp dụng rộng rãi, đồng thời giữ các sửa đổi tối thiểu và được đánh dấu tính năng. Logic PoC được cô lập khỏi mã đồng thuận hiện có, đảm bảo chức năng cốt lõi - xác thực khối, hoạt động ví, định dạng giao dịch - phần lớn không thay đổi.
+Bitcoin-PoCX tích hợp đồng thuận PoC vào phần mềm Bitcoin Core thay vì xây dựng một triển khai node mới. Đây là một chuỗi riêng biệt với khối genesis của riêng nó. Cách tiếp cận này tận dụng bảo mật đã được chứng minh của Bitcoin Core, ngăn xếp mạng trưởng thành và công cụ được áp dụng rộng rãi, đồng thời giữ các sửa đổi tối thiểu và được đánh dấu tính năng. Logic PoC được cô lập khỏi mã đồng thuận hiện có, đảm bảo chức năng cốt lõi - xác thực khối, hoạt động ví, định dạng giao dịch - phần lớn không thay đổi.
 
 ### 1.3 Mục tiêu Thiết kế
 
@@ -62,7 +62,7 @@ Di sản của Burstcoin đã thiết lập PoC như một cơ chế đồng thu
 Đơn vị cơ bản của dữ liệu plot. Mỗi nonce chứa 4096 scoop (tổng cộng 256 KiB) được tạo qua Shabal256 từ địa chỉ thợ đào và chỉ số nonce.
 
 **Scoop:**
-Một đoạn 64-byte bên trong một nonce. Với mỗi khối, mạng xác định chọn một chỉ số scoop (0-4095) dựa trên chữ ký sinh của khối trước. Chỉ scoop này cho mỗi nonce phải được đọc.
+Một đoạn 64-byte bên trong một nonce. Với mỗi khối, mạng xác định chọn một chỉ số scoop (0-4095) dựa trên chữ ký sinh và chiều cao của khối đó. Chỉ scoop này cho mỗi nonce phải được đọc.
 
 **Chữ ký Sinh:**
 Một giá trị 256-bit được suy ra từ khối trước. Nó cung cấp entropy cho việc chọn scoop và ngăn thợ đào dự đoán các chỉ số scoop tương lai.
@@ -84,7 +84,7 @@ Một nhóm cấu trúc gồm 4096 nonce (1 GiB). Warp là đơn vị liên quan
 **Pipeline Chất lượng:**
 - Chất lượng thô: Hash mỗi scoop với chữ ký sinh sử dụng Shabal256Lite để có được giá trị chất lượng 64-bit (thấp hơn là tốt hơn).
 - Deadline: Chuyển đổi chất lượng thành deadline sử dụng base target (tham số được điều chỉnh theo độ khó đảm bảo mạng đạt khoảng khối mục tiêu): `deadline = quality / base_target`
-- Deadline được bend: Áp dụng biến đổi Time-Bending để giảm variance đồng thời bảo toàn thời gian khối kỳ vọng.
+- Deadline được bend: Áp dụng biến đổi Time Bending để giảm variance đồng thời bảo toàn thời gian khối kỳ vọng.
 
 **Forging Khối:**
 Thợ đào có deadline (được bend) ngắn nhất forge khối tiếp theo khi thời gian đó đã trôi qua.
@@ -97,12 +97,12 @@ Không giống PoW, gần như tất cả tính toán xảy ra trong quá trình
 Định dạng POC1 Burstcoin gốc thể hiện thiên lệch cấu trúc: các scoop chỉ số thấp rẻ hơn đáng kể để tính toán lại ngay lập tức so với các scoop chỉ số cao. Điều này giới thiệu đánh đổi thời gian-bộ nhớ không đồng đều, cho phép kẻ tấn công giảm yêu cầu lưu trữ cho các scoop đó và phá vỡ giả định rằng tất cả dữ liệu tính toán trước đều tốn kém như nhau.
 
 **Tấn công Nén XOR (POC2):**
-Trong POC2, kẻ tấn công có thể lấy bất kỳ tập 8192 nonce nào và phân vùng chúng thành hai khối 4096 nonce (A và B). Thay vì lưu cả hai khối, kẻ tấn công chỉ lưu cấu trúc được suy ra: `A ⊕ transpose(B)`, trong đó transpose hoán đổi chỉ số scoop và nonce - scoop S của nonce N trong khối B trở thành scoop N của nonce S.
+Trong POC2, kẻ tấn công có thể lấy bất kỳ tập 8192 nonce nào và phân vùng chúng thành hai nhóm 4096 nonce (A và B). Thay vì lưu cả hai nhóm, kẻ tấn công chỉ lưu cấu trúc được suy ra: `A ⊕ transpose(B)`, trong đó transpose hoán đổi chỉ số scoop và nonce - scoop S của nonce N trong nhóm B trở thành scoop N của nonce S.
 
 Trong quá trình đào, khi scoop S của nonce N được cần, kẻ tấn công tái tạo nó bằng cách:
 1. Đọc giá trị XOR đã lưu tại vị trí (S, N)
-2. Tính nonce N từ khối A để có scoop S
-3. Tính nonce S từ khối B để có scoop N đã chuyển vị
+2. Tính nonce N từ nhóm A để có scoop S
+3. Tính nonce S từ nhóm B để có scoop N đã chuyển vị
 4. XOR cả ba giá trị để khôi phục scoop 64-byte gốc
 
 Điều này giảm lưu trữ 50%, trong khi chỉ yêu cầu hai tính toán nonce cho mỗi tra cứu - chi phí thấp hơn nhiều so với ngưỡng cần thiết để thực thi tính toán trước đầy đủ. Tấn công khả thi vì tính một hàng (một nonce, 4096 scoop) là rẻ, trong khi tính một cột (một scoop đơn qua 4096 nonce) sẽ yêu cầu tái tạo tất cả nonce. Cấu trúc transpose phơi bày sự mất cân bằng này.
@@ -203,7 +203,7 @@ Chương này mô tả cách PoCX cấu trúc metadata khối, suy ra tính khô
 
 PoCX giữ header khối kiểu Bitcoin quen thuộc nhưng giới thiệu các trường đồng thuận bổ sung cần thiết cho đào dựa trên dung lượng. Các trường này tổng hợp liên kết khối với plot đã lưu của thợ đào, độ khó của mạng và entropy mật mã định nghĩa mỗi thách thức đào.
 
-Ở mức cao, một khối PoCX chứa: chiều cao khối, được ghi rõ ràng để đơn giản hóa xác thực theo ngữ cảnh; chữ ký sinh, nguồn entropy mới liên kết mỗi khối với khối trước; base target, đại diện độ khó mạng dưới dạng nghịch đảo (giá trị cao hơn tương ứng với đào dễ hơn); bằng chứng PoCX, xác định plot của thợ đào, cấp độ nén sử dụng khi tạo plot, nonce được chọn và chất lượng được suy ra từ đó; và khóa ký và chữ ký, chứng minh kiểm soát dung lượng được sử dụng để forge khối (hoặc khóa forging được ủy quyền).
+Ở mức cao, một khối PoCX chứa: chiều cao khối, được ghi rõ ràng để đơn giản hóa xác thực theo ngữ cảnh; chữ ký sinh, nguồn entropy mới liên kết mỗi khối với khối trước; base target, đại diện độ khó mạng dưới dạng nghịch đảo (giá trị cao hơn tương ứng với đào dễ hơn); bằng chứng PoCX, xác định plot của thợ đào, cấp độ mở rộng của plot, nonce được chọn và chất lượng được suy ra từ đó; và khóa ký và chữ ký, chứng minh kiểm soát dung lượng được sử dụng để forge khối (hoặc khóa forging được ủy quyền).
 
 Bằng chứng nhúng tất cả thông tin liên quan đồng thuận cần thiết cho validator để tính lại thách thức, xác minh scoop được chọn và xác nhận chất lượng kết quả. Bằng cách mở rộng thay vì thiết kế lại cấu trúc khối, PoCX vẫn phù hợp về mặt khái niệm với Bitcoin đồng thời cho phép nguồn công việc đào khác biệt cơ bản.
 
@@ -223,7 +223,7 @@ Trong đó `account_id` là tài khoản plot được ghi trong bằng chứng 
 
 **Đánh giá Bằng chứng (Tính Chất lượng):** Với mỗi nonce trong một plot, thợ đào lấy scoop được chọn và hash nó cùng với chữ ký sinh để có chất lượng - giá trị 64-bit có độ lớn xác định tính cạnh tranh của thợ đào. Chất lượng thấp hơn tương ứng với bằng chứng tốt hơn.
 
-**Hình thành Deadline (Time Bending):** Deadline thô tỷ lệ với chất lượng và nghịch đảo với base target. Trong các thiết kế PoC legacy, các deadline này tuân theo phân phối mũ rất lệch, tạo ra các độ trễ đuôi dài không cung cấp thêm bảo mật. PoCX biến đổi deadline thô sử dụng Time Bending (Phần 4.4), giảm variance và đảm bảo khoảng khối có thể dự đoán. Khi deadline được bend đã trôi qua, thợ đào forge khối bằng cách nhúng bằng chứng và ký với khóa forging hiệu quả.
+**Hình thành Deadline (Time Bending):** Deadline thô tỷ lệ với chất lượng và nghịch đảo với base target. Trong các thiết kế PoC legacy, các deadline này tuân theo phân phối mũ rất lệch, tạo ra các độ trễ đuôi dài không cung cấp thêm bảo mật. PoCX biến đổi deadline thô sử dụng Time Bending (Phần 4.4), giảm variance và đảm bảo khoảng khối có thể dự đoán. Khi deadline được bend đã trôi qua, thợ đào forge khối bằng cách nhúng bằng chứng và ký với khóa forging hiệu lực.
 
 ### 4.4 Time Bending
 
@@ -243,7 +243,7 @@ Time Bending duy trì nội dung thông tin của bằng chứng cơ sở. Nó k
 
 PoCX điều tiết sản xuất khối sử dụng base target, thước đo độ khó nghịch đảo. Thời gian khối kỳ vọng tỷ lệ với tỷ lệ `quality / base_target`, vì vậy tăng base target tăng tốc tạo khối trong khi giảm nó làm chậm chuỗi.
 
-Độ khó được điều chỉnh mỗi khối sử dụng cửa sổ cuộn 24 khối. Timespan thực tế được tính như một hiệu chỉnh lai: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, bù trừ cho ảnh hưởng của Time Bending lên thời gian khối quan sát được. Việc điều chỉnh thường xuyên này là cần thiết vì dung lượng lưu trữ có thể được thêm vào hoặc gỡ bỏ nhanh chóng - không giống hashpower của Bitcoin, vốn thay đổi chậm hơn.
+Độ khó được điều chỉnh mỗi khối sử dụng cửa sổ cuộn 24 khối. Timespan thực tế được tính như một hiệu chỉnh lai: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, trong đó `quality_adj` là deadline thô của mỗi khối (`quality / base_target`), bù trừ cho ảnh hưởng của Time Bending lên thời gian khối quan sát được. Việc điều chỉnh thường xuyên này là cần thiết vì dung lượng lưu trữ có thể được thêm vào hoặc gỡ bỏ nhanh chóng - không giống hashpower của Bitcoin, vốn thay đổi chậm hơn.
 
 Việc điều chỉnh tuân theo hai ràng buộc hướng dẫn: **Dần dần** - timespan đo được bị giới hạn trong khoảng từ một nửa đến gấp đôi mục tiêu của nó, và thay đổi mỗi khối bị giới hạn (tối đa ±20%) để tránh dao động hoặc thao túng; **Gia cố** - base target không thể vượt quá giá trị genesis, ngăn mạng giảm độ khó dưới các giả định bảo mật ban đầu.
 
@@ -251,7 +251,7 @@ Việc điều chỉnh tuân theo hai ràng buộc hướng dẫn: **Dần dần
 
 Một khối trong PoCX hợp lệ khi nó trình bày bằng chứng có nguồn gốc lưu trữ có thể xác minh nhất quán với trạng thái đồng thuận. Validator độc lập tính lại việc chọn scoop, suy ra chất lượng kỳ vọng từ nonce và metadata plot đã gửi, áp dụng biến đổi Time Bending và xác nhận thợ đào đủ điều kiện forge khối tại thời gian khai báo.
 
-Cụ thể, một khối hợp lệ yêu cầu: deadline đã trôi qua kể từ khối cha; chất lượng đã gửi khớp chất lượng tính toán cho bằng chứng; cấp độ mở rộng nằm trong phạm vi được chấp nhận (tối thiểu mạng hoặc cao hơn một cấp); chữ ký sinh khớp giá trị kỳ vọng; base target khớp giá trị kỳ vọng; và chữ ký khối đến từ người ký hiệu quả. Đích đến của coinbase không thuộc các quy tắc này: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu quả, và một pool có thể thay vào đó chỉ định một phần chia thanh toán mà phần còn lại thuộc về người ký hiệu quả.
+Cụ thể, một khối hợp lệ yêu cầu: deadline đã trôi qua kể từ khối cha; chất lượng đã gửi khớp chất lượng tính toán cho bằng chứng; cấp độ mở rộng nằm trong phạm vi được chấp nhận (tối thiểu mạng hoặc cao hơn một cấp); chữ ký sinh khớp giá trị kỳ vọng; base target khớp giá trị kỳ vọng; và chữ ký khối đến từ người ký hiệu lực. Đích đến của coinbase không thuộc các quy tắc này: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu lực, và một pool có thể thay vào đó chỉ định một phần chia thanh toán mà phần còn lại thuộc về người ký hiệu lực.
 
 ---
 
@@ -279,11 +279,11 @@ Trạng thái ủy quyền được duy trì trong cấu trúc lớp đồng thu
 
 ### 5.3 Quy tắc Xác thực
 
-Với mỗi khối, validator xác định người ký hiệu quả - địa chỉ phải ký khối và theo mặc định nhận phần thưởng coinbase. Người ký này chỉ phụ thuộc vào trạng thái ủy quyền tại chiều cao khối.
+Với mỗi khối, validator xác định người ký hiệu lực - địa chỉ phải ký khối và theo mặc định nhận phần thưởng coinbase. Người ký này chỉ phụ thuộc vào trạng thái ủy quyền tại chiều cao khối.
 
-Nếu không có ủy quyền hoặc ủy quyền chưa hoàn thành giai đoạn kích hoạt, chủ sở hữu plot vẫn là người ký hiệu quả. Khi ủy quyền trở nên hoạt động, địa chỉ forging được ủy quyền phải ký. Trong quá trình thu hồi, địa chỉ forging tiếp tục ký cho đến khi độ trễ thu hồi hết hạn. Chỉ sau đó quyền mới trở về chủ sở hữu plot.
+Nếu không có ủy quyền hoặc ủy quyền chưa hoàn thành giai đoạn kích hoạt, chủ sở hữu plot vẫn là người ký hiệu lực. Khi ủy quyền trở nên hoạt động, địa chỉ forging được ủy quyền phải ký. Trong quá trình thu hồi, địa chỉ forging tiếp tục ký cho đến khi độ trễ thu hồi hết hạn. Chỉ sau đó quyền mới trở về chủ sở hữu plot.
 
-Validator thực thi rằng chữ ký khối được tạo bởi người ký hiệu quả và rằng tất cả chuyển đổi tuân theo các độ trễ kích hoạt và thu hồi quy định. Đích đến của coinbase không được đồng thuận thực thi: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu quả, và một phần chia thanh toán tùy chọn có thể liệt kê thêm các đầu ra, với mọi phần còn lại thuộc về người ký hiệu quả. Chỉ chủ sở hữu plot có thể tạo hoặc thu hồi ủy quyền; khóa forging không thể sửa đổi hoặc mở rộng quyền của chính chúng.
+Validator thực thi rằng chữ ký khối được tạo bởi người ký hiệu lực và rằng tất cả chuyển đổi tuân theo các độ trễ kích hoạt và thu hồi quy định. Đích đến của coinbase không được đồng thuận thực thi: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu lực, và một phần chia thanh toán tùy chọn có thể liệt kê thêm các đầu ra, với mọi phần còn lại thuộc về người ký hiệu lực. Chỉ chủ sở hữu plot có thể tạo hoặc thu hồi ủy quyền; khóa forging không thể sửa đổi hoặc mở rộng quyền của chính chúng.
 
 Ủy quyền forging do đó giới thiệu ủy thác linh hoạt mà không giới thiệu tin cậy. Quyền sở hữu dung lượng cơ sở luôn được neo mật mã với chủ sở hữu plot, trong khi quyền forging có thể được ủy thác, xoay vòng hoặc thu hồi khi nhu cầu hoạt động phát triển.
 
@@ -320,15 +320,15 @@ PoCX tách các hoạt động quan trọng đồng thuận khỏi các tác v�
 
 ### 7.1 Giao diện RPC Đào
 
-Thợ đào tương tác với node thông qua tập hợp tối thiểu các lệnh RPC. RPC get_mining_info cung cấp chiều cao khối hiện tại, chữ ký sinh, base target, chất lượng mục tiêu, hash của đỉnh chuỗi hiện tại và phạm vi cấp độ mở rộng plot được chấp nhận. Sử dụng thông tin này, thợ đào tính các nonce ứng viên. RPC submit_nonce cho phép thợ đào gửi lời giải đề xuất, bao gồm định danh plot, chỉ số nonce, cấp độ mở rộng và tài khoản thợ đào. Node đánh giá submission và phản hồi với chất lượng tính toán và deadline time-bended nếu bằng chứng hợp lệ.
+Thợ đào tương tác với node thông qua tập hợp tối thiểu các lệnh RPC. RPC `get_mining_info` cung cấp chiều cao khối hiện tại, chữ ký sinh, base target, chất lượng mục tiêu, hash của đỉnh chuỗi hiện tại và phạm vi cấp độ mở rộng plot được chấp nhận. Sử dụng thông tin này, thợ đào tính các nonce ứng viên. RPC `submit_nonce` cho phép thợ đào gửi lời giải đề xuất, bao gồm account ID, seed plot, nonce và cấp độ mở rộng. Node đánh giá submission và phản hồi với chất lượng tính toán và deadline time-bended nếu bằng chứng hợp lệ.
 
-### 7.2 Bộ lập lịch Forging (Forging Scheduler)
+### 7.2 Scheduler Forging
 
-Node duy trì forging scheduler, theo dõi các submission đến và chỉ giữ lời giải tốt nhất cho đỉnh chuỗi hiện tại. Các nonce đã gửi được xếp hàng với các bảo vệ tích hợp chống tràn submission hoặc tấn công từ chối dịch vụ. Scheduler chờ cho đến khi deadline tính toán hết hạn hoặc lời giải tốt hơn đến, tại thời điểm đó nó lắp ráp khối, ký sử dụng khóa forging hiệu quả và publish đến mạng.
+Node duy trì scheduler forging, theo dõi các submission đến và chỉ giữ lời giải tốt nhất cho đỉnh chuỗi hiện tại. Các nonce đã gửi được xếp hàng với các bảo vệ tích hợp chống tràn submission hoặc tấn công từ chối dịch vụ. Scheduler chờ cho đến khi deadline tính toán hết hạn hoặc lời giải tốt hơn đến, tại thời điểm đó nó lắp ráp khối, ký sử dụng khóa forging hiệu lực và publish đến mạng.
 
 ### 7.3 Forging Phòng thủ
 
-Để ngăn tấn công timing hoặc động cơ thao túng đồng hồ, PoCX triển khai forging phòng thủ. Nếu khối cạnh tranh đến cho cùng chiều cao, scheduler so sánh lời giải cục bộ với khối mới. Nếu chất lượng cục bộ tốt hơn, node forge ngay lập tức thay vì chờ deadline ban đầu. Điều này đảm bảo thợ đào không thể đạt được lợi thế chỉ bằng cách điều chỉnh đồng hồ cục bộ; lời giải tốt nhất luôn chiến thắng, bảo toàn công bằng và bảo mật mạng.
+Để ngăn tấn công timing hoặc động cơ thao túng đồng hồ, PoCX triển khai forging phòng thủ. Nếu một khối cạnh tranh xây trên cùng khối cha đến, scheduler so sánh lời giải cục bộ với khối mới. Nếu chất lượng cục bộ tốt hơn, node forge ngay lập tức thay vì chờ deadline ban đầu. Điều này đảm bảo thợ đào không thể đạt được lợi thế chỉ bằng cách điều chỉnh đồng hồ cục bộ; lời giải tốt nhất luôn chiến thắng, bảo toàn công bằng và bảo mật mạng.
 
 ---
 
@@ -344,7 +344,7 @@ Các phần tiếp theo xem xét chi tiết từng lớp tấn công chính và 
 
 ### 8.2 Tấn công Dung lượng
 
-Giống PoW, kẻ tấn công với dung lượng đa số có thể viết lại lịch sử (tấn công 51%). Đạt được điều này yêu cầu có được footprint lưu trữ vật lý lớn hơn mạng trung thực - một nỗ lực tốn kém và đòi hỏi về mặt hậu cần. Khi phần cứng đã được mua, chi phí hoạt động thấp, nhưng đầu tư ban đầu tạo động cơ kinh tế mạnh để hành xử trung thực: làm suy yếu chuỗi sẽ làm hỏng giá trị của cơ sở tài sản của chính kẻ tấn công.
+Cũng như trong PoW, kẻ tấn công với dung lượng đa số có thể viết lại lịch sử (tấn công 51%). Đạt được điều này yêu cầu có được footprint lưu trữ vật lý lớn hơn mạng trung thực - một nỗ lực tốn kém và đòi hỏi về mặt hậu cần. Khi phần cứng đã được mua, chi phí hoạt động thấp, nhưng đầu tư ban đầu tạo động cơ kinh tế mạnh để hành xử trung thực: làm suy yếu chuỗi sẽ làm hỏng giá trị của cơ sở tài sản của chính kẻ tấn công.
 
 PoC cũng tránh vấn đề nothing-at-stake liên quan đến PoS. Mặc dù thợ đào có thể quét plot với nhiều fork cạnh tranh, mỗi lần quét tiêu tốn thời gian thực - thường theo thứ tự hàng chục giây mỗi chuỗi. Với khoảng khối 120 giây, điều này vốn dĩ giới hạn đào đa fork, và cố gắng đào nhiều fork đồng thời làm giảm hiệu năng trên tất cả. Đào fork do đó không phải là không tốn chi phí; nó bị giới hạn cơ bản bởi throughput I/O.
 
@@ -354,7 +354,7 @@ Cuối cùng, tấn công dung lượng khó thuê hơn nhiều so với tấn c
 
 ### 8.3 Tấn công Timing
 
-Timing đóng vai trò quan trọng hơn trong Proof of Capacity so với Proof of Work. Trong PoW, timestamp chủ yếu ảnh hưởng đến điều chỉnh độ khó; trong PoC, chúng xác định liệu deadline của thợ đào đã trôi qua hay chưa và do đó liệu khối có đủ điều kiện để forging hay không. Deadline được đo so với timestamp của khối cha, nhưng đồng hồ cục bộ của node được sử dụng để đánh giá liệu khối đến có nằm quá xa trong tương lai hay không. Vì lý do này PoCX thực thi dung sai timestamp chặt: khối không được lệch quá 15 giây so với đồng hồ cục bộ của node (so với cửa sổ 2 giờ của Bitcoin). Giới hạn này hoạt động theo cả hai hướng - khối quá xa trong tương lai bị từ chối, và node với đồng hồ chậm có thể từ chối không chính xác các khối đến hợp lệ.
+Timing đóng vai trò quan trọng hơn trong Proof of Capacity so với Proof of Work. Trong PoW, timestamp chủ yếu ảnh hưởng đến điều chỉnh độ khó; trong PoC, chúng xác định liệu deadline của thợ đào đã trôi qua hay chưa và do đó liệu khối có đủ điều kiện để forging hay không. Deadline được đo so với timestamp của khối cha, nhưng đồng hồ cục bộ của node được sử dụng để đánh giá liệu khối đến có nằm quá xa trong tương lai hay không. Vì lý do này PoCX thực thi dung sai timestamp chặt: timestamp của một khối chỉ được đi trước đồng hồ cục bộ của node xác thực tối đa 15 giây (so với cửa sổ 2 giờ của Bitcoin). Giới hạn này tác động theo cả hai chiều: khối từ thợ đào có đồng hồ chạy nhanh bị từ chối, và node có đồng hồ chạy chậm sẽ từ chối các khối đến hợp lệ.
 
 Node do đó nên đồng bộ đồng hồ sử dụng NTP hoặc nguồn thời gian tương đương. PoCX cố tình tránh dựa vào nguồn thời gian nội mạng để ngăn kẻ tấn công thao túng thời gian mạng được nhận thức. Node giám sát lệch của chính họ và phát cảnh báo nếu đồng hồ cục bộ lệch hơn 10 giây so với trung vị đồng hồ của các peer; phép so sánh này chỉ mang tính tham khảo và không bao giờ điều chỉnh thời gian dùng cho xác thực.
 
@@ -364,7 +364,7 @@ Nỗ lực thao túng độ khó qua timestamp bị giới hạn bởi giới h�
 
 ### 8.4 Tấn công Đánh đổi Thời gian-Bộ nhớ
 
-Đánh đổi thời gian-bộ nhớ cố gắng giảm yêu cầu lưu trữ bằng cách tính lại các phần của plot theo yêu cầu. Các hệ thống Proof of Capacity trước đó dễ bị các tấn công như vậy, đáng chú ý nhất là lỗi mất cân bằng scoop POC1 và tấn công nén XOR-transpose POC2 (Phần 2.4). Cả hai đều khai thác sự bất đối xứng trong việc tái tạo các phần nhất định của dữ liệu plot tốn kém như thế nào, cho phép đối thủ cắt giảm lưu trữ trong khi chỉ trả một hình phạt tính toán nhỏ. Ngoài ra, các định dạng plot thay thế cho PoC2 cũng có điểm yếu TMTO tương tự; ví dụ nổi bật là Chia, có định dạng plot có thể bị giảm tùy ý bởi hệ số lớn hơn 4.
+Đánh đổi thời gian-bộ nhớ cố gắng giảm yêu cầu lưu trữ bằng cách tính lại các phần của plot theo yêu cầu. Các hệ thống Proof of Capacity trước đó dễ bị các tấn công như vậy, đáng chú ý nhất là lỗi mất cân bằng scoop POC1 và tấn công nén XOR-transpose POC2 (Phần 2.4). Cả hai đều khai thác sự bất đối xứng trong việc tái tạo các phần nhất định của dữ liệu plot tốn kém như thế nào, cho phép đối thủ cắt giảm lưu trữ trong khi chỉ trả một hình phạt tính toán nhỏ. Các định dạng ngoài họ PoC cũng có điểm yếu đánh đổi thời gian-bộ nhớ tương tự; chẳng hạn, định dạng plot của Chia có thể bị thu nhỏ với hệ số lớn hơn 4.
 
 PoCX loại bỏ hoàn toàn các bề mặt tấn công này thông qua xây dựng nonce và định dạng warp. Trong mỗi nonce, bước khuếch tán cuối cùng hash buffer đã tính đầy đủ và XOR kết quả qua tất cả byte, đảm bảo mọi phần của buffer phụ thuộc vào mọi phần khác và không thể bị bỏ qua. Sau đó, shuffle POC2 hoán đổi nửa dưới và nửa trên của mỗi scoop, cân bằng chi phí tính toán để khôi phục bất kỳ scoop nào.
 
@@ -382,7 +382,7 @@ Sự kết hợp của quản trị máy trạng thái, độ trễ được th�
 
 ### 8.6 Bảo mật Chữ ký
 
-Chữ ký khối trong PoCX đóng vai trò liên kết quan trọng giữa bằng chứng và khóa forging hiệu quả, đảm bảo chỉ thợ đào được ủy quyền có thể tạo khối hợp lệ.
+Chữ ký khối trong PoCX đóng vai trò liên kết quan trọng giữa bằng chứng và khóa forging hiệu lực, đảm bảo chỉ thợ đào được ủy quyền có thể tạo khối hợp lệ.
 
 Để ngăn tấn công malleability, chữ ký bị loại khỏi tính toán hash khối. Điều này loại bỏ rủi ro chữ ký có thể thay đổi có thể làm suy yếu xác thực hoặc cho phép tấn công thay thế khối.
 
@@ -404,7 +404,7 @@ Bằng cách cô lập chức năng PoCX theo cách này, triển khai vẫn có
 
 ## 10. Tham số Mạng
 
-PoCX xây dựng trên cơ sở hạ tầng mạng Bitcoin và tái sử dụng framework tham số chuỗi. Để hỗ trợ đào dựa trên dung lượng, khoảng khối, xử lý ủy quyền và mở rộng plot, nhiều tham số đã được mở rộng hoặc ghi đè. Điều này bao gồm mục tiêu thời gian khối, trợ cấp ban đầu, lịch trình halving, độ trễ kích hoạt và thu hồi ủy quyền, cũng như định danh mạng như magic byte, cổng và tiền tố Bech32. Môi trường testnet và regtest tiếp tục điều chỉnh các tham số này để cho phép lặp nhanh và testing dung lượng thấp.
+PoCX xây dựng trên cơ sở hạ tầng mạng Bitcoin và tái sử dụng framework tham số chuỗi. Để hỗ trợ đào dựa trên dung lượng, khoảng khối, xử lý ủy quyền và mở rộng plot, nhiều tham số đã được mở rộng hoặc ghi đè. Điều này bao gồm mục tiêu thời gian khối, trợ cấp ban đầu, lịch trình halving, độ trễ kích hoạt và thu hồi ủy quyền, cũng như định danh mạng như magic byte, cổng và tiền tố Bech32. Môi trường regtest tiếp tục điều chỉnh các tham số này để cho phép lặp nhanh và testing dung lượng thấp.
 
 Các bảng dưới đây tóm tắt các cài đặt mainnet, testnet và regtest kết quả, nêu bật cách PoCX điều chỉnh các tham số cốt lõi của Bitcoin cho mô hình đồng thuận dựa trên lưu trữ.
 
@@ -452,7 +452,7 @@ Các bảng dưới đây tóm tắt các cài đặt mainnet, testnet và regte
 
 Qua nhiều năm, một số dự án blockchain và đồng thuận đã khám phá mô hình đào dựa trên lưu trữ hoặc lai. PoCX xây dựng trên dòng dõi này đồng thời giới thiệu cải tiến về bảo mật, hiệu quả và tương thích.
 
-**Burstcoin / Signum.** Burstcoin giới thiệu hệ thống Proof-of-Capacity (PoC) thực tế đầu tiên năm 2014, định nghĩa các khái niệm cốt lõi như plot, nonce, scoop và đào dựa trên deadline. Các kế thừa của nó, đáng chú ý là Signum (trước đây Burstcoin), mở rộng hệ sinh thái và cuối cùng phát triển thành cái được gọi là Proof-of-Commitment (PoC+), kết hợp cam kết lưu trữ với staking tùy chọn để ảnh hưởng đến dung lượng hiệu quả. PoCX kế thừa nền tảng đào dựa trên lưu trữ từ các dự án này, nhưng khác biệt đáng kể thông qua định dạng plot được gia cố (mã hóa XOR-transpose), mở rộng công việc plot động, làm mượt deadline ("Time Bending") và hệ thống ủy quyền linh hoạt - tất cả trong khi neo trong codebase Bitcoin Core thay vì duy trì fork mạng độc lập.
+**Burstcoin / Signum.** Burstcoin giới thiệu hệ thống Proof-of-Capacity (PoC) thực tế đầu tiên năm 2014, định nghĩa các khái niệm cốt lõi như plot, nonce, scoop và đào dựa trên deadline. Dự án kế thừa của nó, Signum (Burstcoin được đổi tên), mở rộng hệ sinh thái và cuối cùng phát triển thành cái được gọi là Proof-of-Commitment (PoC+), kết hợp cam kết lưu trữ với staking tùy chọn để ảnh hưởng đến dung lượng hiệu quả. PoCX kế thừa nền tảng đào dựa trên lưu trữ từ các dự án này, nhưng khác biệt đáng kể thông qua định dạng plot được gia cố (mã hóa XOR-transpose), mở rộng công việc plot động, làm mượt deadline ("Time Bending") và hệ thống ủy quyền linh hoạt - tất cả trong khi neo trong codebase Bitcoin Core thay vì trong một codebase độc lập.
 
 **Chia.** Chia triển khai Proof of Space and Time, kết hợp bằng chứng lưu trữ dựa trên đĩa với thành phần thời gian được thực thi qua Verifiable Delay Function (VDF). Thiết kế của nó giải quyết một số lo ngại về tái sử dụng bằng chứng và tạo thách thức mới, khác biệt với PoC cổ điển. PoCX không áp dụng mô hình bằng chứng neo thời gian đó; thay vào đó, nó duy trì đồng thuận dựa trên lưu trữ với khoảng dự đoán được, tối ưu hóa cho tương thích dài hạn với kinh tế UTXO và công cụ có nguồn gốc Bitcoin.
 
@@ -462,7 +462,7 @@ Qua nhiều năm, một số dự án blockchain và đồng thuận đã khám 
 
 ## 12. Kết luận
 
-Bitcoin-PoCX chứng minh rằng đồng thuận tiết kiệm năng lượng có thể được tích hợp vào Bitcoin Core đồng thời bảo toàn các thuộc tính bảo mật và mô hình kinh tế. Các đóng góp chính bao gồm mã hóa XOR-transpose (buộc kẻ tấn công tính 4096 nonce cho mỗi tra cứu, loại bỏ tấn công nén), thuật toán Time Bending (biến đổi phân phối giảm variance thời gian khối), hệ thống ủy quyền forging (ủy thác dựa trên OP_RETURN cho phép đào pool không giám sát), mở rộng động (phù hợp với halving để duy trì biên độ bảo mật) và tích hợp tối thiểu (mã được đánh dấu tính năng cô lập trong thư mục chuyên dụng).
+Bitcoin-PoCX chứng minh rằng đồng thuận tiết kiệm năng lượng có thể được tích hợp vào Bitcoin Core đồng thời bảo toàn các thuộc tính bảo mật và mô hình kinh tế của Bitcoin. Các đóng góp chính bao gồm mã hóa XOR-transpose (buộc kẻ tấn công tính 4096 nonce cho mỗi tra cứu, loại bỏ tấn công nén), thuật toán Time Bending (biến đổi phân phối giảm variance thời gian khối), hệ thống ủy quyền forging (ủy thác dựa trên OP_RETURN cho phép đào pool không giám sát), mở rộng động (phù hợp với halving để duy trì biên độ bảo mật) và tích hợp tối thiểu (mã được đánh dấu tính năng cô lập trong thư mục chuyên dụng).
 
 Hệ thống đã hoạt động trên mainnet từ 3 tháng 5 năm 2026. Năng lực đào được suy ra từ dung lượng lưu trữ thay vì hash rate, giảm tiêu thụ năng lượng theo bậc độ lớn đồng thời duy trì mô hình kinh tế đã được chứng minh của Bitcoin.
 
@@ -490,17 +490,22 @@ PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bi
 
 ### Phiên bản 2.1 (Tháng 12 năm 2026)
 
-**Ràng buộc được nới lỏng: đích đến của coinbase.** Phiên bản 2.0 nêu rằng một khối hợp lệ phải trả coinbase của nó cho địa chỉ của người ký hiệu quả. Ràng buộc này đã được nới lỏng và không còn là quy tắc đồng thuận. Người ký hiệu quả vẫn phải ký khối, nhưng có thể quyết định phần thưởng đi đâu: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu quả, và một pool có thể chỉ định một phần chia thanh toán mà phần còn lại thuộc về người ký hiệu quả. Điều này cho phép pool trả trực tiếp cho các thành viên của mình ngay trong coinbase. Các Phần 4.6 và 5.3 được thay đổi tương ứng.
+**Ràng buộc được nới lỏng: đích đến của coinbase.** Phiên bản 2.0 nêu rằng một khối hợp lệ phải trả coinbase của nó cho địa chỉ của người ký hiệu lực. Ràng buộc này đã được gỡ bỏ trước khi ra mắt mainnet: bản phát hành mainnet v30.2 (3 tháng 5 năm 2026) không chứa nó, nên nó chưa bao giờ là quy tắc đồng thuận trên mainnet. Người ký hiệu lực vẫn phải ký khối, nhưng có thể quyết định phần thưởng đi đâu: theo mặc định, node forging trả một đầu ra duy nhất cho người ký hiệu lực, và kể từ v30.2.2 (12 tháng 6 năm 2026) một pool có thể chỉ định một phần chia thanh toán mà phần còn lại thuộc về người ký hiệu lực. Điều này cho phép pool trả trực tiếp cho các thành viên của mình ngay trong coinbase. Các Phần 4.6 và 5.3 được thay đổi tương ứng.
 
 **Các chỉnh sửa.** Các phát biểu sau đây đã được diễn đạt chính xác hơn để khớp với triển khai; bản thân giao thức không thay đổi:
 
+- Tóm tắt và Phần 1: Bitcoin-PoCX là một chuỗi riêng biệt với khối genesis của riêng nó, được xây dựng trên một fork của phần mềm Bitcoin Core.
+- Phần 2.2: chỉ số scoop được chọn từ chữ ký sinh và chiều cao của chính khối đó.
 - Phần 4.2 và 4.3: chữ ký sinh được suy ra từ chữ ký sinh và tài khoản plot của khối trước, độc lập với mọi ủy quyền forging.
-- Phần 4.5: timespan đo được dùng cho điều chỉnh độ khó bị giới hạn trong khoảng từ một nửa đến gấp đôi mục tiêu của nó.
+- Phần 4.5: timespan đo được dùng cho điều chỉnh độ khó bị giới hạn trong khoảng từ một nửa đến gấp đôi mục tiêu của nó; `quality_adj` được định nghĩa.
 - Phần 4.6 và 6: cấp độ mở rộng được chấp nhận là mức tối thiểu của mạng hoặc cao hơn mức đó một cấp.
 - Phần 5.1: một thu hồi chấm dứt quyền của khóa forging một khi độ trễ thu hồi đã trôi qua, không phải ngay lập tức; một ủy quyền có thể bị thu hồi một khi nó đã hoạt động.
-- Phần 7.1: `get_mining_info` báo cáo chất lượng mục tiêu và hash của đỉnh chuỗi hiện tại; `submit_nonce` trả về chất lượng đã tính và deadline time-bended.
+- Phần 7.1: `get_mining_info` báo cáo chất lượng mục tiêu và hash của đỉnh chuỗi hiện tại; `submit_nonce` nhận account ID, seed plot, nonce và cấp độ mở rộng, và trả về chất lượng đã tính và deadline time-bended.
 - Phần 7.2: scheduler giữ lời giải tốt nhất cho đỉnh chuỗi hiện tại.
-- Phần 8.3: cảnh báo đồng hồ so sánh đồng hồ cục bộ với trung vị đồng hồ của các peer và chỉ mang tính tham khảo.
+- Phần 7.3: forging phòng thủ được kích hoạt bởi một khối cạnh tranh xây trên cùng khối cha.
+- Phần 8.3: timestamp của một khối chỉ được đi trước đồng hồ của node xác thực tối đa 15 giây; không có giới hạn riêng nào về phía quá khứ ngoài timestamp của khối cha. Cảnh báo đồng hồ so sánh đồng hồ cục bộ với trung vị đồng hồ của các peer và chỉ mang tính tham khảo.
+- Phần 8.4: nhận xét về các định dạng plot ngoài họ PoC được diễn đạt thận trọng hơn.
+- Phần 10: chỉ môi trường regtest điều chỉnh các tham số để lặp nhanh.
 
 ### Phiên bản 2.0 (Tháng 12 năm 2025)
 
@@ -508,6 +513,6 @@ Công bố lần đầu, dưới dạng bản nháp. Trạng thái mainnet đư�
 
 ---
 
-**Giấy phép**: MIT
-**Tổ chức**: Proof of Capacity Consortium
-**Trạng thái**: Mainnet đã hoạt động (từ 3 tháng 5 năm 2026)
+- **Giấy phép**: MIT
+- **Tổ chức**: Proof of Capacity Consortium
+- **Trạng thái**: Mainnet đã hoạt động (từ 3 tháng 5 năm 2026)

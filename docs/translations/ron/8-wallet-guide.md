@@ -12,7 +12,7 @@ Ghid complet pentru portofelul Qt Bitcoin-PoCX și gestionarea atribuirilor de f
 
 1. [Prezentare generală](#prezentare-generală)
 2. [Unități monetare](#unități-monetare)
-3. [Dialogul de atribuire a forjării](#dialogul-de-atribuire-a-forjării)
+3. [Dialogul pentru atribuiri de forjare](#dialogul-pentru-atribuiri-de-forjare)
 4. [Istoricul tranzacțiilor](#istoricul-tranzacțiilor)
 5. [Cerințe pentru adrese](#cerințe-pentru-adrese)
 6. [Integrarea mineritului](#integrarea-mineritului)
@@ -27,7 +27,7 @@ Ghid complet pentru portofelul Qt Bitcoin-PoCX și gestionarea atribuirilor de f
 
 Portofelul Qt Bitcoin-PoCX (`bitcoin-qt`) oferă:
 - Funcționalitatea standard a portofelului Bitcoin Core (trimitere, primire, gestionarea tranzacțiilor)
-- **Manager atribuiri forjare**: GUI pentru crearea/revocarea atribuirilor de plot-uri
+- **Manager de atribuiri de forjare**: GUI pentru crearea/revocarea atribuirilor de plot-uri
 - **Funcționalități de minerit**: RPC-urile de minerit și atribuirile de forjare sunt întotdeauna disponibile când se compilează cu `ENABLE_POCX=ON`
 - **Istoric tranzacții**: Afișarea tranzacțiilor de atribuire și revocare
 
@@ -57,7 +57,7 @@ Portofelul Qt Bitcoin-PoCX (`bitcoin-qt`) oferă:
 
 **Pentru mineritul în pool**:
 - Creați atribuire de forjare către adresa pool-ului
-- Portofelul nu este necesar pe serverul pool-ului (pool-ul gestionează cheile)
+- Nu este nevoie de portofel pe mașina de minerit; nodul pool-ului păstrează cheia de forjare în portofelul său
 
 ---
 
@@ -67,23 +67,23 @@ Portofelul Qt Bitcoin-PoCX (`bitcoin-qt`) oferă:
 
 Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
 
-| Unitate | Satoshi | Afișare |
+| Unitate | Satoshi | 1 BTCX afișat ca |
 |---------|---------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Setări GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
-## Dialogul de atribuire a forjării
+## Dialogul pentru atribuiri de forjare
 
 ### Accesarea dialogului
 
-**Tab în bara de instrumente**: Pictograma de minerit din bara de instrumente principală (vizibilă când se compilează cu `ENABLE_POCX=ON`)
-**Dimensiune fereastră**: 600×450 pixeli
+- **Tab în bara de instrumente**: „Forging Assignment" în bara de instrumente principală (vizibil când se compilează cu `ENABLE_POCX=ON`). Mai întâi trebuie încărcat un portofel: la prima pornire faceți clic pe „Create a new wallet", apoi creați o adresă de plot în Receive, cu tipul de adresă „Bech32 (SegWit)".
+- **Dimensiune fereastră**: 600×450 pixeli
 
 ### Modurile dialogului
 
@@ -97,16 +97,16 @@ Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
 - Infrastructură partajată (delegare către portofel online)
 
 **Cerințe**:
-- Adresă plot (P2WPKH bech32, trebuie să dețineți cheia privată)
-- Adresă forjare (P2WPKH bech32, diferită de adresa plot)
-- Portofel deblocat (dacă este criptat)
-- Adresa plot are UTXO-uri confirmate
+- Adresă de plot (P2WPKH bech32, trebuie să dețineți cheia privată)
+- Adresă de forjare (P2WPKH bech32, diferită de adresa de plot)
+- Portofel deblocat (dacă este criptat). Dialogul nu cere parola: deblocați mai întâi în Window → Console cu `walletpassphrase "your_passphrase" 300`
+- Adresa de plot are UTXO-uri confirmate
 
 **Pași**:
 1. Selectați modul „Create Assignment" (creare atribuire)
-2. Alegeți adresa plot din dropdown sau introduceți manual
+2. Alegeți adresa de plot din dropdown sau introduceți manual
 3. Introduceți adresa de forjare (pool sau delegat)
-4. Faceți clic pe „Send Assignment" (trimite atribuirea; butonul este activat când intrările sunt valide)
+4. Faceți clic pe „Send Assignment" (trimite atribuirea; butonul este etichetat „Send Transaction" până când este selectat un mod și este activat când intrările sunt valide)
 5. Tranzacția este difuzată imediat
 6. Atribuirea devine activă după `nForgingAssignmentDelay` blocuri:
    - Mainnet/Testnet: 30 blocuri (~1 oră)
@@ -115,7 +115,7 @@ Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
 **Taxa de tranzacție**: Fixată la 10× `minRelayFee` în GUI; RPC-urile `create_assignment` / `revoke_assignment` acceptă un `fee_rate` opțional
 
 **Structura tranzacției**:
-- Intrare: UTXO de la adresa plot (demonstrează proprietatea)
+- Intrare: UTXO de la adresa de plot (demonstrează proprietatea)
 - Ieșire OP_RETURN (script de 46 octeți, sarcină utilă de date de 44 octeți): marker `POCX` + plot_address + forging_address
 - Ieșire rest: Returnat în portofel
 
@@ -124,13 +124,14 @@ Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
 **Scop**: Anulați atribuirea de forjare și returnați drepturile proprietarului plot-ului.
 
 **Cerințe**:
-- Adresă plot (trebuie să dețineți cheia privată)
-- Portofel deblocat (dacă este criptat)
-- Adresa plot are UTXO-uri confirmate
+- Adresă de plot (trebuie să dețineți cheia privată)
+- Plot-ul este în starea ASSIGNED (un plot ASSIGNING nu poate fi revocat până când atribuirea nu se activează; altfel: „Cannot revoke assignment: plot is in ... state")
+- Portofel deblocat (dacă este criptat); deblocați așa cum este descris la Modul 1
+- Adresa de plot are UTXO-uri confirmate
 
 **Pași**:
 1. Selectați modul „Revoke Assignment" (revocare atribuire)
-2. Alegeți adresa plot
+2. Alegeți adresa de plot
 3. Faceți clic pe „Send Revocation" (trimite revocarea)
 4. Tranzacția este difuzată imediat
 5. Revocarea devine efectivă după `nForgingRevocationDelay` blocuri:
@@ -143,7 +144,7 @@ Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
 - Poate crea atribuire nouă ulterior
 
 **Structura tranzacției**:
-- Intrare: UTXO de la adresa plot (demonstrează proprietatea)
+- Intrare: UTXO de la adresa de plot (demonstrează proprietatea)
 - Ieșire OP_RETURN (script de 26 octeți, sarcină utilă de date de 24 octeți): marker `XCOP` + plot_address
 - Ieșire rest: Returnat în portofel
 
@@ -155,7 +156,7 @@ Bitcoin-PoCX folosește unitatea monetară **BTCX** (nu BTC):
 
 **Pași**:
 1. Selectați modul „Check Assignment Status" (verificare stare atribuire)
-2. Introduceți adresa plot
+2. Introduceți adresa de plot
 3. Faceți clic pe „Check Status" (verifică starea)
 4. Caseta de stare afișează starea curentă cu detalii
 
@@ -206,16 +207,15 @@ Revocation effective: 13020
 
 ### Afișarea tranzacțiilor de atribuire
 
-**Tip**: „Assignment" (atribuire)
-**Pictogramă**: Pictogramă de minerit (la fel ca blocurile minate)
-
-**Coloana adresă**: Adresa plot (adresa ale cărei drepturi de forjare sunt atribuite)
-**Coloana sumă**: Taxa tranzacției (negativă, tranzacție de ieșire)
-**Coloana stare**: Număr de confirmări (0-6+)
+- **Tip**: „Assignment" (atribuire)
+- **Pictogramă**: Pictogramă de minerit (la fel ca blocurile minate)
+- **Coloana adresă**: Adresa de plot (adresa ale cărei drepturi de forjare sunt atribuite)
+- **Coloana sumă**: Taxa tranzacției (negativă, tranzacție de ieșire)
+- **Coloana stare**: Număr de confirmări (0-6+)
 
 **Detalii** (la clic):
 - ID tranzacție
-- Adresa plot a atribuirii
+- Adresa de plot a atribuirii
 - Adresa de forjare a atribuirii (parsată din OP_RETURN)
 - Înălțimea de activare a atribuirii („Pending confirmation" până la confirmare)
 - Taxa tranzacției
@@ -223,16 +223,15 @@ Revocation effective: 13020
 
 ### Afișarea tranzacțiilor de revocare
 
-**Tip**: „Revocation" (revocare)
-**Pictogramă**: Pictogramă de minerit
-
-**Coloana adresă**: Adresa plot
-**Coloana sumă**: Taxa tranzacției (negativă)
-**Coloana stare**: Număr de confirmări
+- **Tip**: „Revocation" (revocare)
+- **Pictogramă**: Pictogramă de minerit
+- **Coloana adresă**: Adresa de plot
+- **Coloana sumă**: Taxa tranzacției (negativă)
+- **Coloana stare**: Număr de confirmări
 
 **Detalii** (la clic):
 - ID tranzacție
-- Adresa plot a revocării
+- Adresa de plot a revocării
 - Înălțime efectivă revocare
 - Taxa tranzacției
 - Timestamp
@@ -278,7 +277,7 @@ Revocation effective: 13020
 
 ### Filtrarea dropdown-ului de adrese
 
-**ComboBox adresă plot**:
+**ComboBox adresă de plot**:
 - Populat automat cu adresele de primire din portofel
 - Filtrează adresele non-P2WPKH
 - Afișează format: „Etichetă (adresă)" dacă are etichetă, altfel doar adresa
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - „No coins available at the plot address. Cannot prove ownership."
 - „Cannot create transactions with watch-only wallet"
 - „Wallet not available"
-- „Error: Please enter the wallet passphrase with walletpassphrase first." (de la RPC)
+- „Failed to sign forging assignment transaction" / „Failed to sign forging revocation transaction" (portofelul este blocat; RPC-urile raportează în schimb „Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Cerințe de configurare
 
 **Configurare nod**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Cerințe portofel**:
 - Adrese P2WPKH pentru proprietatea plot-ului
-- Chei private pentru minerit (sau adresa de forjare dacă folosiți atribuiri)
+- Cheia privată a adresei de plot (sau a adresei de forjare cât timp o atribuire este activă)
 - UTXO-uri confirmate pentru crearea tranzacțiilor
 
 **Instrumente externe**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Generați fișiere plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Opțiunea `-x <scaling_level>` stabilește nivelul de scalare al plot-ului (implicit: 1).
 
 2. **Porniți nodul** cu RPC activat:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Configurați minerul**:
-   - Îndreptați către endpoint-ul RPC al nodului
-   - Specificați directoarele fișierelor plot
-   - Configurați ID-ul contului (din adresa plot)
+3. **Configurați minerul** în `miner_config.yaml`:
+   - Sub `chains:` setați endpoint-ul RPC al nodului (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), autentificarea prin cookie (`rpc_auth` cu `type: cookie` și `cookie_path` indicând fișierul `.cookie` din directorul de date al nodului) și `submission_mode: wallet`
+   - Enumerați directoarele cu fișiere plot sub `plot_dirs:`
 
 4. **Porniți mineritul**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Monitorizați**:
@@ -356,8 +355,8 @@ server=1
 1. **Generați fișiere plot** (la fel ca mineritul solo)
 
 2. **Creați atribuire de forjare**:
-   - Deschideți dialogul de atribuire forjare
-   - Selectați adresa plot
+   - Deschideți dialogul pentru atribuiri de forjare
+   - Selectați adresa de plot
    - Introduceți adresa de forjare a pool-ului
    - Faceți clic pe „Send Assignment"
    - Așteptați întârzierea de activare (30 blocuri mainnet/testnet)
@@ -376,12 +375,14 @@ server=1
 
 **Fără atribuire**:
 - Coinbase plătește direct adresa proprietarului plot-ului
-- Verificați soldul la adresa plot-ului
+- Verificați soldul la adresa de plot
 
 **Cu atribuire**:
 - Coinbase plătește adresa de forjare
 - Pool-ul primește recompensele
 - Minerul primește partea de la pool
+
+Acesta este comportamentul implicit al nodului. Un pool își poate plăti participanții direct prin parametrul `coinbase_outputs` al `submit_nonce`, iar destinația coinbase nu este impusă de consens.
 
 **Calendarul recompenselor**:
 - Inițial: 10 BTCX per bloc
@@ -396,45 +397,45 @@ server=1
 
 #### „Cannot create transactions with watch-only wallet"
 
-**Cauză**: Portofelul a importat adresa fără cheia privată
-**Soluție**:
-- Importați cheia privată prin RPC `importdescriptors` (ex. un descriptor `wpkh(<WIF>)`)
-- Sau folosiți altă adresă plot deținută de portofel
+- **Cauză**: Portofelul încărcat a fost creat cu cheile private dezactivate
+- **Soluție**: Deschideți sau creați un portofel care are cheile private activate (File → Create Wallet…, lăsați „Disable Private Keys" nebifat), importați acolo cheia de plot cu RPC-ul `importdescriptors` (ex. un descriptor `wpkh(<WIF>)`) și selectați acel portofel
 
 #### „Cannot create assignment: plot is in ... state"
 
-**Cauză**: Plot-ul nu este în starea UNASSIGNED sau REVOKED
-**Soluție**:
+- **Cauză**: Plot-ul nu este în starea UNASSIGNED sau REVOKED
+- **Soluție**:
+
 1. Revocați atribuirea existentă
 2. Așteptați întârzierea de revocare (720 blocuri mainnet/testnet, 8 blocuri regtest)
 3. Creați atribuire nouă
 
 #### „Plot address must be P2WPKH (bech32)" / „Forging address must be P2WPKH (bech32)"
 
-**Cauză**: Adresa nu este P2WPKH bech32
-**Soluție**:
-- Folosiți adrese începând cu „pocx1q" (mainnet) sau „tpocx1q" (testnet)
-- Generați adresă nouă dacă este necesar: `getnewaddress "" "bech32"`
+- **Cauză**: Adresa nu este P2WPKH bech32
+- **Soluție**:
+  - Folosiți adrese începând cu „pocx1q" (mainnet) sau „tpocx1q" (testnet)
+  - Generați adresă nouă dacă este necesar: `getnewaddress "" "bech32"`
 
 #### „min relay fee not met"
 
-**Cauză**: Congestie în mempool-ul rețelei sau taxă prea mică pentru relay
-**Soluție**:
-- Creșteți parametrul ratei taxei
-- Așteptați să se elibereze mempool-ul
+- **Cauză**: Congestie în mempool-ul rețelei sau taxă prea mică pentru relay
+- **Soluție**:
+  - Folosiți RPC-ul `create_assignment` / `revoke_assignment` cu un `fee_rate` mai mare (taxa din dialog este fixă)
+  - Așteptați să se elibereze mempool-ul
 
 #### „ASSIGNING - Assignment pending activation"
 
-**Cauză**: Întârzierea de activare nu s-a scurs încă
-**Soluție**:
-- Verificați starea: blocuri rămase până la activare
-- Așteptați să se completeze perioada de întârziere
+- **Cauză**: Întârzierea de activare nu s-a scurs încă
+- **Soluție**:
+  - Verificați starea: blocuri rămase până la activare
+  - Așteptați să se încheie perioada de întârziere
 
 #### „No coins available at the plot address"
 
-**Cauză**: Adresa plot nu are UTXO-uri confirmate
-**Soluție**:
-1. Trimiteți fonduri la adresa plot
+- **Cauză**: Adresa de plot nu are UTXO-uri confirmate
+- **Soluție**:
+
+1. Trimiteți fonduri la adresa de plot
 2. Așteptați 1 confirmare
 3. Reîncercați crearea atribuirii
 
@@ -471,10 +472,10 @@ server=1
 
 ## Bune practici de securitate
 
-### Securitatea adresei plot
+### Securitatea adresei de plot
 
 **Gestionarea cheilor**:
-- Stocați cheile private ale adresei plot în siguranță
+- Stocați cheile private ale adresei de plot în siguranță
 - Tranzacțiile de atribuire demonstrează proprietatea prin semnătură
 - Doar proprietarul plot-ului poate crea/revoca atribuiri
 
@@ -491,7 +492,7 @@ server=1
 - Proprietarul plot-ului păstrează controlul complet
 
 **Cazuri de utilizare**:
-- **Delegare portofel online**: Cheia plot în stocare la rece, cheia de forjare în portofel online pentru minerit
+- **Delegare portofel online**: Cheia de plot în stocare la rece, cheia de forjare în portofel online pentru minerit
 - **Minerit în pool**: Delegare către pool, păstrare proprietate plot
 - **Infrastructură partajată**: Mineri multipli, o singură adresă de forjare
 
@@ -509,12 +510,12 @@ server=1
 
 ### Întârzieri atribuiri
 
-**Întârziere activare** (30 blocuri mainnet/testnet):
+**Întârziere de activare** (30 blocuri mainnet/testnet):
 - Previne reatribuirea rapidă în timpul fork-urilor de lanț
 - Permite rețelei să atingă consensul
 - Nu poate fi ocolită
 
-**Întârziere revocare** (720 blocuri mainnet/testnet):
+**Întârziere de revocare** (720 blocuri mainnet/testnet):
 - Oferă stabilitate pentru pool-urile de minerit
 - Previne atacurile de tip „griefing" asupra atribuirilor
 - Adresa de forjare rămâne activă în timpul întârzierii
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Bune practici**:
 - Folosiți parolă puternică (20+ caractere)
 - Nu stocați parola în text clar
-- Blocați portofelul după crearea atribuirilor
+- Blocați portofelul după crearea atribuirilor, cu excepția cazului în care acest nod minează solo: semnarea blocurilor necesită portofelul deblocat. Un nod care minează solo trebuie să rămână deblocat (`walletpassphrase "your_passphrase" <seconds>` cu un timeout care acoperă sesiunea de minerit); altfel `submit_nonce` eșuează cu „Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Referințe cod
 
-**Dialogul atribuire forjare**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Afișare tranzacții**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Parsare tranzacții**: `src/qt/transactionrecord.cpp`
-**Integrare portofel**: `src/pocx/assignments/transactions.cpp`
-**RPC-uri atribuiri**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI principal**: `src/qt/bitcoingui.cpp`
+- **Dialogul pentru atribuiri de forjare**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Afișare tranzacții**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Parsare tranzacții**: `src/qt/transactionrecord.cpp`
+- **Integrare portofel**: `src/pocx/assignments/transactions.cpp`
+- **RPC-uri atribuiri**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI principal**: `src/qt/bitcoingui.cpp`
 
 ---
 

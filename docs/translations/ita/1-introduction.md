@@ -6,7 +6,7 @@
 
 ## Cos'è Bitcoin-PoCX?
 
-Bitcoin-PoCX è un'integrazione di Bitcoin Core che aggiunge il supporto al consenso **Proof of Capacity neXt generation (PoCX)**. Mantiene l'architettura esistente di Bitcoin Core abilitando al contempo un'alternativa di mining energeticamente efficiente basata su Proof of Capacity come sostituzione completa del Proof of Work.
+Bitcoin-PoCX è un'integrazione di Bitcoin Core che aggiunge il supporto al consenso **Proof of Capacity neXt generation (PoCX)**. Mantiene l'architettura di Bitcoin Core e sostituisce completamente il Proof of Work con un mining Proof of Capacity energeticamente efficiente.
 
 **Distinzione fondamentale**: Questa è una **nuova catena** senza retrocompatibilità con Bitcoin PoW. I blocchi PoCX sono incompatibili con i nodi PoW per progettazione.
 
@@ -28,11 +28,19 @@ Il Proof of Capacity (PoC) è un meccanismo di consenso in cui la potenza di min
 **Efficienza energetica**: I file plot vengono generati una sola volta e riutilizzati indefinitamente. Il mining consuma una potenza CPU minima, principalmente I/O su disco.
 
 **Miglioramenti PoCX**:
-- Correzione dell'attacco di compressione XOR-transpose (compromesso tempo-memoria del 50% in POC2)
+- Correzione dell'attacco di compressione XOR (compromesso tempo-memoria del 50% in POC2)
 - Layout allineato a 16 nonce per hardware moderno
 - Proof-of-work scalabile nella generazione dei plot (livelli di scaling Xn)
 - Integrazione nativa in C++ direttamente in Bitcoin Core
 - Algoritmo Time Bending per una migliore distribuzione dei tempi di blocco
+
+### Termini usati in questa documentazione
+
+- **Plot**: un file di hash pre-calcolati legato a un indirizzo. **Nonce**: un'unità di 256 KiB di un plot, composta da 4096 **scoop** da 64 byte. **Warp**: 4096 nonce (1 GiB).
+- **Indirizzo del plot**: l'indirizzo P2WPKH a cui un plot è legato. **Account ID** (anche *account payload*): l'hash della chiave, di 20 byte, contenuto in quell'indirizzo, scritto come 40 caratteri esadecimali.
+- **Livello di scaling** (Xn): la quantità di proof-of-work incorporata in un plot. Codice, campi RPC e nomi degli errori lo chiamano *compression*.
+- **Qualità**: il numero a 64 bit che un nonce produce per il blocco corrente; più basso è, meglio è. **Base target**: l'inverso della difficoltà. **Deadline**: il tempo di attesa derivato da qualità e base target.
+- **Forging**: la produzione e la firma di un blocco una volta trascorsa la deadline. **Firmatario effettivo**: l'indirizzo che deve firmare il blocco: l'indirizzo del plot, oppure l'indirizzo di forging finché un'assegnazione è attiva.
 
 ---
 
@@ -83,7 +91,7 @@ bitcoin-pocx/
 
 **Dettagli**: [Capitolo 3: Consenso e mining](3-consensus-and-mining.md)
 
-### 3. Sistema di assegnazione del forging
+### 3. Sistema di assegnazione di forging
 
 **Capacità**: I proprietari dei plot possono delegare i diritti di forging ad altri indirizzi mantenendo la proprietà del plot.
 
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Problema**: Gli orologi veloci potrebbero fornire vantaggi temporali entro la tolleranza futura di 15 secondi.
 
-**Soluzione**: Quando si riceve un blocco concorrente alla stessa altezza, viene automaticamente controllata la qualità locale. Se migliore, si forgia immediatamente.
+**Soluzione**: Quando si riceve un blocco concorrente per la stessa altezza (costruito sullo stesso blocco padre), viene automaticamente controllata la qualità locale. Se migliore, si forgia immediatamente.
 
 **Effetto**: Elimina l'incentivo alla manipolazione dell'orologio, gli orologi veloci aiutano solo se si ha già la soluzione migliore.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Scaling dinamico della compressione
 
-**Allineamento economico**: I requisiti del livello di scaling aumentano secondo un programma esponenziale (Anni 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
+**Allineamento economico**: I requisiti del livello di scaling aumentano secondo un programma a intervalli esponenziali (Anni 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
 
 **Effetto**: Man mano che le ricompense dei blocchi diminuiscono, la difficoltà di generazione dei plot aumenta. Mantiene il margine di sicurezza tra i costi di creazione e lookup dei plot.
 
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Processo di mining** | Trovare nonce con hash < target | Trovare nonce con deadline < tempo trascorso |
 | **Difficoltà** | Campo `bits`, regolato ogni 2016 blocchi | Campo `base_target`, regolato ogni blocco |
 | **Tempo di blocco** | ~10 minuti (distribuzione esponenziale) | 120 secondi (time-bended, varianza ridotta) |
-| **Sussidio** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Sussidio** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Hardware** | ASIC (specializzato) | HDD (hardware commodity) |
 | **Identità del mining** | Anonimo | Proprietario del plot o delegato |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Come Bitcoin Core**:
 - **CPU**: Processore x86_64 moderno
 - **Memoria**: 4-8 GB RAM
-- **Storage**: Nuova catena, ancora piccola (può crescere ~5× più velocemente di Bitcoin a causa dei blocchi da 2 minuti e del database delle assegnazioni)
+- **Storage**: Può crescere ~5× più velocemente della catena di Bitcoin (blocchi da 2 minuti, database delle assegnazioni)
 - **Rete**: Connessione internet stabile
 - **Orologio**: Sincronizzazione NTP raccomandata per un funzionamento ottimale
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Eseguire il nodo
 
-**Solo nodo**:
 ```bash
-./build/bin/bitcoind
-# oppure
-./build/bin/bitcoin-qt
-```
-
-**Per il mining** (abilita l'accesso RPC per miner esterni):
-```bash
-./build/bin/bitcoind
-# oppure
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # il server RPC è attivo per impostazione predefinita
+./build/bin/bitcoin-qt -server   # GUI; -server abilita RPC per i miner esterni
 ```
 
 **Dettagli**: [Capitolo 6: Parametri di rete](6-network-parameters.md)
@@ -237,7 +236,7 @@ Usare `pocx_miner` (implementazione di riferimento) per connettersi all'interfac
 ### Formato dei plot
 
 Basato sul formato POC2 (Burstcoin) con miglioramenti:
-- Corretta la falla di sicurezza (attacco di compressione XOR-transpose)
+- Corretta la falla di sicurezza (attacco di compressione XOR)
 - Proof-of-work scalabile
 - Layout ottimizzato per SIMD
 - Funzionalità seed
@@ -247,20 +246,18 @@ Basato sul formato POC2 (Burstcoin) con miglioramenti:
 - **pocx_miner**: Implementazione di riferimento basata su [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Implementazione di riferimento basata su [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Attribuzione completa**: [Capitolo 2: Formato dei plot](2-plot-format.md)
-
 ---
 
 ## Riepilogo delle specifiche tecniche
 
 - **Tempo di blocco**: 120 secondi (tutte le reti: mainnet, testnet, regtest)
-- **Sussidio di blocco**: 10 BTC iniziali, halving ogni 1050000 blocchi (~4 anni)
-- **Offerta totale**: ~21 milioni di BTC (come Bitcoin)
+- **Sussidio di blocco**: 10 BTCX iniziali, halving ogni 1050000 blocchi (~4 anni)
+- **Offerta totale**: ~21 milioni di BTCX (come Bitcoin)
 - **Tolleranza futura**: 15 secondi (blocchi fino a 15s in anticipo accettati)
 - **Avviso orologio**: 10 secondi (avvisa gli operatori della deriva temporale)
 - **Ritardo assegnazione**: 30 blocchi (~1 ora)
 - **Ritardo revoca**: 720 blocchi (~24 ore)
-- **Formato indirizzi**: Solo P2WPKH (bech32, pocx1q...) per operazioni di mining PoCX e assegnazioni di forging
+- **Formato indirizzi**: Il mining PoCX e le assegnazioni di forging accettano solo indirizzi P2WPKH (bech32, pocx1q...)
 
 ---
 
@@ -305,9 +302,9 @@ Basato sul formato POC2 (Burstcoin) con miglioramenti:
 
 ## Stato della rete
 
-**Mainnet**: Attiva (dal 3 maggio 2026)
-**Testnet**: Disponibile per i test
-**Regtest**: Completamente funzionale per lo sviluppo
+- **Mainnet**: Attiva (dal 3 maggio 2026)
+- **Testnet**: Disponibile per i test
+- **Regtest**: Completamente funzionale per lo sviluppo
 
 **Parametri del blocco genesis**: [Capitolo 6: Parametri di rete](6-network-parameters.md)
 

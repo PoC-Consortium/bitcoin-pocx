@@ -6,9 +6,7 @@
 
 ## Buod ng Ehekutibo
 
-Inilalarawan ng dokumentong ito ang **naipatupad** na sistema ng PoCX forging assignment gamit ang arkitektura na OP_RETURN-only. Pinapagana ng sistema ang mga may-ari ng plot na magdelega ng mga karapatan sa forging sa mga hiwalay na address sa pamamagitan ng mga on-chain na transaksyon, na may buong kaligtasan sa reorg at mga atomic na operasyon sa database.
-
-**Katayuan:** ✅ Ganap na Naipatupad at Gumagana
+Inilalarawan ng dokumentong ito ang sistema ng PoCX forging assignment gamit ang arkitektura na OP_RETURN-only. Pinapagana ng sistema ang mga may-ari ng plot na magdelega ng mga karapatan sa forging sa mga hiwalay na address sa pamamagitan ng mga on-chain na transaksyon, na may buong kaligtasan sa reorg at mga atomic na operasyon sa database.
 
 ## Pilosopiya ng Core Design
 
@@ -31,10 +29,10 @@ Mga Input:
   Inilalagay ng wallet ang input na ito sa unahan; maaaring sagutin ng iba pang input ang fee.
 
 Mga Output:
-  [0]: OP_RETURN (POCX marker + plot address + forge address)
+  [0]: OP_RETURN (POCX marker + plot address + forging address)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Laki: 46 byte sa kabuuan (1 byte OP_RETURN + 1 byte length + 44 byte data)
-       Halaga: 0 BTC (hindi magagastos, hindi idinaragdag sa UTXO set)
+       Halaga: 0 BTCX (hindi magagastos, hindi idinaragdag sa UTXO set)
 
   [1]: Sukli pabalik sa gumagamit (opsyonal, standard P2WPKH)
 ```
@@ -53,7 +51,7 @@ Mga Output:
   [0]: OP_RETURN (XCOP marker + plot address)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Laki: 26 byte sa kabuuan (1 byte OP_RETURN + 1 byte length + 24 byte data)
-       Halaga: 0 BTC (hindi magagastos, hindi idinaragdag sa UTXO set)
+       Halaga: 0 BTCX (hindi magagastos, hindi idinaragdag sa UTXO set)
 
   [1]: Sukli pabalik sa gumagamit (opsyonal, standard P2WPKH)
 ```
@@ -72,7 +70,7 @@ Mga Output:
 - Mga standard Bitcoin transaction (walang pagbabago sa protocol)
 - Ang mga OP_RETURN output ay mapapatunayang hindi magagastos (hindi kailanman idinaragdag sa UTXO set)
 - Ang pagmamay-ari ng plot ay pinapatunayan ng SIGHASH_ALL signature sa anumang input na gumagastos mula sa plot address
-- Mababang gastos (~200 byte, karaniwang <0.0001 BTC fee)
+- Mababang gastos (~200 byte, karaniwang <0.0001 BTCX fee)
 - Awtomatikong pinipili ng wallet ang pinakamalaking UTXO mula sa plot address upang patunayan ang pagmamay-ari
 
 ## Arkitektura ng Database
@@ -273,10 +271,10 @@ Tanging ang plain `SIGHASH_ALL` ang nagbibigay-awtorisasyon sa marker: ang `NONE
 
 ### Mga Activation Delay
 
-Ang mga assignment at revocation ay may nako-configure na activation delay upang maiwasan ang mga reorg attack:
+Ang mga assignment at revocation ay may mga fixed na activation delay bawat network upang maiwasan ang mabilis na reassignment sa panahon ng mga block race at fork:
 
 ```cpp
-// Mga consensus parameter (nako-configure bawat network)
+// Mga consensus parameter (fixed bawat network)
 // Mga halaga sa mainnet/testnet (2-minutong block time); gumagamit ang regtest ng 4 at 8
 consensus.nForgingAssignmentDelay = 30;    // Delay ng activation ng assignment (~1 oras)
 consensus.nForgingRevocationDelay = 720;   // Delay ng activation ng revocation (~1 araw)
@@ -658,7 +656,7 @@ Kung hindi tinanggap ng lokal na mempool ang transaksyon (halimbawa `plot-not-av
 
 Ang proseso ng paggawa ng wallet transaction:
 
-```cpp
+```
 1. I-parse at i-validate ang mga address (dapat P2WPKH bech32)
 2. Buuin ang OP_RETURN output
 3. Tukuyin ang fee rate; mga kumpirmadong coin lamang ang ginagamit
@@ -692,7 +690,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN format, parsing, verification
-    │   ├── opcodes.cpp            #Mga marker definition, OP_RETURN op, ownership check
+    │   ├── opcodes.cpp            # Mga marker definition, OP_RETURN op, ownership check
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState helper
     │   ├── assignment_state.cpp   # Mga function ng assignment state query
     │   ├── replay.h               # Reorg/replay ng mga epekto ng assignment
@@ -744,23 +742,21 @@ Kung saan n = bilang ng mga assignment para sa isang plot (karaniwang maliit, < 
 
 **Epekto:** ~200 byte bawat assignment magpakailanman
 
-**Hinaharap:** Opsyonal na pruning ng mga ganap na na-revoke na assignment na mas luma sa N block
-
 **Tandaan:** Hindi malamang na kailanganin - kahit 1 milyong assignment = 200 MB
 
 ## Katayuan ng Testing
 
 ### Mga Naipatupad na Test
 
-✅ OP_RETURN parsing at validation
-✅ Pag-verify ng pagmamay-ari
-✅ Paggawa ng assignment sa ConnectBlock
-✅ Revocation sa ConnectBlock
-✅ Paghawak ng reorg sa DisconnectBlock
-✅ Mga database read/write operation
-✅ Mga state transition (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ Mga RPC command (get_assignment, create_assignment, revoke_assignment)
-✅ Paggawa ng wallet transaction
+- ✅ OP_RETURN parsing at validation
+- ✅ Pag-verify ng pagmamay-ari
+- ✅ Paggawa ng assignment sa ConnectBlock
+- ✅ Revocation sa ConnectBlock
+- ✅ Paghawak ng reorg sa DisconnectBlock
+- ✅ Mga database read/write operation
+- ✅ Mga state transition (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Mga RPC command (get_assignment, create_assignment, revoke_assignment)
+- ✅ Paggawa ng wallet transaction
 
 ### Mga Lugar na Saklaw ng Test
 
@@ -787,7 +783,7 @@ Kung saan n = bilang ng mga assignment para sa isang plot (karaniwang maliit, < 
 
 - **Activation ng assignment:** `assignment_height + nForgingAssignmentDelay`
 - **Activation ng revocation:** `revocation_height + nForgingRevocationDelay`
-- **Mga delay:** Nako-configure bawat network (mainnet/testnet: 30 block ≈ 1 oras para sa mga assignment, 720 block ≈ 1 araw para sa mga revocation; regtest: 4 at 8)
+- **Mga delay:** Fixed bawat network (mainnet/testnet: 30 block ≈ 1 oras para sa mga assignment, 720 block ≈ 1 araw para sa mga revocation; regtest: 4 at 8)
 
 ### Validation ng Block
 
@@ -799,30 +795,12 @@ Kung saan n = bilang ng mga assignment para sa isang plot (karaniwang maliit, < 
 
 Ang sistema ng PoCX forging assignment tulad ng naipatupad ay nagbibigay ng:
 
-✅ **Simplisidad:** Mga standard Bitcoin transaction, walang espesyal na UTXO
-✅ **Cost-Effective:** Walang kinakailangang dust, transaction fee lamang
-✅ **Kaligtasan sa Reorg:** Komprehensibong undo data na nagbabalik sa tamang state
-✅ **Mga Atomic Update:** Consistency ng database sa pamamagitan ng LevelDB batch
-✅ **Buong Kasaysayan:** Kumpletong audit trail ng lahat ng assignment sa paglipas ng panahon
-✅ **Malinis na Arkitektura:** Minimal na modipikasyon sa Bitcoin Core, nakahiwalay na PoCX code
-✅ **Production Ready:** Ganap na naipatupad, na-test, at gumagana
-
-### Kalidad ng Implementasyon
-
-- **Organisasyon ng code:** Mahusay - malinaw na paghihiwalay sa pagitan ng Bitcoin Core at PoCX
-- **Paghawak ng error:** Komprehensibong consensus validation
-- **Dokumentasyon:** Ang mga comment sa code at istruktura ay maayos na dokumentado
-- **Testing:** Na-test ang pangunahing functionality, na-verify ang integrasyon
-
-### Mga Na-validate na Pangunahing Desisyon sa Disenyo
-
-1. ✅ OP_RETURN-only approach (kumpara sa UTXO-based)
-2. ✅ Hiwalay na database storage (kumpara sa Coin extraData)
-3. ✅ Buong pagsubaybay sa kasaysayan (kumpara sa current-only)
-4. ✅ Pagmamay-ari sa pamamagitan ng signature (kumpara sa UTXO spending)
-5. ✅ Mga activation delay (pumipigil sa mga reorg attack)
-
-Matagumpay na nakamit ng sistema ang lahat ng mga layunin sa arkitektura na may malinis at mapanatiling implementasyon.
+- ✅ **Simplisidad:** Mga standard Bitcoin transaction, walang espesyal na UTXO
+- ✅ **Cost-Effective:** Walang kinakailangang dust, transaction fee lamang
+- ✅ **Kaligtasan sa Reorg:** Komprehensibong undo data na nagbabalik sa tamang state
+- ✅ **Mga Atomic Update:** Consistency ng database sa pamamagitan ng LevelDB batch
+- ✅ **Buong Kasaysayan:** Kumpletong audit trail ng lahat ng assignment sa paglipas ng panahon
+- ✅ **Malinis na Arkitektura:** Minimal na modipikasyon sa Bitcoin Core, nakahiwalay na PoCX code
 
 ---
 

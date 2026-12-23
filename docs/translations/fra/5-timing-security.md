@@ -23,6 +23,7 @@ Le consensus PoCX nécessite une synchronisation temporelle précise à travers 
 3. [Mécanisme de forge défensive](#mécanisme-de-forge-défensive)
 4. [Analyse des menaces de sécurité](#analyse-des-menaces-de-sécurité)
 5. [Bonnes pratiques pour les opérateurs de nœuds](#bonnes-pratiques-pour-les-opérateurs-de-nœuds)
+6. [Décisions de conception et justification](#décisions-de-conception-et-justification)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 secondes
 
 **Validation d'horodatage de bloc** (`src/validation.cpp:ContextualCheckBlockHeader()`) :
 ```cpp
-// 1. Vérification monotone : horodatage >= horodatage du bloc précédent
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Vérification future : horodatage <= maintenant + 15 secondes
+// 1. Vérification future : horodatage <= maintenant + 15 secondes
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Vérification monotone : horodatage >= horodatage du bloc précédent
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Vérification de deadline : temps écoulé >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Décalage d'horloge | Peut synchroniser ? | Peut miner ? | Statut de validation | Effet compétitif |
 |--------------------|---------------------|--------------|----------------------|------------------|
-| -30s en retard | ❌ NON - Vérification future échoue | N/A | **NŒUD MORT** 💀 | Impossible de participer |
+| -30s en retard | ❌ NON - Vérification future échoue | N/A | Nœud isolé | Impossible de participer |
 | -14s en retard | ✅ Oui | ✅ Oui | Forge tardive, validation réussie | Perd les courses |
 | 0s parfait | ✅ Oui | ✅ Oui | Optimal | Optimal |
 | +14s en avance | ✅ Oui | ✅ Oui | Forge précoce, validation réussie | Gagne les courses ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 L'algorithme Time Bending (détaillé dans le [Chapitre 3](3-consensus-and-mining.md#étape-7--calcul-du-time-bending)) transforme les deadlines brutes en utilisant la racine cubique :
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interaction avec la dérive d'horloge** :
-- Les meilleures solutions forgent plus tôt (la racine cubique amplifie les différences de qualité)
+- Les meilleures solutions forgent toujours en premier (la transformation est monotone), mais les deadlines très courtes sont allongées et les longues compressées
 - La dérive d'horloge affecte le temps de forge par rapport au réseau
 - La forge défensive assure une compétition basée sur la qualité malgré la variance temporelle
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX surveille le décalage temporel entre le nœud local et les pairs d
 
 ### Définition
 
-La forge défensive est un comportement standard du mineur dans Bitcoin-PoCX qui élimine les avantages basés sur le timing dans la production de blocs. Quand votre mineur reçoit un bloc concurrent à la même hauteur, il vérifie automatiquement si vous avez une meilleure solution. Si c'est le cas, il forge immédiatement votre bloc, assurant une compétition basée sur la qualité plutôt que sur la manipulation d'horloge.
+La forge défensive est un comportement standard du nœud dans Bitcoin-PoCX qui élimine les avantages basés sur le timing dans la production de blocs. Quand votre nœud reçoit un bloc concurrent construit sur le même parent (même hauteur, même pointe), il vérifie automatiquement si vous avez une meilleure solution. Si c'est le cas, il forge immédiatement votre bloc, assurant une compétition basée sur la qualité plutôt que sur la manipulation d'horloge.
 
 ### Le problème
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX surveille le décalage temporel entre votre nœud et les pairs du r
 
 #### Niveau 2 : Forge défensive (réactif)
 
-Quand un autre mineur publie un bloc à la même hauteur que vous minez :
+Quand un autre mineur publie un bloc sur le même parent que celui sur lequel vous minez :
 
 1. **Détection** : Votre nœud identifie la compétition à même hauteur
 2. **Validation** : Extrait et valide la qualité du bloc concurrent
@@ -190,7 +191,7 @@ Votre hauteur de minage 100, concurrent publie le bloc 99
 
 **Sécurité réseau**
 - Résistant aux stratégies de jeu basées sur le timing
-- Aucun changement de consensus requis — comportement pur du mineur
+- Aucun changement de consensus requis — comportement pur du nœud
 
 **Entièrement automatique**
 - Aucune configuration nécessaire
@@ -211,23 +212,12 @@ Votre hauteur de minage 100, concurrent publie le bloc 99
 
 ### Détails techniques
 
-**Impact sur les performances :** Négligeable
 - Déclenché uniquement lors de compétition à même hauteur
 - Utilise des données en mémoire (pas d'E/S disque)
 - La validation se termine en millisecondes
-
-**Utilisation des ressources :** Minimale
 - Implémentation compacte dans `scheduler.cpp` et `defensive_forge.cpp`
 - Réutilise l'infrastructure de validation existante
 - Deux brèves acquisitions de mutex
-
-**Compatibilité :** Complète
-- Pas de changements de règles de consensus
-- Fonctionne avec toutes les fonctionnalités de Bitcoin Core
-- Surveillance optionnelle via les logs de débogage
-
-**Statut** : Actif dans toutes les versions Bitcoin-PoCX
-**Première introduction** : 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Votre hauteur de minage 100, concurrent publie le bloc 99
 
 **Vecteur d'attaque** :
 Un mineur avec une horloge **+14s en avance** peut :
-1. Recevoir les blocs normalement (ils lui semblent anciens)
+1. Recevoir les blocs normalement (leurs horodatages paraissent anciens à l'horloge de l'attaquant)
 2. Forger les blocs immédiatement quand la deadline passe
 3. Diffuser des blocs qui semblent « en avance » de 14s pour le réseau
 4. **Les blocs sont acceptés** (dans la tolérance de 15s)
@@ -256,7 +246,7 @@ L'avantage est limité à 14.9 secondes (pas assez pour sauter un travail PoC si
 ### Échec par horloge lente (critique)
 
 **Mode d'échec** :
-Un nœud **>15s en retard** est catastrophique :
+Une horloge en retard de plus de 15 s isole le nœud :
 - Impossible de valider les blocs entrants (vérification future échoue)
 - Devient isolé du réseau
 - Impossible de miner ou synchroniser
@@ -296,7 +286,7 @@ Un nœud **>15s en retard** est catastrophique :
 ### Pour les mineurs
 
 **Aucune action requise** :
-- La fonctionnalité est toujours active
+- La forge défensive est toujours active
 - Fonctionne automatiquement
 - Gardez simplement votre horloge système précise
 
@@ -306,8 +296,8 @@ Un nœud **>15s en retard** est catastrophique :
 - Traiter les avertissements rapidement s'ils apparaissent
 
 **Comportement attendu** :
-- Minage solo : La forge défensive se déclenche rarement (pas de compétition)
-- Minage réseau : Protège contre les tentatives de manipulation d'horloge
+- Réseau privé ou à mineur unique : ne se déclenche jamais (pas de blocs concurrents)
+- Réseau public : ne se déclenche que lorsqu'un bloc concurrent moins bon arrive avant votre deadline
 - Fonctionnement transparent : La plupart des mineurs ne le remarquent jamais
 
 ### Dépannage
@@ -334,7 +324,6 @@ Un nœud **>15s en retard** est catastrophique :
 ### Pourquoi une tolérance de 15 secondes ?
 
 **Justification** :
-- Le timing de deadline variable de Bitcoin-PoCX est moins critique en temps que le consensus à timing fixe
 - 15s fournit une protection adéquate tout en empêchant la fragmentation du réseau
 
 **Compromis** :
@@ -364,8 +353,7 @@ Un nœud **>15s en retard** est catastrophique :
 ### Pourquoi pas de synchronisation temporelle intra-réseau ?
 
 **Raisonnement de sécurité** :
-- Bitcoin Core moderne a supprimé l'ajustement temporel basé sur les pairs
-- Vulnérable aux attaques Sybil sur le temps réseau perçu
+- L'ajustement temporel basé sur les pairs est vulnérable aux attaques Sybil sur le temps réseau perçu ; Bitcoin Core l'a supprimé
 - PoCX évite délibérément de s'appuyer sur des sources de temps internes au réseau
 - L'horloge système est plus fiable que le consensus des pairs
 - Les opérateurs devraient synchroniser en utilisant NTP ou une source de temps externe équivalente
@@ -385,12 +373,6 @@ Un nœud **>15s en retard** est catastrophique :
 **Documentation connexe** :
 - Algorithme Time Bending : [Chapitre 3 : Consensus et minage](3-consensus-and-mining.md#étape-7--calcul-du-time-bending)
 - Validation de bloc : [Chapitre 3 : Validation des blocs](3-consensus-and-mining.md#validation-des-blocs)
-
----
-
-**Généré** : 2025-10-10
-**Statut** : Implémentation complète
-**Couverture** : Exigences de synchronisation temporelle, gestion de la dérive d'horloge, forge défensive
 
 ---
 

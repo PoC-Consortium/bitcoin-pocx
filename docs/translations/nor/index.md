@@ -1,9 +1,9 @@
 # Bitcoin-PoCX teknisk dokumentasjon
 
-**Versjon**: 1.0
-**Bitcoin Core-grunnlag**: v31.3
-**Status**: Mainnet live (siden 3. mai 2026)
-**Sist oppdatert**: 2026-06-08
+- **Versjon**: 1.0
+- **Bitcoin Core-grunnlag**: v31.3
+- **Status**: Mainnet live (siden 3. mai 2026)
+- **Sist oppdatert**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Dette er den fullstendige tekniske dokumentasjonen for Bitcoin-PoCX, en Bitcoin Core-integrasjon som legger til støtte for Proof of Capacity neXt generation (PoCX)-konsensus. Dokumentasjonen er organisert som en navigerbar veiledning med sammenkoblede kapitler som dekker alle aspekter av systemet.
 
 **Målgrupper**:
-- **Nodeoperatører**: Kapittel 1, 5, 6, 8
+- **Nodeoperatører**: Kapittel 1, 6, 8
 - **Minere**: Kapittel 2, 3, 7
+- **Pool-operatører**: Kapittel 4, 7
 - **Utviklere**: Alle kapitler
 - **Forskere**: Kapittel 3, 4, 5
 
@@ -51,7 +52,7 @@ Fullstendig teknisk spesifikasjon av PoCX-konsensusmekanismen: blokkstruktur, ge
 
 ### Del II: Avanserte funksjoner
 
-**[Kapittel 4: Forging assignment-system](4-forging-assignments.md)**
+**[Kapittel 4: System for forging-tildelinger](4-forging-assignments.md)**
 OP_RETURN-basert arkitektur for delegering av forging-rettigheter: transaksjonsstruktur, databasedesign, tilstandsmaskin, reorganiseringshåndtering og RPC-grensesnitt.
 
 **[Kapittel 5: Tidssynkronisering og sikkerhet](5-timing-security.md)**
@@ -68,7 +69,17 @@ Chainparams-konfigurasjon, genesis-blokk, konsensusparametere, coinbase-regler, 
 Fullstendig RPC-kommandoreferanse for mining, tildelinger og blockchain-spørringer. Essensielt for miner- og pool-integrasjon.
 
 **[Kapittel 8: Lommebok- og GUI-veiledning](8-wallet-guide.md)**
-Brukerveiledning for Bitcoin-PoCX Qt-lommeboken: forging assignment-dialog, transaksjonshistorikk, mining-oppsett og feilsøking.
+Brukerveiledning for Bitcoin-PoCX Qt-lommeboken: dialogen for forging-tildelinger, transaksjonshistorikk, mining-oppsett og feilsøking.
+
+---
+
+### Andre dokumenter
+
+**[Whitepaper](whitepaper.md)**
+Designbegrunnelse og sikkerhetsanalyse.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Designnotat om hvordan regtest-blokker produseres (kun på engelsk).
 
 ---
 
@@ -85,21 +96,21 @@ Brukerveiledning for Bitcoin-PoCX Qt-lommeboken: forging assignment-dialog, tran
 → Integrer ved hjelp av [Kapittel 7: RPC-referanse](7-rpc-reference.md)
 
 ### For pool-operatører
-→ Gjennomgå [Kapittel 4: Forging assignments](4-forging-assignments.md)
+→ Gjennomgå [Kapittel 4: Forging-tildelinger](4-forging-assignments.md)
 → Studer [Kapittel 7: RPC-referanse](7-rpc-reference.md)
-→ Implementer ved hjelp av assignment-RPC-er og submit_nonce
+→ Implementer ved hjelp av tildelings-RPC-er og submit_nonce
 
 ### For utviklere
 → Les alle kapitler i rekkefølge
 → Kryssreferér implementasjonsfiler som er notert gjennom hele dokumentasjonen
 → Undersøk `src/pocx/`-mappestrukturen
-→ Bygg utgivelser med [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Bygg utgivelser med [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Dokumentasjonskonvensjoner
 
-**Filreferanser**: Implementasjonsdetaljer refererer til kildefiler som `sti/til/fil.cpp:linje`
+**Filreferanser**: Implementasjonsdetaljer refererer til kildefiler som `sti/til/fil.cpp:Funksjonsnavn()`
 
 **Kodeintegrasjon**: Alle endringer er feature-flagget med `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Utgivelsesbygg
 
-For reproduserbare utgivelsesbinærfiler, bruk GUIX-byggesystemet: Se [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+For reproduserbare utgivelsesbinærfiler, bruk Guix-byggesystemet; se [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -162,18 +173,6 @@ For reproduserbare utgivelsesbinærfiler, bruk GUIX-byggesystemet: Se [bitcoin/c
 
 **Nettlesernavigasjon**: Åpne `index.md` i en markdown-visning eller nettleser. Alle interne lenker er relative og fungerer offline.
 
-**PDF-eksport**: Denne dokumentasjonen kan sammenslås til én enkelt PDF for offline-lesing.
-
----
-
-## Prosjektstatus
-
-**✅ Fullstendig funksjonalitet**: Alle konsensusregler, mining, tildelinger og lommebokfunksjoner er implementert.
-
-**✅ Dokumentasjon fullført**: Alle 8 kapitler er fullstendige og verifisert mot kodebasen.
-
-**🚀 Mainnet live**: Mainnet har vært live siden 3. mai 2026.
-
 ---
 
 ## Bidra
@@ -181,7 +180,7 @@ For reproduserbare utgivelsesbinærfiler, bruk GUIX-byggesystemet: Se [bitcoin/c
 Bidrag til dokumentasjonen mottas med takk. Vennligst oppretthold:
 - Teknisk nøyaktighet fremfor ordrikdom
 - Korte, konsise forklaringer
-- Ingen kode eller pseudokode i dokumentasjonen (referer til kildefiler i stedet)
+- Kun korte kodeutdrag; merk forenklet pseudokode som nettopp det
 - Kun implementert funksjonalitet (ingen spekulative funksjoner)
 
 ---
@@ -190,7 +189,7 @@ Bidrag til dokumentasjonen mottas med takk. Vennligst oppretthold:
 
 Bitcoin-PoCX arver Bitcoin Cores MIT-lisens. Se `bitcoin/COPYING` i repository-roten.
 
-PoCX core framework-attribusjon er dokumentert i [Kapittel 2: Plotformat](2-plot-format.md).
+PoCX core framework-attribusjon er dokumentert i [Kapittel 1: Introduksjon](1-introduction.md#attribusjon).
 
 ---
 

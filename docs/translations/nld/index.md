@@ -1,9 +1,9 @@
 # Bitcoin-PoCX Technische Documentatie
 
-**Versie**: 1.0
-**Bitcoin Core Basis**: v31.3
-**Status**: Mainnet live (sinds 3 mei 2026)
-**Laatst bijgewerkt**: 2026-06-08
+- **Versie**: 1.0
+- **Bitcoin Core Basis**: v31.3
+- **Status**: Mainnet live (sinds 3 mei 2026)
+- **Laatst bijgewerkt**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Dit is de volledige technische documentatie voor Bitcoin-PoCX, een Bitcoin Core-integratie die Proof of Capacity neXt generation (PoCX) consensusondersteuning toevoegt. De documentatie is georganiseerd als een navigeerbare handleiding met onderling verbonden hoofdstukken die alle aspecten van het systeem behandelen.
 
 **Doelgroepen**:
-- **Node-operators**: Hoofdstukken 1, 5, 6, 8
+- **Node-operators**: Hoofdstukken 1, 6, 8
 - **Miners**: Hoofdstukken 2, 3, 7
+- **Pool-operators**: Hoofdstukken 4, 7
 - **Ontwikkelaars**: Alle hoofdstukken
 - **Onderzoekers**: Hoofdstukken 3, 4, 5
 
@@ -68,6 +69,16 @@ Gebruikershandleiding voor Bitcoin-PoCX Qt-wallet: forging-toewijzingsdialoog, t
 
 ---
 
+### Verdere documenten
+
+**[Whitepaper](whitepaper.md)**
+Ontwerpmotivatie en beveiligingsanalyse.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Ontwerpnotitie over hoe regtest-blokken worden geproduceerd (alleen in het Engels).
+
+---
+
 ## Snelle navigatie
 
 ### Voor node-operators
@@ -89,13 +100,13 @@ Gebruikershandleiding voor Bitcoin-PoCX Qt-wallet: forging-toewijzingsdialoog, t
 → Lees alle hoofdstukken op volgorde
 → Raadpleeg de implementatiebestanden die overal vermeld worden
 → Bekijk de `src/pocx/`-mappenstructuur
-→ Bouw releases met [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Bouw releases met [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Documentatieconventies
 
-**Bestandsreferenties**: Implementatiedetails verwijzen naar bronbestanden als `pad/naar/bestand.cpp:regel`
+**Bestandsreferenties**: Implementatiedetails verwijzen naar bronbestanden als `pad/naar/bestand.cpp:FunctieNaam()`
 
 **Code-integratie**: Alle wijzigingen zijn voorzien van functievlaggen met `#ifdef ENABLE_POCX`
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Releasebuild
 
-Voor reproduceerbare release-binaries, gebruik het GUIX-buildsysteem: Zie [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Gebruik voor reproduceerbare release-binaries het Guix-buildsysteem; zie [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -158,18 +169,6 @@ Voor reproduceerbare release-binaries, gebruik het GUIX-buildsysteem: Zie [bitco
 
 **Browsernavigatie**: Open `index.md` in een markdown-viewer of browser. Alle interne links zijn relatief en werken offline.
 
-**PDF-export**: Deze documentatie kan worden samengevoegd tot een enkele PDF voor offline lezen.
-
----
-
-## Projectstatus
-
-**✅ Volledig functioneel**: Alle consensusregels, mining, toewijzingen en wallet-functies zijn geïmplementeerd.
-
-**✅ Documentatie compleet**: Alle 8 hoofdstukken zijn voltooid en geverifieerd tegen de codebase.
-
-**🚀 Mainnet live**: Mainnet is live sinds 3 mei 2026.
-
 ---
 
 ## Bijdragen
@@ -177,7 +176,7 @@ Voor reproduceerbare release-binaries, gebruik het GUIX-buildsysteem: Zie [bitco
 Bijdragen aan de documentatie zijn welkom. Houd rekening met:
 - Technische nauwkeurigheid boven breedvoerigheid
 - Beknopte, to-the-point uitleg
-- Geen code of pseudocode in documentatie (verwijs in plaats daarvan naar bronbestanden)
+- Alleen korte codefragmenten; markeer vereenvoudigde pseudocode als zodanig
 - Alleen zoals geïmplementeerd (geen speculatieve functies)
 
 ---
@@ -186,7 +185,7 @@ Bijdragen aan de documentatie zijn welkom. Houd rekening met:
 
 Bitcoin-PoCX erft de MIT-licentie van Bitcoin Core. Zie `bitcoin/COPYING` in de repository-root.
 
-PoCX core framework-attributie is gedocumenteerd in [Hoofdstuk 2: Plotformaat](2-plot-format.md).
+PoCX core framework-attributie is gedocumenteerd in [Hoofdstuk 1: Inleiding](1-introduction.md#attributie).
 
 ---
 

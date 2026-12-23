@@ -6,7 +6,7 @@
 
 ## Wat is Bitcoin-PoCX?
 
-Bitcoin-PoCX is een Bitcoin Core-integratie die **Proof of Capacity neXt generation (PoCX)**-consensusondersteuning toevoegt. Het behoudt de bestaande architectuur van Bitcoin Core terwijl het een energie-efficiënte Proof of Capacity-miningalternatief mogelijk maakt als volledige vervanging voor Proof of Work.
+Bitcoin-PoCX is een Bitcoin Core-integratie die **Proof of Capacity neXt generation (PoCX)**-consensusondersteuning toevoegt. Het behoudt de architectuur van Bitcoin Core en vervangt Proof of Work volledig door energie-efficiënte Proof of Capacity-mining.
 
 **Belangrijk onderscheid**: Dit is een **nieuwe keten** zonder achterwaartse compatibiliteit met Bitcoin PoW. PoCX-blokken zijn ontworpen om incompatibel te zijn met PoW-nodes.
 
@@ -28,11 +28,19 @@ Proof of Capacity (PoC) is een consensusmechanisme waarbij miningkracht evenredi
 **Energie-efficiëntie**: Plotbestanden worden eenmalig gegenereerd en onbeperkt hergebruikt. Mining verbruikt minimale CPU-kracht - voornamelijk schijf-I/O.
 
 **PoCX-verbeteringen**:
-- Gerepareerde XOR-transpose compressie-aanval (50% tijd-geheugen-afweging in POC2)
+- De XOR-compressie-aanval verholpen (50% tijd-geheugen-afweging in POC2)
 - 16-nonce-uitgelijnde layout voor moderne hardware
 - Schaalbare proof-of-work in plotgeneratie (Xn-schaalniveaus)
 - Native C++-integratie rechtstreeks in Bitcoin Core
 - Time Bending-algoritme voor verbeterde bloktijddistributie
+
+### Begrippen in deze documentatie
+
+- **Plot**: een bestand met vooraf berekende hashes, gebonden aan één adres. **Nonce**: één eenheid van 256 KiB van een plot, opgebouwd uit 4096 **scoops** van 64 bytes. **Warp**: 4096 nonces (1 GiB).
+- **Plotadres**: het P2WPKH-adres waaraan een plot gebonden is. **Account-ID** (ook *account-payload*): de 20-byte sleutelhash in dat adres, geschreven als 40 hex-tekens.
+- **Schaalniveau** (Xn): de hoeveelheid proof-of-work die in een plot is ingebed. In code, RPC-velden en foutnamen heet dit *compression*.
+- **Kwaliteit**: het 64-bits getal dat een nonce voor het huidige blok oplevert; lager is beter. **Base target**: de inverse van de moeilijkheid. **Deadline**: de wachttijd die uit kwaliteit en base target wordt afgeleid.
+- **Forging** (forgen): een blok produceren en ondertekenen zodra de deadline is verstreken. **Effectieve ondertekenaar**: het adres dat het blok moet ondertekenen: het plotadres, of het forgingadres zolang een toewijzing actief is.
 
 ---
 
@@ -63,9 +71,9 @@ bitcoin-pocx/
 
 ### 1. Volledige consensusvervanging
 
-- **Blokstructuur**: PoCX-specifieke velden vervangen PoW-nonce en difficulty bits
+- **Blokstructuur**: PoCX-specifieke velden vervangen PoW-nonce en moeilijkheidsbits
   - Generatiehandtekening (deterministische mining-entropie)
-  - Base target (inverse van difficulty)
+  - Base target (inverse van de moeilijkheid)
   - PoCX-bewijs (account-ID, seed, nonce, compressie, kwaliteit)
   - Blokhandtekening (bewijst ploteigenaarschap)
 
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Probleem**: Snelle klokken kunnen timingvoordelen bieden binnen de 15-seconden toekomsttolerantie.
 
-**Oplossing**: Bij ontvangst van een concurrerend blok op dezelfde hoogte, automatisch lokale kwaliteit controleren. Indien beter, onmiddellijk forgen.
+**Oplossing**: Bij ontvangst van een concurrerend blok voor dezelfde hoogte (gebouwd op hetzelfde ouderblok), automatisch lokale kwaliteit controleren. Indien beter, onmiddellijk forgen.
 
 **Effect**: Elimineert prikkel voor klokmanipulatie - snelle klokken helpen alleen als je al de beste oplossing hebt.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Dynamische compressieschaling
 
-**Economische afstemming**: Vereisten voor schaalniveau nemen toe volgens een exponentieel schema (Jaren 4, 12, 28, 60, 124 = halveringen 1, 3, 7, 15, 31).
+**Economische afstemming**: Vereisten voor schaalniveau nemen toe volgens een schema met exponentieel groeiende intervallen (Jaren 4, 12, 28, 60, 124 = halveringen 1, 3, 7, 15, 31).
 
 **Effect**: Naarmate blokbeloningen afnemen, neemt de moeilijkheid van plotgeneratie toe. Behoudt veiligheidsmarge tussen plotcreatie- en opzoekkosten.
 
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Miningproces** | Vind nonce met hash < target | Vind nonce met deadline < verstreken tijd |
 | **Moeilijkheid** | `bits`-veld, aangepast elke 2016 blokken | `base_target`-veld, aangepast elk blok |
 | **Bloktijd** | ~10 minuten (exponentiële verdeling) | 120 seconden (time-bended, verminderde variantie) |
-| **Subsidie** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Subsidie** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Hardware** | ASIC's (gespecialiseerd) | HDD's (standaardhardware) |
 | **Miningidentiteit** | Anoniem | Ploteigenaar of gedelegeerde |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Zelfde als Bitcoin Core**:
 - **CPU**: Moderne x86_64-processor
 - **Geheugen**: 4-8 GB RAM
-- **Opslag**: Nieuwe keten, nog klein (kan ~5× sneller groeien dan Bitcoin door 2-minuten blokken en toewijzingsdatabase)
+- **Opslag**: Kan ~5× sneller groeien dan de keten van Bitcoin (blokken van 2 minuten, toewijzingsdatabase)
 - **Netwerk**: Stabiele internetverbinding
 - **Klok**: NTP-synchronisatie aanbevolen voor optimale werking
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Voer node uit
 
-**Alleen node**:
 ```bash
-./build/bin/bitcoind
-# of
-./build/bin/bitcoin-qt
-```
-
-**Voor mining** (schakelt RPC-toegang in voor externe miners):
-```bash
-./build/bin/bitcoind
-# of
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # RPC-server staat standaard aan
+./build/bin/bitcoin-qt -server   # GUI; -server schakelt RPC in voor externe miners
 ```
 
 **Details**: [Hoofdstuk 6: Netwerkparameters](6-network-parameters.md)
@@ -237,7 +236,7 @@ Gebruik `pocx_miner` (referentie-implementatie) om verbinding te maken met de RP
 ### Plotformaat
 
 Gebaseerd op POC2-formaat (Burstcoin) met verbeteringen:
-- Gerepareerd beveiligingslek (XOR-transpose compressie-aanval)
+- Gerepareerd beveiligingslek (XOR-compressie-aanval)
 - Schaalbare proof-of-work
 - SIMD-geoptimaliseerde layout
 - Seed-functionaliteit
@@ -247,20 +246,18 @@ Gebaseerd op POC2-formaat (Burstcoin) met verbeteringen:
 - **pocx_miner**: Referentie-implementatie gebaseerd op [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Referentie-implementatie gebaseerd op [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Volledige attributie**: [Hoofdstuk 2: Plotformaat](2-plot-format.md)
-
 ---
 
 ## Samenvatting technische specificaties
 
 - **Bloktijd**: 120 seconden (alle netwerken: mainnet, testnet, regtest)
-- **Bloksubsidie**: 10 BTC initieel, halvering elke 1050000 blokken (~4 jaar)
-- **Totale voorraad**: ~21 miljoen BTC (zelfde als Bitcoin)
+- **Bloksubsidie**: 10 BTCX initieel, halvering elke 1050000 blokken (~4 jaar)
+- **Totale voorraad**: ~21 miljoen BTCX (zelfde als Bitcoin)
 - **Toekomsttolerantie**: 15 seconden (blokken tot 15s vooruit worden geaccepteerd)
 - **Klokwaarschuwing**: 10 seconden (waarschuwt operators voor tijdsverschuiving)
 - **Toewijzingsvertraging**: 30 blokken (~1 uur)
 - **Intrekkingsvertraging**: 720 blokken (~24 uur)
-- **Adresformaat**: Alleen P2WPKH (bech32, pocx1q...) voor PoCX-miningoperaties en forging-toewijzingen
+- **Adresformaat**: PoCX-mining en forging-toewijzingen accepteren uitsluitend P2WPKH-adressen (bech32, pocx1q...)
 
 ---
 
@@ -305,9 +302,9 @@ Gebaseerd op POC2-formaat (Burstcoin) met verbeteringen:
 
 ## Netwerkstatus
 
-**Mainnet**: Live (sinds 3 mei 2026)
-**Testnet**: Beschikbaar voor testen
-**Regtest**: Volledig functioneel voor ontwikkeling
+- **Mainnet**: Live (sinds 3 mei 2026)
+- **Testnet**: Beschikbaar voor testen
+- **Regtest**: Volledig functioneel voor ontwikkeling
 
 **Genesisblokparameters**: [Hoofdstuk 6: Netwerkparameters](6-network-parameters.md)
 

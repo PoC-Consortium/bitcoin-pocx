@@ -1,9 +1,9 @@
 # Dokumentasi Teknis Bitcoin-PoCX
 
-**Versi**: 1.0
-**Basis Bitcoin Core**: v31.3
-**Status**: Mainnet Aktif (sejak 3 Mei 2026)
-**Terakhir Diperbarui**: 2026-06-08
+- **Versi**: 1.0
+- **Basis Bitcoin Core**: v31.3
+- **Status**: Mainnet Aktif (sejak 3 Mei 2026)
+- **Terakhir Diperbarui**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Ini adalah dokumentasi teknis lengkap untuk Bitcoin-PoCX, integrasi Bitcoin Core yang menambahkan dukungan konsensus Proof of Capacity generasi berikutnya (PoCX). Dokumentasi ini disusun sebagai panduan yang dapat dijelajahi dengan bab-bab yang saling terhubung mencakup semua aspek sistem.
 
 **Target Pembaca**:
-- **Operator Node**: Bab 1, 5, 6, 8
+- **Operator Node**: Bab 1, 6, 8
 - **Penambang**: Bab 2, 3, 7
+- **Operator Pool**: Bab 4, 7
 - **Pengembang**: Semua bab
 - **Peneliti**: Bab 3, 4, 5
 
@@ -68,6 +69,16 @@ Panduan pengguna untuk dompet Qt Bitcoin-PoCX: dialog penugasan forging, riwayat
 
 ---
 
+### Dokumen Lainnya
+
+**[Whitepaper](whitepaper.md)**
+Dasar pemikiran desain dan analisis keamanan.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Catatan desain tentang cara blok regtest dihasilkan (hanya dalam bahasa Inggris).
+
+---
+
 ## Navigasi Cepat
 
 ### Untuk Operator Node
@@ -89,13 +100,13 @@ Panduan pengguna untuk dompet Qt Bitcoin-PoCX: dialog penugasan forging, riwayat
 → Baca semua bab secara berurutan
 → Referensi silang file implementasi yang dicatat di seluruh dokumen
 → Periksa struktur direktori `src/pocx/`
-→ Bangun rilis dengan [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Bangun rilis dengan [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Konvensi Dokumentasi
 
-**Referensi File**: Detail implementasi merujuk pada file sumber sebagai `path/ke/file.cpp:baris`
+**Referensi File**: Detail implementasi merujuk pada file sumber sebagai `path/to/file.cpp:FunctionName()`
 
 **Integrasi Kode**: Semua perubahan ditandai dengan fitur menggunakan `#ifdef ENABLE_POCX`
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Build Rilis
 
-Untuk biner rilis yang dapat direproduksi, gunakan sistem build GUIX: Lihat [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Untuk biner rilis yang dapat direproduksi, gunakan sistem build Guix; lihat [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -146,7 +157,7 @@ Untuk biner rilis yang dapat direproduksi, gunakan sistem build GUIX: Lihat [bit
 
 **Proyek Terkait**:
 - Plotter: Berbasis [engraver](https://github.com/PoC-Consortium/engraver)
-- Miner: Berbasis [scavenger](https://github.com/PoC-Consortium/scavenger)
+- Penambang: Berbasis [scavenger](https://github.com/PoC-Consortium/scavenger)
 
 ---
 
@@ -158,18 +169,6 @@ Untuk biner rilis yang dapat direproduksi, gunakan sistem build GUIX: Lihat [bit
 
 **Navigasi Browser**: Buka `index.md` di penampil markdown atau browser. Semua tautan internal bersifat relatif dan berfungsi secara offline.
 
-**Ekspor PDF**: Dokumentasi ini dapat digabungkan menjadi satu PDF untuk pembacaan offline.
-
----
-
-## Status Proyek
-
-**✅ Fitur Lengkap**: Semua aturan konsensus, penambangan, penugasan, dan fitur dompet telah diimplementasikan.
-
-**✅ Dokumentasi Lengkap**: Semua 8 bab lengkap dan diverifikasi terhadap basis kode.
-
-**🚀 Mainnet Aktif**: Mainnet telah aktif sejak 3 Mei 2026.
-
 ---
 
 ## Berkontribusi
@@ -177,7 +176,7 @@ Untuk biner rilis yang dapat direproduksi, gunakan sistem build GUIX: Lihat [bit
 Kontribusi pada dokumentasi sangat diterima. Harap pertahankan:
 - Akurasi teknis di atas verbositas
 - Penjelasan singkat dan langsung ke inti
-- Tidak ada kode atau pseudo-code dalam dokumentasi (rujuk file sumber sebagai gantinya)
+- Hanya kutipan kode yang singkat; tandai pseudo-code yang disederhanakan sebagai pseudo-code
 - Hanya yang sudah diimplementasikan (tidak ada fitur spekulatif)
 
 ---
@@ -186,7 +185,7 @@ Kontribusi pada dokumentasi sangat diterima. Harap pertahankan:
 
 Bitcoin-PoCX mewarisi lisensi MIT dari Bitcoin Core. Lihat `bitcoin/COPYING` di root repositori.
 
-Atribusi framework inti PoCX didokumentasikan di [Bab 2: Format Plot](2-plot-format.md).
+Atribusi framework inti PoCX didokumentasikan di [Bab 1: Pendahuluan](1-introduction.md#atribusi).
 
 ---
 

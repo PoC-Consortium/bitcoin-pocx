@@ -23,6 +23,7 @@ PoCX konsensüsü, ağ genelinde hassas zaman senkronizasyonu gerektirir. Bu bö
 3. [Savunmacı Dövme Mekanizması](#savunmacı-dövme-mekanizması)
 4. [Güvenlik Tehdit Analizi](#güvenlik-tehdit-analizi)
 5. [Düğüm Operatörleri İçin En İyi Uygulamalar](#düğüm-operatörleri-i̇çin-en-i̇yi-uygulamalar)
+6. [Tasarım Kararları ve Gerekçeler](#tasarım-kararları-ve-gerekçeler)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 saniye
 
 **Blok Zaman Damgası Doğrulaması** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monoton kontrol: zaman damgası >= önceki blok zaman damgası
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Gelecek kontrolü: zaman damgası <= şimdi + 15 saniye
+// 1. Gelecek kontrolü: zaman damgası <= şimdi + 15 saniye
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monoton kontrol: zaman damgası >= önceki blok zaman damgası
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Son tarih kontrolü: geçen süre >= son tarih
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Saat Ofseti | Senkronize Olabilir mi? | Madencilik Yapabilir mi? | Doğrulama Durumu | Rekabet Etkisi |
 |-------------|-------------------------|--------------------------|------------------|----------------|
-| -30s yavaş | ❌ HAYIR - Gelecek kontrolü başarısız | Yok | **ÖLÜ DÜĞÜM** 💀 | Katılamaz |
+| -30s yavaş | ❌ HAYIR - Gelecek kontrolü başarısız | Yok | Düğüm izole | Katılamaz |
 | -14s yavaş | ✅ Evet | ✅ Evet | Geç dövme, doğrulamayı geçer | Yarışları kaybeder |
 | 0s mükemmel | ✅ Evet | ✅ Evet | Optimal | Optimal |
 | +14s hızlı | ✅ Evet | ✅ Evet | Erken dövme, doğrulamayı geçer | Yarışları kazanır ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Zaman Bükme algoritması ([Bölüm 3](3-consensus-and-mining.md#adım-7-zaman-bükme-hesaplaması)'te detaylı) küp kök kullanarak ham son tarihleri dönüştürür:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Saat Sapması ile Etkileşim**:
-- Daha iyi çözümler daha erken döver (küp kök kalite farklarını büyütür)
+- Daha iyi çözümler yine önce döver (dönüşüm monotondur), ancak çok kısa son tarihler uzatılır, uzun olanlar kısaltılır
 - Saat sapması, dövme süresini ağa göre etkiler
 - Savunmacı dövme, zamanlama varyansına rağmen kalite tabanlı rekabeti sağlar
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX, yerel düğüm ile ağ eşleri arasındaki zaman ofsetini izler.
 
 ### Nedir
 
-Savunmacı dövme, Bitcoin-PoCX'te blok üretiminde zamanlama tabanlı avantajları ortadan kaldıran standart bir madenci davranışıdır. Madenciniz aynı yükseklikte rakip bir blok aldığında, daha iyi bir çözümünüz olup olmadığını otomatik olarak kontrol eder. Varsa, bloğunuzu hemen döver, saat manipülasyonu tabanlı rekabet yerine kalite tabanlı rekabeti sağlar.
+Savunmacı dövme, Bitcoin-PoCX'te blok üretiminde zamanlama tabanlı avantajları ortadan kaldıran standart bir düğüm davranışıdır. Düğümünüz aynı üst blok üzerine kurulmuş (aynı yükseklik, aynı uç) rakip bir blok aldığında, daha iyi bir çözümünüz olup olmadığını otomatik olarak kontrol eder. Varsa, bloğunuzu hemen döver, saat manipülasyonu tabanlı rekabet yerine kalite tabanlı rekabeti sağlar.
 
 ### Problem
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX, düğümünüz ile ağ eşleri arasındaki zaman ofsetini izler. S
 
 #### Katman 2: Savunmacı Dövme (Reaktif)
 
-Başka bir madenci madencilik yaptığınız aynı yükseklikte bir blok yayınladığında:
+Başka bir madenci, üzerinde madencilik yaptığınız aynı üst blok üzerine bir blok yayınladığında:
 
 1. **Tespit**: Düğümünüz aynı yükseklik rekabetini tanımlar
 2. **Doğrulama**: Rakip bloğun kalitesini çıkarır ve doğrular
@@ -190,7 +191,7 @@ Madencilik yüksekliğiniz 100, rakip blok 99 yayınlıyor
 
 **Ağ Güvenliği**
 - Zamanlama tabanlı oyun stratejilerine dirençli
-- Konsensüs değişikliği gerekmez - saf madenci davranışı
+- Konsensüs değişikliği gerekmez - saf düğüm davranışı
 
 **Tamamen Otomatik**
 - Yapılandırma gerekmez
@@ -211,23 +212,12 @@ Madencilik yüksekliğiniz 100, rakip blok 99 yayınlıyor
 
 ### Teknik Detaylar
 
-**Performans Etkisi:** İhmal edilebilir
 - Yalnızca aynı yükseklik rekabetinde tetiklenir
 - Bellek içi veri kullanır (disk G/Ç yok)
 - Doğrulama milisaniyeler içinde tamamlanır
-
-**Kaynak Kullanımı:** Minimum
 - `scheduler.cpp` ve `defensive_forge.cpp` içinde kompakt uygulama
 - Mevcut doğrulama altyapısını yeniden kullanır
 - İki kısa mutex edinimi
-
-**Uyumluluk:** Tam
-- Konsensüs kuralı değişikliği yok
-- Tüm Bitcoin Core özellikleriyle çalışır
-- Hata ayıklama günlükleri aracılığıyla isteğe bağlı izleme
-
-**Durum**: Tüm Bitcoin-PoCX sürümlerinde aktif
-**İlk Tanıtım**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Madencilik yüksekliğiniz 100, rakip blok 99 yayınlıyor
 
 **Saldırı Vektörü**:
 **+14s ileri** saate sahip bir madenci:
-1. Blokları normal şekilde alır (kendilerine eski görünür)
+1. Blokları normal şekilde alır (zaman damgaları saldırganın saatine göre eski görünür)
 2. Son tarih geçtiğinde blokları hemen döver
 3. Ağa 14s "erken" görünen blokları yayınlar
 4. **Bloklar kabul edilir** (15s tolerans dahilinde)
@@ -256,7 +246,7 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 ### Yavaş Saat Hatası (Kritik)
 
 **Hata Modu**:
-**>15s geride** bir düğüm felakettir:
+15 s'den fazla geride kalan bir saat düğümü izole eder:
 - Gelen blokları doğrulayamaz (gelecek kontrolü başarısız)
 - Ağdan izole olur
 - Madencilik veya senkronizasyon yapamaz
@@ -296,7 +286,7 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 ### Madenciler İçin
 
 **Eylem Gerekmez**:
-- Özellik her zaman aktif
+- Savunmacı dövme her zaman aktif
 - Otomatik olarak çalışır
 - Sadece sistem saatinizi doğru tutun
 
@@ -306,8 +296,8 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 - Görünürlerse uyarıları derhal ele alın
 
 **Beklenen Davranış**:
-- Solo madencilik: Savunmacı dövme nadiren tetiklenir (rekabet yok)
-- Ağ madenciliği: Saat manipülasyonu girişimlerine karşı korur
+- Özel veya tek madencili ağ: asla tetiklenmez (rakip blok yok)
+- Genel ağ: yalnızca son tarihinizden önce daha kötü bir rakip blok geldiğinde tetiklenir
 - Şeffaf işleyiş: Çoğu madenci fark etmez
 
 ### Sorun Giderme
@@ -334,7 +324,7 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 ### Neden 15 Saniyelik Tolerans?
 
 **Gerekçe**:
-- Bitcoin-PoCX değişken son tarih zamanlaması, sabit zamanlı konsensüsten daha az zaman açısından kritik
+
 - 15s ağ parçalanmasını önlerken yeterli koruma sağlar
 
 **Ödünleşimler**:
@@ -364,8 +354,7 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 ### Neden Ağ İçi Zaman Senkronizasyonu Yok?
 
 **Güvenlik Gerekçesi**:
-- Modern Bitcoin Core eş tabanlı zaman ayarlamasını kaldırdı
-- Algılanan ağ zamanı üzerinde Sybil saldırılarına karşı savunmasız
+- Eş tabanlı zaman ayarlaması, algılanan ağ zamanı üzerinde Sybil saldırılarına karşı savunmasızdır; Bitcoin Core bunu kaldırmıştır
 - PoCX kasıtlı olarak ağ içi zaman kaynaklarına güvenmekten kaçınır
 - Sistem saati eş konsensüsünden daha güvenilir
 - Operatörler NTP veya eşdeğer harici zaman kaynağı kullanarak senkronize olmalı
@@ -388,10 +377,5 @@ Avantaj 14.9 saniye ile sınırlıdır (önemli PoC işini atlamak için yeterli
 
 ---
 
-**Oluşturulma Tarihi**: 2025-10-10
-**Durum**: Tam Uygulama
-**Kapsam**: Zaman senkronizasyonu gereksinimleri, saat sapması yönetimi, savunmacı dövme
-
----
 
 [← Önceki: Dövme Atamaları](4-forging-assignments.md) | [📘 İçindekiler](index.md) | [Sonraki: Ağ Parametreleri →](6-network-parameters.md)

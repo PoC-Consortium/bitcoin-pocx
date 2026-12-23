@@ -57,7 +57,7 @@ Bitcoin-PoCX Qtウォレット（`bitcoin-qt`）は以下を提供します:
 
 **プールマイニング用**:
 - プールアドレスへのフォージング割り当てを作成
-- プールサーバーにウォレット不要（プールが鍵を管理）
+- マイニングマシンにウォレットは不要。プールのノードがウォレット内にフォージング鍵を保持する
 
 ---
 
@@ -65,14 +65,14 @@ Bitcoin-PoCX Qtウォレット（`bitcoin-qt`）は以下を提供します:
 
 ### 単位表示
 
-Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
+Bitcoin-PoCXは通貨単位**BTCX**を使用（BTCではなく）:
 
-| 単位 | サトシ | 表示 |
+| 単位 | サトシ | 1 BTCXの表示 |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **GUI設定**: Settings → Options… → Display → Unit to show amounts in（macOS: Preferences）
 
@@ -82,8 +82,8 @@ Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
 
 ### ダイアログへのアクセス
 
-**ツールバータブ**: メインツールバーのマイニングアイコン（`ENABLE_POCX=ON`でコンパイルされている場合に表示）
-**ウィンドウサイズ**: 600×450ピクセル
+- **ツールバータブ**: メインツールバーの"Forging Assignment"（`ENABLE_POCX=ON`でコンパイルされている場合に表示）。先にウォレットがロードされている必要がある: 初回起動時は"Create a new wallet"をクリックし、次にReceiveでアドレスタイプ"Bech32 (SegWit)"のプロットアドレスを作成する。
+- **ウィンドウサイズ**: 600×450ピクセル
 
 ### ダイアログモード
 
@@ -93,20 +93,20 @@ Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
 
 **ユースケース**:
 - プールマイニング（プールアドレスに割り当て）
-- コールドストレージ（マイニングキーをプロット所有権から分離）
+- コールドストレージ（マイニング鍵をプロット所有権から分離）
 - 共有インフラストラクチャ（ホットウォレットに委譲）
 
 **要件**:
 - プロットアドレス（P2WPKH bech32、秘密鍵を所有必須）
 - フォージングアドレス（P2WPKH bech32、プロットアドレスと異なる必要）
-- ウォレットがアンロック済み（暗号化されている場合）
+- ウォレットがアンロック済み（暗号化されている場合）。ダイアログはパスフレーズの入力を求めない: 先にWindow → Consoleで`walletpassphrase "your_passphrase" 300`を実行してアンロックする
 - プロットアドレスに確認済みUTXOがある
 
 **手順**:
 1. 「Create Assignment」（割り当ての作成）モードを選択
 2. ドロップダウンからプロットアドレスを選択するか手動入力
 3. フォージングアドレス（プールまたは委譲先）を入力
-4. 「Send Assignment」（割り当てを送信）をクリック（入力が有効な場合ボタンが有効）
+4. 「Send Assignment」（割り当てを送信）をクリック（モードが選択されるまでのラベルは「Send Transaction」。入力が有効な場合に有効になる）
 5. トランザクションは即座にブロードキャスト
 6. `nForgingAssignmentDelay`ブロック後に割り当てがアクティブに:
    - メインネット/テストネット: 30ブロック（約1時間）
@@ -125,7 +125,8 @@ Bitcoin-PoCXは**BTCX**通貨単位を使用（BTCではなく）:
 
 **要件**:
 - プロットアドレス（秘密鍵を所有必須）
-- ウォレットがアンロック済み（暗号化されている場合）
+- プロットがASSIGNED状態であること（ASSIGNINGのプロットはアクティブになるまで取り消せない。それ以外の場合: "Cannot revoke assignment: plot is in ... state"）
+- ウォレットがアンロック済み（暗号化されている場合）。アンロック方法はモード1の説明を参照
 - プロットアドレスに確認済みUTXOがある
 
 **手順**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### 割り当てトランザクション表示
 
-**タイプ**: "Assignment"
-**アイコン**: マイニングアイコン（マイニングブロックと同じ）
-
-**アドレス列**: プロットアドレス（フォージング権限が割り当てられているアドレス）
-**金額列**: トランザクション手数料（マイナス、送信トランザクション）
-**ステータス列**: 確認数（0-6+）
+- **タイプ**: "Assignment"
+- **アイコン**: マイニングアイコン（マイニングブロックと同じ）
+- **アドレス列**: プロットアドレス（フォージング権限が割り当てられているアドレス）
+- **金額列**: トランザクション手数料（マイナス、送信トランザクション）
+- **ステータス列**: 確認数（0-6+）
 
 **詳細**（クリック時）:
 - トランザクションID
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### 取り消しトランザクション表示
 
-**タイプ**: "Revocation"
-**アイコン**: マイニングアイコン
-
-**アドレス列**: プロットアドレス
-**金額列**: トランザクション手数料（マイナス）
-**ステータス列**: 確認数
+- **タイプ**: "Revocation"
+- **アイコン**: マイニングアイコン
+- **アドレス列**: プロットアドレス
+- **金額列**: トランザクション手数料（マイナス）
+- **ステータス列**: 確認数
 
 **詳細**（クリック時）:
 - トランザクションID
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."（プロットアドレスに利用可能なコインがありません。所有権を証明できません。）
 - "Cannot create transactions with watch-only wallet"（ウォッチオンリーウォレットではトランザクションを作成できません）
 - "Wallet not available"（ウォレットが利用できません）
-- "Error: Please enter the wallet passphrase with walletpassphrase first."（RPCから）
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction"（ウォレットがロックされている。RPCでは代わりに"Error: Please enter the wallet passphrase with walletpassphrase first."が報告される）
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### セットアップ要件
 
 **ノード設定**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf（Linux。macOS: ~/Library/Application Support/Bitcoin-PocX、Windows: %LOCALAPPDATA%\Bitcoin-PocX）
 server=1
 ```
 
 **ウォレット要件**:
 - プロット所有権用のP2WPKHアドレス
-- マイニング用の秘密鍵（または割り当て使用時はフォージングアドレス）
+- プロットアドレスの秘密鍵（または、割り当てがアクティブな間はフォージングアドレスの秘密鍵）
 - トランザクション作成用の確認済みUTXO
 
 **外部ツール**:
@@ -327,22 +326,22 @@ server=1
 
 1. **プロットファイルの生成**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1ワープ = 1 GiB。オプションの`-x <scaling_level>`でプロットのスケーリングレベルを設定する（デフォルト: 1）。
 
 2. RPCを有効にして**ノードを起動**:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **マイナーの設定**:
-   - ノードRPCエンドポイントを指定
-   - プロットファイルディレクトリを指定
-   - アカウントID（プロットアドレスから）を設定
+3. `miner_config.yaml`で**マイナーを設定**:
+   - `chains:`の下に、ノードRPCエンドポイント（`rpc_host: '127.0.0.1'`、`rpc_port: 8332`）、cookie認証（`rpc_auth`に`type: cookie`と、ノードのデータディレクトリ内の`.cookie`ファイルを指す`cookie_path`）、および`submission_mode: wallet`を設定
+   - `plot_dirs:`の下にプロットファイルディレクトリを列挙
 
 4. **マイニング開始**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **監視**:
@@ -383,9 +382,11 @@ server=1
 - プールが報酬を受け取る
 - マイナーはプールからシェアを受け取る
 
+これはノードのデフォルト動作です。プールは`submit_nonce`の`coinbase_outputs`パラメータを通じて参加者に直接支払うことができ、coinbaseの宛先はコンセンサスでは強制されません。
+
 **報酬スケジュール**:
 - 初期: ブロックあたり10 BTCX
-- 半減: 1050000ブロックごと（約4年）
+- 半減期: 1050000ブロックごと（約4年）
 - スケジュール: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**原因**: ウォレットが秘密鍵なしでアドレスをインポートしている
-**解決策**:
-- `importdescriptors` RPCで秘密鍵をインポート（例: `wpkh(<WIF>)`ディスクリプタ）
-- またはウォレットが所有する別のプロットアドレスを使用
+- **原因**: ロードされているウォレットが秘密鍵を無効にして作成されている
+- **解決策**: 秘密鍵が有効なウォレットを開くか作成し（File → Create Wallet…で"Disable Private Keys"のチェックを外したままにする）、そこに`importdescriptors` RPCでプロットの鍵をインポートして（例: `wpkh(<WIF>)`ディスクリプタ）、そのウォレットを選択する
 
 #### "Cannot create assignment: plot is in ... state"
 
-**原因**: プロットがUNASSIGNEDまたはREVOKED状態でない
-**解決策**:
+- **原因**: プロットがUNASSIGNEDまたはREVOKED状態でない
+- **解決策**:
+
 1. 既存の割り当てを取り消し
 2. 取り消し遅延を待機（メインネット/テストネットは720ブロック、regtestは8ブロック）
 3. 新しい割り当てを作成
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**原因**: アドレスがP2WPKH bech32でない
-**解決策**:
-- "pocx1q"（メインネット）または"tpocx1q"（テストネット）で始まるアドレスを使用
-- 必要なら新しいアドレスを生成: `getnewaddress "" "bech32"`
+- **原因**: アドレスがP2WPKH bech32でない
+- **解決策**:
+  - "pocx1q"（メインネット）または"tpocx1q"（テストネット）で始まるアドレスを使用
+  - 必要なら新しいアドレスを生成: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**原因**: ネットワークmempoolの混雑または手数料がリレーに低すぎる
-**解決策**:
-- 手数料率パラメータを増加
-- mempoolクリアを待機
+- **原因**: ネットワークmempoolの混雑または手数料がリレーに低すぎる
+- **解決策**:
+  - `create_assignment` / `revoke_assignment` RPCをより高い`fee_rate`で使用する（ダイアログの手数料は固定）
+  - mempoolクリアを待機
 
 #### "ASSIGNING - Assignment pending activation"
 
-**原因**: アクティベーション遅延がまだ経過していない
-**解決策**:
-- ステータスを確認: アクティベーションまでの残りブロック数
-- 遅延期間の完了を待機
+- **原因**: アクティベーション遅延がまだ経過していない
+- **解決策**:
+  - ステータスを確認: アクティベーションまでの残りブロック数
+  - 遅延期間の完了を待機
 
 #### "No coins available at the plot address"
 
-**原因**: プロットアドレスに確認済みUTXOがない
-**解決策**:
+- **原因**: プロットアドレスに確認済みUTXOがない
+- **解決策**:
+
 1. プロットアドレスに資金を送金
 2. 1確認を待機
 3. 割り当て作成を再試行
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **ベストプラクティス**:
 - 強力なパスフレーズを使用（20文字以上）
 - パスフレーズを平文で保存しない
-- 割り当て作成後にウォレットをロック
+- 割り当て作成後にウォレットをロックする。ただし、このノードでソロマイニングを行う場合は除く: ブロック署名にはウォレットがアンロックされている必要がある。ソロマイニングを行うノードはアンロックしたままにしなければならない（マイニングセッションをカバーするタイムアウトで`walletpassphrase "your_passphrase" <seconds>`を実行）。そうしないと、`submit_nonce`は"Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"で失敗する
 
 ---
 
 ## コード参照
 
-**フォージング割り当てダイアログ**: `src/qt/forgingassignmentdialog.cpp`、`src/qt/forgingassignmentdialog.h`
-**トランザクション表示**: `src/qt/transactionrecord.cpp`、`src/qt/transactiontablemodel.cpp`
-**トランザクション解析**: `src/qt/transactionrecord.cpp`
-**ウォレット統合**: `src/pocx/assignments/transactions.cpp`
-**割り当てRPC**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUIメイン**: `src/qt/bitcoingui.cpp`
+- **フォージング割り当てダイアログ**: `src/qt/forgingassignmentdialog.cpp`、`src/qt/forgingassignmentdialog.h`
+- **トランザクション表示**: `src/qt/transactionrecord.cpp`、`src/qt/transactiontablemodel.cpp`
+- **トランザクション解析**: `src/qt/transactionrecord.cpp`
+- **ウォレット統合**: `src/pocx/assignments/transactions.cpp`
+- **割り当てRPC**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUIメイン**: `src/qt/bitcoingui.cpp`
 
 ---
 

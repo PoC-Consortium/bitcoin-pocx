@@ -57,7 +57,7 @@
 
 **لتعدين المجمعات**:
 - إنشاء تعيين صياغة لعنوان المجمع
-- المحفظة غير مطلوبة على خادم المجمع (المجمع يدير المفاتيح)
+- لا حاجة لمحفظة على جهاز التعدين؛ عقدة المجمع تحتفظ بمفتاح الصياغة في محفظتها
 
 ---
 
@@ -67,12 +67,12 @@
 
 Bitcoin-PoCX يستخدم وحدة العملة **BTCX** (ليس BTC):
 
-| الوحدة | ساتوشي | العرض |
+| الوحدة | ساتوشي | عرض 1 BTCX |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **إعدادات الواجهة**: Settings → Options… → Display → Unit to show amounts in (على macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX يستخدم وحدة العملة **BTCX** (ليس BTC):
 
 ### الوصول للحوار
 
-**تبويب شريط الأدوات**: أيقونة التعدين في شريط الأدوات الرئيسي (مرئية عند التجميع مع `ENABLE_POCX=ON`)
-**حجم النافذة**: 600×450 بكسل
+- **تبويب شريط الأدوات**: "Forging Assignment" في شريط الأدوات الرئيسي (مرئي عند التجميع مع `ENABLE_POCX=ON`). يجب تحميل محفظة أولاً: عند أول تشغيل انقر "Create a new wallet"، ثم أنشئ عنوان رسم من تبويب Receive بنوع العنوان "Bech32 (SegWit)".
+- **حجم النافذة**: 600×450 بكسل
 
 ### أوضاع الحوار
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX يستخدم وحدة العملة **BTCX** (ليس BTC):
 **المتطلبات**:
 - عنوان الرسم (P2WPKH bech32، يجب ملك المفتاح الخاص)
 - عنوان الصياغة (P2WPKH bech32، مختلف عن عنوان الرسم)
-- المحفظة مفتوحة (إذا مشفرة)
+- المحفظة مفتوحة (إذا كانت مشفرة). الحوار لا يطلب عبارة المرور: افتح المحفظة أولاً من Window → Console بالأمر `walletpassphrase "your_passphrase" 300`
 - عنوان الرسم يملك UTXOs مؤكدة
 
 **الخطوات**:
 1. اختر وضع "Create Assignment" (إنشاء تعيين)
 2. اختر عنوان الرسم من القائمة المنسدلة أو أدخله يدوياً
 3. أدخل عنوان الصياغة (المجمع أو المفوّض)
-4. انقر "Send Assignment" (إرسال التعيين) (الزر مُفعّل عندما تكون المدخلات صالحة)
+4. انقر "Send Assignment" (إرسال التعيين) (يحمل الزر التسمية "Send Transaction" إلى أن يُختار وضع؛ ويُفعّل عندما تكون المدخلات صالحة)
 5. المعاملة تُبث فوراً
 6. التعيين يصبح نشطاً بعد `nForgingAssignmentDelay` كتلة:
    - Mainnet/Testnet: 30 كتلة (~1 ساعة)
@@ -125,7 +125,8 @@ Bitcoin-PoCX يستخدم وحدة العملة **BTCX** (ليس BTC):
 
 **المتطلبات**:
 - عنوان الرسم (يجب ملك المفتاح الخاص)
-- المحفظة مفتوحة (إذا مشفرة)
+- الرسم في حالة ASSIGNED (لا يمكن إلغاء رسم في حالة ASSIGNING قبل أن يُفعَّل؛ وإلا: "Cannot revoke assignment: plot is in ... state")
+- المحفظة مفتوحة (إذا كانت مشفرة)؛ افتحها كما هو موصوف في الوضع 1
 - عنوان الرسم يملك UTXOs مؤكدة
 
 **الخطوات**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### عرض معاملة التعيين
 
-**النوع**: "Assignment" (تعيين)
-**الأيقونة**: أيقونة التعدين (نفس الكتل المُعدّنة)
-
-**عمود العنوان**: عنوان الرسم (العنوان الذي تُعيّن حقوق صياغته)
-**عمود المبلغ**: رسوم المعاملة (سالب، معاملة صادرة)
-**عمود الحالة**: عدد التأكيدات (0-6+)
+- **النوع**: "Assignment" (تعيين)
+- **الأيقونة**: أيقونة التعدين (نفس الكتل المُعدّنة)
+- **عمود العنوان**: عنوان الرسم (العنوان الذي تُعيّن حقوق صياغته)
+- **عمود المبلغ**: رسوم المعاملة (سالب، معاملة صادرة)
+- **عمود الحالة**: عدد التأكيدات (0-6+)
 
 **التفاصيل** (عند النقر):
 - معرف المعاملة
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### عرض معاملة الإلغاء
 
-**النوع**: "Revocation" (إلغاء)
-**الأيقونة**: أيقونة التعدين
-
-**عمود العنوان**: عنوان الرسم
-**عمود المبلغ**: رسوم المعاملة (سالب)
-**عمود الحالة**: عدد التأكيدات
+- **النوع**: "Revocation" (إلغاء)
+- **الأيقونة**: أيقونة التعدين
+- **عمود العنوان**: عنوان الرسم
+- **عمود المبلغ**: رسوم المعاملة (سالب)
+- **عمود الحالة**: عدد التأكيدات
 
 **التفاصيل** (عند النقر):
 - معرف المعاملة
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (من RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (المحفظة مقفلة؛ أما RPCs فتُبلّغ بدلاً من ذلك عن "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### متطلبات الإعداد
 
 **تكوين العقدة**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux؛ macOS: ~/Library/Application Support/Bitcoin-PocX، Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **متطلبات المحفظة**:
 - عناوين P2WPKH لملكية الرسم
-- مفاتيح خاصة للتعدين (أو عنوان الصياغة إذا كنت تستخدم تعيينات)
+- المفتاح الخاص لعنوان الرسم (أو لعنوان الصياغة ما دام هناك تعيين نشط)
 - UTXOs مؤكدة لإنشاء المعاملات
 
 **الأدوات الخارجية**:
@@ -327,22 +326,22 @@ server=1
 
 1. **توليد ملفات الرسم**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. الخيار الاختياري `-x <scaling_level>` يضبط مستوى تحجيم الرسم (الافتراضي: 1).
 
 2. **تشغيل العقدة** مع تفعيل RPC:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **تكوين المُعدّن**:
-   - الإشارة لنقطة نهاية RPC للعقدة
-   - تحديد مجلدات ملفات الرسم
-   - تكوين معرف الحساب (من عنوان الرسم)
+3. **تكوين المُعدّن** في `miner_config.yaml`:
+   - تحت `chains:` اضبط نقطة نهاية RPC للعقدة (`rpc_host: '127.0.0.1'`، `rpc_port: 8332`)، ومصادقة cookie (`rpc_auth` مع `type: cookie` و`cookie_path` يشير إلى ملف `.cookie` في مجلد بيانات العقدة) و`submission_mode: wallet`
+   - أدرج مجلدات ملفات الرسم تحت `plot_dirs:`
 
 4. **بدء التعدين**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **المراقبة**:
@@ -383,6 +382,8 @@ server=1
 - المجمع يستلم المكافآت
 - المُعدّن يستلم حصته من المجمع
 
+هذا هو السلوك الافتراضي للعقدة. يمكن للمجمع أن يدفع للمشاركين مباشرة عبر معلمة `coinbase_outputs` في `submit_nonce`، ووجهة coinbase غير مفروضة بالإجماع.
+
 **جدول المكافآت**:
 - مبدئي: 10 BTCX لكل كتلة
 - التنصيف: كل 1050000 كتلة (~4 سنوات)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**السبب**: المحفظة استوردت العنوان بدون المفتاح الخاص
-**الحل**:
-- استورد المفتاح الخاص عبر RPC `importdescriptors` (مثلاً واصف `wpkh(<WIF>)`)
-- أو استخدم عنوان رسم مختلف تملكه المحفظة
+- **السبب**: المحفظة المُحمّلة أُنشئت مع تعطيل المفاتيح الخاصة
+- **الحل**: افتح أو أنشئ محفظة مُفعّلة فيها المفاتيح الخاصة (File → Create Wallet…، واترك "Disable Private Keys" دون تحديد)، واستورد إليها مفتاح الرسم عبر RPC `importdescriptors` (مثلاً واصف `wpkh(<WIF>)`)، ثم اختر تلك المحفظة
 
 #### "Cannot create assignment: plot is in ... state"
 
-**السبب**: الرسم ليس في حالة UNASSIGNED أو REVOKED
-**الحل**:
+- **السبب**: الرسم ليس في حالة UNASSIGNED أو REVOKED
+- **الحل**:
+
 1. ألغِ التعيين الموجود
 2. انتظر تأخير الإلغاء (720 كتلة mainnet/testnet، 8 كتل regtest)
 3. أنشئ تعيين جديد
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**السبب**: العنوان ليس P2WPKH bech32
-**الحل**:
-- استخدم عناوين تبدأ بـ "pocx1q" (mainnet) أو "tpocx1q" (testnet)
-- ولّد عنواناً جديداً إذا لزم الأمر: `getnewaddress "" "bech32"`
+- **السبب**: العنوان ليس P2WPKH bech32
+- **الحل**:
+  - استخدم عناوين تبدأ بـ "pocx1q" (mainnet) أو "tpocx1q" (testnet)
+  - ولّد عنواناً جديداً إذا لزم الأمر: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**السبب**: ازدحام mempool الشبكة أو الرسوم منخفضة جداً للترحيل
-**الحل**:
-- زد معلمة معدل الرسوم
-- انتظر تفريغ mempool
+- **السبب**: ازدحام mempool الشبكة أو الرسوم منخفضة جداً للترحيل
+- **الحل**:
+  - استخدم RPC `create_assignment` / `revoke_assignment` مع `fee_rate` أعلى (رسوم الحوار ثابتة)
+  - انتظر تفريغ mempool
 
 #### "ASSIGNING - Assignment pending activation"
 
-**السبب**: تأخير التفعيل لم ينقضِ بعد
-**الحل**:
-- افحص الحالة: الكتل المتبقية حتى التفعيل
-- انتظر اكتمال فترة التأخير
+- **السبب**: تأخير التفعيل لم ينقضِ بعد
+- **الحل**:
+  - افحص الحالة: الكتل المتبقية حتى التفعيل
+  - انتظر اكتمال فترة التأخير
 
 #### "No coins available at the plot address"
 
-**السبب**: عنوان الرسم لا يملك UTXOs مؤكدة
-**الحل**:
+- **السبب**: عنوان الرسم لا يملك UTXOs مؤكدة
+- **الحل**:
+
 1. أرسل أموال لعنوان الرسم
 2. انتظر تأكيد 1
 3. أعد محاولة إنشاء التعيين
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **أفضل الممارسات**:
 - استخدم عبارة مرور قوية (20+ حرف)
 - لا تخزن عبارة المرور كنص عادي
-- أقفل المحفظة بعد إنشاء التعيينات
+- أقفل المحفظة بعد إنشاء التعيينات، إلا إذا كانت هذه العقدة تُعدّن فردياً: توقيع الكتل يحتاج محفظة مفتوحة. عقدة التعدين الفردي يجب أن تبقى مفتوحة (`walletpassphrase "your_passphrase" <seconds>` بمهلة تغطي جلسة التعدين)؛ وإلا يفشل `submit_nonce` بـ "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## مراجع الكود
 
-**حوار تعيين الصياغة**: `src/qt/forgingassignmentdialog.cpp`، `src/qt/forgingassignmentdialog.h`
-**عرض المعاملات**: `src/qt/transactionrecord.cpp`، `src/qt/transactiontablemodel.cpp`
-**تحليل المعاملات**: `src/qt/transactionrecord.cpp`
-**تكامل المحفظة**: `src/pocx/assignments/transactions.cpp`
-**RPCs التعيين**: `src/pocx/rpc/assignments_wallet.cpp`
-**الواجهة الرئيسية**: `src/qt/bitcoingui.cpp`
+- **حوار تعيين الصياغة**: `src/qt/forgingassignmentdialog.cpp`، `src/qt/forgingassignmentdialog.h`
+- **عرض المعاملات**: `src/qt/transactionrecord.cpp`، `src/qt/transactiontablemodel.cpp`
+- **تحليل المعاملات**: `src/qt/transactionrecord.cpp`
+- **تكامل المحفظة**: `src/pocx/assignments/transactions.cpp`
+- **RPCs التعيين**: `src/pocx/rpc/assignments_wallet.cpp`
+- **الواجهة الرئيسية**: `src/qt/bitcoingui.cpp`
 
 ---
 

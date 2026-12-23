@@ -1,9 +1,9 @@
 # Bitcoin-PoCX Teknisk Dokumentation
 
-**Version**: 1.0
-**Bitcoin Core-base**: v31.3
-**Status**: Mainnet aktivt (siden 3. maj 2026)
-**Senest opdateret**: 2026-06-08
+- **Version**: 1.0
+- **Bitcoin Core-base**: v31.3
+- **Status**: Mainnet aktivt (siden 3. maj 2026)
+- **Senest opdateret**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Dette er den komplette tekniske dokumentation for Bitcoin-PoCX, en Bitcoin Core-integration der tilføjer understøttelse af Proof of Capacity neXt generation (PoCX) konsensus. Dokumentationen er organiseret som en gennemsøgelig guide med sammenkoblede kapitler, der dækker alle aspekter af systemet.
 
 **Målgrupper**:
-- **Node-operatører**: Kapitel 1, 5, 6, 8
+- **Node-operatører**: Kapitel 1, 6, 8
 - **Minere**: Kapitel 2, 3, 7
+- **Pool-operatører**: Kapitel 4, 7
 - **Udviklere**: Alle kapitler
 - **Forskere**: Kapitel 3, 4, 5
 
@@ -72,6 +73,16 @@ Brugervejledning til Bitcoin-PoCX Qt-wallet: forging assignment-dialog, transakt
 
 ---
 
+### Yderligere dokumenter
+
+**[Whitepaper](whitepaper.md)**
+Designbegrundelse og sikkerhedsanalyse.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Designnotat om, hvordan regtest-blokke produceres (kun på engelsk).
+
+---
+
 ## Hurtig navigation
 
 ### For node-operatører
@@ -93,13 +104,13 @@ Brugervejledning til Bitcoin-PoCX Qt-wallet: forging assignment-dialog, transakt
 → Læs alle kapitler sekventielt
 → Krydshenvis implementeringsfiler noteret hele vejen igennem
 → Undersøg `src/pocx/`-mappestrukturen
-→ Byg releases med [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Byg releases med [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Dokumentationskonventioner
 
-**Filreferencer**: Implementeringsdetaljer refererer til kildefiler som `sti/til/fil.cpp:linje`
+**Filreferencer**: Implementeringsdetaljer refererer til kildefiler som `sti/til/fil.cpp:Funktionsnavn()`
 
 **Kodeintegration**: Alle ændringer er feature-flagget med `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Release-bygninger
 
-For reproducerbare release-binærfiler, brug GUIX-byggesystemet: Se [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Til reproducerbare release-binærfiler bruges Guix-byggesystemet; se [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -162,18 +173,6 @@ For reproducerbare release-binærfiler, brug GUIX-byggesystemet: Se [bitcoin/con
 
 **Browsernavigation**: Åbn `index.md` i en markdown-fremviser eller browser. Alle interne links er relative og fungerer offline.
 
-**PDF-eksport**: Denne dokumentation kan sammenkædes til en enkelt PDF til offline-læsning.
-
----
-
-## Projektstatus
-
-**✅ Fuldt implementeret**: Alle konsensusregler, mining, assignments og wallet-funktioner implementeret.
-
-**✅ Dokumentation færdig**: Alle 8 kapitler færdige og verificeret mod kodebasen.
-
-**🚀 Mainnet aktivt**: Mainnet har været aktivt siden 3. maj 2026.
-
 ---
 
 ## Bidrag
@@ -181,7 +180,7 @@ For reproducerbare release-binærfiler, brug GUIX-byggesystemet: Se [bitcoin/con
 Bidrag til dokumentationen modtages gerne. Overhold venligst følgende:
 - Teknisk nøjagtighed frem for ordrigdom
 - Korte, præcise forklaringer
-- Ingen kode eller pseudokode i dokumentationen (referer til kildefiler i stedet)
+- Kun korte kodeuddrag; forenklet pseudokode markeres som sådan
 - Kun som-implementeret (ingen spekulative funktioner)
 
 ---
@@ -190,7 +189,7 @@ Bidrag til dokumentationen modtages gerne. Overhold venligst følgende:
 
 Bitcoin-PoCX arver Bitcoin Cores MIT-licens. Se `bitcoin/COPYING` i repository-roden.
 
-PoCX core framework-tilskrivning dokumenteret i [Kapitel 2: Plotformat](2-plot-format.md).
+PoCX core framework-tilskrivning dokumenteret i [Kapitel 1: Introduktion](1-introduction.md#tilskrivning).
 
 ---
 

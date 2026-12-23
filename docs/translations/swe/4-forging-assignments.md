@@ -2,13 +2,11 @@
 
 ---
 
-# Kapitel 4: PoCX Forging Assignment-systemet
+# Kapitel 4: PoCX-systemet för forgningstilldelningar
 
 ## Sammanfattning
 
-Detta dokument beskriver det **implementerade** PoCX forging assignment-systemet med en OP_RETURN-baserad arkitektur. Systemet möjliggör för plotägare att delegera forgingrättigheter till separata adresser genom on-chain-transaktioner, med fullständig reorg-säkerhet och atomära databasoperationer.
-
-**Status:** ✅ Fullt implementerat och operativt
+Detta dokument beskriver PoCX-systemet för forgningstilldelningar med en OP_RETURN-baserad arkitektur. Systemet möjliggör för plotägare att delegera forgningsrättigheter till separata adresser genom on-chain-transaktioner, med fullständig reorg-säkerhet och atomära databasoperationer.
 
 ## Kärndesignfilosofi
 
@@ -34,7 +32,7 @@ Outputs:
   [0]: OP_RETURN (POCX-markör + plotadress + forgningsadress)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Storlek: 46 bytes totalt (1 byte OP_RETURN + 1 byte längd + 44 bytes data)
-       Värde: 0 BTC (ospenderbar, läggs inte till UTXO-set)
+       Värde: 0 BTCX (ospenderbar, läggs inte till UTXO-set)
 
   [1]: Växel tillbaka till användare (valfritt, standard P2WPKH)
 ```
@@ -53,7 +51,7 @@ Outputs:
   [0]: OP_RETURN (XCOP-markör + plotadress)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Storlek: 26 bytes totalt (1 byte OP_RETURN + 1 byte längd + 24 bytes data)
-       Värde: 0 BTC (ospenderbar, läggs inte till UTXO-set)
+       Värde: 0 BTCX (ospenderbar, läggs inte till UTXO-set)
 
   [1]: Växel tillbaka till användare (valfritt, standard P2WPKH)
 ```
@@ -72,7 +70,7 @@ Outputs:
 - Standard Bitcoin-transaktioner (inga protokolländringar)
 - OP_RETURN-utdata är bevisligen ospenderbara (läggs aldrig till UTXO-set)
 - Plotägarskap bevisas genom en SIGHASH_ALL-signatur på vilken input som helst som spenderar från plotadressen
-- Låg kostnad (~200 bytes, typiskt <0.0001 BTC avgift)
+- Låg kostnad (~200 bytes, typiskt <0.0001 BTCX avgift)
 - Plånbok väljer automatiskt största UTXO från plotadress för att bevisa ägarskap
 
 ## Databasarkitektur
@@ -99,7 +97,7 @@ chainstate/ LevelDB:
 struct ForgingAssignment {
     // Identitet
     std::array<uint8_t, 20> plotAddress;      // Plotägare (20-byte P2WPKH-hash)
-    std::array<uint8_t, 20> forgingAddress;   // Forgningrättighetsinnehavare (20-byte P2WPKH-hash)
+    std::array<uint8_t, 20> forgingAddress;   // Innehavare av forgningsrättigheter (20-byte P2WPKH-hash)
 
     // Tilldelningslivscykel
     uint256 assignment_txid;                   // Transaktion som skapade tilldelningen
@@ -273,10 +271,10 @@ Endast ren `SIGHASH_ALL` auktoriserar markören: `NONE` och `SINGLE` binder inte
 
 ### Aktiveringsfördröjningar
 
-Tilldelningar och återkallelser har konfigurerbara aktiveringsfördröjningar för att förhindra reorg-attacker:
+Tilldelningar och återkallelser har fasta aktiveringsfördröjningar per nätverk för att förhindra snabba omtilldelningar under blockraces och forks:
 
 ```cpp
-// Konsensusparametrar (konfigurerbara per nätverk)
+// Konsensusparametrar (fasta per nätverk)
 // Värden för mainnet/testnet (2-minuters blocktid); regtest använder 4 och 8
 consensus.nForgingAssignmentDelay = 30;    // Tilldelningsaktiveringsfördröjning (~1 timme)
 consensus.nForgingRevocationDelay = 720;   // Återkallelseaktiveringsfördröjning (~1 dygn)
@@ -658,7 +656,7 @@ Om den lokala mempoolen inte accepterar transaktionen (till exempel `plot-not-av
 
 Plånbokstransaktionsskapandeprocessen:
 
-```cpp
+```
 1. Tolka och validera adresser (måste vara P2WPKH bech32)
 2. Bygg OP_RETURN-utdatan
 3. Bestäm avgiftssatsen; endast bekräftade coins används
@@ -744,23 +742,21 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 **Påverkan:** ~200 bytes per tilldelning för alltid
 
-**Framtida:** Valfri pruning av helt återkallade tilldelningar äldre än N block
-
 **Notera:** Osannolikt att behövas - även 1 miljon tilldelningar = 200 MB
 
 ## Teststatus
 
 ### Implementerade tester
 
-✅ OP_RETURN-tolkning och validering
-✅ Ägarskapsverifiering
-✅ ConnectBlock-tilldelningsskapande
-✅ ConnectBlock-återkallelse
-✅ DisconnectBlock reorg-hantering
-✅ Databasläs-/skrivoperationer
-✅ Tillståndsövergångar (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC-kommandon (get_assignment, create_assignment, revoke_assignment)
-✅ Plånbokstransaktionsskapande
+- ✅ OP_RETURN-tolkning och validering
+- ✅ Ägarskapsverifiering
+- ✅ ConnectBlock-tilldelningsskapande
+- ✅ ConnectBlock-återkallelse
+- ✅ DisconnectBlock reorg-hantering
+- ✅ Databasläs-/skrivoperationer
+- ✅ Tillståndsövergångar (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC-kommandon (get_assignment, create_assignment, revoke_assignment)
+- ✅ Plånbokstransaktionsskapande
 
 ### Testtäckningsområden
 
@@ -787,7 +783,7 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 - **Tilldelningsaktivering:** `assignment_height + nForgingAssignmentDelay`
 - **Återkallelseaktivering:** `revocation_height + nForgingRevocationDelay`
-- **Fördröjningar:** Konfigurerbara per nätverk (mainnet/testnet: 30 block ≈ 1 timme för tilldelningar, 720 block ≈ 1 dygn för återkallelser; regtest: 4 och 8)
+- **Fördröjningar:** Fasta per nätverk (mainnet/testnet: 30 block ≈ 1 timme för tilldelningar, 720 block ≈ 1 dygn för återkallelser; regtest: 4 och 8)
 
 ### Blockvalidering
 
@@ -797,32 +793,14 @@ Där n = antal tilldelningar för en plot (typiskt litet, < 10)
 
 ## Slutsats
 
-PoCX forging assignment-systemet som implementerat tillhandahåller:
+PoCX-systemet för forgningstilldelningar, så som det är implementerat, tillhandahåller:
 
-✅ **Enkelhet:** Standard Bitcoin-transaktioner, inga speciella UTXO:er
-✅ **Kostnadseffektivt:** Inget dust-krav, endast transaktionsavgifter
-✅ **Reorg-säkerhet:** Omfattande undo-data återställer korrekt tillstånd
-✅ **Atomära uppdateringar:** Databaskonsistens genom LevelDB-batchar
-✅ **Fullständig historik:** Komplett revisionslogg över alla tilldelningar över tid
-✅ **Ren arkitektur:** Minimala Bitcoin Core-modifikationer, isolerad PoCX-kod
-✅ **Produktionsredo:** Fullt implementerat, testat och operativt
-
-### Implementationskvalitet
-
-- **Kodorganisation:** Utmärkt - tydlig separation mellan Bitcoin Core och PoCX
-- **Felhantering:** Omfattande konsensusvalidering
-- **Dokumentation:** Kodkommentarer och struktur väldokumenterade
-- **Testning:** Kärnfunktionalitet testad, integration verifierad
-
-### Validerade nyckeldesignbeslut
-
-1. ✅ OP_RETURN-baserad approach (vs UTXO-baserad)
-2. ✅ Separat databaslagring (vs Coin extraData)
-3. ✅ Fullständig historikspårning (vs endast-nuvarande)
-4. ✅ Ägarskap genom signatur (vs UTXO-spenderande)
-5. ✅ Aktiveringsfördröjningar (förhindrar reorg-attacker)
-
-Systemet uppnår framgångsrikt alla arkitektoniska mål med en ren, underhållbar implementation.
+- ✅ **Enkelhet:** Standard Bitcoin-transaktioner, inga speciella UTXO:er
+- ✅ **Kostnadseffektivt:** Inget dust-krav, endast transaktionsavgifter
+- ✅ **Reorg-säkerhet:** Omfattande undo-data återställer korrekt tillstånd
+- ✅ **Atomära uppdateringar:** Databaskonsistens genom LevelDB-batchar
+- ✅ **Fullständig historik:** Komplett revisionslogg över alla tilldelningar över tid
+- ✅ **Ren arkitektur:** Minimala Bitcoin Core-modifikationer, isolerad PoCX-kod
 
 ---
 

@@ -1,4 +1,4 @@
-[📘 Turinys](index.md) | [Toliau: Grafiko formatas →](2-plot-format.md)
+[📘 Turinys](index.md) | [Toliau: Ploto formatas →](2-plot-format.md)
 
 ---
 
@@ -6,7 +6,7 @@
 
 ## Kas yra Bitcoin-PoCX?
 
-Bitcoin-PoCX yra Bitcoin Core integracija, pridedanti **Proof of Capacity neXt generation (PoCX)** konsensuso palaikymą. Ji išlaiko esamą Bitcoin Core architektūrą, kartu įgalindama energiją taupančią Proof of Capacity kasimo alternatyvą kaip visišką Proof of Work pakaitą.
+Bitcoin-PoCX yra Bitcoin Core integracija, pridedanti **Proof of Capacity neXt generation (PoCX)** konsensuso palaikymą. Ji išlaiko Bitcoin Core architektūrą ir visiškai pakeičia Proof of Work energiją taupančiu Proof of Capacity kasimu.
 
 **Pagrindinis skirtumas**: Tai yra **nauja grandinė** be atgalinio suderinamumo su Bitcoin PoW. PoCX blokai pagal projektą nesuderinami su PoW mazgais.
 
@@ -23,16 +23,24 @@ Bitcoin-PoCX yra Bitcoin Core integracija, pridedanti **Proof of Capacity neXt g
 
 ## Kas yra Proof of Capacity?
 
-Proof of Capacity (PoC) yra konsensuso mechanizmas, kuriame kasimo galia proporcinga **disko vietai**, o ne skaičiavimo galiai. Kasėjai iš anksto generuoja didelius grafiko failus, kuriuose yra kriptografiniai maišos kodai, tada naudoja šiuos grafikus galimiems bloko sprendimams rasti.
+Proof of Capacity (PoC) yra konsensuso mechanizmas, kuriame kasimo galia proporcinga **disko vietai**, o ne skaičiavimo galiai. Kasėjai iš anksto generuoja didelius ploto failus, kuriuose yra kriptografinės maišos, tada naudoja šiuos plotus galimiems bloko sprendimams rasti.
 
-**Energijos efektyvumas**: Grafiko failai generuojami vieną kartą ir naudojami neribotą laiką. Kasimas sunaudoja minimaliai procesoriaus galios - daugiausia disko I/O.
+**Energijos efektyvumas**: Ploto failai generuojami vieną kartą ir naudojami neribotą laiką. Kasimas sunaudoja minimaliai procesoriaus galios - daugiausia disko I/O.
 
 **PoCX patobulinimai**:
-- Ištaisyta XOR-transpozicijos suspaudimo ataka (50% laiko-atminties kompromisas POC2)
+- Ištaisyta XOR suspaudimo ataka (50% laiko-atminties kompromisas POC2)
 - 16-nonce sulygiuotas išdėstymas šiuolaikinei aparatinei įrangai
-- Keičiamas darbo įrodymas grafiko generavime (Xn mastelio lygiai)
+- Keičiamas darbo įrodymas ploto generavime (Xn mastelio lygiai)
 - Natūrali C++ integracija tiesiai į Bitcoin Core
 - Laiko lenkimo algoritmas patobulintam bloko laiko pasiskirstymui
+
+### Šioje dokumentacijoje vartojamos sąvokos
+
+- **Plotas** (angl. *plot*): iš anksto apskaičiuotų maišų failas, susietas su vienu adresu. **Nonce**: vienas 256 KiB ploto vienetas, sudarytas iš 4096 **scoop** po 64 baitus. **Warp**: 4096 nonce (1 GiB).
+- **Ploto adresas**: P2WPKH adresas, su kuriuo susietas plotas. **Paskyros ID** (dar vadinamas *account payload*): tame adrese esanti 20 baitų rakto maiša, užrašoma 40 šešioliktainių simbolių.
+- **Mastelio lygis** (Xn): į plotą įterpto darbo įrodymo kiekis. Kode, RPC laukuose ir klaidų pavadinimuose jis vadinamas *compression* (suspaudimas).
+- **Kokybė**: 64 bitų skaičius, kurį nonce duoda dabartiniam blokui; mažesnis yra geresnis. **Bazinis tikslas**: sudėtingumo atvirkštinė reikšmė. **Terminas**: laukimo laikas, išvedamas iš kokybės ir bazinio tikslo.
+- **Kalimas**: bloko sukūrimas ir pasirašymas praėjus terminui. **Efektyvusis pasirašytojas**: adresas, kuris turi pasirašyti bloką: ploto adresas arba, kol priskyrimas aktyvus, kalimo adresas.
 
 ---
 
@@ -67,7 +75,7 @@ bitcoin-pocx/
   - Generavimo parašas (deterministinė kasimo entropija)
   - Bazinis tikslas (sudėtingumo atvirkštinė reikšmė)
   - PoCX įrodymas (paskyros ID, sėkla, nonce, suspaudimas, kokybė)
-  - Bloko parašas (įrodo grafiko nuosavybę)
+  - Bloko parašas (įrodo ploto nuosavybę)
 
 - **Validacija**: 5 etapų validacijos konvejeris nuo antraštės patikros iki bloko prijungimo
 
@@ -85,11 +93,11 @@ bitcoin-pocx/
 
 ### 3. Kalimo priskyrimo sistema
 
-**Galimybė**: Grafiko savininkai gali deleguoti kalimo teises kitiems adresams, išlaikydami grafiko nuosavybę.
+**Galimybė**: Ploto savininkai gali deleguoti kalimo teises kitiems adresams, išlaikydami ploto nuosavybę.
 
 **Naudojimo atvejai**:
-- Baseinų kasimas (grafikai priskirti baseino adresui)
-- Šaltoji saugykla (kasimo raktas atskirtas nuo grafiko nuosavybės)
+- Baseinų kasimas (plotai priskirti baseino adresui)
+- Šaltoji saugykla (kasimo raktas atskirtas nuo ploto nuosavybės)
 - Daugiašalis kasimas (bendra infrastruktūra)
 
 **Architektūra**: Tik OP_RETURN dizainas - jokių specialių UTXO, priskyrimai sekami atskirai chainstate duomenų bazėje.
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Problema**: Greiti laikrodžiai galėtų suteikti laiko pranašumą 15 sekundžių ateities tolerancijos ribose.
 
-**Sprendimas**: Gavus konkuruojantį bloką tame pačiame aukštyje, automatiškai tikrinama vietinė kokybė. Jei geresnė, kalama iš karto.
+**Sprendimas**: Gavus konkuruojantį bloką tam pačiam aukščiui (pastatytą ant to paties pirminio bloko), automatiškai tikrinama vietinė kokybė. Jei geresnė, kalama iš karto.
 
 **Poveikis**: Pašalina paskatą laikrodžio manipuliavimui - greiti laikrodžiai padeda tik jei jau turite geriausią sprendimą.
 
@@ -108,9 +116,9 @@ bitcoin-pocx/
 
 ### 5. Dinaminis suspaudimo mastelio keitimas
 
-**Ekonominis suderinimas**: Mastelio lygio reikalavimai didėja eksponentiškai (4, 12, 28, 60, 124 metai = pusės 1, 3, 7, 15, 31).
+**Ekonominis suderinimas**: Mastelio lygio reikalavimai didėja pagal eksponentiškai išdėstytą grafiką (4, 12, 28, 60, 124 metai = pusėjimai 1, 3, 7, 15, 31).
 
-**Poveikis**: Mažėjant bloko atlyginimams, grafiko generavimo sudėtingumas didėja. Išlaiko saugumo ribą tarp grafiko kūrimo ir paieškos kaštų.
+**Poveikis**: Mažėjant bloko atlyginimams, ploto generavimo sudėtingumas didėja. Išlaiko saugumo ribą tarp ploto kūrimo ir paieškos kaštų.
 
 **Apsaugo**: Nuo talpos infliacijos dėl greitesnės aparatinės įrangos laikui bėgant.
 
@@ -141,7 +149,7 @@ bitcoin-pocx/
 
 ### Reorganizacijos saugumas
 
-- Pilni atšaukimo duomenys priskyrimo būsenos pakeitimams
+- Pilni anuliavimo (undo) duomenys priskyrimo būsenos pakeitimams
 - Kalimo būsenos atstatymas pasikeitus grandinės viršūnei
 - Pasenimo aptikimas visuose validacijos taškuose
 
@@ -153,12 +161,12 @@ bitcoin-pocx/
 |----------|---------------|--------------|
 | **Kasimo išteklius** | Skaičiavimo galia (maišos greitis) | Disko vieta (talpa) |
 | **Energijos suvartojimas** | Didelis (nuolatinis maišymas) | Mažas (tik disko I/O) |
-| **Kasimo procesas** | Rasti nonce su maišos kodu < tikslas | Rasti nonce su terminu < praėjęs laikas |
+| **Kasimo procesas** | Rasti nonce su maiša < tikslas | Rasti nonce su terminu < praėjęs laikas |
 | **Sudėtingumas** | `bits` laukas, koreguojamas kas 2016 blokų | `base_target` laukas, koreguojamas kiekviename bloke |
 | **Bloko laikas** | ~10 minučių (eksponentinis pasiskirstymas) | 120 sekundžių (laiko lenkimas, sumažinta dispersija) |
-| **Subsidija** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Subsidija** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Aparatinė įranga** | ASIC (specializuota) | HDD (įprastinė aparatinė įranga) |
-| **Kasimo tapatybė** | Anoniminė | Grafiko savininkas arba įgaliotinis |
+| **Kasimo tapatybė** | Anoniminė | Ploto savininkas arba įgaliotinis |
 
 ---
 
@@ -169,16 +177,16 @@ bitcoin-pocx/
 **Tokie pat kaip Bitcoin Core**:
 - **Procesorius**: Šiuolaikinis x86_64 procesorius
 - **Atmintis**: 4-8 GB RAM
-- **Saugykla**: Nauja grandinė, kol kas nedidelė (gali augti ~5× greičiau nei Bitcoin dėl 2 minučių blokų ir priskyrimo duomenų bazės)
+- **Saugykla**: Gali augti ~5× greičiau nei Bitcoin grandinė (2 minučių blokai, priskyrimo duomenų bazė)
 - **Tinklas**: Stabilus interneto ryšys
 - **Laikrodis**: Rekomenduojama NTP sinchronizacija optimaliam veikimui
 
-**Pastaba**: Grafiko failai NĖRA reikalingi mazgo veikimui.
+**Pastaba**: Ploto failai NĖRA reikalingi mazgo veikimui.
 
 ### Kasimo reikalavimai
 
 **Papildomi reikalavimai kasimui**:
-- **Grafiko failai**: Iš anksto sugeneruoti naudojant `pocx_plotter` (referencinis įgyvendinimas)
+- **Ploto failai**: Iš anksto sugeneruoti naudojant `pocx_plotter` (referencinis įgyvendinimas)
 - **Kasėjo programinė įranga**: `pocx_miner` (referencinis įgyvendinimas) jungiasi per RPC
 - **Piniginė**: `bitcoind` arba `bitcoin-qt` su privačiais raktais kasimo adresui. Baseinų kasimui nereikia vietinės piniginės.
 
@@ -202,27 +210,18 @@ cmake --build build
 
 ### 2. Paleisti mazgą
 
-**Tik mazgas**:
 ```bash
-./build/bin/bitcoind
-# arba
-./build/bin/bitcoin-qt
-```
-
-**Kasimui** (įjungia RPC prieigą išoriniams kasėjams):
-```bash
-./build/bin/bitcoind
-# arba
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # RPC serveris įjungtas pagal numatytuosius nustatymus
+./build/bin/bitcoin-qt -server   # GUI; -server įjungia RPC išoriniams kasėjams
 ```
 
 **Detalės**: [6 skyrius: Tinklo parametrai](6-network-parameters.md)
 
-### 3. Generuoti grafiko failus
+### 3. Generuoti ploto failus
 
-Naudokite `pocx_plotter` (referencinis įgyvendinimas) PoCX formato grafiko failams generuoti.
+Naudokite `pocx_plotter` (referencinis įgyvendinimas) PoCX formato ploto failams generuoti.
 
-**Detalės**: [2 skyrius: Grafiko formatas](2-plot-format.md)
+**Detalės**: [2 skyrius: Ploto formatas](2-plot-format.md)
 
 ### 4. Nustatyti kasimą
 
@@ -234,10 +233,10 @@ Naudokite `pocx_miner` (referencinis įgyvendinimas) prisijungimui prie jūsų m
 
 ## Autorystė
 
-### Grafiko formatas
+### Ploto formatas
 
 Paremtas POC2 formatu (Burstcoin) su patobulinimais:
-- Ištaisyta saugumo spraga (XOR-transpozicijos suspaudimo ataka)
+- Ištaisyta saugumo spraga (XOR suspaudimo ataka)
 - Keičiamas darbo įrodymas
 - SIMD optimizuotas išdėstymas
 - Sėklos funkcionalumas
@@ -247,20 +246,18 @@ Paremtas POC2 formatu (Burstcoin) su patobulinimais:
 - **pocx_miner**: Referencinis įgyvendinimas paremtas [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Referencinis įgyvendinimas paremtas [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Pilna autorystė**: [2 skyrius: Grafiko formatas](2-plot-format.md)
-
 ---
 
 ## Techninių specifikacijų santrauka
 
 - **Bloko laikas**: 120 sekundžių (visuose tinkluose: mainnet, testnet, regtest)
-- **Bloko subsidija**: 10 BTC pradinė, perpus mažėja kas 1050000 blokų (~4 metai)
-- **Bendra pasiūla**: ~21 milijonų BTC (kaip Bitcoin)
+- **Bloko subsidija**: 10 BTCX pradinė, pusėjimas kas 1050000 blokų (~4 metai)
+- **Bendra pasiūla**: ~21 milijonas BTCX (kaip Bitcoin)
 - **Ateities tolerancija**: 15 sekundžių (blokai iki 15s į priekį priimami)
 - **Laikrodžio įspėjimas**: 10 sekundžių (įspėja operatorius apie laiko nuokrypį)
 - **Priskyrimo atidėjimas**: 30 blokų (~1 valanda)
 - **Atšaukimo atidėjimas**: 720 blokų (~24 valandos)
-- **Adreso formatas**: P2WPKH (bech32, pocx1q...) tik PoCX kasimo operacijoms ir kalimo priskyrimams
+- **Adreso formatas**: PoCX kasimas ir kalimo priskyrimai priima tik P2WPKH adresus (bech32, pocx1q...)
 
 ---
 
@@ -286,15 +283,15 @@ Paremtas POC2 formatu (Burstcoin) su patobulinimais:
 ### Priskyrimo saugumas
 
 - Tik OP_RETURN dizainas (jokio UTXO manipuliavimo)
-- Transakcijos parašas įrodo grafiko nuosavybę
+- Transakcijos parašas įrodo ploto nuosavybę
 - Aktyvacijos atidėjimai apsaugo nuo greito būsenos manipuliavimo
-- Reorganizacijoms saugūs atšaukimo duomenys visiems būsenos pakeitimams
+- Reorganizacijoms saugūs anuliavimo duomenys visiems būsenos pakeitimams
 
 **Detalės**: [4 skyrius: Kalimo priskyrimai](4-forging-assignments.md)
 
 ### Konsensuso saugumas
 
-- Parašas neįtrauktas į bloko maišos kodą (apsaugo nuo kintamumo)
+- Parašas neįtrauktas į bloko maišą (apsaugo nuo kintamumo)
 - Riboti parašų dydžiai (apsaugo nuo DoS)
 - Suspaudimo ribų validacija (apsaugo nuo silpnų įrodymų)
 - Sudėtingumo koregavimas kiekviename bloke (reaguoja į talpos pokyčius)
@@ -305,9 +302,9 @@ Paremtas POC2 formatu (Burstcoin) su patobulinimais:
 
 ## Tinklo būsena
 
-**Pagrindinis tinklas**: Veikia (nuo 2026 m. gegužės 3 d.)
-**Testinis tinklas**: Prieinamas testavimui
-**Regtest**: Pilnai funkcionalus kūrimui
+- **Pagrindinis tinklas**: Veikia (nuo 2026 m. gegužės 3 d.)
+- **Testinis tinklas**: Prieinamas testavimui
+- **Regtest**: Pilnai funkcionalus kūrimui
 
 **Pradinio bloko parametrai**: [6 skyrius: Tinklo parametrai](6-network-parameters.md)
 
@@ -315,7 +312,7 @@ Paremtas POC2 formatu (Burstcoin) su patobulinimais:
 
 ## Kiti žingsniai
 
-**PoCX supratimui**: Tęskite su [2 skyriumi: Grafiko formatas](2-plot-format.md) kad sužinotumėte apie grafiko failų struktūrą ir formato evoliuciją.
+**PoCX supratimui**: Tęskite su [2 skyriumi: Ploto formatas](2-plot-format.md) kad sužinotumėte apie ploto failų struktūrą ir formato evoliuciją.
 
 **Kasimo nustatymui**: Pereikite prie [7 skyriaus: RPC informacija](7-rpc-reference.md) integracijos detalėms.
 
@@ -323,4 +320,4 @@ Paremtas POC2 formatu (Burstcoin) su patobulinimais:
 
 ---
 
-[📘 Turinys](index.md) | [Toliau: Grafiko formatas →](2-plot-format.md)
+[📘 Turinys](index.md) | [Toliau: Ploto formatas →](2-plot-format.md)

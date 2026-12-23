@@ -23,6 +23,7 @@ PoCX-konsensus kræver præcis tidssynkronisering på tværs af netværket. Dett
 3. [Defensiv forging-mekanisme](#defensiv-forging-mekanisme)
 4. [Sikkerhedstrusselanalyse](#sikkerhedstrusselanalyse)
 5. [Bedste praksis for node-operatører](#bedste-praksis-for-node-operatører)
+6. [Designbeslutninger og rationale](#designbeslutninger-og-rationale)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 sekunder
 
 **Bloktidsstempelvalidering** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monoton kontrol: tidsstempel >= forrige bloks tidsstempel
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Fremtidskontrol: tidsstempel <= nu + 15 sekunder
+// 1. Fremtidskontrol: tidsstempel <= nu + 15 sekunder
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monoton kontrol: tidsstempel >= forrige bloks tidsstempel
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Deadline-kontrol: forløbet tid >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Uroffset | Kan synkronisere? | Kan mine? | Valideringsstatus | Konkurrenceeffekt |
 |----------|-------------------|-----------|-------------------|-------------------|
-| -30s langsom | ❌ NEJ - Fremtidskontrol fejler | N/A | **DØD NODE** 💀 | Kan ikke deltage |
+| -30s langsom | ❌ NEJ - Fremtidskontrol fejler | N/A | Node isoleret | Kan ikke deltage |
 | -14s langsom | ✅ Ja | ✅ Ja | Sen forging, består validering | Taber væddeløb |
 | 0s perfekt | ✅ Ja | ✅ Ja | Optimal | Optimal |
 | +14s hurtig | ✅ Ja | ✅ Ja | Tidlig forging, består validering | Vinder væddeløb ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Time Bending-algoritmen (detaljeret i [Kapitel 3](3-consensus-and-mining.md#trin-7-time-bending-beregning)) transformerer rå deadlines ved hjælp af kubikrod:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interaktion med urdrift**:
-- Bedre løsninger forger hurtigere (kubikrod forstærker kvalitetsforskelle)
+- Bedre løsninger forger stadig først (transformationen er monoton), men meget korte deadlines strækkes, og lange komprimeres
 - Urdrift påvirker forgetid relativt til netværk
 - Defensiv forging sikrer kvalitetsbaseret konkurrence på trods af timingvarians
 
@@ -94,7 +95,7 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX overvåger tidsforskydning mellem lokal node og netværkspeers.
 
 **Advarselsmeddelelse** (når drift overstiger 10 sekunder):
-> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock." (Din computers dato og tid ser ud til at være mere end 10 sekunder ude af synkronisering med netværket. Dette kan føre til PoCX-konsensusfejl. Kontroller venligst dit systemur.)
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock." (Din computers dato og tid ser ud til at være mere end ti sekunder ude af synkronisering med netværket. Dette kan føre til PoCX-konsensusfejl. Kontroller venligst dit systemur.)
 
 **Implementering**: `src/node/timeoffsets.cpp`
 
@@ -116,7 +117,7 @@ Bitcoin-PoCX overvåger tidsforskydning mellem lokal node og netværkspeers.
 
 ### Hvad det er
 
-Defensiv forging er en standard mineradfærd i Bitcoin-PoCX, der eliminerer timingbaserede fordele i blokproduktion. Når din miner modtager en konkurrerende blok på samme højde, kontrollerer den automatisk, om du har en bedre løsning. Hvis ja, forger den din blok øjeblikkelig, hvilket sikrer kvalitetsbaseret konkurrence i stedet for urmanipulationsbaseret konkurrence.
+Defensiv forging er en standard nodeadfærd i Bitcoin-PoCX, der eliminerer timingbaserede fordele i blokproduktion. Når din node modtager en konkurrerende blok bygget på samme forælderblok (samme højde, samme tip), kontrollerer den automatisk, om du har en bedre løsning. Hvis ja, forger den din blok øjeblikkelig, hvilket sikrer kvalitetsbaseret konkurrence i stedet for urmanipulationsbaseret konkurrence.
 
 ### Problemet
 
@@ -137,7 +138,7 @@ Bitcoin-PoCX overvåger tidsforskydning mellem din node og netværkspeers. Hvis 
 
 #### Lag 2: Defensiv forging (reaktiv)
 
-Når en anden miner offentliggør en blok på samme højde, du miner:
+Når en anden miner offentliggør en blok på den samme forælderblok, som du miner på:
 
 1. **Detektion**: Din node identificerer samme-højde-konkurrence
 2. **Validering**: Udtrækker og validerer den konkurrerende bloks kvalitet
@@ -188,7 +189,7 @@ Din mininghøjde 100, konkurrent offentliggør blok 99
 
 **Netværkssikkerhed**
 - Modstandsdygtig over for timingbaserede spillestrategier
-- Ingen konsensusændringer krævet - ren mineradfærd
+- Ingen konsensusændringer krævet - ren nodeadfærd
 
 **Fuldt automatisk**
 - Ingen konfiguration nødvendig
@@ -209,23 +210,12 @@ Din mininghøjde 100, konkurrent offentliggør blok 99
 
 ### Tekniske detaljer
 
-**Ydelsespåvirkning:** Ubetydelig
 - Udløses kun ved samme-højde-konkurrence
 - Bruger in-memory-data (ingen disk-I/O)
 - Validering gennemføres på millisekunder
-
-**Ressourceforbrug:** Minimalt
 - Kompakt implementering i `scheduler.cpp` og `defensive_forge.cpp`
 - Genbruger eksisterende valideringsinfrastruktur
 - To korte mutex-anskaffelser
-
-**Kompatibilitet:** Fuld
-- Ingen konsensusregelændringer
-- Fungerer med alle Bitcoin Core-funktioner
-- Valgfri overvågning via debug-logfiler
-
-**Status**: Aktiv i alle Bitcoin-PoCX-udgivelser
-**Først introduceret**: 2025-10-10
 
 ---
 
@@ -235,7 +225,7 @@ Din mininghøjde 100, konkurrent offentliggør blok 99
 
 **Angrebsvektor**:
 En miner med et ur **+14s foran** kan:
-1. Modtage blokke normalt (de ser gamle ud for dem)
+1. Modtage blokke normalt (deres tidsstempler ser gamle ud i forhold til angriberens ur)
 2. Forge blokke øjeblikkelig, når deadline er passeret
 3. Udsende blokke, der virker 14s "tidlige" for netværket
 4. **Blokke accepteres** (inden for 15s tolerance)
@@ -254,7 +244,7 @@ Fordelen er begrænset til 14.9 sekunder (ikke nok til at springe betydeligt PoC
 ### Langsomt ur-fejl (kritisk)
 
 **Fejltilstand**:
-En node **>15s bagud** er katastrofal:
+Et ur, der er mere end 15 s bagud, isolerer noden:
 - Kan ikke validere indgående blokke (fremtidskontrol fejler)
 - Bliver isoleret fra netværk
 - Kan ikke mine eller synkronisere
@@ -294,7 +284,7 @@ En node **>15s bagud** er katastrofal:
 ### For minere
 
 **Ingen handling krævet**:
-- Funktionen er altid aktiv
+- Defensiv forging er altid aktiv
 - Fungerer automatisk
 - Hold blot dit systemur nøjagtigt
 
@@ -304,8 +294,8 @@ En node **>15s bagud** er katastrofal:
 - Adresser advarsler omgående, hvis de dukker op
 
 **Forventet adfærd**:
-- Solo-mining: Defensiv forging udløses sjældent (ingen konkurrence)
-- Netværksmining: Beskytter mod urmanipulationsforsøg
+- Privat netværk eller netværk med en enkelt miner: udløses aldrig (ingen konkurrerende blokke)
+- Offentligt netværk: udløses kun, når en dårligere konkurrerende blok ankommer før din deadline
 - Transparent drift: De fleste minere bemærker det aldrig
 
 ### Fejlfinding
@@ -332,7 +322,6 @@ En node **>15s bagud** er katastrofal:
 ### Hvorfor 15-sekunders tolerance?
 
 **Rationale**:
-- Bitcoin-PoCX variabel deadline-timing er mindre tidskritisk end fixed-timing-konsensus
 - 15s giver tilstrækkelig beskyttelse, mens det forebygger netværksfragmentering
 
 **Afvejninger**:
@@ -362,8 +351,7 @@ En node **>15s bagud** er katastrofal:
 ### Hvorfor ingen intra-netværkstidssynkronisering?
 
 **Sikkerhedsræsonnement**:
-- Moderne Bitcoin Core fjernede peer-baseret tidsjustering
-- Sårbar over for Sybil-angreb på opfattet netværkstid
+- Peer-baseret tidsjustering er sårbar over for Sybil-angreb på opfattet netværkstid; Bitcoin Core har fjernet den
 - PoCX undgår bevidst at stole på netværksinterne tidskilder
 - Systemur er mere troværdigt end peer-konsensus
 - Operatører bør synkronisere ved hjælp af NTP eller tilsvarende ekstern tidskilde
@@ -383,12 +371,6 @@ En node **>15s bagud** er katastrofal:
 **Relateret dokumentation**:
 - Time Bending-algoritme: [Kapitel 3: Konsensus og mining](3-consensus-and-mining.md#trin-7-time-bending-beregning)
 - Blokvalidering: [Kapitel 3: Blokvalidering](3-consensus-and-mining.md#blokvalidering)
-
----
-
-**Genereret**: 2025-10-10
-**Status**: Komplet implementering
-**Dækning**: Tidssynkroniseringskrav, urdrifthåndtering, defensiv forging
 
 ---
 

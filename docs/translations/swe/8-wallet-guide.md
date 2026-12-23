@@ -4,7 +4,7 @@
 
 # Kapitel 8: Plånboks- och GUI-användarguide
 
-Fullständig guide till Bitcoin-PoCX Qt-plånboken och forging assignment-hantering.
+Fullständig guide till Bitcoin-PoCX Qt-plånboken och hantering av forgningstilldelningar.
 
 ---
 
@@ -12,7 +12,7 @@ Fullständig guide till Bitcoin-PoCX Qt-plånboken och forging assignment-hanter
 
 1. [Översikt](#översikt)
 2. [Valutaenheter](#valutaenheter)
-3. [Dialogrutan för forging assignment](#dialogrutan-för-forging-assignment)
+3. [Dialogrutan för forgningstilldelning](#dialogrutan-för-forgningstilldelning)
 4. [Transaktionshistorik](#transaktionshistorik)
 5. [Adresskrav](#adresskrav)
 6. [Miningintegration](#miningintegration)
@@ -27,8 +27,8 @@ Fullständig guide till Bitcoin-PoCX Qt-plånboken och forging assignment-hanter
 
 Bitcoin-PoCX Qt-plånboken (`bitcoin-qt`) tillhandahåller:
 - Standard Bitcoin Core-plånboksfunktionalitet (skicka, ta emot, transaktionshantering)
-- **Forging Assignment Manager**: GUI för att skapa/återkalla plottilldelningar
-- **Miningfunktioner**: Mining-RPC:er och forging assignments är alltid tillgängliga vid kompilering med `ENABLE_POCX=ON`
+- **Hantering av forgningstilldelningar**: GUI för att skapa/återkalla tilldelningar för plottar
+- **Miningfunktioner**: Mining-RPC:er och forgningstilldelningar är alltid tillgängliga vid kompilering med `ENABLE_POCX=ON`
 - **Transaktionshistorik**: Visning av tilldelnings- och återkallelsetransaktioner
 
 ### Starta plånboken
@@ -56,8 +56,8 @@ Bitcoin-PoCX Qt-plånboken (`bitcoin-qt`) tillhandahåller:
 - Extern miner (`pocx_miner`) för mining
 
 **För poolmining**:
-- Skapa forgingstilldelning till pooladress
-- Plånbok krävs inte på poolserver (pool hanterar nycklar)
+- Skapa forgningstilldelning till pooladress
+- Ingen plånbok behövs på miningmaskinen; poolens nod håller forgningsnyckeln i sin plånbok
 
 ---
 
@@ -67,29 +67,29 @@ Bitcoin-PoCX Qt-plånboken (`bitcoin-qt`) tillhandahåller:
 
 Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 
-| Enhet | Satoshis | Visning |
+| Enhet | Satoshis | 1 BTCX visas som |
 |-------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **GUI-inställningar**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
-## Dialogrutan för forging assignment
+## Dialogrutan för forgningstilldelning
 
 ### Åtkomst till dialogen
 
-**Verktygsfältsflik**: Miningikon i huvudverktygsfältet (synlig vid kompilering med `ENABLE_POCX=ON`)
-**Fönsterstorlek**: 600×450 pixlar
+- **Verktygsfältsflik**: "Forging Assignment" i huvudverktygsfältet (synlig vid kompilering med `ENABLE_POCX=ON`). En plånbok måste först vara laddad: klicka vid första start på "Create a new wallet" och skapa sedan en plotadress under Receive med adresstypen "Bech32 (SegWit)".
+- **Fönsterstorlek**: 600×450 pixlar
 
 ### Dialoglägen
 
 #### Läge 1: Skapa tilldelning
 
-**Syfte**: Delegera forgingsrättigheter till pool eller annan adress samtidigt som plotägarskap behålls.
+**Syfte**: Delegera forgningsrättigheter till pool eller annan adress samtidigt som plotägarskap behålls.
 
 **Användningsfall**:
 - Poolmining (tilldela till pooladress)
@@ -98,15 +98,15 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 
 **Krav**:
 - Plotadress (P2WPKH bech32, måste äga privat nyckel)
-- Forgingsadress (P2WPKH bech32, annorlunda än plotadress)
-- Plånbok upplåst (om krypterad)
+- Forgningsadress (P2WPKH bech32, annorlunda än plotadress)
+- Plånbok upplåst (om krypterad). Dialogen frågar inte efter lösenfrasen: lås först upp i Window → Console med `walletpassphrase "your_passphrase" 300`
 - Plotadress har bekräftade UTXO:er
 
 **Steg**:
 1. Välj läget "Create Assignment" (skapa tilldelning)
 2. Välj plotadress från rullgardinsmeny eller ange manuellt
-3. Ange forgingsadress (pool eller delegat)
-4. Klicka "Send Assignment" (skicka tilldelning; knappen aktiveras när indata är giltig)
+3. Ange forgningsadress (pool eller delegat)
+4. Klicka "Send Assignment" (skicka tilldelning; knappen heter "Send Transaction" tills ett läge har valts och aktiveras när indata är giltig)
 5. Transaktion sänds omedelbart
 6. Tilldelning aktiv efter `nForgingAssignmentDelay` block:
    - Mainnet/Testnet: 30 block (~1 timme)
@@ -121,11 +121,12 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
 
 #### Läge 2: Återkalla tilldelning
 
-**Syfte**: Avbryt forgingstilldelning och returnera rättigheter till plotägare.
+**Syfte**: Avbryt forgningstilldelning och returnera rättigheter till plotägare.
 
 **Krav**:
 - Plotadress (måste äga privat nyckel)
-- Plånbok upplåst (om krypterad)
+- Ploten är i tillståndet ASSIGNED (en plot i ASSIGNING kan inte återkallas förrän den har aktiverats; annars: "Cannot revoke assignment: plot is in ... state")
+- Plånbok upplåst (om krypterad); lås upp enligt beskrivningen under Läge 1
 - Plotadress har bekräftade UTXO:er
 
 **Steg**:
@@ -138,7 +139,7 @@ Bitcoin-PoCX använder valutaenheten **BTCX** (inte BTC):
    - Regtest: 8 block (~16 minuter vid 120s-avstånd)
 
 **Effekt**:
-- Forgingsadress kan fortfarande forga under fördröjningsperiod
+- Forgningsadress kan fortfarande forga under fördröjningsperiod
 - Plotägare återfår rättigheter efter slutförd återkallelse
 - Kan skapa ny tilldelning efteråt
 
@@ -206,29 +207,27 @@ Revocation effective: 13020
 
 ### Visning av tilldelningstransaktioner
 
-**Typ**: "Assignment" (tilldelning)
-**Ikon**: Miningikon (samma som minade block)
-
-**Adresskolumn**: Plotadress (adress vars forgingsrättigheter tilldelas)
-**Beloppskolumn**: Transaktionsavgift (negativ, utgående transaktion)
-**Statuskolumn**: Bekräftelseräkning (0-6+)
+- **Typ**: "Assignment" (tilldelning)
+- **Ikon**: Miningikon (samma som minade block)
+- **Adresskolumn**: Plotadress (adress vars forgningsrättigheter tilldelas)
+- **Beloppskolumn**: Transaktionsavgift (negativ, utgående transaktion)
+- **Statuskolumn**: Antal bekräftelser (0-6+)
 
 **Detaljer** (vid klick):
 - Transaktions-ID
 - Tilldelningens plotadress
-- Tilldelningens forgingsadress (tolkad från OP_RETURN)
+- Tilldelningens forgningsadress (tolkad från OP_RETURN)
 - Tilldelningens aktiveringshöjd ("Pending confirmation" tills den är bekräftad)
 - Transaktionsavgift
 - Tidsstämpel
 
 ### Visning av återkallelsetransaktioner
 
-**Typ**: "Revocation" (återkallelse)
-**Ikon**: Miningikon
-
-**Adresskolumn**: Plotadress
-**Beloppskolumn**: Transaktionsavgift (negativ)
-**Statuskolumn**: Bekräftelseräkning
+- **Typ**: "Revocation" (återkallelse)
+- **Ikon**: Miningikon
+- **Adresskolumn**: Plotadress
+- **Beloppskolumn**: Transaktionsavgift (negativ)
+- **Statuskolumn**: Antal bekräftelser
 
 **Detaljer** (vid klick):
 - Transaktions-ID
@@ -264,7 +263,7 @@ Revocation effective: 13020
 
 ### Endast P2WPKH (SegWit v0)
 
-**Forgingsoperationer kräver**:
+**Forgningsoperationer kräver**:
 - Bech32-kodade adresser (börjar med "pocx1q" mainnet, "tpocx1q" testnet, "rpocx1q" regtest)
 - P2WPKH (Pay-to-Witness-Public-Key-Hash)-format
 - 20-byte nyckelhash
@@ -293,12 +292,12 @@ Revocation effective: 13020
 
 **Dialogfel**:
 - "Plot address must be segwit v0 (bech32)"
-- En ogiltig forgingsadress inaktiverar Send-knappen utan något meddelande
+- En ogiltig forgningsadress inaktiverar Send-knappen utan något meddelande
 - "Invalid address format"
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (från RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (plånboken är låst; RPC:erna rapporterar i stället "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Konfigurationskrav
 
 **Nodkonfiguration**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Plånbokskrav**:
 - P2WPKH-adresser för plotägarskap
-- Privata nycklar för mining (eller forgingsadress om tilldelningar används)
+- Privat nyckel för plotadressen (eller för forgningsadressen medan en tilldelning är aktiv)
 - Bekräftade UTXO:er för transaktionsskapande
 
 **Externa verktyg**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Generera plotfiler**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Det valfria `-x <scaling_level>` anger plotens skalningsnivå (standard: 1).
 
 2. **Starta nod** med RPC aktiverat:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Konfigurera miner**:
-   - Peka på nodens RPC-endpoint
-   - Ange plotfilkataloger
-   - Konfigurera konto-ID (från plotadress)
+3. **Konfigurera miner** i `miner_config.yaml`:
+   - Ange under `chains:` nodens RPC-endpoint (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), cookie-autentisering (`rpc_auth` med `type: cookie` och `cookie_path` som pekar på filen `.cookie` i nodens datakatalog) samt `submission_mode: wallet`
+   - Lista plotfilkatalogerna under `plot_dirs:`
 
 4. **Starta mining**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Övervaka**:
@@ -355,10 +354,10 @@ server=1
 
 1. **Generera plotfiler** (samma som solomining)
 
-2. **Skapa forgingstilldelning**:
-   - Öppna Forging Assignment-dialog
+2. **Skapa forgningstilldelning**:
+   - Öppna dialogrutan för forgningstilldelning
    - Välj plotadress
-   - Ange poolens forgingsadress
+   - Ange poolens forgningsadress
    - Klicka "Send Assignment"
    - Vänta på aktiveringsfördröjning (30 block mainnet/testnet)
 
@@ -367,7 +366,7 @@ server=1
    - Pool hanterar `submit_nonce` till kedja
 
 4. **Pooldrift**:
-   - Poolplånbok har forgingsadressens privata nycklar
+   - Poolplånbok har forgningsadressens privata nycklar
    - Pool validerar inlämningar från miners
    - Pool anropar `submit_nonce` till blockchain
    - Pool distribuerar belöningar enligt poolpolicy
@@ -379,9 +378,11 @@ server=1
 - Kontrollera saldo på plotadress
 
 **Med tilldelning**:
-- Coinbase betalar forgingsadress
+- Coinbase betalar forgningsadress
 - Pool tar emot belöningar
 - Miner tar emot andel från pool
+
+Detta är nodens standardbeteende. En pool kan betala deltagarna direkt via parametern `coinbase_outputs` i `submit_nonce`, och coinbase-destinationen upprätthålls inte av konsensus.
 
 **Belöningsschema**:
 - Initial: 10 BTCX per block
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Orsak**: Plånboken importerade adressen utan privat nyckel
-**Lösning**:
-- Importera den privata nyckeln via RPC:n `importdescriptors` (t.ex. en `wpkh(<WIF>)`-deskriptor)
-- Eller använd en annan plotadress som plånboken äger
+- **Orsak**: Den laddade plånboken skapades med privata nycklar inaktiverade
+- **Lösning**: Öppna eller skapa en plånbok som har privata nycklar aktiverade (File → Create Wallet…, lämna "Disable Private Keys" omarkerad), importera plotnyckeln dit med RPC:n `importdescriptors` (t.ex. en `wpkh(<WIF>)`-deskriptor) och välj den plånboken
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Orsak**: Ploten är inte i UNASSIGNED- eller REVOKED-status
-**Lösning**:
+- **Orsak**: Ploten är inte i UNASSIGNED- eller REVOKED-status
+- **Lösning**:
+
 1. Återkalla befintlig tilldelning
 2. Vänta på återkallelsefördröjning (720 block mainnet/testnet, 8 block regtest)
 3. Skapa ny tilldelning
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Orsak**: Adress inte P2WPKH bech32
-**Lösning**:
-- Använd adresser som börjar med "pocx1q" (mainnet) eller "tpocx1q" (testnet)
-- Generera ny adress vid behov: `getnewaddress "" "bech32"`
+- **Orsak**: Adress inte P2WPKH bech32
+- **Lösning**:
+  - Använd adresser som börjar med "pocx1q" (mainnet) eller "tpocx1q" (testnet)
+  - Generera ny adress vid behov: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Orsak**: Nätverksmempoolträngsel eller avgift för låg för relä
-**Lösning**:
-- Öka avgiftsgradsparameter
-- Vänta på mempoolrensning
+- **Orsak**: Trängsel i nätverkets mempool eller för låg avgift för vidarebefordran
+- **Lösning**:
+  - Använd RPC:n `create_assignment` / `revoke_assignment` med en högre `fee_rate` (dialogens avgift är fast)
+  - Vänta tills mempoolen har tömts
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Orsak**: Aktiveringsfördröjning har inte löpt ut ännu
-**Lösning**:
-- Kontrollera status: block kvar till aktivering
-- Vänta på att fördröjningsperiod slutförs
+- **Orsak**: Aktiveringsfördröjning har inte löpt ut ännu
+- **Lösning**:
+  - Kontrollera status: block kvar till aktivering
+  - Vänta på att fördröjningsperiod slutförs
 
 #### "No coins available at the plot address"
 
-**Orsak**: Plotadress har inga bekräftade UTXO:er
-**Lösning**:
+- **Orsak**: Plotadress har inga bekräftade UTXO:er
+- **Lösning**:
+
 1. Skicka medel till plotadress
 2. Vänta på 1 bekräftelse
 3. Försök skapa tilldelning igen
@@ -482,18 +483,18 @@ server=1
 - Säkerhetskopiera plånbok regelbundet (`backupwallet`)
 - Lagra wallet.dat på säker plats
 
-### Forgingsadressdelegering
+### Forgningsadressdelegering
 
 **Säkerhetsmodell**:
-- Forgingsadress tar emot blockbelöningar
-- Forgingsadress kan signera block (mining)
-- Forgingsadress **kan inte** modifiera eller återkalla tilldelning
+- Forgningsadress tar emot blockbelöningar
+- Forgningsadress kan signera block (mining)
+- Forgningsadress **kan inte** modifiera eller återkalla tilldelning
 - Plotägare behåller full kontroll
 
 **Användningsfall**:
-- **Varm plånboksdelegering**: Plotnyckel i kall lagring, forgingsnyckel i varm plånbok för mining
+- **Varm plånboksdelegering**: Plotnyckel i kall lagring, forgningsnyckel i varm plånbok för mining
 - **Poolmining**: Delegera till pool, behåll plotägarskap
-- **Delad infrastruktur**: Flera miners, en forgingsadress
+- **Delad infrastruktur**: Flera miners, en forgningsadress
 
 ### Nätverkstidssynkronisering
 
@@ -517,7 +518,7 @@ server=1
 **Återkallelsefördröjning** (720 block mainnet/testnet):
 - Ger stabilitet för miningpooler
 - Förhindrar tilldelnings-"griefing"-attacker
-- Forgingsadress förblir aktiv under fördröjning
+- Forgningsadress förblir aktiv under fördröjning
 
 ### Plånbokskryptering
 
@@ -532,20 +533,20 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 ```
 
 **Bästa praxis**:
-- Använd starkt lösenord (20+ tecken)
-- Lagra inte lösenord i klartext
-- Lås plånbok efter att ha skapat tilldelningar
+- Använd en stark lösenfras (20+ tecken)
+- Lagra inte lösenfrasen i klartext
+- Lås plånboken efter att ha skapat tilldelningar, såvida inte noden solominar: blocksignering kräver att plånboken är upplåst. En solominande nod måste förbli upplåst (`walletpassphrase "your_passphrase" <seconds>` med en timeout som täcker miningsessionen); annars misslyckas `submit_nonce` med "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Kodreferenser
 
-**Forging Assignment-dialog**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Transaktionsvisning**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Transaktionstolkning**: `src/qt/transactionrecord.cpp`
-**Plånboksintegration**: `src/pocx/assignments/transactions.cpp`
-**Tilldelnings-RPC:er**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI Main**: `src/qt/bitcoingui.cpp`
+- **Dialogruta för forgningstilldelning**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Transaktionsvisning**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Transaktionstolkning**: `src/qt/transactionrecord.cpp`
+- **Plånboksintegration**: `src/pocx/assignments/transactions.cpp`
+- **Tilldelnings-RPC:er**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI Main**: `src/qt/bitcoingui.cpp`
 
 ---
 
@@ -553,7 +554,7 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 
 Relaterade kapitel:
 - [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md) - Miningprocess
-- [Kapitel 4: Forging Assignments](4-forging-assignments.md) - Tilldelningsarkitektur
+- [Kapitel 4: Forgningstilldelningar](4-forging-assignments.md) - Tilldelningsarkitektur
 - [Kapitel 6: Nätverksparametrar](6-network-parameters.md) - Tilldelningsfördröjningsvärden
 - [Kapitel 7: RPC-referens](7-rpc-reference.md) - RPC-kommandodetaljer
 

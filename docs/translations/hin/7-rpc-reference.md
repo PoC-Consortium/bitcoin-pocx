@@ -14,8 +14,9 @@
 2. [PoCX माइनिंग RPCs](#pocx-माइनिंग-rpcs)
 3. [असाइनमेंट RPCs](#असाइनमेंट-rpcs)
 4. [संशोधित ब्लॉकचेन RPCs](#संशोधित-ब्लॉकचेन-rpcs)
-5. [अक्षम RPCs](#अक्षम-rpcs)
+5. [अक्षम और प्रतिबंधित RPCs](#अक्षम-और-प्रतिबंधित-rpcs)
 6. [एकीकरण उदाहरण](#एकीकरण-उदाहरण)
+7. [त्रुटि हैंडलिंग](#त्रुटि-हैंडलिंग)
 
 ---
 
@@ -23,7 +24,7 @@
 
 ### माइनिंग RPCs
 
-`ENABLE_POCX=ON` के साथ कंपाइल करने पर `get_mining_info` हमेशा उपलब्ध रहता है; `submit_nonce` के लिए इसके अतिरिक्त वॉलेट-सक्षम बिल्ड (`ENABLE_WALLET`) आवश्यक है। मानक RPC प्रमाणीकरण आवश्यक है। माइनिंग RPCs कतार क्षमता द्वारा दर-सीमित हैं।
+`ENABLE_POCX=ON` के साथ कंपाइल करने पर `get_mining_info` हमेशा उपलब्ध रहता है; `submit_nonce` के लिए इसके अतिरिक्त वॉलेट-सक्षम बिल्ड (`ENABLE_WALLET`) आवश्यक है। मानक RPC प्रमाणीकरण आवश्यक है। `submit_nonce` केवल सबमिशन कतार (1000 प्रविष्टियां) द्वारा सीमित है; कतार भरी होने पर कॉल विफल होती है और माइनर को पुनः प्रयास करना चाहिए।
 
 **कार्यान्वयन**: `src/pocx/rpc/mining.cpp`
 
@@ -37,12 +38,12 @@
 
 **वॉलेट आवश्यक**: नहीं
 
-**उद्देश्य**: बाहरी माइनर्स के लिए plot फ़ाइलें स्कैन करने और deadlines गणना करने के लिए आवश्यक वर्तमान माइनिंग पैरामीटर लौटाता है।
+**उद्देश्य**: बाहरी माइनरों के लिए plot फ़ाइलें स्कैन करने और deadlines गणना करने के लिए आवश्यक वर्तमान माइनिंग पैरामीटर लौटाता है।
 
 **पैरामीटर**: कोई नहीं
 
 **रिटर्न मान**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // संख्यात्मक, वर्तमान ब्लॉक ऊंचाई
   "currentblockweight": 4000,                // संख्यात्मक, वैकल्पिक (अंतिम असेंबल किया गया ब्लॉक)
@@ -54,7 +55,7 @@
   "generation_signature": "abc123...",       // हेक्स, 64 अक्षर
   "base_target": 36650387592,                // संख्यात्मक
   "height": 12345,                           // संख्यात्मक, अगले ब्लॉक की ऊंचाई
-  "block_hash": "def456...",                 // हेक्स, पिछला ब्लॉक
+  "block_hash": "def456...",                 // हेक्स, वर्तमान चेन टिप
   "target_quality": 18446744073709551615,    // uint64_max (सभी समाधान स्वीकृत)
   "minimum_compression_level": 1,            // संख्यात्मक
   "target_compression_level": 2,             // संख्यात्मक
@@ -66,11 +67,11 @@
 - `blocks`, `currentblockweight`, `currentblocktx`, `pooledtx`, `blockmintxfee`, `chain`, `signet_challenge`, `warnings`: सामान्य नोड फ़ील्ड, Bitcoin Core के `getmininginfo` के समान
 - `generation_signature`: इस ब्लॉक ऊंचाई के लिए नियतात्मक माइनिंग एन्ट्रॉपी
 - `base_target`: वर्तमान कठिनाई (उच्च = आसान)
-- `height`: माइनर्स को लक्षित करने वाली ब्लॉक ऊंचाई
-- `block_hash`: पिछले ब्लॉक का हैश (सूचनात्मक)
+- `height`: वह ब्लॉक ऊंचाई जिसे माइनरों को लक्षित करना चाहिए
+- `block_hash`: वर्तमान चेन टिप का हैश (माइन किए जा रहे ब्लॉक का पैरेंट)। इसे `submit_nonce` को अपरिवर्तित वापस देना आवश्यक है; बेमेल होने पर सबमिशन stale मानकर अस्वीकार कर दिया जाता है
 - `target_quality`: गुणवत्ता सीमा (वर्तमान में uint64_max, कोई फ़िल्टरिंग नहीं)
-- `minimum_compression_level`: सत्यापन के लिए आवश्यक न्यूनतम compression
-- `target_compression_level`: इष्टतम माइनिंग के लिए अनुशंसित compression
+- `minimum_compression_level`: स्वीकृत न्यूनतम स्केलिंग स्तर
+- `target_compression_level`: अनुशंसित स्केलिंग स्तर
 
 **त्रुटि कोड**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: नोड ब्लॉक इम्पोर्ट या reindex कर रहा है (सामान्य नेटवर्क सिंक के दौरान नहीं उठाया जाता)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **श्रेणी**: माइनिंग
+
 **वॉलेट आवश्यक**: हाँ (निजी कुंजियों के लिए)
 
 **उद्देश्य**: PoCX माइनिंग समाधान सबमिट करें। प्रमाण सत्यापित करता है, time-bended फोर्जिंग के लिए कतारबद्ध करता है, और निर्धारित समय पर स्वचालित रूप से ब्लॉक बनाता है।
 
 **पैरामीटर**:
-1. `block_hash` (स्ट्रिंग हेक्स, आवश्यक) - पिछले ब्लॉक का हैश
-2. `height` (संख्यात्मक, आवश्यक) - ब्लॉक ऊंचाई
+1. `block_hash` (स्ट्रिंग हेक्स, आवश्यक) - वर्तमान चेन टिप का हैश (`get_mining_info` का `block_hash`)
+2. `height` (संख्यात्मक, आवश्यक) - माइन किए जा रहे ब्लॉक की ऊंचाई (`get_mining_info` का `height`)
 3. `generation_signature` (स्ट्रिंग हेक्स, आवश्यक) - Generation signature (64 अक्षर)
 4. `base_target` (संख्यात्मक, आवश्यक) - इस ब्लॉक के लिए base target
 5. `account_id` (स्ट्रिंग हेक्स, आवश्यक) - Account ID (ठीक 40 हेक्स अक्षर = 20 बाइट्स; पता स्वीकार नहीं किया जाता)
 6. `seed` (स्ट्रिंग हेक्स, आवश्यक) - Plot seed (64 हेक्स अक्षर = 32 बाइट्स)
 7. `nonce` (संख्यात्मक, आवश्यक) - माइनिंग nonce
-8. `compression` (संख्यात्मक, आवश्यक) - उपयोग किया गया compression स्तर (1-6)
-9. `raw_quality` (संख्यात्मक, आवश्यक) - प्रमाण सत्यापन से प्राप्त रॉ गुणवत्ता
+8. `compression` (संख्यात्मक, आवश्यक) - plot का स्केलिंग स्तर; `get_mining_info` के `minimum_compression_level`..`target_compression_level` के भीतर होना चाहिए (वर्तमान में 1-2)
+9. `raw_quality` (संख्यात्मक, आवश्यक) - माइनर द्वारा गणना की गई गुणवत्ता (केवल सूचनात्मक; नोड इसकी पुनर्गणना करता है)
 10. `coinbase_outputs` (array, वैकल्पिक) - पूल भुगतान विभाजन `[{"address": "...", "amount_sat": n}, ...]`; शेष राशि (अनावंटित पुरस्कार और सभी शुल्क) प्रभावी हस्ताक्षरकर्ता को जाती है। छोड़ने पर = प्रभावी हस्ताक्षरकर्ता को एकल आउटपुट
 
 **रिटर्न मान** (सफलता):
-```json
+```jsonc
 {
   "raw_quality": 120,       // प्रमाण सत्यापन से प्राप्त रॉ गुणवत्ता
   "poc_time": 45            // सेकंड में time-bended फोर्ज समय
@@ -118,8 +120,8 @@ bitcoin-cli get_mining_info
    - Account ID: ठीक 40 हेक्स अक्षर
    - Seed: ठीक 64 हेक्स अक्षर
 2. **संदर्भ सत्यापन**:
-   - ब्लॉक हैश वर्तमान tip से मेल खाना चाहिए
-   - ऊंचाई वर्तमान tip + 1 से मेल खानी चाहिए
+   - ब्लॉक हैश वर्तमान टिप से मेल खाना चाहिए
+   - ऊंचाई वर्तमान टिप + 1 से मेल खानी चाहिए
    - Generation signature वर्तमान से मेल खाना चाहिए
    - Base target वर्तमान से मेल खाना चाहिए
 3. **वॉलेट सत्यापन**:
@@ -141,7 +143,7 @@ bitcoin-cli get_mining_info
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: सबमिशन कतार भरी हुई
 - `RPC_INTERNAL_ERROR`: PoCX शेड्यूलर प्रारंभ करने में विफल
 
-**प्रमाण सत्यापन त्रुटि कोड**:
+**प्रमाण सत्यापन त्रुटि कोड** (`RPC_VERIFY_REJECTED` त्रुटि के संदेश `PoCX validation failed: ...` में `error_code`; `-2`, `-107` और `-108` केवल ब्लॉक सत्यापन में आते हैं, `submit_nonce` से कभी नहीं):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -187,7 +189,7 @@ bitcoin-cli submit_nonce \
 
 **पैरामीटर**:
 1. `plot_address` (स्ट्रिंग, आवश्यक) - Plot पता (bech32 P2WPKH प्रारूप)
-2. `height` (संख्यात्मक, वैकल्पिक) - क्वेरी करने के लिए ब्लॉक ऊंचाई (डिफ़ॉल्ट: वर्तमान tip)
+2. `height` (संख्यात्मक, वैकल्पिक) - क्वेरी करने के लिए ब्लॉक ऊंचाई (डिफ़ॉल्ट: वर्तमान टिप)
 
 **रिटर्न मान** (कोई असाइनमेंट नहीं):
 ```json
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - वॉलेट में plot_address के लिए निजी कुंजी
 - दोनों पते P2WPKH (bech32 प्रारूप: pocx1q... mainnet, tpocx1q... testnet) होने चाहिए
 - Plot पते में पुष्टि UTXOs होने चाहिए (स्वामित्व सिद्ध करता है)
-- Plot में सक्रिय असाइनमेंट नहीं होना चाहिए (पहले निरस्त करें)
+- Plot UNASSIGNED या REVOKED होना चाहिए (ASSIGNING, ASSIGNED या REVOKING plot अस्वीकार कर दिया जाता है; पहले निरस्त करें और निरस्तीकरण विलंब बीतने की प्रतीक्षा करें)
 
 **लेनदेन संरचना**:
 - Input: Plot पते से UTXO (स्वामित्व सिद्ध करता है)
@@ -309,7 +311,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **सक्रियण**:
 - पुष्टि पर असाइनमेंट ASSIGNING बन जाता है
 - `nForgingAssignmentDelay` ब्लॉक के बाद ASSIGNED बन जाता है
-- विलंब चेन forks के दौरान तेज़ पुनर्असाइनमेंट रोकता है
+- विलंब चेन फोर्क के दौरान तेज़ पुनर्असाइनमेंट रोकता है
 
 **त्रुटि कोड**:
 - `RPC_WALLET_NOT_FOUND`: कोई वॉलेट उपलब्ध नहीं
@@ -384,7 +386,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 
 **नोट्स**:
 - केवल ASSIGNED plot को निरस्त किया जा सकता है; किसी अन्य स्थिति में कॉल `RPC_TRANSACTION_REJECTED` के साथ विफल होती है और लेनदेन छोड़ दिया जाता है
-- एक बार सबमिट करने के बाद निरस्तीकरण रद्द नहीं कर सकते
+- एक बार सबमिट करने के बाद निरस्तीकरण वापस नहीं लिया जा सकता
 
 **कार्यान्वयन**: `src/pocx/rpc/assignments_wallet.cpp:revoke_assignment()`
 
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## अक्षम RPCs
+### submitblock
 
-निम्नलिखित PoW-विशिष्ट RPCs PoCX मोड में **अक्षम** हैं:
+**PoCX संशोधन**:
+- यदि सबमिट किए गए ब्लॉक में हस्ताक्षर नहीं है, तो नोड प्रभावी हस्ताक्षरकर्ता की वॉलेट कुंजी से उस पर वहीं हस्ताक्षर कर देता है (उस कुंजी वाला वॉलेट लोडेड और अनलॉक होना चाहिए)
+- जो ब्लॉक पहले से हस्ताक्षरित है उसे जैसा है वैसा ही प्रोसेस किया जाता है
+- यदि ब्लॉक पर हस्ताक्षर नहीं किया जा सकता तो `RPC_INVALID_ADDRESS_OR_KEY` फेंका जाता है
+
+**कार्यान्वयन**: `src/rpc/mining.cpp`
+
+---
+
+## अक्षम और प्रतिबंधित RPCs
+
+निम्नलिखित PoW-विशिष्ट RPCs PoCX मोड में अक्षम या प्रतिबंधित हैं:
 
 ### getnetworkhashps
 - **कारण**: हैश रेट Proof of Capacity पर लागू नहीं
@@ -536,7 +549,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **स्थिति**: छिपे हुए कमांड के रूप में उपलब्ध (`generatetoaddress`, `generatetodescriptor`, `generateblock` परीक्षण के लिए regtest में कार्यशील; `generate` एक stub है जो Bitcoin Core की तरह हमेशा `RPC_METHOD_NOT_FOUND` लौटाता है)
-- **नोट**: Regtest PoCX मोड में ये कमांड वैध PoCX प्रमाणों को ऑन-द-फ्लाई स्कैन करते हैं
+- **नोट**: Regtest पर ये कमांड एक नियतात्मक सिंथेटिक प्रमाण के साथ ब्लॉक फोर्ज करते हैं, जिस पर अंतर्निहित regtest account हस्ताक्षर करता है; इसमें न plot फ़ाइलें शामिल होती हैं और न वॉलेट। mocktime सेट होने पर (`-mocktime` / `setmocktime`) घड़ी को फोर्ज समय तक आगे बढ़ा दिया जाता है; अन्यथा deadline बीतने तक कॉल "block not yet forgeable" के साथ विफल होती है। देखें [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **प्रोडक्शन**: बाहरी plotter + माइनर + `submit_nonce` का उपयोग करें
 
 **कार्यान्वयन**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # माइनिंग लूप
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Plot फ़ाइलें स्कैन करें (बाहरी कार्यान्वयन)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. सर्वोत्तम समाधान सबमिट करें (अस्वीकृति पर JSONRPCError फेंकता है)
+    # 3. सर्वोत्तम समाधान सबमिट करें (अस्वीकृति पर rpc_call RuntimeError फेंकता है)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -591,10 +604,10 @@ while True:
             best_nonce["compression"],
             best_nonce["raw_quality"]
         ])
-        print(f"समाधान स्वीकृत! गुणवत्ता: {result['raw_quality']}, "
-              f"फोर्ज समय: {result['poc_time']}s")
-    except JSONRPCError as e:
-        print(f"अस्वीकृत: {e}")
+        print(f"Solution accepted! Quality: {result['raw_quality']}, "
+              f"Forge time: {result['poc_time']}s")
+    except RuntimeError as e:
+        print(f"Rejected: {e}")
 
     # 4. अगले ब्लॉक की प्रतीक्षा करें
     time.sleep(10)  # पोल अंतराल
@@ -605,10 +618,10 @@ while True:
 ### पूल एकीकरण पैटर्न
 
 **पूल सर्वर वर्कफ़्लो**:
-1. माइनर्स पूल पते को फोर्जिंग असाइनमेंट बनाते हैं
+1. माइनर पूल पते को फोर्जिंग असाइनमेंट बनाते हैं
 2. पूल फोर्जिंग पते की कुंजियों के साथ वॉलेट चलाता है
-3. पूल `get_mining_info` कॉल करता है और माइनर्स को वितरित करता है
-4. माइनर्स पूल के माध्यम से समाधान सबमिट करते हैं (सीधे चेन को नहीं)
+3. पूल `get_mining_info` कॉल करता है और माइनरों को वितरित करता है
+4. माइनर पूल के माध्यम से समाधान सबमिट करते हैं (सीधे चेन को नहीं)
 5. पूल सत्यापित करता है और पूल की कुंजियों के साथ `submit_nonce` कॉल करता है
 6. पूल पूल नीति के अनुसार पुरस्कार वितरित करता है
 
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **समाधान**: Plot या फोर्जिंग पते के लिए कुंजी आयात करें
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## कोड संदर्भ
 
-**माइनिंग RPCs**: `src/pocx/rpc/mining.cpp`
-**असाइनमेंट RPCs**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**ब्लॉकचेन RPCs**: `src/rpc/blockchain.cpp`
-**प्रमाण सत्यापन**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**असाइनमेंट स्थिति**: `src/pocx/assignments/assignment_state.cpp`
-**लेनदेन निर्माण**: `src/pocx/assignments/transactions.cpp`
+- **माइनिंग RPCs**: `src/pocx/rpc/mining.cpp`
+- **असाइनमेंट RPCs**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **ब्लॉकचेन RPCs**: `src/rpc/blockchain.cpp`
+- **प्रमाण सत्यापन**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **असाइनमेंट स्थिति**: `src/pocx/assignments/assignment_state.cpp`
+- **लेनदेन निर्माण**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

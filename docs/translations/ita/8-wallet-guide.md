@@ -57,7 +57,7 @@ Il wallet Qt di Bitcoin-PoCX (`bitcoin-qt`) fornisce:
 
 **Per il mining in pool**:
 - Creare l'assegnazione di forging all'indirizzo del pool
-- Wallet non richiesto sul server del pool (il pool gestisce le chiavi)
+- Nessun wallet necessario sulla macchina di mining; il nodo del pool conserva la chiave di forging nel proprio wallet
 
 ---
 
@@ -67,12 +67,12 @@ Il wallet Qt di Bitcoin-PoCX (`bitcoin-qt`) fornisce:
 
 Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 
-| Unità | Satoshi | Visualizzazione |
+| Unità | Satoshi | 1 BTCX visualizzato come |
 |-------|---------|-----------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Impostazioni GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 
 ### Accedere alla finestra di dialogo
 
-**Scheda della barra degli strumenti**: Icona del mining nella barra degli strumenti principale (visibile quando si compila con `ENABLE_POCX=ON`)
-**Dimensione finestra**: 600×450 pixel
+- **Scheda della barra degli strumenti**: "Forging Assignment" nella barra degli strumenti principale (visibile quando si compila con `ENABLE_POCX=ON`). Prima deve essere caricato un wallet: al primo avvio cliccare "Create a new wallet", poi creare un indirizzo del plot in Receive con tipo di indirizzo "Bech32 (SegWit)".
+- **Dimensione finestra**: 600×450 pixel
 
 ### Modalità della finestra di dialogo
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 **Requisiti**:
 - Indirizzo del plot (P2WPKH bech32, deve possedere la chiave privata)
 - Indirizzo di forging (P2WPKH bech32, diverso dall'indirizzo del plot)
-- Wallet sbloccato (se criptato)
+- Wallet sbloccato (se criptato). La finestra di dialogo non chiede la passphrase: sbloccare prima in Window → Console con `walletpassphrase "your_passphrase" 300`
 - L'indirizzo del plot ha UTXO confermati
 
 **Passaggi**:
 1. Selezionare la modalità "Create Assignment"
 2. Scegliere l'indirizzo del plot dal menu a discesa o inserirlo manualmente
 3. Inserire l'indirizzo di forging (pool o delegato)
-4. Cliccare "Send Assignment" (pulsante abilitato quando gli input sono validi)
+4. Cliccare "Send Assignment" (il pulsante riporta "Send Transaction" finché non viene selezionata una modalità; è abilitato quando gli input sono validi)
 5. La transazione viene trasmessa immediatamente
 6. L'assegnazione diventa attiva dopo `nForgingAssignmentDelay` blocchi:
    - Mainnet/Testnet: 30 blocchi (~1 ora)
@@ -125,7 +125,8 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 
 **Requisiti**:
 - Indirizzo del plot (deve possedere la chiave privata)
-- Wallet sbloccato (se criptato)
+- Il plot è nello stato ASSIGNED (un plot ASSIGNING non può essere revocato finché non si attiva; altrimenti: "Cannot revoke assignment: plot is in ... state")
+- Wallet sbloccato (se criptato); sbloccare come descritto nella Modalità 1
 - L'indirizzo del plot ha UTXO confermati
 
 **Passaggi**:
@@ -149,7 +150,7 @@ Bitcoin-PoCX usa l'unità di valuta **BTCX** (non BTC):
 
 #### Modalità 3: Check Assignment Status (controlla stato assegnazione)
 
-**Scopo**: Interrogare lo stato corrente dell'assegnazione per qualsiasi indirizzo di plot.
+**Scopo**: Interrogare lo stato corrente dell'assegnazione per qualsiasi indirizzo del plot.
 
 **Requisiti**: Wallet caricato (sola lettura, non servono chiavi private né sblocco). Senza wallet usare `bitcoin-cli get_assignment`.
 
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Visualizzazione delle transazioni di assegnazione
 
-**Tipo**: "Assignment"
-**Icona**: Icona del mining (come per i blocchi minati)
-
-**Colonna indirizzo**: Indirizzo del plot (indirizzo i cui diritti di forging vengono assegnati)
-**Colonna importo**: Fee della transazione (negativo, transazione in uscita)
-**Colonna stato**: Conteggio conferme (0-6+)
+- **Tipo**: "Assignment"
+- **Icona**: Icona del mining (come per i blocchi minati)
+- **Colonna indirizzo**: Indirizzo del plot (indirizzo i cui diritti di forging vengono assegnati)
+- **Colonna importo**: Fee della transazione (negativo, transazione in uscita)
+- **Colonna stato**: Conteggio conferme (0-6+)
 
 **Dettagli** (quando si clicca):
 - ID transazione
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Visualizzazione delle transazioni di revoca
 
-**Tipo**: "Revocation"
-**Icona**: Icona del mining
-
-**Colonna indirizzo**: Indirizzo del plot
-**Colonna importo**: Fee della transazione (negativo)
-**Colonna stato**: Conteggio conferme
+- **Tipo**: "Revocation"
+- **Icona**: Icona del mining
+- **Colonna indirizzo**: Indirizzo del plot
+- **Colonna importo**: Fee della transazione (negativo)
+- **Colonna stato**: Conteggio conferme
 
 **Dettagli** (quando si clicca):
 - ID transazione
@@ -278,7 +277,7 @@ Revocation effective: 13020
 
 ### Filtro del menu a discesa degli indirizzi
 
-**ComboBox indirizzo plot**:
+**ComboBox dell'indirizzo del plot**:
 - Popolato automaticamente con gli indirizzi di ricezione del wallet
 - Filtra gli indirizzi non P2WPKH
 - Mostra il formato: "Label (address)" (etichetta e indirizzo) se etichettato, altrimenti solo l'indirizzo
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (da RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (il wallet è bloccato; gli RPC riportano invece "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Requisiti di configurazione
 
 **Configurazione del nodo**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Requisiti del wallet**:
 - Indirizzi P2WPKH per la proprietà del plot
-- Chiavi private per il mining (o indirizzo di forging se si usano assegnazioni)
+- Chiave privata dell'indirizzo del plot (o dell'indirizzo di forging finché un'assegnazione è attiva)
 - UTXO confermati per la creazione delle transazioni
 
 **Strumenti esterni**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Generare i file plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. L'opzione facoltativa `-x <scaling_level>` imposta il livello di scaling del plot (default: 1).
 
 2. **Avviare il nodo** con RPC abilitato:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Configurare il miner**:
-   - Puntare all'endpoint RPC del nodo
-   - Specificare le directory dei file plot
-   - Configurare l'account ID (dall'indirizzo del plot)
+3. **Configurare il miner** in `miner_config.yaml`:
+   - Sotto `chains:` impostare l'endpoint RPC del nodo (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), l'autenticazione tramite cookie (`rpc_auth` con `type: cookie` e `cookie_path` che punta al file `.cookie` nella directory dati del nodo) e `submission_mode: wallet`
+   - Elencare le directory dei file plot sotto `plot_dirs:`
 
 4. **Avviare il mining**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Monitorare**:
@@ -383,6 +382,8 @@ server=1
 - Il pool riceve le ricompense
 - Il miner riceve la sua quota dal pool
 
+Questo è il comportamento predefinito del nodo. Un pool può pagare direttamente i partecipanti tramite il parametro `coinbase_outputs` di `submit_nonce`, e la destinazione del coinbase non è imposta dal consenso.
+
 **Programma delle ricompense**:
 - Iniziale: 10 BTCX per blocco
 - Halving: Ogni 1050000 blocchi (~4 anni)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Causa**: Il wallet ha importato l'indirizzo senza la chiave privata
-**Soluzione**:
-- Importare la chiave privata tramite l'RPC `importdescriptors` (es. un descriptor `wpkh(<WIF>)`)
-- Oppure usare un altro indirizzo del plot posseduto dal wallet
+- **Causa**: Il wallet caricato è stato creato con le chiavi private disabilitate
+- **Soluzione**: Aprire o creare un wallet con le chiavi private abilitate (File → Create Wallet…, lasciare "Disable Private Keys" non selezionato), importarvi la chiave del plot con l'RPC `importdescriptors` (es. un descriptor `wpkh(<WIF>)`) e selezionare quel wallet
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Causa**: Il plot non è nello stato UNASSIGNED o REVOKED
-**Soluzione**:
+- **Causa**: Il plot non è nello stato UNASSIGNED o REVOKED
+- **Soluzione**:
+
 1. Revocare l'assegnazione esistente
 2. Attendere il ritardo di revoca (720 blocchi mainnet/testnet, 8 blocchi regtest)
 3. Creare la nuova assegnazione
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Causa**: L'indirizzo non è P2WPKH bech32
-**Soluzione**:
-- Usare indirizzi che iniziano con "pocx1q" (mainnet) o "tpocx1q" (testnet)
-- Generare un nuovo indirizzo se necessario: `getnewaddress "" "bech32"`
+- **Causa**: L'indirizzo non è P2WPKH bech32
+- **Soluzione**:
+  - Usare indirizzi che iniziano con "pocx1q" (mainnet) o "tpocx1q" (testnet)
+  - Generare un nuovo indirizzo se necessario: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Causa**: Congestione della mempool della rete o fee troppo bassa per il relay
-**Soluzione**:
-- Aumentare il parametro fee rate
-- Attendere che la mempool si svuoti
+- **Causa**: Congestione della mempool della rete o fee troppo bassa per il relay
+- **Soluzione**:
+  - Usare l'RPC `create_assignment` / `revoke_assignment` con un `fee_rate` più alto (la fee della finestra di dialogo è fissa)
+  - Attendere che la mempool si svuoti
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Causa**: Il ritardo di attivazione non è ancora trascorso
-**Soluzione**:
-- Controllare lo stato: blocchi rimanenti fino all'attivazione
-- Attendere il completamento del periodo di ritardo
+- **Causa**: Il ritardo di attivazione non è ancora trascorso
+- **Soluzione**:
+  - Controllare lo stato: blocchi rimanenti fino all'attivazione
+  - Attendere il completamento del periodo di ritardo
 
 #### "No coins available at the plot address"
 
-**Causa**: L'indirizzo del plot non ha UTXO confermati
-**Soluzione**:
+- **Causa**: L'indirizzo del plot non ha UTXO confermati
+- **Soluzione**:
+
 1. Inviare fondi all'indirizzo del plot
 2. Attendere 1 conferma
 3. Riprovare la creazione dell'assegnazione
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Best practice**:
 - Usare una passphrase forte (20+ caratteri)
 - Non memorizzare la passphrase in testo semplice
-- Bloccare il wallet dopo aver creato le assegnazioni
+- Bloccare il wallet dopo aver creato le assegnazioni, a meno che questo nodo non faccia mining in solitario: la firma dei blocchi richiede il wallet sbloccato. Un nodo che fa mining in solitario deve restare sbloccato (`walletpassphrase "your_passphrase" <seconds>` con un timeout che copra la sessione di mining); altrimenti `submit_nonce` fallisce con "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Riferimenti al codice
 
-**Finestra di dialogo assegnazioni di forging**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Visualizzazione transazioni**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Parsing transazioni**: `src/qt/transactionrecord.cpp`
-**Integrazione wallet**: `src/pocx/assignments/transactions.cpp`
-**RPC assegnazioni**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI principale**: `src/qt/bitcoingui.cpp`
+- **Finestra di dialogo assegnazioni di forging**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Visualizzazione transazioni**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Parsing transazioni**: `src/qt/transactionrecord.cpp`
+- **Integrazione wallet**: `src/pocx/assignments/transactions.cpp`
+- **RPC assegnazioni**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI principale**: `src/qt/bitcoingui.cpp`
 
 ---
 

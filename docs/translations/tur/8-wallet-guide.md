@@ -57,7 +57,7 @@ Bitcoin-PoCX Qt cüzdanı (`bitcoin-qt`) şunları sağlar:
 
 **Havuz Madenciliği İçin**:
 - Havuz adresine dövme ataması oluştur
-- Havuz sunucusunda cüzdan gerekmez (havuz anahtarları yönetir)
+- Madencilik makinesinde cüzdan gerekmez; dövme anahtarını havuzun düğümü kendi cüzdanında tutar
 
 ---
 
@@ -65,14 +65,14 @@ Bitcoin-PoCX Qt cüzdanı (`bitcoin-qt`) şunları sağlar:
 
 ### Birim Görüntüleme
 
-Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
+Bitcoin-PoCX para birimi olarak **BTCX** kullanır (BTC değil):
 
-| Birim | Satoshi | Görüntüleme |
+| Birim | Satoshi | 1 BTCX'in gösterimi |
 |-------|---------|-------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **GUI Ayarları**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 
 ### Pencereye Erişim
 
-**Araç Çubuğu Sekmesi**: Ana araç çubuğundaki madencilik simgesi (`ENABLE_POCX=ON` ile derlendiğinde görünür)
-**Pencere Boyutu**: 600×450 piksel
+- **Araç Çubuğu Sekmesi**: Ana araç çubuğunda "Forging Assignment" (Dövme Ataması) (`ENABLE_POCX=ON` ile derlendiğinde görünür). Önce bir cüzdan yüklenmiş olmalıdır: ilk başlatmada "Create a new wallet" (Yeni cüzdan oluştur) düğmesine tıklayın, ardından Receive (Al) altında "Bech32 (SegWit)" adres türüyle bir plot adresi oluşturun.
+- **Pencere Boyutu**: 600×450 piksel
 
 ### Pencere Modları
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 **Gereksinimler**:
 - Plot adresi (P2WPKH bech32, özel anahtara sahip olmalı)
 - Dövme adresi (P2WPKH bech32, plot adresinden farklı)
-- Cüzdan kilidi açık (şifreliyse)
+- Cüzdan kilidi açık (şifreliyse). Pencere parolayı sormaz: önce Window → Console içinde `walletpassphrase "your_passphrase" 300` ile kilidi açın
 - Plot adresinin onaylanmış UTXO'ları var
 
 **Adımlar**:
 1. "Create Assignment" (Atama Oluştur) modunu seç
 2. Açılır listeden plot adresini seç veya manuel gir
 3. Dövme adresini gir (havuz veya temsilci)
-4. "Send Assignment" (Atama Gönder) düğmesine tıkla (girişler geçerli olduğunda düğme etkin)
+4. "Send Assignment" (Atama Gönder) düğmesine tıkla (bir mod seçilene kadar etiketi "Send Transaction" (İşlem Gönder) olur; girişler geçerli olduğunda etkinleşir)
 5. İşlem hemen yayınlanır
 6. `nForgingAssignmentDelay` bloktan sonra atama aktif olur:
    - Mainnet/Testnet: 30 blok (~1 saat)
@@ -125,7 +125,8 @@ Bitcoin-PoCX **BTCX** para birimi birimini kullanır (BTC değil):
 
 **Gereksinimler**:
 - Plot adresi (özel anahtara sahip olmalı)
-- Cüzdan kilidi açık (şifreliyse)
+- Plot ASSIGNED durumunda (ASSIGNING durumundaki bir plot, aktive olana kadar iptal edilemez; aksi halde: "Cannot revoke assignment: plot is in ... state")
+- Cüzdan kilidi açık (şifreliyse); kilidi Mod 1'de açıklandığı gibi açın
 - Plot adresinin onaylanmış UTXO'ları var
 
 **Adımlar**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Atama İşlemi Görüntüleme
 
-**Tür**: "Assignment" (Atama)
-**Simge**: Madencilik simgesi (madencilik yapılmış bloklarla aynı)
-
-**Adres Sütunu**: Plot adresi (dövme hakları atanan adres)
-**Miktar Sütunu**: İşlem ücreti (negatif, giden işlem)
-**Durum Sütunu**: Onay sayısı (0-6+)
+- **Tür**: "Assignment" (Atama)
+- **Simge**: Madencilik simgesi (madencilik yapılmış bloklarla aynı)
+- **Adres Sütunu**: Plot adresi (dövme hakları atanan adres)
+- **Miktar Sütunu**: İşlem ücreti (negatif, giden işlem)
+- **Durum Sütunu**: Onay sayısı (0-6+)
 
 **Detaylar** (tıklandığında):
 - İşlem kimliği
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### İptal İşlemi Görüntüleme
 
-**Tür**: "Revocation" (İptal)
-**Simge**: Madencilik simgesi
-
-**Adres Sütunu**: Plot adresi
-**Miktar Sütunu**: İşlem ücreti (negatif)
-**Durum Sütunu**: Onay sayısı
+- **Tür**: "Revocation" (İptal)
+- **Simge**: Madencilik simgesi
+- **Adres Sütunu**: Plot adresi
+- **Miktar Sütunu**: İşlem ücreti (negatif)
+- **Durum Sütunu**: Onay sayısı
 
 **Detaylar** (tıklandığında):
 - İşlem kimliği
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC'den)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (cüzdan kilitli; RPC'ler bunun yerine "Error: Please enter the wallet passphrase with walletpassphrase first." bildirir)
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Kurulum Gereksinimleri
 
 **Düğüm Yapılandırması**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Cüzdan Gereksinimleri**:
 - Plot sahipliği için P2WPKH adresleri
-- Madencilik için özel anahtarlar (veya atama kullanılıyorsa dövme adresi)
+- Plot adresinin özel anahtarı (veya bir atama aktifken dövme adresinin özel anahtarı)
 - İşlem oluşturma için onaylanmış UTXO'lar
 
 **Harici Araçlar**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Plot Dosyaları Oluştur**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. İsteğe bağlı `-x <scaling_level>`, plot'un ölçeklendirme seviyesini belirler (varsayılan: 1).
 
 2. **Düğümü Başlat** (RPC etkin olarak):
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Madenciyi Yapılandır**:
-   - Düğüm RPC uç noktasına yönlendir
-   - Plot dosya dizinlerini belirt
-   - Hesap kimliğini yapılandır (plot adresinden)
+3. **Madenciyi Yapılandır** (`miner_config.yaml` içinde):
+   - `chains:` altında düğüm RPC uç noktasını (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), cookie kimlik doğrulamasını (`type: cookie` ve düğümün veri dizinindeki `.cookie` dosyasını gösteren `cookie_path` ile `rpc_auth`) ve `submission_mode: wallet` değerini ayarla
+   - Plot dosya dizinlerini `plot_dirs:` altında listele
 
 4. **Madenciliği Başlat**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **İzle**:
@@ -383,6 +382,7 @@ server=1
 - Havuz ödülleri alır
 - Madenci havuzdan pay alır
 
+Bu, düğümün varsayılan davranışıdır. Bir havuz, `submit_nonce` komutunun `coinbase_outputs` parametresi aracılığıyla katılımcılara doğrudan ödeme yapabilir; coinbase hedefi konsensüs tarafından zorunlu kılınmaz.
 **Ödül Programı**:
 - Başlangıç: Blok başına 10 BTCX
 - Yarılanma: Her 1050000 blokta (~4 yıl)
@@ -396,44 +396,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Neden**: Cüzdan, adresi özel anahtar olmadan içe aktarmış
-**Çözüm**:
-- `importdescriptors` RPC ile özel anahtarı içe aktar (örn. bir `wpkh(<WIF>)` tanımlayıcısı)
-- Veya cüzdana ait farklı plot adresi kullan
+- **Neden**: Yüklü cüzdan, özel anahtarlar devre dışı bırakılarak oluşturulmuş
+- **Çözüm**: Özel anahtarları etkin olan bir cüzdan açın veya oluşturun (File → Create Wallet…, "Disable Private Keys" işaretsiz kalsın), plot anahtarını `importdescriptors` RPC'siyle (örn. bir `wpkh(<WIF>)` tanımlayıcısı) bu cüzdana içe aktarın ve bu cüzdanı seçin
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Neden**: Plot, UNASSIGNED veya REVOKED durumunda değil
-**Çözüm**:
+- **Neden**: Plot, UNASSIGNED veya REVOKED durumunda değil
+- **Çözüm**:
+
 1. Mevcut atamayı iptal et
 2. İptal gecikmesini bekle (mainnet/testnet'te 720 blok, regtest'te 8 blok)
 3. Yeni atama oluştur
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Neden**: Adres P2WPKH bech32 değil
-**Çözüm**:
-- "pocx1q" (mainnet) veya "tpocx1q" (testnet) ile başlayan adresler kullan
-- Gerekirse yeni adres oluştur: `getnewaddress "" "bech32"`
+- **Neden**: Adres P2WPKH bech32 değil
+- **Çözüm**:
+  - "pocx1q" (mainnet) veya "tpocx1q" (testnet) ile başlayan adresler kullan
+  - Gerekirse yeni adres oluştur: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Neden**: Ağ mempool tıkanıklığı veya iletim için ücret çok düşük
-**Çözüm**:
-- Ücret oranı parametresini artır
-- Mempool temizlenmesini bekle
+- **Neden**: Ağ mempool tıkanıklığı veya iletim için ücret çok düşük
+- **Çözüm**:
+  - `create_assignment` / `revoke_assignment` RPC'sini daha yüksek bir `fee_rate` ile kullan (penceredeki ücret sabittir)
+  - Mempool'un boşalmasını bekle
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Neden**: Aktivasyon gecikmesi henüz geçmedi
-**Çözüm**:
-- Durumu kontrol et: aktivasyona kaç blok kaldı
-- Gecikme süresinin tamamlanmasını bekle
+- **Neden**: Aktivasyon gecikmesi henüz geçmedi
+- **Çözüm**:
+  - Durumu kontrol et: aktivasyona kaç blok kaldı
+  - Gecikme süresinin tamamlanmasını bekle
 
 #### "No coins available at the plot address"
 
-**Neden**: Plot adresinin onaylanmış UTXO'su yok
-**Çözüm**:
+- **Neden**: Plot adresinin onaylanmış UTXO'su yok
+- **Çözüm**:
+
 1. Plot adresine fon gönder
 2. 1 onay bekle
 3. Atama oluşturmayı tekrar dene
@@ -534,18 +534,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **En İyi Uygulamalar**:
 - Güçlü parola kullanın (20+ karakter)
 - Parolayı düz metin olarak saklamayın
-- Atama oluşturduktan sonra cüzdanı kilitleyin
+- Atama oluşturduktan sonra cüzdanı kilitleyin; ancak bu düğüm solo madencilik yapıyorsa kilitlemeyin: blok imzalama, cüzdanın kilidinin açık olmasını gerektirir. Solo madencilik yapan bir düğümün kilidi açık kalmalıdır (madencilik oturumunu kapsayan bir zaman aşımıyla `walletpassphrase "your_passphrase" <seconds>`); aksi halde `submit_nonce`, "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first" hatasıyla başarısız olur
 
 ---
 
 ## Kod Referansları
 
-**Dövme Atama Penceresi**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**İşlem Görüntüleme**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**İşlem Ayrıştırma**: `src/qt/transactionrecord.cpp`
-**Cüzdan Entegrasyonu**: `src/pocx/assignments/transactions.cpp`
-**Atama RPC'leri**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI Ana**: `src/qt/bitcoingui.cpp`
+- **Dövme Atama Penceresi**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **İşlem Görüntüleme**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **İşlem Ayrıştırma**: `src/qt/transactionrecord.cpp`
+- **Cüzdan Entegrasyonu**: `src/pocx/assignments/transactions.cpp`
+- **Atama RPC'leri**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI Ana**: `src/qt/bitcoingui.cpp`
 
 ---
 

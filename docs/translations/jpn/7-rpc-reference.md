@@ -14,8 +14,9 @@
 2. [PoCXマイニングRPC](#pocxマイニングrpc)
 3. [割り当てRPC](#割り当てrpc)
 4. [変更されたブロックチェーンRPC](#変更されたブロックチェーンrpc)
-5. [無効化されたRPC](#無効化されたrpc)
+5. [無効化および制限されたRPC](#無効化および制限されたrpc)
 6. [統合例](#統合例)
+7. [エラー処理](#エラー処理)
 
 ---
 
@@ -23,7 +24,7 @@
 
 ### マイニングRPC
 
-`get_mining_info`は`ENABLE_POCX=ON`でコンパイルされていれば常に利用可能です。`submit_nonce`はさらにウォレット有効ビルド（`ENABLE_WALLET`）を必要とします。標準のRPC認証が必要です。マイニングRPCはキュー容量によってレート制限されます。
+`get_mining_info`は`ENABLE_POCX=ON`でコンパイルされていれば常に利用可能です。`submit_nonce`はさらにウォレット有効ビルド（`ENABLE_WALLET`）を必要とします。標準のRPC認証が必要です。`submit_nonce`を制限するのは送信キュー（1000エントリ）のみです。キューが満杯の場合、呼び出しは失敗するため、マイナーは再試行する必要があります。
 
 **実装**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@
 **パラメータ**: なし
 
 **戻り値**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // 数値、現在のブロック高さ
   "currentblockweight": 4000,                // 数値、オプション（最後に組み立てられたブロック）
@@ -54,7 +55,7 @@
   "generation_signature": "abc123...",       // 16進数、64文字
   "base_target": 36650387592,                // 数値
   "height": 12345,                           // 数値、次のブロック高さ
-  "block_hash": "def456...",                 // 16進数、前のブロック
+  "block_hash": "def456...",                 // 16進数、現在のチェーンティップ
   "target_quality": 18446744073709551615,    // uint64_max（すべての解を受け入れ）
   "minimum_compression_level": 1,            // 数値
   "target_compression_level": 2,             // 数値
@@ -67,10 +68,10 @@
 - `generation_signature`: このブロック高さの決定論的マイニングエントロピー
 - `base_target`: 現在の難易度（高い = 簡単）
 - `height`: マイナーがターゲットとするブロック高さ
-- `block_hash`: 前のブロックハッシュ（情報提供用）
+- `block_hash`: 現在のチェーンティップ（マイニング対象ブロックの親）のハッシュ。変更せずに`submit_nonce`に渡す必要があり、不一致の場合は陳腐化したものとして拒否される
 - `target_quality`: 品質しきい値（現在uint64_max、フィルタリングなし）
-- `minimum_compression_level`: 検証に必要な最小圧縮
-- `target_compression_level`: 最適マイニングの推奨圧縮
+- `minimum_compression_level`: 受け入れられる最小スケーリングレベル
+- `target_compression_level`: 推奨スケーリングレベル
 
 **エラーコード**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: ノードがブロックをインポート中または再インデックス中（通常のネットワーク同期中には発生しない）
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **カテゴリ**: mining
+
 **ウォレット必須**: はい（秘密鍵用）
 
 **目的**: PoCXマイニング解を送信。証明を検証し、タイムベンドされたフォージング用にキューに入れ、予定時刻に自動的にブロックを作成。
 
 **パラメータ**:
-1. `block_hash`（文字列16進数、必須）- 前のブロックハッシュ
-2. `height`（数値、必須）- ブロック高さ
+1. `block_hash`（文字列16進数、必須）- 現在のチェーンティップのハッシュ（`get_mining_info`の`block_hash`）
+2. `height`（数値、必須）- マイニング対象ブロックの高さ（`get_mining_info`の`height`）
 3. `generation_signature`（文字列16進数、必須）- 生成署名（64文字）
 4. `base_target`（数値、必須）- このブロックのベースターゲット
 5. `account_id`（文字列16進数、必須）- アカウントID（正確に16進40文字 = 20バイト。アドレスは受け付けられない）
 6. `seed`（文字列16進数、必須）- プロットシード（16進64文字 = 32バイト）
 7. `nonce`（数値、必須）- マイニングノンス
-8. `compression`（数値、必須）- 使用された圧縮レベル（1-6）
-9. `raw_quality`（数値、必須）- 証明検証からの生の品質
-10. `coinbase_outputs`（配列、オプション）- プール支払い分割 `[{"address": "...", "amount_sat": n}, ...]`。残額（未割り当ての報酬とすべての手数料）は有効な署名者へ。省略時 = 有効な署名者への単一出力
+8. `compression`（数値、必須）- プロットのスケーリングレベル。`get_mining_info`の`minimum_compression_level`..`target_compression_level`の範囲内であること（現在は1-2）
+9. `raw_quality`（数値、必須）- マイナーが計算した品質（参考値。ノードが再計算する）
+10. `coinbase_outputs`（配列、オプション）- プール支払い分割 `[{"address": "...", "amount_sat": n}, ...]`。残額（未割り当ての報酬とすべての手数料）は実効署名者へ。省略時 = 実効署名者への単一出力
 
 **戻り値**（成功時）:
-```json
+```jsonc
 {
   "raw_quality": 120,       // 証明検証からの生の品質
   "poc_time": 45            // タイムベンドされたフォージ時間（秒）
@@ -123,8 +125,8 @@ bitcoin-cli get_mining_info
    - 生成署名は現在のものと一致必須
    - ベースターゲットは現在のものと一致必須
 3. **ウォレット検証**:
-   - 有効な署名者を決定（アクティブな割り当てをチェック）
-   - ウォレットが有効な署名者の秘密鍵を持っていることを確認
+   - 実効署名者を決定（アクティブな割り当てをチェック）
+   - ウォレットが実効署名者の秘密鍵を持っていることを確認
 4. **証明検証**（高コスト）:
    - 圧縮境界でPoCX証明を検証
    - 生の品質を計算
@@ -135,13 +137,13 @@ bitcoin-cli get_mining_info
 **エラーコード**（`JSONRPCError`としてスロー）:
 - `RPC_INVALID_PARAMETER`: 無効なフォーマット（account_id、seed）、高さ不一致（`"Invalid height: expected X, got Y"`）、[最小, ターゲット]の範囲外の圧縮レベル、または不正な形式の`coinbase_outputs`エントリ
 - `RPC_VERIFY_REJECTED`: ブロックハッシュ不一致、生成署名不一致、ベースターゲット不一致、または証明検証失敗
-- `RPC_INVALID_ADDRESS_OR_KEY`: 有効な署名者の秘密鍵なし、または`coinbase_outputs`内の無効なアドレス
+- `RPC_INVALID_ADDRESS_OR_KEY`: 実効署名者の秘密鍵なし、または`coinbase_outputs`内の無効なアドレス
 - `RPC_TYPE_ERROR`: `coinbase_outputs`内の`amount_sat`が範囲外
-- `RPC_WALLET_UNLOCK_NEEDED`: 有効な署名者の鍵を保持するウォレットがロックされている（`walletpassphrase`でロック解除）
+- `RPC_WALLET_UNLOCK_NEEDED`: 実効署名者の鍵を保持するウォレットがロックされている（`walletpassphrase`でロック解除）
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: 送信キューが満杯
 - `RPC_INTERNAL_ERROR`: PoCXスケジューラ初期化失敗
 
-**証明検証エラーコード**:
+**証明検証エラーコード**（`RPC_VERIFY_REJECTED`エラーのメッセージ`PoCX validation failed: ...`内の`error_code`。`-2`、`-107`、`-108`はブロック検証でのみ発生し、`submit_nonce`からは返されない）:
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - plot_addressの秘密鍵がウォレットにあること
 - 両方のアドレスがP2WPKH（bech32形式: pocx1q... メインネット、tpocx1q... テストネット）であること
 - プロットアドレスに確認済みUTXOがあること（所有権の証明）
-- プロットにアクティブな割り当てがないこと（先に取り消しが必要）
+- プロットがUNASSIGNEDまたはREVOKEDであること（ASSIGNING、ASSIGNED、REVOKINGのプロットは拒否される。先に取り消して取り消し遅延を待つこと）
 
 **トランザクション構造**:
 - 入力: プロットアドレスからのUTXO（所有権を証明）
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## 無効化されたRPC
+### submitblock
 
-以下のPoW固有RPCはPoCXモードで**無効化**されています:
+**PoCX変更点**:
+- 送信されたブロックに署名がない場合、ノードは実効署名者のウォレット鍵でその場で署名する（その鍵を保持するウォレットがロードされ、アンロックされている必要がある）
+- すでに署名されているブロックはそのまま処理される
+- ブロックに署名できない場合は`RPC_INVALID_ADDRESS_OR_KEY`がスローされる
+
+**実装**: `src/rpc/mining.cpp`
+
+---
+
+## 無効化および制限されたRPC
+
+以下のPoW固有RPCはPoCXモードで無効化または制限されています:
 
 ### getnetworkhashps
 - **理由**: ハッシュレートは容量証明に適用されない
@@ -536,7 +549,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **ステータス**: 隠しコマンドとして利用可能（`generatetoaddress`、`generatetodescriptor`、`generateblock`はテスト用にregtestで機能。`generate`はBitcoin Coreと同様、常に`RPC_METHOD_NOT_FOUND`を返すスタブ）
-- **注意**: regtestのPoCXモードでは、これらのコマンドは有効なPoCX証明をその場でスキャンして探す
+- **注意**: regtestでは、これらのコマンドは組み込みのregtestアカウントで署名された決定論的な合成証明でブロックをフォージする。プロットファイルもウォレットも関与しない。mocktimeが設定されている場合（`-mocktime` / `setmocktime`）、クロックはフォージ時刻まで進められる。それ以外の場合、デッドラインが経過するまで呼び出しは"block not yet forgeable"で失敗する。[Rebuilding Regtest](../../rebuilding-regtest.md)を参照
 - **本番環境**: 外部プロッター + マイナー + `submit_nonce`を使用
 
 **実装**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # マイニングループ
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. プロットファイルをスキャン（外部実装）
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. 最良の解を送信（拒否時はJSONRPCErrorをスロー）
+    # 3. 最良の解を送信（拒否時はrpc_callがRuntimeErrorを送出）
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. 次のブロックを待機
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **解決策**: プロットまたはフォージングアドレスの鍵をインポート
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## コード参照
 
-**マイニングRPC**: `src/pocx/rpc/mining.cpp`
-**割り当てRPC**: `src/pocx/rpc/assignments.cpp`、`src/pocx/rpc/assignments_wallet.cpp`
-**ブロックチェーンRPC**: `src/rpc/blockchain.cpp`
-**証明検証**: `src/pocx/consensus/proof.cpp`、`src/pocx/consensus/signature.cpp`
-**割り当て状態**: `src/pocx/assignments/assignment_state.cpp`
-**トランザクション作成**: `src/pocx/assignments/transactions.cpp`
+- **マイニングRPC**: `src/pocx/rpc/mining.cpp`
+- **割り当てRPC**: `src/pocx/rpc/assignments.cpp`、`src/pocx/rpc/assignments_wallet.cpp`
+- **ブロックチェーンRPC**: `src/rpc/blockchain.cpp`
+- **証明検証**: `src/pocx/consensus/proof.cpp`、`src/pocx/consensus/signature.cpp`
+- **割り当て状態**: `src/pocx/assignments/assignment_state.cpp`
+- **トランザクション作成**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

@@ -23,6 +23,7 @@ Konsensus PoCX wymaga precyzyjnej synchronizacji czasu w całej sieci. Ten rozdz
 3. [Mechanizm kucia obronnego](#mechanizm-kucia-obronnego)
 4. [Analiza zagrożeń bezpieczeństwa](#analiza-zagrożeń-bezpieczeństwa)
 5. [Najlepsze praktyki dla operatorów węzłów](#najlepsze-praktyki-dla-operatorów-węzłów)
+6. [Decyzje projektowe i uzasadnienie](#decyzje-projektowe-i-uzasadnienie)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 sekund
 
 **Walidacja znacznika czasu bloku** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Sprawdzenie monotoniczne: znacznik czasu >= znacznik czasu poprzedniego bloku
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Sprawdzenie przyszłości: znacznik czasu <= teraz + 15 sekund
+// 1. Sprawdzenie przyszłości: znacznik czasu <= teraz + 15 sekund
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Sprawdzenie monotoniczne: znacznik czasu >= znacznik czasu poprzedniego bloku
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Sprawdzenie deadline'u: upływający czas >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Przesunięcie zegara | Może synchronizować? | Może wydobywać? | Status walidacji | Efekt konkurencyjny |
 |---------------------|----------------------|-----------------|------------------|---------------------|
-| -30s wolny | ❌ NIE - sprawdzenie przyszłości kończy się niepowodzeniem | N/D | **MARTWY WĘZEŁ** 💀 | Nie może uczestniczyć |
+| -30s wolny | ❌ NIE - sprawdzenie przyszłości kończy się niepowodzeniem | N/D | Węzeł izolowany | Nie może uczestniczyć |
 | -14s wolny | ✅ Tak | ✅ Tak | Późne kucie, przechodzi walidację | Przegrywa wyścigi |
 | 0s idealny | ✅ Tak | ✅ Tak | Optymalny | Optymalny |
 | +14s szybki | ✅ Tak | ✅ Tak | Wczesne kucie, przechodzi walidację | Wygrywa wyścigi ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Algorytm Time Bending (szczegółowo opisany w [Rozdziale 3](3-consensus-and-mining.md#krok-7-obliczenie-time-bending)) transformuje surowe deadline'y używając pierwiastka sześciennego:
 
 ```
-time_bended_deadline = skala × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interakcja z dryfem zegara**:
-- Lepsze rozwiązania kują szybciej (pierwiastek sześcienny wzmacnia różnice jakości)
+- Lepsze rozwiązania nadal są kute jako pierwsze (transformacja jest monotoniczna), ale bardzo krótkie deadline'y są wydłużane, a długie skracane
 - Dryf zegara wpływa na czas kucia względem sieci
 - Kucie obronne zapewnia konkurencję opartą na jakości pomimo wariancji czasowej
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX monitoruje przesunięcie czasu między lokalnym węzłem a peerami 
 
 ### Czym jest
 
-Kucie obronne to standardowe zachowanie górnika w Bitcoin-PoCX, które eliminuje przewagi oparte na czasie w produkcji bloków. Gdy twój górnik otrzymuje konkurencyjny blok na tej samej wysokości, automatycznie sprawdza, czy masz lepsze rozwiązanie. Jeśli tak, natychmiast kuje twój blok, zapewniając konkurencję opartą na jakości, a nie na manipulacji zegarem.
+Kucie obronne to standardowe zachowanie węzła w Bitcoin-PoCX, które eliminuje przewagi oparte na czasie w produkcji bloków. Gdy twój węzeł otrzymuje konkurencyjny blok zbudowany na tym samym bloku nadrzędnym (ta sama wysokość, ta sama końcówka łańcucha), automatycznie sprawdza, czy masz lepsze rozwiązanie. Jeśli tak, natychmiast kuje twój blok, zapewniając konkurencję opartą na jakości, a nie na manipulacji zegarem.
 
 ### Problem
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX monitoruje przesunięcie czasu między twoim węzłem a peerami sie
 
 #### Warstwa 2: Kucie obronne (reaktywna)
 
-Gdy inny górnik publikuje blok na tej samej wysokości, którą wydobywasz:
+Gdy inny górnik publikuje blok zbudowany na tym samym bloku nadrzędnym, na którym wydobywasz:
 
 1. **Wykrycie**: Twój węzeł identyfikuje konkurencję na tej samej wysokości
 2. **Walidacja**: Wyodrębnia i waliduje jakość konkurencyjnego bloku
@@ -190,7 +191,7 @@ Twoja wysokość wydobycia 100, konkurent publikuje blok 99
 
 **Bezpieczeństwo sieci**
 - Odporne na strategie gier czasowych
-- Nie wymaga zmian konsensusu — czysto zachowanie górnika
+- Nie wymaga zmian konsensusu — czysto zachowanie węzła
 
 **W pełni automatyczne**
 - Nie wymaga konfiguracji
@@ -211,23 +212,12 @@ Twoja wysokość wydobycia 100, konkurent publikuje blok 99
 
 ### Szczegóły techniczne
 
-**Wpływ na wydajność:** Zaniedbywalny
 - Wyzwalane tylko przy konkurencji na tej samej wysokości
 - Używa danych w pamięci (brak I/O dysku)
 - Walidacja kończy się w milisekundach
-
-**Użycie zasobów:** Minimalne
 - Zwarta implementacja w `scheduler.cpp` i `defensive_forge.cpp`
 - Wykorzystuje istniejącą infrastrukturę walidacji
 - Dwa krótkie pozyskania mutexu
-
-**Kompatybilność:** Pełna
-- Brak zmian reguł konsensusu
-- Działa ze wszystkimi funkcjami Bitcoin Core
-- Opcjonalne monitorowanie przez logi debugowania
-
-**Status**: Aktywny we wszystkich wydaniach Bitcoin-PoCX
-**Pierwsze wprowadzenie**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Twoja wysokość wydobycia 100, konkurent publikuje blok 99
 
 **Wektor ataku**:
 Górnik z zegarem **+14s do przodu** może:
-1. Otrzymywać bloki normalnie (wyglądają dla niego jako stare)
+1. Otrzymywać bloki normalnie (ich znaczniki czasu wyglądają na stare według zegara atakującego)
 2. Kuć bloki natychmiast gdy minie deadline
 3. Rozgłaszać bloki, które wyglądają jako 14s "za wcześnie" dla sieci
 4. **Bloki są akceptowane** (w granicach tolerancji 15s)
@@ -256,7 +246,7 @@ Przewaga jest ograniczona do 14.9 sekund (nie wystarcza do pominięcia znaczące
 ### Awaria wolnego zegara (krytyczna)
 
 **Tryb awarii**:
-Węzeł **>15s za** jest katastrofalny:
+Zegar opóźniony o więcej niż 15 s izoluje węzeł:
 - Nie może walidować przychodzących bloków (sprawdzenie przyszłości zawodzi)
 - Staje się izolowany od sieci
 - Nie może wydobywać ani synchronizować
@@ -296,7 +286,7 @@ Węzeł **>15s za** jest katastrofalny:
 ### Dla górników
 
 **Nie wymagane żadne działania**:
-- Funkcja jest zawsze aktywna
+- Kucie obronne jest zawsze aktywne
 - Działa automatycznie
 - Po prostu utrzymuj dokładny zegar systemowy
 
@@ -306,8 +296,8 @@ Węzeł **>15s za** jest katastrofalny:
 - Natychmiast reaguj na pojawiające się ostrzeżenia
 
 **Oczekiwane zachowanie**:
-- Wydobycie solo: Kucie obronne rzadko się wyzwala (brak konkurencji)
-- Wydobycie sieciowe: Chroni przed próbami manipulacji zegarem
+- Sieć prywatna lub z jednym górnikiem: nigdy się nie wyzwala (brak konkurencyjnych bloków)
+- Sieć publiczna: wyzwala się tylko wtedy, gdy gorszy konkurencyjny blok nadejdzie przed twoim deadline'em
 - Przejrzyste działanie: Większość górników nigdy tego nie zauważy
 
 ### Rozwiązywanie problemów
@@ -334,7 +324,6 @@ Węzeł **>15s za** jest katastrofalny:
 ### Dlaczego 15-sekundowa tolerancja?
 
 **Uzasadnienie**:
-- Zmienne czasy deadline'u Bitcoin-PoCX są mniej krytyczne czasowo niż konsensus o stałym czasie
 - 15s zapewnia adekwatną ochronę przy jednoczesnym zapobieganiu fragmentacji sieci
 
 **Kompromisy**:
@@ -364,8 +353,7 @@ Węzeł **>15s za** jest katastrofalny:
 ### Dlaczego brak synchronizacji czasu wewnątrz sieci?
 
 **Uzasadnienie bezpieczeństwa**:
-- Nowoczesny Bitcoin Core usunął dostosowanie czasu oparte na peerach
-- Podatne na ataki Sybil na postrzegany czas sieci
+- Dostosowanie czasu oparte na peerach jest podatne na ataki Sybil na postrzegany czas sieci; Bitcoin Core je usunął
 - PoCX celowo unika polegania na wewnętrznych źródłach czasu sieci
 - Zegar systemowy jest bardziej godny zaufania niż konsensus peerów
 - Operatorzy powinni synchronizować używając NTP lub równoważnego zewnętrznego źródła czasu
@@ -385,12 +373,6 @@ Węzeł **>15s za** jest katastrofalny:
 **Powiązana dokumentacja**:
 - Algorytm Time Bending: [Rozdział 3: Konsensus i wydobycie](3-consensus-and-mining.md#krok-7-obliczenie-time-bending)
 - Walidacja bloku: [Rozdział 3: Walidacja bloku](3-consensus-and-mining.md#walidacja-bloku)
-
----
-
-**Wygenerowano**: 2025-10-10
-**Status**: Kompletna implementacja
-**Zakres**: Wymagania synchronizacji czasu, obsługa dryfu zegara, kucie obronne
 
 ---
 

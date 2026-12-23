@@ -1,9 +1,9 @@
 # Documentación Técnica de Bitcoin-PoCX
 
-**Versión**: 1.0
-**Base de Bitcoin Core**: v31.3
-**Estado**: Mainnet activa (desde el 3 de mayo de 2026)
-**Última actualización**: 2026-06-08
+- **Versión**: 1.0
+- **Base de Bitcoin Core**: v31.3
+- **Estado**: Mainnet activa (desde el 3 de mayo de 2026)
+- **Última actualización**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Esta es la documentación técnica completa de Bitcoin-PoCX, una integración de Bitcoin Core que añade soporte para el consenso de Prueba de Capacidad de Nueva Generación (PoCX). La documentación está organizada como una guía navegable con capítulos interconectados que cubren todos los aspectos del sistema.
 
 **Audiencias objetivo**:
-- **Operadores de nodos**: Capítulos 1, 5, 6, 8
+- **Operadores de nodos**: Capítulos 1, 6, 8
 - **Mineros**: Capítulos 2, 3, 7
+- **Operadores de pools**: Capítulos 4, 7
 - **Desarrolladores**: Todos los capítulos
 - **Investigadores**: Capítulos 3, 4, 5
 
@@ -68,6 +69,16 @@ Guía de usuario para la cartera Qt de Bitcoin-PoCX: diálogo de asignación de 
 
 ---
 
+### Documentos adicionales
+
+**[Whitepaper](whitepaper.md)**
+Fundamentos del diseño y análisis de seguridad.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Nota de diseño sobre cómo se producen los bloques en regtest (solo en inglés).
+
+---
+
 ## Navegación rápida
 
 ### Para operadores de nodos
@@ -89,13 +100,13 @@ Guía de usuario para la cartera Qt de Bitcoin-PoCX: diálogo de asignación de 
 → Lea todos los capítulos secuencialmente
 → Consulte los archivos de implementación referenciados
 → Examine la estructura del directorio `src/pocx/`
-→ Compile versiones con [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Compile versiones con [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Convenciones de la documentación
 
-**Referencias a archivos**: Los detalles de implementación referencian archivos fuente como `ruta/al/archivo.cpp:línea`
+**Referencias a archivos**: Los detalles de implementación referencian archivos fuente como `ruta/al/archivo.cpp:NombreDeFuncion()`
 
 **Integración de código**: Todos los cambios están marcados con `#ifdef ENABLE_POCX`
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Compilaciones de lanzamiento
 
-Para binarios reproducibles de lanzamiento, use el sistema de compilación GUIX: Consulte [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Para binarios reproducibles de lanzamiento, use el sistema de compilación Guix; consulte [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -145,7 +156,7 @@ Para binarios reproducibles de lanzamiento, use el sistema de compilación GUIX:
 **Framework central PoCX**: [https://github.com/PoC-Consortium/pocx](https://github.com/PoC-Consortium/pocx)
 
 **Proyectos relacionados**:
-- Graficador: Basado en [engraver](https://github.com/PoC-Consortium/engraver)
+- Plotter: Basado en [engraver](https://github.com/PoC-Consortium/engraver)
 - Minero: Basado en [scavenger](https://github.com/PoC-Consortium/scavenger)
 
 ---
@@ -158,18 +169,6 @@ Para binarios reproducibles de lanzamiento, use el sistema de compilación GUIX:
 
 **Navegación en el navegador**: Abra `index.md` en un visor de markdown o navegador. Todos los enlaces internos son relativos y funcionan sin conexión.
 
-**Exportación a PDF**: Esta documentación puede concatenarse en un solo PDF para lectura sin conexión.
-
----
-
-## Estado del proyecto
-
-**✅ Funcionalidad completa**: Todas las reglas de consenso, minería, asignaciones y características de cartera implementadas.
-
-**✅ Documentación completa**: Los 8 capítulos completos y verificados contra el código fuente.
-
-**🚀 Mainnet activa**: La mainnet está activa desde el 3 de mayo de 2026.
-
 ---
 
 ## Contribuir
@@ -177,7 +176,7 @@ Para binarios reproducibles de lanzamiento, use el sistema de compilación GUIX:
 Las contribuciones a la documentación son bienvenidas. Por favor mantenga:
 - Precisión técnica sobre verbosidad
 - Explicaciones breves y directas
-- Sin código ni pseudocódigo en la documentación (referencie archivos fuente en su lugar)
+- Solo fragmentos de código breves; marque como tal el pseudocódigo simplificado
 - Solo lo implementado (sin características especulativas)
 
 ---
@@ -186,7 +185,7 @@ Las contribuciones a la documentación son bienvenidas. Por favor mantenga:
 
 Bitcoin-PoCX hereda la licencia MIT de Bitcoin Core. Consulte `bitcoin/COPYING` en la raíz del repositorio.
 
-Atribución del framework central PoCX documentada en el [Capítulo 2: Formato de parcelas](2-plot-format.md).
+Atribución del framework central PoCX documentada en el [Capítulo 1: Introducción](1-introduction.md#atribución).
 
 ---
 

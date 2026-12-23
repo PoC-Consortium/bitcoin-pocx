@@ -16,7 +16,8 @@
 4. [Coinbaseとブロック報酬](#coinbaseとブロック報酬)
 5. [動的スケーリング](#動的スケーリング)
 6. [ネットワーク設定](#ネットワーク設定)
-7. [データディレクトリ構造](#データディレクトリ構造)
+7. [P2Pプロトコル設定](#p2pプロトコル設定)
+8. [データディレクトリ構造](#データディレクトリ構造)
 
 ---
 
@@ -63,9 +64,9 @@
 - **MAX_FUTURE_BLOCK_TIME**: `15`秒
 
 **ブロック報酬**:
-- **初期報酬**: `10 BTC`
+- **初期報酬**: `10 BTCX`
 - **半減期間隔**: `1050000`ブロック（約4年）
-- **半減回数**: 最大64回
+- **半減期の回数**: 報酬は半減期30でゼロになる（半減期29の間は1 satoshi）
 
 **難易度調整**:
 - **ローリングウィンドウ**: `24`ブロック
@@ -94,7 +95,7 @@
 - **最小難易度許可**: `true`
 
 **ブロック報酬**:
-- **初期報酬**: `10 BTC`
+- **初期報酬**: `10 BTCX`
 - **半減期間隔**: `1050000`ブロック
 
 **難易度調整**:
@@ -122,7 +123,7 @@
 - **MAX_FUTURE_BLOCK_TIME**: `15`秒
 
 **ブロック報酬**:
-- **初期報酬**: `10 BTC`
+- **初期報酬**: `10 BTCX`
 - **半減期間隔**: `500`ブロック
 
 **難易度調整**:
@@ -147,7 +148,7 @@
 - **MAX_FUTURE_BLOCK_TIME**: `15`秒
 
 **ブロック報酬**:
-- **初期報酬**: `10 BTC`
+- **初期報酬**: `10 BTCX`
 - **半減期間隔**: `1050000`ブロック
 
 **難易度調整**:
@@ -169,8 +170,7 @@
 - 強制なし、情報提供のみ
 
 **ブロック時間ターゲット**:
-- メインネット/テストネット/Signet: `120`秒
-- Regtest: `120`秒
+- すべてのネットワーク: `120`秒
 
 **TIMESTAMP_WINDOW**: `15`秒（MAX_FUTURE_BLOCK_TIMEと同じ）
 
@@ -179,11 +179,11 @@
 ### 難易度調整パラメータ
 
 **ローリングウィンドウサイズ**: `24`ブロック（すべてのネットワーク）
-- 最近のブロック時間の加重移動平均（Burstcoinスタイル）
+- 最近のベースターゲットの加重移動平均（Burstcoinスタイル）を、ウィンドウの実測タイムスパンでスケール
 - 毎ブロック調整
 - 容量変化に応答
 
-**実装**: `src/consensus/params.h`、ブロック作成時の難易度ロジック
+**実装**: `src/consensus/params.h`、`src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### 割り当てシステムパラメータ
 
@@ -209,33 +209,33 @@
 
 ### ブロック報酬スケジュール
 
-**初期報酬**: `10 BTC`（すべてのネットワーク）
+**初期報酬**: `10 BTCX`（すべてのネットワーク）
 
-**半減スケジュール**:
+**半減期スケジュール**:
 - `1050000`ブロックごと（メインネット/テストネット）
 - `500`ブロックごと（regtest）
-- 最大64回の半減まで継続
+- 報酬は半減期30でゼロになる（メインネット/テストネットではブロック31500000）
 
-**半減進行**:
+**半減期の推移**:
 ```
-半減 0: 10.00000000 BTC（ブロック 0 - 1049999）
-半減 1:  5.00000000 BTC（ブロック 1050000 - 2099999）
-半減 2:  2.50000000 BTC（ブロック 2100000 - 3149999）
-半減 3:  1.25000000 BTC（ブロック 3150000 - 4199999）
+半減期 0: 10.00000000 BTCX（ブロック 0 - 1049999）
+半減期 1:  5.00000000 BTCX（ブロック 1050000 - 2099999）
+半減期 2:  2.50000000 BTCX（ブロック 2100000 - 3149999）
+半減期 3:  1.25000000 BTCX（ブロック 3150000 - 4199999）
 ...
 ```
 
-**総供給量**: 約2100万BTC（Bitcoinと同じ）
+**総供給量**: 約2100万BTCX（Bitcoinと同じ）
 
 ### Coinbase出力ルール
 
 **支払い先**:
 - **割り当てなし**: Coinbaseはプロットアドレス（proof.account_id）に支払い
-- **割り当てあり**: Coinbaseはフォージングアドレス（有効な署名者）に支払い
+- **割り当てあり**: Coinbaseはフォージングアドレス（実効署名者）に支払い
 
 **出力形式**: デフォルトでP2WPKH
-- デフォルト: 有効な署名者への単一のP2WPKH（bech32 SegWit v0）出力
-- オプションの`coinbase_outputs`分割（`submit_nonce`を参照）: 列挙された出力に先に支払い、残額は有効な署名者へ
+- デフォルト: 実効署名者への単一のP2WPKH（bech32 SegWit v0）出力
+- オプションの`coinbase_outputs`分割（`submit_nonce`を参照）: 列挙された出力に先に支払い、残額は実効署名者へ
 - コンセンサスでは強制されない: ブロック検証はCoinbaseの宛先をチェックしない
 
 **割り当て解決**:
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### スケーリング増加スケジュール
 
-スケーリングレベルは半減期間隔に基づく**指数スケジュール**で増加:
+スケーリングレベルは半減期間隔に基づく**指数的に間隔が広がるスケジュール**で増加:
 
 | 期間 | ブロック高さ | 半減期 | 最小 | ターゲット |
 |-------------|--------------|----------|-----|--------|
@@ -300,9 +300,8 @@ struct PoCXCompressionBounds {
 ### プロット検証
 
 **検証ルール**:
-- 送信された証明はスケーリングレベル ≥ 最小である必要
-- スケーリング > ターゲットの証明: 拒否（`bad-pocx-compression`）。受け入れられる範囲は[最小, ターゲット]
-- 最小未満の証明: 拒否（PoW不足）
+- 受け入れられる範囲: 最小 ≤ スケーリングレベル ≤ ターゲット
+- この範囲外はすべて拒否（`bad-pocx-compression`）
 
 **境界取得**:
 ```cpp
@@ -375,7 +374,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 .bitcoin-pocx/
 ├── blocks/              # ブロックデータ
 │   ├── blk*.dat        # ブロックファイル
-│   ├── rev*.dat        # 取り消しデータ
+│   ├── rev*.dat        # undoデータ
 │   └── index/          # ブロックインデックス（LevelDB）
 ├── chainstate/         # UTXOセット + フォージング割り当て（LevelDB）
 ├── wallets/            # ウォレットファイル
@@ -393,11 +392,11 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 - 標準: UTXOセット
 - **PoCX追加**: フォージング割り当て状態
 - アトミック更新: UTXOと割り当てを一緒に更新
-- 割り当て用の再編成安全な取り消しデータ
+- 割り当て用の再編成安全なundoデータ
 
 **ブロックファイル**:
 - 標準Bitcoinブロック形式
-- **PoCX追加**: PoCX証明フィールドで拡張（account_id、seed、nonce、signature、pubkey）
+- **PoCX追加**: PoCX証明フィールドで拡張（account_id、seed、nonce、compression、quality、signature、pubkey）
 
 ### 設定ファイル例
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# ブロック時間ターゲット（情報提供、コンセンサスで強制）
-# メインネット/テストネットは120秒
 ```
 
 ---
 
 ## コード参照
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**コンセンサスパラメータ**: `src/consensus/params.h`
-**圧縮境界**: `src/pocx/consensus/params.h`、`src/pocx/consensus/params.cpp`
-**ジェネシスベースターゲット計算**: `src/pocx/consensus/params.cpp`
-**Coinbase支払いロジック**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**割り当て状態ストレージ**: `src/coins.h`、`src/coins.cpp`（CCoinsViewCache拡張）
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **コンセンサスパラメータ**: `src/consensus/params.h`
+- **圧縮境界**: `src/pocx/consensus/params.h`、`src/pocx/consensus/params.cpp`
+- **ジェネシスベースターゲット計算**: `src/pocx/consensus/params.cpp`
+- **Coinbase支払いロジック**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **割り当て状態ストレージ**: `src/coins.h`、`src/coins.cpp`（CCoinsViewCache拡張）
 
 ---
 

@@ -1,4 +1,4 @@
-[← Iepriekšējā: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md) | [📘 Satura rādītājs](index.md) | [Nākamā: Laika sinhronizācija →](5-timing-security.md)
+[← Iepriekšējā: Konsensa un rakšanas process](3-consensus-and-mining.md) | [📘 Satura rādītājs](index.md) | [Nākamā: Laika sinhronizācija →](5-timing-security.md)
 
 ---
 
@@ -6,9 +6,7 @@
 
 ## Kopsavilkums
 
-Šis dokuments apraksta **implementēto** PoCX kalšanas piešķīrumu sistēmu, izmantojot tikai OP_RETURN arhitektūru. Sistēma ļauj plotfailu īpašniekiem deleģēt kalšanas tiesības atsevišķām adresēm caur on-chain darījumiem ar pilnu reorganizāciju drošību un atomārām datu bāzes operācijām.
-
-**Statuss:** ✅ Pilnībā implementēta un darbspējīga
+Šis dokuments apraksta PoCX kalšanas piešķīrumu sistēmu, izmantojot tikai OP_RETURN arhitektūru. Sistēma ļauj plotu īpašniekiem deleģēt kalšanas tiesības atsevišķām adresēm caur on-chain darījumiem ar pilnu reorganizāciju drošību un atomārām datu bāzes operācijām.
 
 ## Pamata dizaina filozofija
 
@@ -26,15 +24,15 @@
 
 ```
 Ievades:
-  Vismaz vienai ievadei jātērē plotfaila adreses P2WPKH izvade, un tai jābūt
+  Vismaz vienai ievadei jātērē plota adreses P2WPKH izvade, un tai jābūt
   parakstītai ar vienkāršu SIGHASH_ALL (pierāda īpašumtiesības + maksā maksu).
   Maciņš novieto šo ievadi pirmo; papildu ievades var segt maksu.
 
 Izvades:
-  [0]: OP_RETURN (POCX marķieris + plotfaila adrese + kalšanas adrese)
+  [0]: OP_RETURN (POCX marķieris + plota adrese + kalšanas adrese)
        Formāts: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Izmērs: 46 baiti kopā (1 baits OP_RETURN + 1 baits garums + 44 baiti dati)
-       Vērtība: 0 BTC (neizmantojams, netiek pievienots UTXO kopai)
+       Vērtība: 0 BTCX (neizmantojams, netiek pievienots UTXO kopai)
 
   [1]: Atlikums atpakaļ lietotājam (neobligāts, standarta P2WPKH)
 ```
@@ -45,15 +43,15 @@ Izvades:
 
 ```
 Ievades:
-  Vismaz vienai ievadei jātērē plotfaila adreses P2WPKH izvade, un tai jābūt
+  Vismaz vienai ievadei jātērē plota adreses P2WPKH izvade, un tai jābūt
   parakstītai ar vienkāršu SIGHASH_ALL (pierāda īpašumtiesības + maksā maksu).
   Maciņš novieto šo ievadi pirmo; papildu ievades var segt maksu.
 
 Izvades:
-  [0]: OP_RETURN (XCOP marķieris + plotfaila adrese)
+  [0]: OP_RETURN (XCOP marķieris + plota adrese)
        Formāts: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Izmērs: 26 baiti kopā (1 baits OP_RETURN + 1 baits garums + 24 baiti dati)
-       Vērtība: 0 BTC (neizmantojams, netiek pievienots UTXO kopai)
+       Vērtība: 0 BTCX (neizmantojams, netiek pievienots UTXO kopai)
 
   [1]: Atlikums atpakaļ lietotājam (neobligāts, standarta P2WPKH)
 ```
@@ -71,9 +69,9 @@ Izvades:
 
 - Standarta Bitcoin darījumi (nav protokola izmaiņu)
 - OP_RETURN izvades ir pierādāmi neizmantojamas (nekad netiek pievienotas UTXO kopai)
-- Plotfaila īpašumtiesības pierādītas ar SIGHASH_ALL parakstu uz jebkuras ievades, kas tērē no plotfaila adreses
-- Zemas izmaksas (~200 baiti, parasti <0.0001 BTC maksa)
-- Maciņš automātiski izvēlas lielāko UTXO no plotfaila adreses, lai pierādītu īpašumtiesības
+- Plota īpašumtiesības pierādītas ar SIGHASH_ALL parakstu uz jebkuras ievades, kas tērē no plota adreses
+- Zemas izmaksas (~200 baiti, parasti <0.0001 BTCX maksa)
+- Maciņš automātiski izvēlas lielāko UTXO no plota adreses, lai pierādītu īpašumtiesības
 
 ## Datu bāzes arhitektūra
 
@@ -88,7 +86,7 @@ chainstate/ LevelDB:
 │
 └─ Piešķīrumu stāvoklis (PoCX papildinājumi)
    └─ 'A' prefikss: (plot_address, assignment_height, assignment_txid) → ForgingAssignment
-       └─ Pilna vēsture: visi piešķīrumi katram plotfailam laika gaitā
+       └─ Pilna vēsture: visi piešķīrumi katram plotam laika gaitā
 ```
 
 **Implementācija:** `src/txdb.cpp`
@@ -98,7 +96,7 @@ chainstate/ LevelDB:
 ```cpp
 struct ForgingAssignment {
     // Identitāte
-    std::array<uint8_t, 20> plotAddress;      // Plotfaila īpašnieks (20 baitu P2WPKH jaucējvērtība)
+    std::array<uint8_t, 20> plotAddress;      // Plota īpašnieks (20 baitu P2WPKH jaucējvērtība)
     std::array<uint8_t, 20> forgingAddress;   // Kalšanas tiesību turētājs (20 baitu P2WPKH jaucējvērtība)
 
     // Piešķīruma dzīves cikls
@@ -141,7 +139,7 @@ enum class ForgingState : uint8_t {
 // Atslēgas formāts: (prefikss, plotAddress, assignment_height, assignment_txid)
 struct AssignmentHistoryKey {
     uint8_t prefix;                       // DB_ASSIGNMENT_HISTORY = 'A'
-    std::array<uint8_t, 20> plotAddress;  // Plotfaila adrese (20 baiti)
+    std::array<uint8_t, 20> plotAddress;  // Plota adrese (20 baiti)
     int assignment_height;                // Augstums kārtošanas optimizācijai
     uint256 assignment_txid;              // Darījuma ID
 };
@@ -152,7 +150,7 @@ struct AssignmentHistoryKey {
 ### Vēstures izsekošana
 
 - Katrs piešķīrums tiek glabāts pastāvīgi (nekad netiek dzēsts, ja vien nav reorganizācija)
-- Vairāki piešķīrumi katram plotfailam tiek izsekoti laika gaitā
+- Vairāki piešķīrumi katram plotam tiek izsekoti laika gaitā
 - Nodrošina pilnu audita taku un vēsturiskus stāvokļa vaicājumus
 - Atsauktie piešķīrumi paliek datu bāzē ar `revoked=true`
 
@@ -171,17 +169,17 @@ for (const auto& tx : block.vtx) {
             // Parsēt OP_RETURN datus
             auto [plot_addr, forge_addr] = ParseAssignmentOpReturn(output);
 
-            // Verificēt īpašumtiesības (darījumam jābūt parakstītam ar plotfaila īpašnieku)
+            // Verificēt īpašumtiesības (darījumam jābūt parakstītam ar plota īpašnieku)
             if (!VerifyPlotOwnership(tx, plot_addr, view))
                 return state.Invalid("bad-assignment-ownership");
 
-            // Pārbaudīt plotfaila stāvokli (jābūt UNASSIGNED vai REVOKED)
+            // Pārbaudīt plota stāvokli (jābūt UNASSIGNED vai REVOKED)
             ForgingState plotState = pocx::assignments::GetAssignmentState(
                 height, view.GetForgingAssignment(plot_addr, height));
             if (plotState != UNASSIGNED && plotState != REVOKED)
                 return state.Invalid("plot-not-available-for-assignment");
 
-            // Ne vairāk kā viens piešķīrums uz plotfailu blokā
+            // Ne vairāk kā viens piešķīrums uz plotu blokā
             if (!plots_assigned_in_block.insert(plot_addr).second)
                 return state.Invalid("duplicate-assignment-in-block");
 
@@ -192,7 +190,7 @@ for (const auto& tx : block.vtx) {
 
             view.AddForgingAssignment(assignment);
 
-            // Saglabāt atsaukšanas datus
+            // Saglabāt atcelšanas datus
             blockundo.vforgingundo.emplace_back(UndoType::ADDED, assignment);
         }
         else if (IsRevocationOpReturn(output)) {
@@ -208,14 +206,14 @@ for (const auto& tx : block.vtx) {
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
 
-            // Ne vairāk kā viena atsaukšana uz plotfailu blokā, un neviena
-            // plotfailam, kas piešķirts tajā pašā blokā
+            // Ne vairāk kā viena atsaukšana uz plotu blokā, un neviena
+            // plotam, kas piešķirts tajā pašā blokā
             if (!plots_revoked_in_block.insert(plot_addr).second)
                 return state.Invalid("duplicate-revocation-in-block");
             if (plots_assigned_in_block.contains(plot_addr))
                 return state.Invalid("revoke-after-assign-in-block");
 
-            // Saglabāt veco stāvokli atsaukšanai
+            // Saglabāt veco stāvokli atcelšanai
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
 
             // Atzīmēt kā atsauktu
@@ -243,12 +241,12 @@ bool VerifyPlotOwnership(const CTransaction& tx,
                         const std::array<uint8_t, 20>& plotAddress,
                         const CCoinsViewCache& view)
 {
-    // Pārbaudīt, vai vismaz viena ievade ir parakstīta ar plotfaila īpašnieku, izmantojot vienkāršu SIGHASH_ALL
+    // Pārbaudīt, vai vismaz viena ievade ir parakstīta ar plota īpašnieku, izmantojot vienkāršu SIGHASH_ALL
     for (const auto& input : tx.vin) {
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Pārbaudīt, vai P2WPKH liecības programma atbilst plotfaila adresei
+        // Pārbaudīt, vai P2WPKH liecības programma atbilst plota adresei
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -273,10 +271,10 @@ Marķieri autorizē tikai vienkāršs `SIGHASH_ALL`: `NONE` un `SINGLE` neaptver
 
 ### Aktivizācijas aizkaves
 
-Piešķīrumiem un atsaukšanām ir konfigurējamas aktivizācijas aizkaves, lai novērstu reorganizāciju uzbrukumus:
+Piešķīrumiem un atsaukšanām ir fiksētas, katram tīklam noteiktas aktivizācijas aizkaves, lai novērstu ātru pārpiešķiršanu bloku sacensību un sazarojumu laikā:
 
 ```cpp
-// Konsensa parametri (konfigurējami katram tīklam)
+// Konsensa parametri (fiksēti katram tīklam)
 // Mainnet/testnet vērtības (2 minūšu bloka laiks); regtest izmanto 4 un 8
 consensus.nForgingAssignmentDelay = 30;    // Piešķīruma aktivizācijas aizkave (~1 stunda)
 consensus.nForgingRevocationDelay = 720;   // Atsaukšanas aktivizācijas aizkave (~1 diena)
@@ -306,23 +304,23 @@ Veiktas `src/validation.cpp` ar pilnu ķēdes stāvokļa un mempool piekļuvi:
 
 #### Piešķīruma validācija
 
-1. **Plotfaila īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku (vienkāršs SIGHASH_ALL)
-2. **Plotfaila stāvoklis:** Plotfailam jābūt UNASSIGNED (0) vai REVOKED (4)
-3. **Mempool konflikti:** Nav cita piešķīruma šim plotfailam mempool (`assignment-conflict`), ja vien šis darījums to neaizstāj ar RBF
+1. **Plota īpašumtiesības:** Darījumam jābūt parakstītam ar plota īpašnieku (vienkāršs SIGHASH_ALL)
+2. **Plota stāvoklis:** Plotam jābūt UNASSIGNED (0) vai REVOKED (4)
+3. **Mempool konflikti:** Nav cita piešķīruma šim plotam mempool (`assignment-conflict`), ja vien šis darījums to neaizstāj ar RBF
 
 #### Atsaukšanas validācija
 
-1. **Plotfaila īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku (vienkāršs SIGHASH_ALL)
-2. **Aktīvs piešķīrums:** Plotfailam jābūt tikai ASSIGNED (2) stāvoklī
-3. **Mempool konflikti:** Nav citas atsaukšanas šim plotfailam mempool (`revocation-conflict`), ja vien šis darījums to neaizstāj ar RBF
+1. **Plota īpašumtiesības:** Darījumam jābūt parakstītam ar plota īpašnieku (vienkāršs SIGHASH_ALL)
+2. **Aktīvs piešķīrums:** Plotam jābūt tikai ASSIGNED (2) stāvoklī
+3. **Mempool konflikti:** Nav citas atsaukšanas šim plotam mempool (`revocation-conflict`), ja vien šis darījums to neaizstāj ar RBF
 
-Maciņa veidotie piešķīrumu un atsaukšanas darījumi signalizē RBF, tāpēc iestrēgušam darījumam var paaugstināt maksu. Pakotnes tiek pārbaudītas tāpat: divi darījumi vienā pakotnē nedrīkst attiekties uz vienu un to pašu plotfailu (`package-assignment-conflict`).
+Maciņa veidotie piešķīrumu un atsaukšanas darījumi signalizē RBF, tāpēc iestrēgušam darījumam var paaugstināt maksu. Pakotnes tiek pārbaudītas tāpat: divi darījumi vienā pakotnē nedrīkst attiekties uz vienu un to pašu plotu (`package-assignment-conflict`).
 
 **Implementācija:** `src/validation.cpp:PreChecks()`
 
 ### Izstumšana no mempool
 
-Pēc bloka savienošanas vai reorganizācijas pabeigšanas `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` izstumj piešķīrumu un atsaukšanas darījumus, kurus plotfaila stāvoklis nākamajā augstumā vairs nepieļauj (piemēram, otru piešķīrumu plotfailam, kas tikko tika piešķirts blokā).
+Pēc bloka savienošanas vai reorganizācijas pabeigšanas `Chainstate::RemoveInvalidAssignmentTxsFromMempool()` izstumj piešķīrumu un atsaukšanas darījumus, kurus plota stāvoklis nākamajā augstumā vairs nepieļauj (piemēram, otru piešķīrumu plotam, kas tikko tika piešķirts blokā).
 
 **Implementācija:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
@@ -335,26 +333,26 @@ CheckTransaction() [tx_check.cpp]
   ✓ Maksimums viens POCX OP_RETURN
        ↓
 MemPoolAccept::PreChecks() [validation.cpp]
-  ✓ Verificēt plotfaila īpašumtiesības
+  ✓ Verificēt plota īpašumtiesības
   ✓ Pārbaudīt piešķīruma stāvokli
   ✓ Pārbaudīt mempool konfliktus
        ↓
    Derīgs → Pieņemt mempool
    Nederīgs → Noraidīt (neizplatīt)
        ↓
-Bloka kalnrūpniecība
+Bloka rakšana
        ↓
 ConnectBlock() [validation.cpp]
   ✓ Atkārtoti validēt visas pārbaudes (dziļuma aizsardzība)
   ✓ Piemērot stāvokļa izmaiņas
-  ✓ Ierakstīt atsaukšanas info
+  ✓ Ierakstīt atcelšanas info
 ```
 
 ### Dziļuma aizsardzība
 
 Visas mempool validācijas pārbaudes tiek atkārtoti izpildītas `ConnectBlock()` laikā, lai aizsargātu pret:
 - Mempool apiešanas uzbrukumiem
-- Nederīgiem blokiem no ļaunprātīgiem kalnračiem
+- Nederīgiem blokiem no ļaunprātīgiem racējiem
 - Robežgadījumiem reorganizāciju scenārijos
 
 Bloka validācija paliek autoritatīva konsensam.
@@ -392,7 +390,7 @@ Kad `view.Flush()` tiek izsaukts bloka savienošanas laikā:
 void CCoinsViewCache::Flush(bool reallocate_cache) {
     auto cursor = CoinsViewCacheCursor(/*...*/, /*will_erase=*/true);
 
-    // Savākt visu netīro plotfailu piešķīrumu ierakstus
+    // Savākt visu netīro plotu piešķīrumu ierakstus
     ForgingAssignmentsMap assignmentsToWrite;
     if (!dirtyPlots.empty()) {
         GatherDirtyAssignments(dirtyPlots, pendingAssignments, assignmentsToWrite);
@@ -473,14 +471,14 @@ void CCoinsViewDB::WriteAssignmentsToBatch(
 
 ## Reorganizāciju apstrāde
 
-### Atsaukšanas datu struktūra
+### Atcelšanas datu struktūra
 
 ```cpp
 struct ForgingUndo {
     enum class UndoType : uint8_t {
-        ADDED = 0,      // Piešķīrums tika pievienots (dzēst atsaukšanā)
-        MODIFIED = 1,   // Piešķīrums tika modificēts (atjaunot atsaukšanā)
-        REVOKED = 2     // Piešķīrums tika atsaukts (at-atsaukt atsaukšanā)
+        ADDED = 0,      // Piešķīrums tika pievienots (dzēst atcelšanā)
+        MODIFIED = 1,   // Piešķīrums tika modificēts (atjaunot atcelšanā)
+        REVOKED = 2     // Piešķīrums tika atsaukts (atjaunot neatsauktu atcelšanā)
     };
 
     UndoType type;
@@ -488,8 +486,8 @@ struct ForgingUndo {
 };
 
 struct CBlockUndo {
-    std::vector<CTxUndo> vtxundo;           // UTXO atsaukšanas dati
-    std::vector<ForgingUndo> vforgingundo;  // Piešķīrumu atsaukšanas dati
+    std::vector<CTxUndo> vtxundo;           // UTXO atcelšanas dati
+    std::vector<ForgingUndo> vforgingundo;  // Piešķīrumu atcelšanas dati
 };
 ```
 
@@ -506,13 +504,13 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 {
     // ... standarta UTXO atvienošana ...
 
-    // Lasīt atsaukšanas datus no diska
+    // Lasīt atcelšanas datus no diska
     CBlockUndo blockUndo;
     if (!ReadBlockUndo(blockUndo, *pindex))
         return DISCONNECT_FAILED;
 
     #ifdef ENABLE_POCX
-    // Atsaukt piešķīrumu izmaiņas (apstrādāt apgrieztā secībā)
+    // Atcelt piešķīrumu izmaiņas (apstrādāt apgrieztā secībā)
     for (auto it = blockUndo.vforgingundo.rbegin();
          it != blockUndo.vforgingundo.rend(); ++it) {
 
@@ -550,8 +548,8 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
 class CCoinsViewCache {
 private:
     // Piešķīrumu kešatmiņas
-    mutable PendingAssignmentsMap pendingAssignments;      // plotfails → gaidošie piešķīrumu ieraksti
-    mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Izsekot modificētos plotfailus
+    mutable PendingAssignmentsMap pendingAssignments;      // plots → gaidošie piešķīrumu ieraksti
+    mutable std::set<std::array<uint8_t, 20>> dirtyPlots;  // Izsekot modificētos plotus
     mutable DeletedAssignmentsSet deletedAssignments;      // Dzēšanas atzīmes: ieraksti (plot, height, txid), kas jādzēš skalošanas laikā
     mutable size_t cachedAssignmentsUsage{0};              // Atmiņas izsekošana
 
@@ -579,7 +577,7 @@ public:
     void RestoreForgingAssignment(const ForgingAssignment& assignment) {
         deletedAssignments.erase(AssignmentRowKey(assignment));
         // Aizstāt esošo gaidošo ierakstu ar šo txid uz vietas (saglabā vienu
-        // ierakstu uz plotfailu un txid); pievienot tikai tad, ja tāda nav
+        // ierakstu uz plotu un txid); pievienot tikai tad, ja tāda nav
         // ...
         dirtyPlots.insert(assignment.plotAddress);
     }
@@ -597,7 +595,7 @@ public:
 bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Atgriež apstiprināto piešķīruma statusu plotfaila adresei pašreizējā virsotnē vai neobligātajā augstumā `height`:
+Atgriež apstiprināto piešķīruma statusu plota adresei pašreizējā virsotnē vai neobligātajā augstumā `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
@@ -613,8 +611,8 @@ Atgriež apstiprināto piešķīruma statusu plotfaila adresei pašreizējā vir
 ```
 
 - Atsauktam piešķīrumam papildus tiek norādīti `revocation_txid`, `revocation_height` un `revocation_effective_height`
-- Plotfailam bez piešķīruma tiek atgriezts `has_assignment: false`, `state: "UNASSIGNED"` un tukšs `forging_address`
-- Ja `height` nav norādīts un mempool satur neapstiprinātu piešķīrumu vai atsaukšanu šim plotfailam, tiek pievienots `pending` objekts: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` tikai piešķīrumiem). Visi pārējie lauki joprojām atspoguļo apstiprināto stāvokli.
+- Plotam bez piešķīruma tiek atgriezts `has_assignment: false`, `state: "UNASSIGNED"` un tukšs `forging_address`
+- Ja `height` nav norādīts un mempool satur neapstiprinātu piešķīrumu vai atsaukšanu šim plotam, tiek pievienots `pending` objekts: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address` tikai piešķīrumiem). Visi pārējie lauki joprojām atspoguļo apstiprināto stāvokli.
 
 **Implementācija:** `src/pocx/rpc/assignments.cpp`
 
@@ -626,9 +624,9 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Izveido piešķīruma darījumu:
-- Automātiski izvēlas lielāko UTXO no plotfaila adreses, lai pierādītu īpašumtiesības
+- Automātiski izvēlas lielāko UTXO no plota adreses, lai pierādītu īpašumtiesības
 - Veido darījumu ar OP_RETURN + atlikuma izvadi (atlikums tiek izlaists, ja tas būtu putekļi)
-- Paraksta ar plotfaila īpašnieka atslēgu
+- Paraksta ar plota īpašnieka atslēgu
 - Pārraida tīklā
 
 Atgriež `txid`, `hex`, `plot_address` un `forging_address`. Neobligātais `fee_rate` ir norādīts BTCX/kvB.
@@ -641,9 +639,9 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Izveido atsaukšanas darījumu:
-- Automātiski izvēlas lielāko UTXO no plotfaila adreses, lai pierādītu īpašumtiesības
+- Automātiski izvēlas lielāko UTXO no plota adreses, lai pierādītu īpašumtiesības
 - Veido darījumu ar OP_RETURN + atlikuma izvadi (atlikums tiek izlaists, ja tas būtu putekļi)
-- Paraksta ar plotfaila īpašnieka atslēgu
+- Paraksta ar plota īpašnieka atslēgu
 - Pārraida tīklā
 
 Atgriež `txid`, `hex` un `plot_address`.
@@ -658,18 +656,18 @@ Ja lokālais mempool darījumu nepieņem (piemēram, `plot-not-available-for-ass
 
 Maciņa darījumu izveides process:
 
-```cpp
+```
 1. Parsēt un validēt adreses (jābūt P2WPKH bech32)
 2. Izveidot OP_RETURN izvadi
 3. Noteikt maksas likmi; tiek izmantotas tikai apstiprinātas monētas
-4. Sākt ar lielāko UTXO no plotfaila adreses (pierāda īpašumtiesības)
-5. Pievienot papildu plotfaila ievades, pēc tam citas maciņa ievades, līdz maksa ir segta
+4. Sākt ar lielāko UTXO no plota adreses (pierāda īpašumtiesības)
+5. Pievienot papildu plota ievades, pēc tam citas maciņa ievades, līdz maksa ir segta
 6. Pievienot atlikuma izvadi vai iztikt bez atlikuma, ja tas būtu putekļi
 7. Parakstīt vienreiz ar SIGHASH_ALL
 8. RPC apņem (commit) un pārraida darījumu
 ```
 
-**Galvenā atziņa:** Maciņam jātērē no plotfaila adreses, lai pierādītu īpašumtiesības, tāpēc tas automātiski piespiež monētu izvēli no šīs adreses.
+**Galvenā atziņa:** Maciņam jātērē no plota adreses, lai pierādītu īpašumtiesības, tāpēc tas automātiski piespiež monētu izvēli no šīs adreses.
 
 **Implementācija:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
@@ -716,13 +714,13 @@ src/
 
 ### Datu bāzes operācijas
 
-- **Iegūt pašreizējo piešķīrumu:** O(n) - skenēt visus piešķīrumus plotfaila adresei, lai atrastu jaunāko
-- **Iegūt piešķīrumu vēsturi:** O(n) - iterēt visus piešķīrumus plotfailam
+- **Iegūt pašreizējo piešķīrumu:** O(n) - skenēt visus piešķīrumus plota adresei, lai atrastu jaunāko
+- **Iegūt piešķīrumu vēsturi:** O(n) - iterēt visus piešķīrumus plotam
 - **Izveidot piešķīrumu:** O(1) - viena ievietošana
 - **Atsaukt piešķīrumu:** O(1) - viens atjauninājums
-- **Reorganizācija (katram piešķīrumam):** O(1) - tiešs atsaukšanas datu pielietojums
+- **Reorganizācija (katram piešķīrumam):** O(1) - tiešs atcelšanas datu pielietojums
 
-Kur n = piešķīrumu skaits plotfailam (parasti mazs, < 10)
+Kur n = piešķīrumu skaits plotam (parasti mazs, < 10)
 
 ### Atmiņas lietojums
 
@@ -744,23 +742,21 @@ Kur n = piešķīrumu skaits plotfailam (parasti mazs, < 10)
 
 **Ietekme:** ~200 baiti uz piešķīrumu mūžīgi
 
-**Nākotnē:** Neobligāta pilnībā atsauktu piešķīrumu, kas vecāki par N blokiem, apgriešana
-
 **Piezīme:** Maz ticams, ka būs nepieciešams - pat 1 miljons piešķīrumu = 200 MB
 
 ## Testēšanas statuss
 
 ### Implementētie testi
 
-✅ OP_RETURN parsēšana un validācija
-✅ Īpašumtiesību verifikācija
-✅ ConnectBlock piešķīrumu izveide
-✅ ConnectBlock atsaukšana
-✅ DisconnectBlock reorganizāciju apstrāde
-✅ Datu bāzes lasīšanas/rakstīšanas operācijas
-✅ Stāvokļa pārejas (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC komandas (get_assignment, create_assignment, revoke_assignment)
-✅ Maciņa darījumu izveide
+- ✅ OP_RETURN parsēšana un validācija
+- ✅ Īpašumtiesību verifikācija
+- ✅ ConnectBlock piešķīrumu izveide
+- ✅ ConnectBlock atsaukšana
+- ✅ DisconnectBlock reorganizāciju apstrāde
+- ✅ Datu bāzes lasīšanas/rakstīšanas operācijas
+- ✅ Stāvokļa pārejas (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC komandas (get_assignment, create_assignment, revoke_assignment)
+- ✅ Maciņa darījumu izveide
 
 ### Testa pārklājuma jomas
 
@@ -771,23 +767,23 @@ Kur n = piešķīrumu skaits plotfailam (parasti mazs, < 10)
 
 ### Piešķīruma izveides noteikumi
 
-1. **Īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku (P2WPKH ievade no plotfaila adreses, vienkāršs SIGHASH_ALL)
-2. **Stāvoklis:** Plotfailam jābūt UNASSIGNED vai REVOKED stāvoklī
+1. **Īpašumtiesības:** Darījumam jābūt parakstītam ar plota īpašnieku (P2WPKH ievade no plota adreses, vienkāršs SIGHASH_ALL)
+2. **Stāvoklis:** Plotam jābūt UNASSIGNED vai REVOKED stāvoklī
 3. **Formāts:** Derīgs OP_RETURN ar POCX marķieri + 2x 20 baitu adreses
-4. **Unikalitāte:** Viens aktīvs piešķīrums uz plotfailu vienlaicīgi, un ne vairāk kā viens piešķīrums uz plotfailu blokā
+4. **Unikalitāte:** Viens aktīvs piešķīrums uz plotu vienlaicīgi, un ne vairāk kā viens piešķīrums uz plotu blokā
 
 ### Atsaukšanas noteikumi
 
-1. **Īpašumtiesības:** Darījumam jābūt parakstītam ar plotfaila īpašnieku (P2WPKH ievade no plotfaila adreses, vienkāršs SIGHASH_ALL)
-2. **Stāvoklis:** Plotfailam jābūt ASSIGNED stāvoklī (nevis ASSIGNING, REVOKING vai REVOKED)
+1. **Īpašumtiesības:** Darījumam jābūt parakstītam ar plota īpašnieku (P2WPKH ievade no plota adreses, vienkāršs SIGHASH_ALL)
+2. **Stāvoklis:** Plotam jābūt ASSIGNED stāvoklī (nevis ASSIGNING, REVOKING vai REVOKED)
 3. **Formāts:** Derīgs OP_RETURN ar XCOP marķieri + 20 baitu adrese
-4. **Unikalitāte:** Ne vairāk kā viena atsaukšana uz plotfailu blokā, un neviena plotfailam, kas piešķirts tajā pašā blokā
+4. **Unikalitāte:** Ne vairāk kā viena atsaukšana uz plotu blokā, un neviena plotam, kas piešķirts tajā pašā blokā
 
 ### Aktivizācijas noteikumi
 
 - **Piešķīruma aktivizācija:** `assignment_height + nForgingAssignmentDelay`
 - **Atsaukšanas aktivizācija:** `revocation_height + nForgingRevocationDelay`
-- **Aizkaves:** Konfigurējamas katram tīklam (mainnet/testnet: 30 bloki ≈ 1 stunda piešķīrumiem, 720 bloki ≈ 1 diena atsaukšanām; regtest: 4 un 8)
+- **Aizkaves:** Fiksētas katram tīklam (mainnet/testnet: 30 bloki ≈ 1 stunda piešķīrumiem, 720 bloki ≈ 1 diena atsaukšanām; regtest: 4 un 8)
 
 ### Bloka validācija
 
@@ -799,31 +795,13 @@ Kur n = piešķīrumu skaits plotfailam (parasti mazs, < 10)
 
 PoCX kalšanas piešķīrumu sistēma, kā implementēta, nodrošina:
 
-✅ **Vienkāršība:** Standarta Bitcoin darījumi, nav speciālu UTXO
-✅ **Izmaksu efektivitāte:** Nav putekļu prasības, tikai darījumu maksas
-✅ **Reorganizāciju drošība:** Visaptveroši atsaukšanas dati atjauno pareizu stāvokli
-✅ **Atomāri atjauninājumi:** Datu bāzes konsekvence caur LevelDB partijām
-✅ **Pilna vēsture:** Pilnīga audita taka visiem piešķīrumiem laika gaitā
-✅ **Tīra arhitektūra:** Minimālas Bitcoin Core modifikācijas, izolēts PoCX kods
-✅ **Gatavs ražošanai:** Pilnībā implementēts, testēts un darbspējīgs
-
-### Implementācijas kvalitāte
-
-- **Koda organizācija:** Izcila - skaidra atdalīšana starp Bitcoin Core un PoCX
-- **Kļūdu apstrāde:** Visaptveroša konsensa validācija
-- **Dokumentācija:** Koda komentāri un struktūra labi dokumentēta
-- **Testēšana:** Pamata funkcionalitāte testēta, integrācija verificēta
-
-### Apstiprināti galvenie dizaina lēmumi
-
-1. ✅ Tikai OP_RETURN pieeja (pret UTXO balstītu)
-2. ✅ Atsevišķa datu bāzes glabāšana (pret Coin extraData)
-3. ✅ Pilna vēstures izsekošana (pret tikai pašreizējā)
-4. ✅ Īpašumtiesības ar parakstu (pret UTXO tērēšanu)
-5. ✅ Aktivizācijas aizkaves (novērš reorganizāciju uzbrukumus)
-
-Sistēma veiksmīgi sasniedz visus arhitektūras mērķus ar tīru, uzturamu implementāciju.
+- ✅ **Vienkāršība:** Standarta Bitcoin darījumi, nav speciālu UTXO
+- ✅ **Izmaksu efektivitāte:** Nav putekļu prasības, tikai darījumu maksas
+- ✅ **Reorganizāciju drošība:** Visaptveroši atcelšanas dati atjauno pareizu stāvokli
+- ✅ **Atomāri atjauninājumi:** Datu bāzes konsekvence caur LevelDB partijām
+- ✅ **Pilna vēsture:** Pilnīga audita taka visiem piešķīrumiem laika gaitā
+- ✅ **Tīra arhitektūra:** Minimālas Bitcoin Core modifikācijas, izolēts PoCX kods
 
 ---
 
-[← Iepriekšējā: Konsensa un kalnrūpniecības process](3-consensus-and-mining.md) | [📘 Satura rādītājs](index.md) | [Nākamā: Laika sinhronizācija →](5-timing-security.md)
+[← Iepriekšējā: Konsensa un rakšanas process](3-consensus-and-mining.md) | [📘 Satura rādītājs](index.md) | [Nākamā: Laika sinhronizācija →](5-timing-security.md)

@@ -6,9 +6,7 @@
 
 ## Tiivistelmä
 
-Tämä dokumentti kuvaa **toteutetun** PoCX forging-delegointijärjestelmän, joka käyttää vain OP_RETURN-pohjaista arkkitehtuuria. Järjestelmä mahdollistaa plotin omistajien delegoida forging-oikeudet erillisille osoitteille ketjuun tallennettavien transaktioiden kautta, täydellä uudelleenjärjestelyn turvallisuudella ja atomisilla tietokantaoperaatioilla.
-
-**Tila:** Täysin toteutettu ja toiminnassa
+Tämä dokumentti kuvaa PoCX:n forging-delegointijärjestelmän, joka käyttää vain OP_RETURN-pohjaista arkkitehtuuria. Järjestelmä mahdollistaa plotin omistajien delegoida forging-oikeudet erillisille osoitteille ketjuun tallennettavien transaktioiden kautta, täydellä reorg-turvallisuudella ja atomisilla tietokantaoperaatioilla.
 
 ## Keskeinen suunnittelufilosofia
 
@@ -34,7 +32,7 @@ Tulosteet:
   [0]: OP_RETURN (POCX-merkki + plotin osoite + forging-osoite)
        Muoto: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Koko: 46 tavua yhteensä (1 tavu OP_RETURN + 1 tavu pituus + 44 tavua dataa)
-       Arvo: 0 BTC (ei kulutettavissa, ei lisätä UTXO-joukkoon)
+       Arvo: 0 BTCX (ei kulutettavissa, ei lisätä UTXO-joukkoon)
 
   [1]: Vaihtoraha takaisin käyttäjälle (valinnainen, tavallinen P2WPKH)
 ```
@@ -53,7 +51,7 @@ Tulosteet:
   [0]: OP_RETURN (XCOP-merkki + plotin osoite)
        Muoto: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Koko: 26 tavua yhteensä (1 tavu OP_RETURN + 1 tavu pituus + 24 tavua dataa)
-       Arvo: 0 BTC (ei kulutettavissa, ei lisätä UTXO-joukkoon)
+       Arvo: 0 BTCX (ei kulutettavissa, ei lisätä UTXO-joukkoon)
 
   [1]: Vaihtoraha takaisin käyttäjälle (valinnainen, tavallinen P2WPKH)
 ```
@@ -72,7 +70,7 @@ Tulosteet:
 - Vakio Bitcoin-transaktioita (ei protokollamuutoksia)
 - OP_RETURN-tulosteet ovat todistetusti kuluttamattomia (ei koskaan lisätä UTXO-joukkoon)
 - Plotin omistajuus todistetaan SIGHASH_ALL-allekirjoituksella missä tahansa syötteessä, joka kuluttaa plotin osoitteesta
-- Edullinen (~200 tavua, tyypillisesti <0.0001 BTC maksu)
+- Edullinen (~200 tavua, tyypillisesti <0.0001 BTCX maksu)
 - Lompakko valitsee automaattisesti suurimman UTXO:n plotin osoitteesta omistajuuden todistamiseen
 
 ## Tietokanta-arkkitehtuuri
@@ -248,7 +246,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Check if P2WPKH witness program matches plot address
+        // Tarkista, vastaako P2WPKH-todistajaohjelma plotin osoitetta
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -273,10 +271,10 @@ Vain pelkkä `SIGHASH_ALL` valtuuttaa merkin: `NONE` ja `SINGLE` eivät sitoudu 
 
 ### Aktivointiviiveet
 
-Delegoinneilla ja peruutuksilla on konfiguroitavat aktivointiviiveet reorg-hyökkäysten estämiseksi:
+Delegoinneilla ja peruutuksilla on kiinteät, verkkokohtaiset aktivointiviiveet, jotka estävät nopean uudelleendelegoinnin lohkokisojen ja ketjuhaarautumien aikana:
 
 ```cpp
-// Konsensusparametrit (konfiguroitavissa verkkokohtaisesti)
+// Konsensusparametrit (kiinteät verkkokohtaisesti)
 // Mainnet/testnet-arvot (2 minuutin lohkoaika); regtest käyttää arvoja 4 ja 8
 consensus.nForgingAssignmentDelay = 30;    // Delegoinnin aktivointiviive (~1 tunti)
 consensus.nForgingRevocationDelay = 720;   // Peruutuksen aktivointiviive (~1 päivä)
@@ -658,10 +656,10 @@ Jos paikallinen mempool ei hyväksy transaktiota (esimerkiksi `plot-not-availabl
 
 Lompakon transaktion luontiprosessi:
 
-```cpp
+```
 1. Jäsennä ja validoi osoitteet (on oltava P2WPKH bech32)
 2. Rakenna OP_RETURN-tuloste
-3. Selvitä maksutaso; vain vahvistettuja kolikoita käytetään
+3. Selvitä maksuaste; vain vahvistettuja kolikoita käytetään
 4. Aloita plotin osoitteen suurimmasta UTXO:sta (todistaa omistajuuden)
 5. Lisää muita plotin syötteitä ja sen jälkeen muita lompakon syötteitä, kunnes maksu on katettu
 6. Lisää vaihtorahatuloste tai jätä vaihtoraha pois, jos se olisi pölyä
@@ -695,7 +693,7 @@ src/
     │   ├── opcodes.cpp            # Merkkimäärittelyt, OP_RETURN-operaatiot, omistajuustarkistus
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState-apufunktiot
     │   ├── assignment_state.cpp   # Delegointitilan kyselyfunktiot
-    │   ├── replay.h               # Delegointivaikutusten uudelleenjärjestely/toisto
+    │   ├── replay.h               # Delegointivaikutusten reorg/toisto        
     │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg-polku)
     │   ├── transactions.h         # Lompakon transaktion luonti-API
     │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
@@ -744,23 +742,21 @@ Missä n = plotin delegointien määrä (tyypillisesti pieni, < 10)
 
 **Vaikutus:** ~200 tavua per delegointi ikuisesti
 
-**Tulevaisuus:** Valinnainen täysin peruutettujen delegointien leikkaus N lohkon jälkeen
-
 **Huomautus:** Tuskin tarvitaan – jopa 1 miljoonaa delegointia = 200 MB
 
 ## Testaustila
 
 ### Toteutetut testit
 
-✅ OP_RETURN-jäsennys ja validointi
-✅ Omistajuuden varmennus
-✅ ConnectBlock-delegoinnin luonti
-✅ ConnectBlock-peruutus
-✅ DisconnectBlock-reorg-käsittely
-✅ Tietokannan luku/kirjoitusoperaatiot
-✅ Tilasiirtymät (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC-komennot (get_assignment, create_assignment, revoke_assignment)
-✅ Lompakon transaktion luonti
+- ✅ OP_RETURN-jäsennys ja validointi
+- ✅ Omistajuuden varmennus
+- ✅ ConnectBlock-delegoinnin luonti
+- ✅ ConnectBlock-peruutus
+- ✅ DisconnectBlock-reorg-käsittely
+- ✅ Tietokannan luku/kirjoitusoperaatiot
+- ✅ Tilasiirtymät (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC-komennot (get_assignment, create_assignment, revoke_assignment)
+- ✅ Lompakon transaktion luonti
 
 ### Testien kattavuusalueet
 
@@ -787,7 +783,7 @@ Missä n = plotin delegointien määrä (tyypillisesti pieni, < 10)
 
 - **Delegoinnin aktivointi:** `assignment_height + nForgingAssignmentDelay`
 - **Peruutuksen aktivointi:** `revocation_height + nForgingRevocationDelay`
-- **Viiveet:** Konfiguroitavissa verkkokohtaisesti (mainnet/testnet: 30 lohkoa ≈ 1 tunti delegoinneille, 720 lohkoa ≈ 1 päivä peruutuksille; regtest: 4 ja 8)
+- **Viiveet:** Kiinteät verkkokohtaisesti (mainnet/testnet: 30 lohkoa ≈ 1 tunti delegoinneille, 720 lohkoa ≈ 1 päivä peruutuksille; regtest: 4 ja 8)
 
 ### Lohkon validointi
 
@@ -799,30 +795,12 @@ Missä n = plotin delegointien määrä (tyypillisesti pieni, < 10)
 
 Toteutettu PoCX forging-delegointijärjestelmä tarjoaa:
 
-✅ **Yksinkertaisuus:** Vakio Bitcoin-transaktioita, ei erityisiä UTXO:ita
-✅ **Kustannustehokkuus:** Ei pölyvaatimusta, vain transaktiomaksut
-✅ **Reorg-turvallisuus:** Kattava kumoamisdata palauttaa oikean tilan
-✅ **Atomiset päivitykset:** Tietokantayhdenmukaisuus LevelDB-erien kautta
-✅ **Täysi historia:** Täydellinen auditointijälki kaikista delegoinneista ajan myötä
-✅ **Puhdas arkkitehtuuri:** Minimaaliset Bitcoin Core -muutokset, eristetty PoCX-koodi
-✅ **Tuotantovalmis:** Täysin toteutettu, testattu ja toiminnassa
-
-### Toteutuksen laatu
-
-- **Koodin organisointi:** Erinomainen - selkeä erottelu Bitcoin Coren ja PoCX:n välillä
-- **Virheenkäsittely:** Kattava konsensusvalidointi
-- **Dokumentaatio:** Koodikommentit ja rakenne hyvin dokumentoitu
-- **Testaus:** Ydintoiminnallisuus testattu, integraatio varmennettu
-
-### Keskeiset suunnittelupäätökset vahvistettu
-
-1. ✅ Vain OP_RETURN -lähestymistapa (vs UTXO-pohjainen)
-2. ✅ Erillinen tietokantatallennus (vs Coin extraData)
-3. ✅ Täysi historiaseuranta (vs vain nykyinen)
-4. ✅ Omistajuus allekirjoituksella (vs UTXO:n kulutus)
-5. ✅ Aktivointiviiveet (estää reorg-hyökkäykset)
-
-Järjestelmä saavuttaa onnistuneesti kaikki arkkitehtuuritavoitteet puhtaalla, ylläpidettävällä toteutuksella.
+- ✅ **Yksinkertaisuus:** Vakio Bitcoin-transaktioita, ei erityisiä UTXO:ita
+- ✅ **Kustannustehokkuus:** Ei pölyvaatimusta, vain transaktiomaksut
+- ✅ **Reorg-turvallisuus:** Kattava kumoamisdata palauttaa oikean tilan
+- ✅ **Atomiset päivitykset:** Tietokantayhdenmukaisuus LevelDB-erien kautta
+- ✅ **Täysi historia:** Täydellinen auditointijälki kaikista delegoinneista ajan myötä
+- ✅ **Puhdas arkkitehtuuri:** Minimaaliset Bitcoin Core -muutokset, eristetty PoCX-koodi
 
 ---
 

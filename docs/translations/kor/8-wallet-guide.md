@@ -27,9 +27,9 @@ Bitcoin-PoCX Qt 지갑과 포징 할당 관리를 위한 완전한 가이드입�
 
 Bitcoin-PoCX Qt 지갑(`bitcoin-qt`)은 다음을 제공합니다:
 - 표준 Bitcoin Core 지갑 기능 (송금, 수신, 트랜잭션 관리)
-- **포징 할당 관리자**: 플롯 할당 생성/취소를 위한 GUI
+- **포징 할당 관리자**: 플롯 할당 생성/철회를 위한 GUI
 - **채굴 기능**: `ENABLE_POCX=ON`으로 컴파일하면 채굴 RPC와 포징 할당을 항상 사용할 수 있음
-- **트랜잭션 내역**: 할당 및 취소 트랜잭션 표시
+- **트랜잭션 내역**: 할당 및 철회 트랜잭션 표시
 
 ### 지갑 시작하기
 
@@ -38,7 +38,7 @@ Bitcoin-PoCX Qt 지갑(`bitcoin-qt`)은 다음을 제공합니다:
 ./build/bin/bitcoin-qt
 ```
 
-**RPC 포함** (외부 마이너용):
+**RPC 포함** (외부 채굴자용):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -53,11 +53,11 @@ Bitcoin-PoCX Qt 지갑(`bitcoin-qt`)은 다음을 제공합니다:
 **채굴 작업용**:
 - P2WPKH 주소와 개인키가 있는 지갑
 - 플롯 생성을 위한 외부 플로터 (`pocx_plotter`)
-- 채굴을 위한 외부 마이너 (`pocx_miner`)
+- 채굴을 위한 외부 채굴자 (`pocx_miner`)
 
 **풀 채굴용**:
 - 풀 주소에 포징 할당 생성
-- 풀 서버에서 지갑 필요 없음 (풀이 키 관리)
+- 채굴 머신에는 지갑이 필요 없음; 풀의 노드가 자신의 지갑에 포징 키를 보유
 
 ---
 
@@ -65,14 +65,14 @@ Bitcoin-PoCX Qt 지갑(`bitcoin-qt`)은 다음을 제공합니다:
 
 ### 단위 표시
 
-Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
+Bitcoin-PoCX는 통화 단위 **BTCX**를 사용합니다 (BTC 아님):
 
-| 단위 | 사토시 | 표시 |
+| 단위 | 사토시 | 1 BTCX의 표시 |
 |------|--------|------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **GUI 설정**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
 
 ### 대화상자 접근
 
-**도구 모음 탭**: 메인 도구 모음의 Mining 아이콘 (`ENABLE_POCX=ON`으로 컴파일한 경우 표시)
-**창 크기**: 600×450 픽셀
+- **도구 모음 탭**: 메인 도구 모음의 "Forging Assignment" (`ENABLE_POCX=ON`으로 컴파일한 경우 표시). 먼저 지갑이 로드되어 있어야 합니다: 처음 시작할 때 "Create a new wallet"을 클릭한 다음, Receive에서 주소 유형 "Bech32 (SegWit)"로 플롯 주소를 생성하세요.
+- **창 크기**: 600×450 픽셀
 
 ### 대화상자 모드
 
@@ -94,19 +94,19 @@ Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
 **사용 사례**:
 - 풀 채굴 (풀 주소에 할당)
 - 콜드 스토리지 (채굴 키가 플롯 소유권과 분리)
-- 공유 인프라 (핫 월렛에 위임)
+- 공유 인프라 (핫 지갑에 위임)
 
 **요구사항**:
 - 플롯 주소 (P2WPKH bech32, 개인키 소유 필수)
 - 포징 주소 (P2WPKH bech32, 플롯 주소와 다름)
-- 지갑 잠금 해제 (암호화된 경우)
+- 지갑 잠금 해제 (암호화된 경우). 대화상자는 암호를 묻지 않으므로, 먼저 Window → Console에서 `walletpassphrase "your_passphrase" 300`으로 잠금을 해제해야 함
 - 플롯 주소에 확인된 UTXO 있음
 
 **단계**:
 1. "Create Assignment"(할당 생성) 모드 선택
 2. 드롭다운에서 플롯 주소 선택 또는 수동 입력
 3. 포징 주소 입력 (풀 또는 위임자)
-4. "Send Assignment"(할당 전송) 클릭 (입력이 유효하면 버튼 활성화)
+4. "Send Assignment"(할당 전송) 클릭 (모드를 선택하기 전까지는 "Send Transaction"으로 표시됨; 입력이 유효하면 활성화)
 5. 트랜잭션 즉시 브로드캐스트
 6. `nForgingAssignmentDelay` 블록 후 할당 활성화:
    - 메인넷/테스트넷: 30 블록 (~1시간)
@@ -119,27 +119,28 @@ Bitcoin-PoCX는 **BTCX** 통화 단위를 사용합니다 (BTC 아님):
 - OP_RETURN 출력 (46바이트 스크립트, 44바이트 데이터 페이로드): `POCX` 마커 + plot_address + forging_address
 - 잔돈 출력: 지갑에 반환
 
-#### 모드 2: 할당 취소
+#### 모드 2: 할당 철회
 
-**목적**: 포징 할당을 취소하고 플롯 소유자에게 권한을 반환합니다.
+**목적**: 포징 할당을 철회하고 플롯 소유자에게 권한을 반환합니다.
 
 **요구사항**:
 - 플롯 주소 (개인키 소유 필수)
-- 지갑 잠금 해제 (암호화된 경우)
+- 플롯이 ASSIGNED 상태임 (ASSIGNING 상태의 플롯은 활성화될 때까지 철회할 수 없음; 그렇지 않으면: "Cannot revoke assignment: plot is in ... state")
+- 지갑 잠금 해제 (암호화된 경우); 모드 1에서 설명한 대로 잠금 해제
 - 플롯 주소에 확인된 UTXO 있음
 
 **단계**:
-1. "Revoke Assignment"(할당 취소) 모드 선택
+1. "Revoke Assignment"(할당 철회) 모드 선택
 2. 플롯 주소 선택
-3. "Send Revocation"(취소 전송) 클릭
+3. "Send Revocation"(철회 전송) 클릭
 4. 트랜잭션 즉시 브로드캐스트
-5. `nForgingRevocationDelay` 블록 후 취소 유효:
+5. `nForgingRevocationDelay` 블록 후 철회 유효:
    - 메인넷/테스트넷: 720 블록 (~24시간)
    - Regtest: 8 블록 (120초 간격에서 ~16분)
 
 **효과**:
 - 지연 기간 동안 포징 주소가 여전히 포징 가능
-- 취소 완료 후 플롯 소유자가 권한 회복
+- 철회 완료 후 플롯 소유자가 권한 회복
 - 이후 새 할당 생성 가능
 
 **트랜잭션 구조**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### 할당 트랜잭션 표시
 
-**유형**: "Assignment"
-**아이콘**: 채굴 아이콘 (채굴된 블록과 동일)
-
-**주소 열**: 플롯 주소 (포징 권한이 할당되는 주소)
-**금액 열**: 트랜잭션 수수료 (음수, 발신 트랜잭션)
-**상태 열**: 확인 수 (0-6+)
+- **유형**: "Assignment"
+- **아이콘**: 채굴 아이콘 (채굴된 블록과 동일)
+- **주소 열**: 플롯 주소 (포징 권한이 할당되는 주소)
+- **금액 열**: 트랜잭션 수수료 (음수, 발신 트랜잭션)
+- **상태 열**: 확인 수 (0-6+)
 
 **세부사항** (클릭 시):
 - 트랜잭션 ID
@@ -221,33 +221,32 @@ Revocation effective: 13020
 - 트랜잭션 수수료
 - 타임스탬프
 
-### 취소 트랜잭션 표시
+### 철회 트랜잭션 표시
 
-**유형**: "Revocation"
-**아이콘**: 채굴 아이콘
-
-**주소 열**: 플롯 주소
-**금액 열**: 트랜잭션 수수료 (음수)
-**상태 열**: 확인 수
+- **유형**: "Revocation"
+- **아이콘**: 채굴 아이콘
+- **주소 열**: 플롯 주소
+- **금액 열**: 트랜잭션 수수료 (음수)
+- **상태 열**: 확인 수
 
 **세부사항** (클릭 시):
 - 트랜잭션 ID
-- 취소 플롯 주소
-- 취소 유효 높이
+- 철회 플롯 주소
+- 철회 유효 높이
 - 트랜잭션 수수료
 - 타임스탬프
 
 ### 트랜잭션 필터링
 
 **사용 가능한 필터**:
-- "All"(전체) (기본, 할당/취소 포함)
+- "All"(전체) (기본, 할당/철회 포함)
 - 날짜 범위
 - 최소 금액
 - 주소로 검색
 - 트랜잭션 ID로 검색
 - 라벨로 검색 (주소에 라벨이 있는 경우)
 
-**참고**: 할당/취소 트랜잭션은 현재 "All" 필터에 표시됩니다. 전용 유형 필터는 아직 구현되지 않았습니다.
+**참고**: 할당/철회 트랜잭션은 현재 "All" 필터에 표시됩니다. 전용 유형 필터는 아직 구현되지 않았습니다.
 
 ### 트랜잭션 정렬
 
@@ -255,7 +254,7 @@ Revocation effective: 13020
 - 보냄 (SendToAddress, SendToOther)
 - 받음 (RecvWithAddress, RecvFromOther)
 - 할당 (PoCXAssignment)
-- 취소 (PoCXRevocation)
+- 철회 (PoCXRevocation)
 - 기타 / 생성됨
 
 ---
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC에서)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (지갑이 잠겨 있음; RPC는 그 대신 "Error: Please enter the wallet passphrase with walletpassphrase first."를 보고함)
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### 설정 요구사항
 
 **노드 구성**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **지갑 요구사항**:
 - 플롯 소유권용 P2WPKH 주소
-- 채굴용 개인키 (또는 할당 사용 시 포징 주소)
+- 플롯 주소의 개인키 (또는 할당이 활성인 동안에는 포징 주소의 개인키)
 - 트랜잭션 생성을 위한 확인된 UTXO
 
 **외부 도구**:
@@ -327,26 +326,26 @@ server=1
 
 1. **플롯 파일 생성**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 워프 = 1 GiB. 선택적 `-x <scaling_level>`은 플롯의 스케일링 레벨을 설정합니다 (기본값: 1).
 
 2. **RPC를 활성화하여 노드 시작**:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **마이너 구성**:
-   - 노드 RPC 엔드포인트 지정
-   - 플롯 파일 디렉토리 지정
-   - 계정 ID 구성 (플롯 주소에서)
+3. `miner_config.yaml`에서 **채굴 소프트웨어 구성**:
+   - `chains:` 아래에 노드 RPC 엔드포인트(`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), 쿠키 인증(`rpc_auth`에 `type: cookie`와, 노드 데이터 디렉토리의 `.cookie` 파일을 가리키는 `cookie_path`) 및 `submission_mode: wallet` 설정
+   - `plot_dirs:` 아래에 플롯 파일 디렉토리 나열
 
 4. **채굴 시작**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **모니터링**:
-   - 마이너가 매 블록마다 `get_mining_info` 호출
+   - 채굴자가 매 블록마다 `get_mining_info` 호출
    - 최적의 데드라인을 위해 플롯 스캔
    - 솔루션 발견 시 `submit_nonce` 호출
    - 노드가 자동으로 블록 검증 및 포징
@@ -362,13 +361,13 @@ server=1
    - "Send Assignment" 클릭
    - 활성화 지연 대기 (메인넷/테스트넷 30 블록)
 
-3. **마이너 구성**:
+3. **채굴 소프트웨어 구성**:
    - **풀** 엔드포인트 지정 (로컬 노드 아님)
    - 풀이 체인에 `submit_nonce` 처리
 
 4. **풀 운영**:
    - 풀 지갑이 포징 주소 개인키 보유
-   - 풀이 마이너 제출 검증
+   - 풀이 채굴자 제출 검증
    - 풀이 블록체인에 `submit_nonce` 호출
    - 풀이 풀 정책에 따라 보상 분배
 
@@ -381,7 +380,9 @@ server=1
 **할당 있음**:
 - 코인베이스가 포징 주소에 지급
 - 풀이 보상 수신
-- 마이너가 풀에서 지분 수령
+- 채굴자가 풀에서 지분 수령
+
+이것이 노드의 기본 동작입니다. 풀은 `submit_nonce`의 `coinbase_outputs` 매개변수를 통해 참여자에게 직접 지급할 수 있으며, 코인베이스 지급 대상은 합의로 강제되지 않습니다.
 
 **보상 일정**:
 - 초기: 블록당 10 BTCX
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**원인**: 지갑이 개인키 없이 주소만 가져옴
-**해결책**:
-- `importdescriptors` RPC로 개인키 가져오기 (예: `wpkh(<WIF>)` 디스크립터)
-- 또는 지갑이 소유한 다른 플롯 주소 사용
+- **원인**: 로드된 지갑이 개인키가 비활성화된 상태로 생성됨
+- **해결책**: 개인키가 활성화된 지갑을 열거나 생성하고 (File → Create Wallet…, "Disable Private Keys"는 선택하지 않은 채로 둠), `importdescriptors` RPC로 그 지갑에 플롯 키를 가져온 다음 (예: `wpkh(<WIF>)` 디스크립터), 그 지갑을 선택
 
 #### "Cannot create assignment: plot is in ... state"
 
-**원인**: 플롯이 UNASSIGNED 또는 REVOKED 상태가 아님
-**해결책**:
-1. 기존 할당 취소
-2. 취소 지연 대기 (메인넷/테스트넷 720 블록, regtest 8 블록)
+- **원인**: 플롯이 UNASSIGNED 또는 REVOKED 상태가 아님
+- **해결책**:
+
+1. 기존 할당 철회
+2. 철회 지연 대기 (메인넷/테스트넷 720 블록, regtest 8 블록)
 3. 새 할당 생성
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**원인**: 주소가 P2WPKH bech32가 아님
-**해결책**:
-- "pocx1q" (메인넷) 또는 "tpocx1q" (테스트넷)로 시작하는 주소 사용
-- 필요시 새 주소 생성: `getnewaddress "" "bech32"`
+- **원인**: 주소가 P2WPKH bech32가 아님
+- **해결책**:
+  - "pocx1q" (메인넷) 또는 "tpocx1q" (테스트넷)로 시작하는 주소 사용
+  - 필요시 새 주소 생성: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**원인**: 네트워크 멤풀 혼잡 또는 릴레이에 수수료가 너무 낮음
-**해결책**:
-- 수수료율 매개변수 증가
-- 멤풀 정리 대기
+- **원인**: 네트워크 멤풀 혼잡 또는 릴레이에 수수료가 너무 낮음
+- **해결책**:
+  - 더 높은 `fee_rate`로 `create_assignment` / `revoke_assignment` RPC 사용 (대화상자의 수수료는 고정)
+  - 멤풀 정리 대기
 
 #### "ASSIGNING - Assignment pending activation"
 
-**원인**: 활성화 지연이 아직 경과하지 않음
-**해결책**:
-- 상태 확인: 활성화까지 남은 블록
-- 지연 기간 완료 대기
+- **원인**: 활성화 지연이 아직 경과하지 않음
+- **해결책**:
+  - 상태 확인: 활성화까지 남은 블록
+  - 지연 기간 완료 대기
 
 #### "No coins available at the plot address"
 
-**원인**: 플롯 주소에 확인된 UTXO 없음
-**해결책**:
+- **원인**: 플롯 주소에 확인된 UTXO 없음
+- **해결책**:
+
 1. 플롯 주소에 자금 전송
 2. 1 확인 대기
 3. 할당 생성 재시도
@@ -476,7 +477,7 @@ server=1
 **키 관리**:
 - 플롯 주소 개인키를 안전하게 저장
 - 할당 트랜잭션이 서명을 통해 소유권 증명
-- 플롯 소유자만 할당 생성/취소 가능
+- 플롯 소유자만 할당 생성/철회 가능
 
 **백업**:
 - 지갑 정기 백업 (`backupwallet`)
@@ -487,13 +488,13 @@ server=1
 **보안 모델**:
 - 포징 주소가 블록 보상 수신
 - 포징 주소가 블록 서명 가능 (채굴)
-- 포징 주소는 할당 수정이나 취소 **불가**
+- 포징 주소는 할당 수정이나 철회 **불가**
 - 플롯 소유자가 완전한 제어권 유지
 
 **사용 사례**:
-- **핫 월렛 위임**: 플롯 키는 콜드 스토리지, 포징 키는 채굴용 핫 월렛
+- **핫 지갑 위임**: 플롯 키는 콜드 스토리지, 포징 키는 채굴용 핫 지갑
 - **풀 채굴**: 풀에 위임, 플롯 소유권 유지
-- **공유 인프라**: 여러 마이너, 하나의 포징 주소
+- **공유 인프라**: 여러 채굴자, 하나의 포징 주소
 
 ### 네트워크 시간 동기화
 
@@ -514,7 +515,7 @@ server=1
 - 네트워크가 합의에 도달하도록 허용
 - 우회 불가
 
-**취소 지연** (메인넷/테스트넷 720 블록):
+**철회 지연** (메인넷/테스트넷 720 블록):
 - 채굴 풀에 안정성 제공
 - 할당 "그리핑" 공격 방지
 - 지연 중 포징 주소가 활성 상태 유지
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **모범 사례**:
 - 강력한 암호 사용 (20자 이상)
 - 암호를 평문으로 저장하지 않음
-- 할당 생성 후 지갑 잠금
+- 할당 생성 후 지갑 잠금. 단, 이 노드가 솔로 채굴을 하는 경우는 예외: 블록 서명에는 지갑 잠금 해제가 필요함. 솔로 채굴 노드는 잠금 해제 상태를 유지해야 하며 (채굴 세션 전체를 포괄하는 타임아웃으로 `walletpassphrase "your_passphrase" <seconds>`), 그렇지 않으면 `submit_nonce`가 "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"로 실패함
 
 ---
 
 ## 코드 참조
 
-**포징 할당 대화상자**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**트랜잭션 표시**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**트랜잭션 파싱**: `src/qt/transactionrecord.cpp`
-**지갑 통합**: `src/pocx/assignments/transactions.cpp`
-**할당 RPC**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI 메인**: `src/qt/bitcoingui.cpp`
+- **포징 할당 대화상자**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **트랜잭션 표시**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **트랜잭션 파싱**: `src/qt/transactionrecord.cpp`
+- **지갑 통합**: `src/pocx/assignments/transactions.cpp`
+- **할당 RPC**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI 메인**: `src/qt/bitcoingui.cpp`
 
 ---
 

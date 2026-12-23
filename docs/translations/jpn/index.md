@@ -1,9 +1,9 @@
 # Bitcoin-PoCX 技術文書
 
-**バージョン**: 1.0
-**Bitcoin Core ベース**: v31.3
-**ステータス**: メインネット稼働中（2026年5月3日より）
-**最終更新**: 2026-06-08
+- **バージョン**: 1.0
+- **Bitcoin Core ベース**: v31.3
+- **ステータス**: メインネット稼働中（2026年5月3日より）
+- **最終更新**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 本文書は、Bitcoin-PoCXの完全な技術文書です。Bitcoin-PoCXは、Bitcoin Coreに次世代容量証明（Proof of Capacity neXt generation、PoCX）コンセンサスサポートを追加する統合プロジェクトです。本文書は、システムのあらゆる側面を網羅した、相互リンクされた章で構成されるブラウズ可能なガイドとして編成されています。
 
 **対象読者**:
-- **ノード運用者**: 第1章、第5章、第6章、第8章
+- **ノード運用者**: 第1章、第6章、第8章
 - **マイナー**: 第2章、第3章、第7章
+- **プール運用者**: 第4章、第7章
 - **開発者**: 全章
 - **研究者**: 第3章、第4章、第5章
 
@@ -68,6 +69,16 @@ Bitcoin-PoCX Qtウォレットのユーザーガイド：フォージング割�
 
 ---
 
+### その他の文書
+
+**[ホワイトペーパー](whitepaper.md)**
+設計の根拠とセキュリティ分析。
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+regtestブロックの生成方法に関する設計ノート（英語のみ）。
+
+---
+
 ## クイックナビゲーション
 
 ### ノード運用者向け
@@ -89,13 +100,13 @@ Bitcoin-PoCX Qtウォレットのユーザーガイド：フォージング割�
 → 全章を順番に通読
 → 各所に記載された実装ファイルを参照
 → `src/pocx/`ディレクトリ構造を調査
-→ [GUIX](../../../bitcoin/contrib/guix/README.md)でリリースをビルド
+→ [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)でリリースをビルド
 
 ---
 
 ## 文書規約
 
-**ファイル参照**: 実装の詳細はソースファイルを`path/to/file.cpp:line`形式で参照
+**ファイル参照**: 実装の詳細はソースファイルを`path/to/file.cpp:FunctionName()`形式で参照
 
 **コード統合**: すべての変更は`#ifdef ENABLE_POCX`でフィーチャーフラグ管理
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### リリースビルド
 
-再現可能なリリースバイナリには、GUIXビルドシステムを使用：[bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)を参照
+再現可能なリリースバイナリには、Guixビルドシステムを使用します。[bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)を参照
 
 ---
 
@@ -158,18 +169,6 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 **ブラウザナビゲーション**: `index.md`をMarkdownビューアまたはブラウザで開きます。すべての内部リンクは相対パスで、オフラインでも動作します。
 
-**PDF出力**: 本文書はオフライン閲覧用に単一のPDFに連結できます。
-
----
-
-## プロジェクトステータス
-
-**✅ 機能完了**: すべてのコンセンサスルール、マイニング、割り当て、ウォレット機能が実装済み。
-
-**✅ 文書完了**: 全8章が完成し、コードベースに対して検証済み。
-
-**🚀 メインネット稼働中**: メインネットは2026年5月3日より稼働しています。
-
 ---
 
 ## 貢献
@@ -177,7 +176,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 文書への貢献を歓迎します。以下を維持してください：
 - 冗長さよりも技術的正確性
 - 簡潔で要点を押さえた説明
-- 文書内にコードや疑似コードを含めない（代わりにソースファイルを参照）
+- コードの抜粋は短いものに限り、簡略化した疑似コードにはその旨を明記
 - 実装済みの機能のみ（推測的な機能は含めない）
 
 ---
@@ -186,7 +185,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 Bitcoin-PoCXはBitcoin CoreのMITライセンスを継承しています。リポジトリルートの`bitcoin/COPYING`を参照してください。
 
-PoCXコアフレームワークへの帰属は[第2章: プロット形式](2-plot-format.md)に記載。
+PoCXコアフレームワークへの帰属は[第1章: はじめに](1-introduction.md#帰属)に記載。
 
 ---
 

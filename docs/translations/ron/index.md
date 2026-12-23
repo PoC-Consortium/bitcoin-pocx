@@ -1,9 +1,9 @@
 # Documentație Tehnică Bitcoin-PoCX
 
-**Versiune**: 1.0
-**Baza Bitcoin Core**: v31.3
-**Stare**: Mainnet activ (din 3 mai 2026)
-**Ultima actualizare**: 2026-06-08
+- **Versiune**: 1.0
+- **Baza Bitcoin Core**: v31.3
+- **Stare**: Mainnet activ (din 3 mai 2026)
+- **Ultima actualizare**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Aceasta este documentația tehnică completă pentru Bitcoin-PoCX, o integrare Bitcoin Core care adaugă suport pentru consensul Proof of Capacity neXt generation (PoCX). Documentația este organizată ca un ghid navigabil cu capitole interconectate care acoperă toate aspectele sistemului.
 
 **Audiențe țintă**:
-- **Operatori de noduri**: Capitolele 1, 5, 6, 8
+- **Operatori de noduri**: Capitolele 1, 6, 8
 - **Mineri**: Capitolele 2, 3, 7
+- **Operatori de pool-uri**: Capitolele 4, 7
 - **Dezvoltatori**: Toate capitolele
 - **Cercetători**: Capitolele 3, 4, 5
 
@@ -51,7 +52,7 @@ Specificația tehnică completă a mecanismului de consens PoCX: structura blocu
 
 ### Partea II: Funcționalități avansate
 
-**[Capitolul 4: Sistemul de atribuire a forjării](4-forging-assignments.md)**
+**[Capitolul 4: Sistemul de atribuiri de forjare](4-forging-assignments.md)**
 Arhitectură bazată exclusiv pe OP_RETURN pentru delegarea drepturilor de forjare: structura tranzacțiilor, design-ul bazei de date, mașina de stări, gestionarea reorganizărilor și interfața RPC.
 
 **[Capitolul 5: Sincronizare temporală și securitate](5-timing-security.md)**
@@ -68,7 +69,17 @@ Configurarea chainparams, blocul genesis, parametri de consens, reguli coinbase,
 Referință completă a comenzilor RPC pentru minerit, atribuiri și interogări blockchain. Esențial pentru integrarea minerilor și pool-urilor.
 
 **[Capitolul 8: Ghid portofel și GUI](8-wallet-guide.md)**
-Ghid de utilizare pentru portofelul Qt Bitcoin-PoCX: dialogul de atribuire a forjării, istoricul tranzacțiilor, configurarea mineritului și depanarea problemelor.
+Ghid de utilizare pentru portofelul Qt Bitcoin-PoCX: dialogul pentru atribuiri de forjare, istoricul tranzacțiilor, configurarea mineritului și depanarea problemelor.
+
+---
+
+### Alte documente
+
+**[Whitepaper](whitepaper.md)**
+Rațiunea designului și analiza de securitate.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Notă de design despre modul în care sunt produse blocurile regtest (doar în engleză).
 
 ---
 
@@ -93,13 +104,13 @@ Ghid de utilizare pentru portofelul Qt Bitcoin-PoCX: dialogul de atribuire a for
 → Citiți toate capitolele în ordine
 → Faceți referințe încrucișate la fișierele de implementare menționate pe parcurs
 → Examinați structura directorului `src/pocx/`
-→ Compilați versiunile cu [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Compilați versiunile cu [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Convenții în documentație
 
-**Referințe la fișiere**: Detaliile de implementare fac referire la fișierele sursă ca `cale/către/fișier.cpp:linie`
+**Referințe la fișiere**: Detaliile de implementare fac referire la fișierele sursă ca `cale/către/fișier.cpp:NumeFuncție()`
 
 **Integrare cod**: Toate modificările sunt marcate cu flag-ul `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Compilări pentru lansare
 
-Pentru binare de lansare reproductibile, folosiți sistemul de compilare GUIX: Consultați [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Pentru binare de lansare reproductibile, folosiți sistemul de compilare Guix; consultați [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -162,18 +173,6 @@ Pentru binare de lansare reproductibile, folosiți sistemul de compilare GUIX: C
 
 **Navigare în browser**: Deschideți `index.md` într-un vizualizator markdown sau browser. Toate link-urile interne sunt relative și funcționează offline.
 
-**Export PDF**: Această documentație poate fi concatenată într-un singur PDF pentru citire offline.
-
----
-
-## Starea proiectului
-
-**✅ Funcționalități complete**: Toate regulile de consens, mineritul, atribuirile și funcționalitățile portofelului sunt implementate.
-
-**✅ Documentație completă**: Toate cele 8 capitole sunt finalizate și verificate în raport cu codul sursă.
-
-**🚀 Mainnet activ**: Mainnet este activ din 3 mai 2026.
-
 ---
 
 ## Contribuții
@@ -181,7 +180,7 @@ Pentru binare de lansare reproductibile, folosiți sistemul de compilare GUIX: C
 Contribuțiile la documentație sunt binevenite. Vă rugăm să mențineți:
 - Acuratețe tehnică în locul prolixității
 - Explicații scurte și la obiect
-- Fără cod sau pseudo-cod în documentație (faceți referire la fișierele sursă)
+- Doar fragmente scurte de cod; marcați pseudo-codul simplificat ca atare
 - Doar funcționalități implementate (fără funcționalități speculative)
 
 ---
@@ -190,7 +189,7 @@ Contribuțiile la documentație sunt binevenite. Vă rugăm să mențineți:
 
 Bitcoin-PoCX moștenește licența MIT de la Bitcoin Core. Consultați `bitcoin/COPYING` în rădăcina depozitului.
 
-Atribuirea framework-ului PoCX core este documentată în [Capitolul 2: Formatul plot](2-plot-format.md).
+Proveniența framework-ului PoCX core este documentată în [Capitolul 1: Introducere](1-introduction.md#proveniență).
 
 ---
 

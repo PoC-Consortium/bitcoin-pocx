@@ -17,6 +17,7 @@ Bitcoin Core'a entegre PoCX (Yeni Nesil Kapasite Kanıtı) konsensüs mekanizmas
 5. [Atama Sistemi](#atama-sistemi)
 6. [Ağ Yayılımı](#ağ-yayılımı)
 7. [Teknik Detaylar](#teknik-detaylar)
+8. [Ek: Algoritma Spesifikasyonları](#ek-algoritma-spesifikasyonları)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCX, Bitcoin'in İş Kanıtının tam yerine geçen saf Kapasite Kanıt
 
 **Temel Özellikler:**
 - **Enerji Verimli:** Madencilik, hesaplama hash'lemesi yerine önceden oluşturulmuş plot dosyalarını kullanır
-- **Zaman Bükülmüş Son Tarihler:** Dağılım dönüşümü (üstel→Weibull, şekil parametresi k=3) uzun blokları azaltır, ortalama blok sürelerini iyileştirir
+- **Zaman Bükülmüş Son Tarihler:** Dağılım dönüşümü (üstel→Weibull, şekil parametresi k=3), 120 saniyelik ortalamayı korurken blok süresi varyansını azaltır
 - **Atama Desteği:** Plot sahipleri dövme haklarını başka adreslere devredebilir
 - **Yerel C++ Entegrasyonu:** Konsensüs doğrulaması için C++'ta uygulanan kriptografik algoritmalar
 
@@ -49,7 +50,7 @@ PoCX blokları, Bitcoin'in blok yapısını ek konsensüs alanlarıyla genişlet
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Plot seed'i (32 bayt)
     std::array<uint8_t, 20> account_id;       // Plot adresi (20 baytlık hash160)
-    uint32_t compression;                     // Ölçeklendirme seviyesi (1-6)
+    uint32_t compression;                     // Ölçeklendirme seviyesi; blok yüksekliği için [min, hedef] aralığında olmalıdır (bugün 1-2, en fazla 7)
     uint64_t nonce;                           // Madencilik nonce'u (64-bit)
     uint64_t quality;                         // Talep edilen kalite (PoC hash çıktısı)
 };
@@ -110,6 +111,7 @@ Temel hedef zorluğun tersidir - daha yüksek değerler daha kolay madencilik an
 
 PoCX, ölçeklendirme seviyeleri (Xn) aracılığıyla plot dosyalarında ölçeklenebilir iş kanıtını destekler.
 
+Kodda, RPC alanlarında ve hata adlarında ölçeklendirme seviyesi *compression* (sıkıştırma) olarak adlandırılır (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). İki sözcük aynı anlama gelir.
 **Dinamik Sınırlar:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +121,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Ölçeklendirme Artış Programı:**
-- Üstel aralıklar: Yıl 4, 12, 28, 60, 124 (yarılanmalar 1, 3, 7, 15, 31)
-- Minimum ölçeklendirme seviyesi 1 artar
-- Hedef ölçeklendirme seviyesi 1 artar
+- 1, 3, 7, 15 ve 31. yarılanmalarda (yaklaşık 4, 12, 28, 60 ve 124. yıllar) minimum seviye ve hedef seviye 1'er artar
 - Plot oluşturma ve arama maliyetleri arasında güvenlik marjını korur
 - Maksimum ölçeklendirme seviyesi: 7 (hedef = min + 1, min en fazla 6 olur)
 
@@ -189,7 +189,7 @@ coinbase_outputs (optional)
 - `raw_quality` bilgi amaçlıdır: düğüm kaliteyi yeniden hesaplar ve gönderilen değeri kullanmaz
 - `coinbase_outputs` isteğe bağlı bir havuz ödeme paylaşımıdır; `{address, amount_sat}` öğelerinden oluşan bir dizidir
 
-**Sonuç:** `{ "raw_quality": ..., "poc_time": ... }` (hesaplanan kalite ve saniye cinsinden Zaman Bükülmüş dövme süresi)
+**Sonuç:** `{ "raw_quality": ..., "poc_time": ... }` (hesaplanan kalite ve saniye cinsinden zaman bükülmüş dövme süresi)
 
 **Doğrulama Akışı (Optimize Sıralama):**
 
@@ -272,11 +272,11 @@ bool success = pocx_validate_block(
 #### Adım 7: Zaman Bükme Hesaplaması
 ```cpp
 // Ham zorluk ayarlı son tarih (saniye)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Zaman Bükülmüş dövme süresi (saniye)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Zaman bükülmüş son tarih (saniye); madenciye poc_time olarak döndürülür
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +285,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 burada:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Amaç:** Üstel dağılımı Weibull (şekil parametresi k=3) dağılımına dönüştürür. Çok iyi çözümler daha geç döver (ağın diskleri taraması için zaman tanır), zayıf çözümler iyileştirilir. Uzun blokları azaltır, 120s ortalamasını korur.
+**Amaç:** Üstel dağılımı Weibull (şekil parametresi k=3) dağılımına dönüştürür. Çok iyi çözümler daha geç döver (ağın disklerini taraması için zaman kalır), zayıf çözümler ise daha erken döver. Bu, 120 saniyelik ortalamayı korurken uzun blokları kısaltır.
 
 **Uygulama:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +349,14 @@ while (!shutdown) {
 **Savunmacı Dövme:** Aynı uç için rakip bir blok geldiğinde, doğrulama kayıtlı bir geri çağrı üzerinden `TryDefensiveForge()` fonksiyonunu çağırır. Yerel çözümün kalitesi daha iyiyse (daha düşükse), işçi son tarihini beklemek yerine hemen döver ve gelen blok `"pocx-defensive-forge"` ile reddedilir. Bkz. [Bölüm 5: Zamanlama ve Güvenlik](5-timing-security.md#savunmacı-dövme-mekanizması).
 
 **ProcessSubmission Mantığı:**
-```cpp
+```
 1. Taze bağlam al: GetNewBlockContext(*chainman)
 
 2. Bayatlık kontrolü (sessiz atma):
    - block_hash uyuşmazlığı → at (yükseklik, gen_sig ve yeniden düzenlemeleri kapsar)
 
-3. Zaman Bükülmüş son tarihi hesapla:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+3. Zaman bükülmüş son tarihi hesapla:
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Kalite karşılaştırması (düşük = daha iyi):
    - Aynı uç için quality >= current_best ise → at
@@ -364,7 +364,7 @@ while (!shutdown) {
 5. Dövme durumunu güncelle:
    - Mevcut dövmeyi iptal et (daha iyisi bulunduysa)
    - Depola: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Hesapla: forge_time = block_time + deadline_seconds
+   - Hesapla: forge_time = tip_block_time + deadline
    - Yeniden düzenleme tespiti için uç hash'i depola
 ```
 
@@ -384,8 +384,8 @@ condition_variable.wait_until(forge_time, [&] {
 });
 ```
 
-**Son Tarih Ulaşıldığında - Taze Bağlam Doğrulaması:**
-```cpp
+**Son Tarihe Ulaşıldığında - Taze Bağlam Doğrulaması:**
+```
 1. Mevcut bağlamı al: GetNewBlockContext(*chainman)
 
 2. Uç hash'i doğrulaması (yükseklik, gen_sig ve yeniden düzenlemeleri kapsar):
@@ -397,7 +397,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Temel hedef uç durumu:
    if (forging_base_target != current_base_target) {
        // Yeni temel hedefle son tarihi yeniden hesapla
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Tekrar bekle
    }
@@ -407,7 +407,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock Süreci:**
 
-```cpp
+```
 1. Etkin imzalayanı belirle (atama desteği):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -616,16 +616,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Aşama 5: Zincir Aktivasyonu
 
 **ProcessNewBlock Akışı:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Doğrula ve diske depola
     2. ActivateBestChain → En iyi zincir ise zincir ucunu güncelle
     3. Ağa yeni bloğu bildir
-}
 ```
 
 **Uygulama:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +681,7 @@ enum class ForgingState : uint8_t {
 **İşlem Formatı:**
 ```cpp
 Transaction {
-    inputs: [any]  // Plot adresinin sahipliğini kanıtlar
+    inputs: [...]  // plot adresinden en az bir P2WPKH girişi (sahipliği kanıtlar)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // tek bir 44 baytlık push (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +707,7 @@ Transaction {
 **İşlem Formatı:**
 ```cpp
 Transaction {
-    inputs: [any]  // Plot adresinin sahipliğini kanıtlar
+    inputs: [...]  // plot adresinden en az bir P2WPKH girişi (sahipliği kanıtlar)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // tek bir 24 baytlık push (REVOCATION_MARKER)
     ]
@@ -831,7 +826,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### Performans Optimizasyonları
 
 **Hızlı Başarısızlık Doğrulaması:**
-```cpp
+```
 1. Format kontrolleri (anında)
 2. Bağlam doğrulaması (hafif)
 3. Cüzdan doğrulaması (yerel)
@@ -887,20 +882,13 @@ hash = hasher.GetHash();  // çift SHA256
 
 **Hesap Kimliği:**
 - Sıkıştırılmış açık anahtarın 20 baytlık HASH160'ı
-- Bitcoin adres formatlarıyla eşleşir (P2PKH, P2WPKH)
+- Bir P2WPKH tanık programıyla aynı 20 baytlık anahtar hash'i; PoCX yalnızca P2WPKH (bech32) adreslerini kabul eder
 
-### Gelecek Geliştirmeler
+### Bilinen Sınırlamalar
 
-**Belgelenmiş Sınırlamalar:**
 1. Performans metrikleri yok (gönderim oranları, son tarih dağılımları)
 2. Madenciler için detaylı hata kategorilendirmesi yok
 3. Sınırlı dövücü durum sorgulama (mevcut son tarih, kuyruk derinliği)
-
-**Olası İyileştirmeler:**
-- Dövücü durumu için RPC
-- Madencilik verimliliği metrikleri
-- Hata ayıklama için gelişmiş günlükleme
-- Havuz protokol desteği
 
 ---
 
@@ -929,12 +917,12 @@ hash = hasher.GetHash();  // çift SHA256
 
 **Matematiksel Tanım:**
 ```
-deadline_seconds = quality / base_target  (ham)
+raw_deadline = quality / base_target  (ham)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 burada:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +934,10 @@ burada:
 ### Kalite Hesaplaması
 
 **Süreç:**
-1. Üretim imzası ve yükseklikten scoop oluştur
-2. Hesaplanan scoop için plot verisini oku
+1. Üretim imzası ve yükseklikten scoop indeksini (0–4095) türet
+2. Nonce'un bu scoop'unu beyan edilen ölçeklendirme seviyesinde elde et: madenci onu plot'tan okur, doğrulayıcı yeniden üretir (2^seviye temel nonce'un XOR'u)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Beyan edilen ölçeklendirme seviyesinde scoop'u oluştur (2^seviye temel nonce'un XOR'u)
-5. Bunun kalitesini döndür
+4. Sonuç kalitedir (düşük olan daha iyidir)
 
 **Ölçeklendirme:**
 - Seviye X0: POC2 temel çizgisi (teorik)
@@ -968,10 +955,13 @@ burada:
 
 **Formül:**
 ```
-avg_base_target = moving_average(son temel hedefler)
+avg_base_target = moving_average(recent base targets)
+
 // Hibrit düzeltme: duvar saati süresi, bükülmüş son tarihlerle düzeltilir
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = penceredeki her bloğun quality / base_target değeri (ham, bükülmemiş son tarihi)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
+
 adjustment_factor = actual_timespan / target_timespan
 new_base_target = avg_base_target * adjustment_factor
 new_base_target = clamp(new_base_target, ±20% of prev_base_target)
@@ -983,7 +973,7 @@ Genesis'i izleyen blok, genesis temel hedefini değiştirmeden kullanır.
 
 ---
 
-*Bu dokümantasyon, Ekim 2025 itibarıyla tam PoCX konsensüs uygulamasını yansıtmaktadır.*
+*Bu dokümantasyon, v31.3.1-pocx (Aralık 2026) itibarıyla PoCX konsensüs uygulamasını yansıtmaktadır.*
 
 ---
 

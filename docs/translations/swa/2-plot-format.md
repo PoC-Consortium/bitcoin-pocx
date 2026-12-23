@@ -32,12 +32,12 @@ Faili za plot za PoCX zina thamani za hash za Shabal256 zilizohesabiwa mapema zi
 
 ### Muundo wa POC2 (Burstcoin)
 - ✅ **Ilirekebisha kasoro ya usambazaji wa PoW**
-- ❌ **Udhaifu wa XOR-transpose ulibaki bila kurekebishwa**
+- ❌ **Shambulio la ukandamizaji wa XOR bado linawezekana**
 - **Mpangilio**: Ulidumisha uboreshaji wa scoop wa mfuatano
 
 ### Muundo wa PoCX (Wa Sasa)
 - ✅ **Usambazaji wa PoW uliorekebishwa** (umerithiwa kutoka POC2)
-- ✅ **Udhaifu wa XOR-transpose umezibwa** (wa kipekee kwa PoCX)
+- ✅ **Shambulio la ukandamizaji wa XOR limezibwa** (la kipekee kwa PoCX)
 - ✅ **Mpangilio ulioboreshwa wa SIMD/GPU** ulioimarishwa kwa uchakataji sambamba na ujumuishaji wa kumbukumbu
 - ✅ **Proof-of-work inayopanuka** inazuia biashara za muda-kumbukumbu kadri nguvu ya kompyuta inavyoongezeka (PoW inafanywa tu wakati wa kuunda au kuboresha faili za plot)
 
@@ -49,7 +49,7 @@ Katika muundo wa POC1/POC2, washambuliaji wangeweza kutumia uhusiano wa kihisaba
 
 ### Suluhisho: Uimarishaji wa XOR-Transpose
 
-PoCX inazalisha muundo wake wa uchimbaji (X1) kwa kutumia usimbaji wa XOR-transpose kwa jozi za warp za msingi (X0):
+PoCX inazalisha muundo wake wa uchimbaji (X1) kwa kutumia usimbaji wa XOR-transpose kwa jozi za warp za msingi (X0). Warp ni kundi la nonce 4096 (1 GiB):
 
 **Kuunda scoop S ya nonce N katika warp ya X1:**
 1. Chukua scoop S ya nonce N kutoka warp ya kwanza ya X0 (nafasi ya moja kwa moja)
@@ -81,12 +81,12 @@ Metadata yote ya plot imesimbwa katika jina la faili kwa kutumia muundo huu hali
 
 2. **SEED** (herufi 64 za hex)
    - Thamani ya mbegu ya byte 32 kama hex ya herufi kubwa
-   - **Mpya katika PoCX**: Mbegu ya nasibu ya byte 32 katika jina la faili inabadilisha uhesabuaji wa nonce za mfuatano — kuzuia kuingiliana kwa plot
+   - Mbegu ya nasibu ya byte 32 katika jina la faili inabadilisha uhesabuaji wa nonce za mfuatano — kuzuia kuingiliana kwa plot
    - Mfano: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (nambari ya desimali)
-   - **Kitengo kipya cha ukubwa katika PoCX**: Kinabadilisha ukubwa unaotegemea nonce kutoka POC1/POC2
-   - **Usanifu sugu kwa XOR-transpose**: Kila warp = nonce 4096 haswa (ukubwa wa sehemu unaohitajika kwa ubadilishaji sugu kwa XOR-transpose)
+   - Ukubwa wa plot kwa warp; unachukua nafasi ya idadi ya nonce iliyotumiwa na POC1/POC2
+   - warp 1 = nonce 4096, kizuizi ambacho usimbaji wa XOR-transpose unafanyia kazi
    - **Ukubwa**: warp 1 = byte 1073741824 = 1 GiB (kitengo rahisi)
    - Mfano: `1024` (plot ya 1 TiB = warp 1024)
 
@@ -127,7 +127,7 @@ Faili ya Plot (HAKUNA KICHWA)
 | **HASH\_SIZE**  | 32 B                   | Matokeo moja ya hash ya Shabal256                    |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Jozi ya hash inayosomwa katika raundi ya uchimbaji                |
 | **NUM\_SCOOPS** | 4096 (2¹²)             | Scoop kwa nonce; moja inachaguliwa kwa raundi        |
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | Scoop zote za nonce (kitengo kidogo zaidi cha PoC1/PoC2) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | Scoop zote za nonce (kitengo kidogo zaidi cha POC1/POC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Kitengo kidogo zaidi katika PoCX                           |
 
 ### Mpangilio wa Faili ya Plot Ulioboreshwa kwa SIMD
@@ -159,7 +159,7 @@ Ufikiaji wa scatter-gather unapunguza ufanisi.
 
 #### Mpangilio Ulioboreshwa kwa SIMD wa PoCX
 
-PoCX inahifadhi **nafasi za maneno kati ya nonce 16** kwa mfuatano:
+PoCX inahifadhi neno lilelile la byte 4 la nonce 16 zinazofuatana kwa mfuatano:
 
 ```
 Mstari wa Cache (byte 64):
@@ -215,9 +215,9 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Viwango vya Upanuzi
 - **X0**: Nonce za msingi bila usimbaji wa XOR-transpose (wa kinadharia, hautumiki kwa uchimbaji)
-- **X1**: Msingi wa XOR-transpose—muundo wa kwanza ulioimarishwa (kazi 1×)
-- **X2**: Kazi 2× ya X1 (XOR kati ya warp 2)
-- **X3**: Kazi 4× ya X1 (XOR kati ya warp 4)
+- **X1**: Msingi wa XOR-transpose, muundo wa kwanza ulioimarishwa (kazi 1×; kazi 2× ya plot ya POC2, kwa kuwa kila warp ya X1 inajengwa kutoka warp mbili za X0)
+- **X2**: Kazi 2× ya X1 (XOR ya warp 2 za X1 = warp 4 za X0)
+- **X3**: Kazi 4× ya X1 (XOR ya warp 4 za X1 = warp 8 za X0)
 - **…**
 - **Xn**: Kazi 2^(n-1) × ya X1 iliyojumuishwa
 
@@ -227,24 +227,20 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Uboreshaji wa Plot / Utangamano wa Nyuma
 
-Mtandao unapoongeza kiwango cha PoW (Proof of Work) kwa 1, plot zilizopo zinahitaji uboreshaji kudumisha ukubwa sawa wa plot unaofanya kazi. Kimsingi, sasa unahitaji PoW mara mbili katika faili zako za plot kufikia mchango sawa kwa akaunti yako.
+Mtandao unapopandisha kiwango cha chini cha upanuzi kwa kimoja, plot inahitaji proof-of-work mara mbili ili ihesabiwe kwa uwezo uleule. Kazi iliyomo tayari katika plot inabaki: uboreshaji unaongeza kazi inayokosekana kwenye faili iliyopo, kwa hivyo hakuna haja ya kuzalisha plot upya.
 
-Habari njema ni kwamba PoW uliyoifanya tayari wakati wa kuunda faili zako za plot haijapotea—unahitaji tu kuongeza PoW zaidi kwa faili zilizopo. Hakuna haja ya kuandika plot upya.
-
-Vinginevyo, unaweza kuendelea kutumia plot zako za sasa bila kuboresha, lakini kumbuka kuwa sasa zitachangia 50% tu ya ukubwa wao uliofanya kazi hapo awali kwa akaunti yako. Programu yako ya uchimbaji inaweza kupanua faili ya plot papo hapo.
+Plot ambayo haijaboreshwa bado inaweza kuchimbwa, kwa sababu programu ya uchimbaji inaweza kuipanua papo hapo, lakini hapo inahesabiwa kwa 50% tu ya ukubwa wake wa awali unaofanya kazi.
 
 ## Ulinganisho na Muundo wa Zamani
 
 | Kipengele | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | Usambazaji wa PoW | ❌ Wenye kasoro | ✅ Umerekebishwa | ✅ Umerekebishwa |
-| Ustahimilivu wa XOR-Transpose | ❌ Dhaifu | ❌ Dhaifu | ✅ Umerekebishwa |
+| Shambulio la Ukandamizaji wa XOR | ❌ Dhaifu | ❌ Dhaifu | ✅ Umerekebishwa |
 | Uboreshaji wa SIMD | ❌ Hakuna | ❌ Hakuna | ✅ Wa Juu |
 | Uboreshaji wa GPU | ❌ Hakuna | ❌ Hakuna | ✅ Umeboreshwa |
 | Proof-of-Work inayopanuka | ❌ Hakuna | ❌ Hakuna | ✅ Ndiyo |
 | Msaada wa Mbegu | ❌ Hakuna | ❌ Hakuna | ✅ Ndiyo |
-
-Muundo wa PoCX unawakilisha hali ya juu ya sasa katika muundo wa plot wa Proof of Capacity, ukishughulikia udhaifu wote unaojulikana huku ukitoa uboreshaji mkubwa wa utendaji kwa vifaa vya kisasa.
 
 ## Marejeleo na Usomaji Zaidi
 

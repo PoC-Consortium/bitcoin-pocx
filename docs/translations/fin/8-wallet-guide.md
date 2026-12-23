@@ -57,7 +57,7 @@ Bitcoin-PoCX Qt -lompakko (`bitcoin-qt`) tarjoaa:
 
 **Poolilouhintaan**:
 - Luo forging-delegointi poolin osoitteelle
-- Lompakkoa ei vaadita poolipalvelimella (pooli hallitsee avaimia)
+- Louhintakoneella ei tarvita lompakkoa; poolin solmu säilyttää forging-avaimen lompakossaan
 
 ---
 
@@ -65,14 +65,14 @@ Bitcoin-PoCX Qt -lompakko (`bitcoin-qt`) tarjoaa:
 
 ### Yksikön näyttö
 
-Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
+Bitcoin-PoCX käyttää valuuttayksikköä **BTCX** (ei BTC):
 
-| Yksikkö | Satoshia | Näyttö |
+| Yksikkö | Satoshia | 1 BTCX näytetään muodossa |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **GUI-asetukset**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
 
 ### Dialogin avaaminen
 
-**Työkalupalkin välilehti**: Louhintakuvake päätyökalupalkissa (näkyvissä, kun ohjelma on käännetty asetuksella `ENABLE_POCX=ON`)
-**Ikkunan koko**: 600×450 pikseliä
+- **Työkalupalkin välilehti**: "Forging Assignment" päätyökalupalkissa (näkyvissä, kun ohjelma on käännetty asetuksella `ENABLE_POCX=ON`). Lompakon on ensin oltava ladattuna: napsauta ensimmäisellä käynnistyskerralla "Create a new wallet" ja luo sitten plotin osoite Receive-välilehdellä osoitetyypillä "Bech32 (SegWit)".
+- **Ikkunan koko**: 600×450 pikseliä
 
 ### Dialogin tilat
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
 **Vaatimukset**:
 - Plotin osoite (P2WPKH bech32, on omistettava yksityinen avain)
 - Forging-osoite (P2WPKH bech32, eri kuin plotin osoite)
-- Lompakko avattu (jos salattu)
+- Lompakko avattu (jos salattu). Dialogi ei kysy salasanaa: avaa lompakko ensin kohdassa Window → Console komennolla `walletpassphrase "your_passphrase" 300`
 - Plotin osoitteella on vahvistettuja UTXO:ita
 
 **Vaiheet**:
 1. Valitse tila "Create Assignment" (luo delegointi)
 2. Valitse plotin osoite pudotusvalikosta tai syötä manuaalisesti
 3. Syötä forging-osoite (pooli tai delegoitu)
-4. Napsauta "Send Assignment" (painike on käytössä, kun syötteet ovat kelvollisia)
+4. Napsauta "Send Assignment" (painikkeessa lukee "Send Transaction", kunnes tila on valittu; painike on käytössä, kun syötteet ovat kelvollisia)
 5. Transaktio lähetetään välittömästi
 6. Delegointi on aktiivinen `nForgingAssignmentDelay` lohkon jälkeen:
    - Mainnet/Testnet: 30 lohkoa (~1 tunti)
@@ -125,7 +125,8 @@ Bitcoin-PoCX käyttää **BTCX**-valuuttayksikköä (ei BTC):
 
 **Vaatimukset**:
 - Plotin osoite (on omistettava yksityinen avain)
-- Lompakko avattu (jos salattu)
+- Plotti on ASSIGNED-tilassa (ASSIGNING-tilassa olevan plotin delegointia ei voi peruuttaa ennen kuin se aktivoituu; muuten: "Cannot revoke assignment: plot is in ... state")
+- Lompakko avattu (jos salattu); avaa se kuten tilan 1 kohdalla on kuvattu
 - Plotin osoitteella on vahvistettuja UTXO:ita
 
 **Vaiheet**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Delegointitransaktion näyttö
 
-**Tyyppi**: "Assignment"
-**Kuvake**: Louhintakuvake (sama kuin louhitut lohkot)
-
-**Osoitesarake**: Plotin osoite (osoite jonka forging-oikeudet delegoidaan)
-**Määräsarake**: Transaktiomaksu (negatiivinen, lähtevä transaktio)
-**Tilasarake**: Vahvistusten määrä (0-6+)
+- **Tyyppi**: "Assignment"
+- **Kuvake**: Louhintakuvake (sama kuin louhitut lohkot)
+- **Osoitesarake**: Plotin osoite (osoite jonka forging-oikeudet delegoidaan)
+- **Määräsarake**: Transaktiomaksu (negatiivinen, lähtevä transaktio)
+- **Tilasarake**: Vahvistusten määrä (0-6+)
 
 **Yksityiskohdat** (klikatessa):
 - Transaktiotunniste
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Peruutustransaktion näyttö
 
-**Tyyppi**: "Revocation"
-**Kuvake**: Louhintakuvake
-
-**Osoitesarake**: Plotin osoite
-**Määräsarake**: Transaktiomaksu (negatiivinen)
-**Tilasarake**: Vahvistusten määrä
+- **Tyyppi**: "Revocation"
+- **Kuvake**: Louhintakuvake
+- **Osoitesarake**: Plotin osoite
+- **Määräsarake**: Transaktiomaksu (negatiivinen)
+- **Tilasarake**: Vahvistusten määrä
 
 **Yksityiskohdat** (klikatessa):
 - Transaktiotunniste
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC:stä)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (lompakko on lukittu; RPC:t ilmoittavat sen sijaan "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Asetusten vaatimukset
 
 **Solmun konfiguraatio**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Lompakkovaatimukset**:
 - P2WPKH-osoitteet plotin omistajuudelle
-- Yksityiset avaimet louhintaan (tai forging-osoitteelle delegoinneilla)
+- Plotin osoitteen yksityinen avain (tai forging-osoitteen, kun delegointi on aktiivinen)
 - Vahvistetut UTXO:t transaktioiden luontiin
 
 **Ulkoiset työkalut**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Generoi plottitiedostot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Valinnainen `-x <scaling_level>` asettaa plotin skaalaustason (oletus: 1).
 
 2. **Käynnistä solmu** RPC käytössä:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Konfiguroi louhija**:
-   - Osoita solmun RPC-päätepisteeseen
-   - Määritä plottitiedostojen hakemistot
-   - Konfiguroi tilitunniste (plotin osoitteesta)
+3. **Konfiguroi louhija** tiedostossa `miner_config.yaml`:
+   - Aseta kohdassa `chains:` solmun RPC-päätepiste (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), cookie-autentikointi (`rpc_auth`, jossa `type: cookie` ja `cookie_path` osoittaa solmun datahakemiston `.cookie`-tiedostoon) sekä `submission_mode: wallet`
+   - Luettele plottitiedostojen hakemistot kohdassa `plot_dirs:`
 
 4. **Aloita louhinta**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Seuraa**:
@@ -383,6 +382,8 @@ server=1
 - Pooli vastaanottaa palkkiot
 - Louhija saa osuuden poolilta
 
+Tämä on solmun oletus. Pooli voi maksaa osallistujille suoraan `submit_nonce`-kutsun `coinbase_outputs`-parametrilla, eikä coinbasen kohdetta valvota konsensuksessa.
+
 **Palkkioaikataulu**:
 - Alkuperäinen: 10 BTCX per lohko
 - Puolittuminen: Joka 1050000 lohko (~4 vuotta)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Syy**: Lompakkoon on tuotu osoite ilman yksityistä avainta
-**Ratkaisu**:
-- Tuo yksityinen avain `importdescriptors`-RPC:llä (esim. `wpkh(<WIF>)`-deskriptori)
-- Tai käytä eri plotin osoitetta jonka lompakko omistaa
+- **Syy**: Ladattu lompakko on luotu yksityiset avaimet pois käytöstä
+- **Ratkaisu**: Avaa tai luo lompakko, jossa yksityiset avaimet ovat käytössä (File → Create Wallet…, jätä "Disable Private Keys" valitsematta), tuo plotin avain siihen `importdescriptors`-RPC:llä (esim. `wpkh(<WIF>)`-deskriptori) ja valitse kyseinen lompakko
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Syy**: Plotti ei ole UNASSIGNED- tai REVOKED-tilassa
-**Ratkaisu**:
+- **Syy**: Plotti ei ole UNASSIGNED- tai REVOKED-tilassa
+- **Ratkaisu**:
+
 1. Peruuta olemassa oleva delegointi
 2. Odota peruutusviive (720 lohkoa mainnet/testnet, 8 lohkoa regtest)
 3. Luo uusi delegointi
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Syy**: Osoite ei ole P2WPKH bech32
-**Ratkaisu**:
-- Käytä osoitteita jotka alkavat "pocx1q" (mainnet) tai "tpocx1q" (testnet)
-- Generoi uusi osoite tarvittaessa: `getnewaddress "" "bech32"`
+- **Syy**: Osoite ei ole P2WPKH bech32
+- **Ratkaisu**:
+  - Käytä osoitteita jotka alkavat "pocx1q" (mainnet) tai "tpocx1q" (testnet)
+  - Generoi uusi osoite tarvittaessa: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Syy**: Verkon mempool ruuhkautunut tai maksu liian alhainen välitykseen
-**Ratkaisu**:
-- Kasvata maksuasteparametria
-- Odota mempoolin tyhjentymistä
+- **Syy**: Verkon mempool ruuhkautunut tai maksu liian alhainen välitykseen
+- **Ratkaisu**:
+  - Käytä RPC:tä `create_assignment` / `revoke_assignment` suuremmalla `fee_rate`-arvolla (dialogin maksu on kiinteä)
+  - Odota mempoolin tyhjentymistä
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Syy**: Aktivointiviive ei ole vielä täyttynyt
-**Ratkaisu**:
-- Tarkista tila: lohkoja jäljellä aktivointiin
-- Odota viivejakson valmistumista
+- **Syy**: Aktivointiviive ei ole vielä täyttynyt
+- **Ratkaisu**:
+  - Tarkista tila: lohkoja jäljellä aktivointiin
+  - Odota viivejakson valmistumista
 
 #### "No coins available at the plot address"
 
-**Syy**: Plotin osoitteella ei ole vahvistettuja UTXO:ita
-**Ratkaisu**:
+- **Syy**: Plotin osoitteella ei ole vahvistettuja UTXO:ita
+- **Ratkaisu**:
+
 1. Lähetä varoja plotin osoitteeseen
 2. Odota 1 vahvistus
 3. Yritä delegoinnin luontia uudelleen
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Parhaat käytännöt**:
 - Käytä vahvaa salasanaa (20+ merkkiä)
 - Älä säilytä salasanaa selkokielellä
-- Lukitse lompakko delegointien luomisen jälkeen
+- Lukitse lompakko delegointien luomisen jälkeen, ellei tämä solmu louhi yksin: lohkon allekirjoitus vaatii avatun lompakon. Yksin louhivan solmun lompakon on pysyttävä avattuna (`walletpassphrase "your_passphrase" <seconds>` aikakatkaisulla, joka kattaa louhintaistunnon); muuten `submit_nonce` epäonnistuu virheellä "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Koodiviittaukset
 
-**Forging-delegointidialogi**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Transaktioiden näyttö**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Transaktioiden jäsennys**: `src/qt/transactionrecord.cpp`
-**Lompakkointegraatio**: `src/pocx/assignments/transactions.cpp`
-**Delegointi-RPC:t**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI-pääohjelma**: `src/qt/bitcoingui.cpp`
+- **Forging-delegointidialogi**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Transaktioiden näyttö**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Transaktioiden jäsennys**: `src/qt/transactionrecord.cpp`
+- **Lompakkointegraatio**: `src/pocx/assignments/transactions.cpp`
+- **Delegointi-RPC:t**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI-pääohjelma**: `src/qt/bitcoingui.cpp`
 
 ---
 

@@ -23,6 +23,7 @@ PoCX-consensus vereist nauwkeurige tijdsynchronisatie over het netwerk. Dit hoof
 3. [Defensief forgingmechanisme](#defensief-forgingmechanisme)
 4. [Beveiligingsdreigingsanalyse](#beveiligingsdreigingsanalyse)
 5. [Best practices voor node-operators](#best-practices-voor-node-operators)
+6. [Ontwerpbeslissingen en rationale](#ontwerpbeslissingen-en-rationale)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 seconden
 
 **Bloktijdstempelvalidatie** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monotone controle: tijdstempel >= tijdstempel vorig blok
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Toekomstcontrole: tijdstempel <= nu + 15 seconden
+// 1. Toekomstcontrole: tijdstempel <= nu + 15 seconden
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monotone controle: tijdstempel >= tijdstempel vorig blok
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Deadline-controle: verstreken tijd >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Klokverschuiving | Kan synchroniseren? | Kan minen? | Validatiestatus | Competitief effect |
 |------------------|---------------------|------------|-----------------|-------------------|
-| -30s traag | ❌ NEE - Toekomstcontrole faalt | N.v.t. | **DODE NODE** 💀 | Kan niet deelnemen |
+| -30s traag | ❌ NEE - Toekomstcontrole faalt | N.v.t. | Node geïsoleerd | Kan niet deelnemen |
 | -14s traag | ✅ Ja | ✅ Ja | Laat forgen, slaagt voor validatie | Verliest races |
 | 0s perfect | ✅ Ja | ✅ Ja | Optimaal | Optimaal |
 | +14s snel | ✅ Ja | ✅ Ja | Vroeg forgen, slaagt voor validatie | Wint races ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Time Bending-algoritme (gedetailleerd in [Hoofdstuk 3](3-consensus-and-mining.md#stap-7-time-bending-berekening)) transformeert ruwe deadlines met kubuswortel:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Interactie met klokverschuiving**:
-- Betere oplossingen forgen eerder (kubuswortel versterkt kwaliteitsverschillen)
+- Betere oplossingen forgen nog steeds als eerste (de transformatie is monotoon), maar zeer korte deadlines worden uitgerekt en lange samengedrukt
 - Klokverschuiving beïnvloedt forgetijd relatief aan netwerk
 - Defensief forgen zorgt voor kwaliteitsgebaseerde competitie ondanks timingvariantie
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX monitort tijdsverschuiving tussen lokale node en netwerkpeers.
 
 ### Wat het is
 
-Defensief forgen is een standaard minergedrag in Bitcoin-PoCX dat timinggebaseerde voordelen in blokproductie elimineert. Wanneer uw miner een concurrerend blok op dezelfde hoogte ontvangt, controleert het automatisch of u een betere oplossing hebt. Zo ja, dan forgt het onmiddellijk uw blok, wat zorgt voor kwaliteitsgebaseerde competitie in plaats van klokmanipulatiegebaseerde competitie.
+Defensief forgen is standaard nodegedrag in Bitcoin-PoCX dat timinggebaseerde voordelen in blokproductie elimineert. Wanneer uw node een concurrerend blok ontvangt dat op hetzelfde ouderblok is gebouwd (zelfde hoogte, zelfde tip), controleert hij automatisch of u een betere oplossing hebt. Zo ja, dan forgt hij onmiddellijk uw blok, wat zorgt voor kwaliteitsgebaseerde competitie in plaats van klokmanipulatiegebaseerde competitie.
 
 ### Het probleem
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX monitort tijdsverschuiving tussen uw node en netwerkpeers. Als uw k
 
 #### Laag 2: Defensief forgen (reactief)
 
-Wanneer een andere miner een blok publiceert op dezelfde hoogte als u mint:
+Wanneer een andere miner een blok publiceert op hetzelfde ouderblok als waarop u mint:
 
 1. **Detectie**: Uw node identificeert competitie op dezelfde hoogte
 2. **Validatie**: Extraheert en valideert de kwaliteit van het concurrerende blok
@@ -190,7 +191,7 @@ Uw mininghoogte 100, concurrent publiceert blok 99
 
 **Netwerkbeveiliging**
 - Bestand tegen timinggebaseerde spelstrategieën
-- Geen consensuswijzigingen vereist - puur minergedrag
+- Geen consensuswijzigingen vereist - puur nodegedrag
 
 **Volledig automatisch**
 - Geen configuratie nodig
@@ -211,23 +212,12 @@ Uw mininghoogte 100, concurrent publiceert blok 99
 
 ### Technische details
 
-**Prestatie-impact:** Verwaarloosbaar
 - Alleen getriggerd bij competitie op dezelfde hoogte
 - Gebruikt in-memory gegevens (geen schijf-I/O)
 - Validatie voltooit in milliseconden
-
-**Resourcegebruik:** Minimaal
-- Compact implementation in `scheduler.cpp` and `defensive_forge.cpp`
+- Compacte implementatie in `scheduler.cpp` en `defensive_forge.cpp`
 - Hergebruikt bestaande validatie-infrastructuur
 - Twee korte mutex-acquisities
-
-**Compatibiliteit:** Volledig
-- Geen consensusregelwijzigingen
-- Werkt met alle Bitcoin Core-functies
-- Optionele monitoring via debug-logs
-
-**Status**: Actief in alle Bitcoin-PoCX-releases
-**Voor het eerst geïntroduceerd**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Uw mininghoogte 100, concurrent publiceert blok 99
 
 **Aanvalsvector**:
 Een miner met een klok **+14s vooruit** kan:
-1. Blokken normaal ontvangen (lijken oud voor hen)
+1. Blokken normaal ontvangen (hun tijdstempels lijken oud voor de klok van de aanvaller)
 2. Blokken onmiddellijk forgen wanneer deadline verstrijkt
 3. Blokken uitzenden die 14s "vroeg" lijken voor het netwerk
 4. **Blokken worden geaccepteerd** (binnen 15s tolerantie)
@@ -256,7 +246,7 @@ Het voordeel is beperkt tot 14.9 seconden (niet genoeg om significant PoC-werk o
 ### Trage-klokfout (kritiek)
 
 **Foutmodus**:
-Een node **>15s achter** is catastrofaal:
+Een klok die meer dan 15 s achterloopt, isoleert de node:
 - Kan binnenkomende blokken niet valideren (toekomstcontrole faalt)
 - Wordt geïsoleerd van netwerk
 - Kan niet minen of synchroniseren
@@ -296,7 +286,7 @@ Een node **>15s achter** is catastrofaal:
 ### Voor miners
 
 **Geen actie vereist**:
-- Functie is altijd actief
+- Defensief forgen is altijd actief
 - Werkt automatisch
 - Houd gewoon uw systeemklok nauwkeurig
 
@@ -306,8 +296,8 @@ Een node **>15s achter** is catastrofaal:
 - Pak waarschuwingen direct aan als ze verschijnen
 
 **Verwacht gedrag**:
-- Solo-mining: Defensief forgen triggert zelden (geen competitie)
-- Netwerkmining: Beschermt tegen klokmanipulatiepogingen
+- Privénetwerk of netwerk met één miner: triggert nooit (geen concurrerende blokken)
+- Openbaar netwerk: triggert alleen wanneer een slechter concurrerend blok binnenkomt vóór uw deadline
 - Transparante werking: De meeste miners merken het nooit
 
 ### Probleemoplossing
@@ -334,12 +324,11 @@ Een node **>15s achter** is catastrofaal:
 ### Waarom 15-seconden tolerantie?
 
 **Rationale**:
-- Bitcoin-PoCX variabele deadline-timing is minder tijdkritisch dan fixed-timing consensus
 - 15s biedt adequate bescherming terwijl netwerkfragmentatie wordt voorkomen
 
 **Afwegingen**:
 - Striktere tolerantie = meer netwerkfragmentatie door kleine verschuiving
-- Losser tolerantie = meer mogelijkheid voor timingaanvallen
+- Lossere tolerantie = meer mogelijkheid voor timingaanvallen
 - 15s balanceert beveiliging en robuustheid
 
 ### Waarom 10-seconden waarschuwing?
@@ -364,8 +353,7 @@ Een node **>15s achter** is catastrofaal:
 ### Waarom geen intra-netwerk tijdsynchronisatie?
 
 **Beveiligingsredenering**:
-- Moderne Bitcoin Core verwijderde peer-gebaseerde tijdaanpassing
-- Kwetsbaar voor Sybil-aanvallen op waargenomen netwerktijd
+- Peer-gebaseerde tijdaanpassing is kwetsbaar voor Sybil-aanvallen op de waargenomen netwerktijd; Bitcoin Core heeft deze verwijderd
 - PoCX vermijdt opzettelijk vertrouwen op netwerk-interne tijdbronnen
 - Systeemklok is betrouwbaarder dan peerconsensus
 - Operators moeten synchroniseren met NTP of equivalente externe tijdbron
@@ -385,12 +373,6 @@ Een node **>15s achter** is catastrofaal:
 **Gerelateerde documentatie**:
 - Time Bending-algoritme: [Hoofdstuk 3: Consensus en mining](3-consensus-and-mining.md#stap-7-time-bending-berekening)
 - Blokvalidatie: [Hoofdstuk 3: Blokvalidatie](3-consensus-and-mining.md#blokvalidatie)
-
----
-
-**Gegenereerd**: 2025-10-10
-**Status**: Volledige implementatie
-**Dekking**: Tijdsynchronisatievereisten, klokverschuivingsafhandeling, defensief forgen
 
 ---
 

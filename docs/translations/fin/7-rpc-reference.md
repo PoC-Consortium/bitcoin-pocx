@@ -14,8 +14,9 @@ Täydellinen viite Bitcoin-PoCX:n RPC-komennoille, mukaan lukien louhinnan RPC:t
 2. [PoCX-louhinnan RPC:t](#pocx-louhinnan-rpct)
 3. [Delegointi-RPC:t](#delegointi-rpct)
 4. [Muokatut lohkoketju-RPC:t](#muokatut-lohkoketju-rpct)
-5. [Käytöstä poistetut RPC:t](#käytöstä-poistetut-rpct)
+5. [Käytöstä poistetut ja rajoitetut RPC:t](#käytöstä-poistetut-ja-rajoitetut-rpct)
 6. [Integraatioesimerkit](#integraatioesimerkit)
+7. [Virheiden käsittely](#virheiden-käsittely)
 
 ---
 
@@ -23,7 +24,7 @@ Täydellinen viite Bitcoin-PoCX:n RPC-komennoille, mukaan lukien louhinnan RPC:t
 
 ### Louhinnan RPC:t
 
-`get_mining_info` on aina käytettävissä, kun ohjelma on käännetty asetuksella `ENABLE_POCX=ON`; `submit_nonce` vaatii lisäksi lompakkotuella käännetyn version (`ENABLE_WALLET`). Vakiomuotoinen RPC-autentikointi vaaditaan. Louhinnan RPC:itä rajoittaa jonon kapasiteetti.
+`get_mining_info` on aina käytettävissä, kun ohjelma on käännetty asetuksella `ENABLE_POCX=ON`; `submit_nonce` vaatii lisäksi lompakkotuella käännetyn version (`ENABLE_WALLET`). Vakiomuotoinen RPC-autentikointi vaaditaan. `submit_nonce`-kutsua rajoittaa vain lähetysjono (1000 merkintää); kun jono on täynnä, kutsu epäonnistuu ja louhijan tulee yrittää uudelleen.
 
 **Toteutus**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@ Täydellinen viite Bitcoin-PoCX:n RPC-komennoille, mukaan lukien louhinnan RPC:t
 **Parametrit**: Ei mitään
 
 **Palautusarvot**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // numeerinen, nykyinen lohkokorkeus
   "currentblockweight": 4000,                // numeerinen, valinnainen (viimeksi koottu lohko)
@@ -54,7 +55,7 @@ Täydellinen viite Bitcoin-PoCX:n RPC-komennoille, mukaan lukien louhinnan RPC:t
   "generation_signature": "abc123...",       // hex, 64 merkkiä
   "base_target": 36650387592,                // numeerinen
   "height": 12345,                           // numeerinen, seuraavan lohkon korkeus
-  "block_hash": "def456...",                 // hex, edellinen lohko
+  "block_hash": "def456...",                 // hex, ketjun nykyinen kärki
   "target_quality": 18446744073709551615,    // uint64_max (kaikki ratkaisut hyväksytään)
   "minimum_compression_level": 1,            // numeerinen
   "target_compression_level": 2,             // numeerinen
@@ -67,10 +68,10 @@ Täydellinen viite Bitcoin-PoCX:n RPC-komennoille, mukaan lukien louhinnan RPC:t
 - `generation_signature`: Deterministinen louhinnan entropia tälle lohkokorkeudelle
 - `base_target`: Nykyinen vaikeus (korkeampi = helpompi)
 - `height`: Lohkon korkeus johon louhijoiden tulisi tähdätä
-- `block_hash`: Edellisen lohkon tiiviste (tiedoksi)
+- `block_hash`: Ketjun nykyisen kärjen tiiviste (louhittavan lohkon edeltäjä). Palautettava muuttumattomana `submit_nonce`-kutsussa; poikkeava arvo hylätään vanhentuneena
 - `target_quality`: Laatukynnys (tällä hetkellä uint64_max, ei suodatusta)
-- `minimum_compression_level`: Vähimmäispakkaus joka vaaditaan validointiin
-- `target_compression_level`: Suositeltu pakkaus optimaaliseen louhintaan
+- `minimum_compression_level`: Pienin hyväksytty skaalaustaso
+- `target_compression_level`: Suositeltu skaalaustaso
 
 **Virhekoodit**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Solmu tuo tai uudelleenindeksoi lohkoja (ei nosteta tavallisen verkkosynkronoinnin aikana)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategoria**: mining
+
 **Vaatii lompakon**: Kyllä (yksityisiä avaimia varten)
 
 **Tarkoitus**: Lähetä PoCX-louhintaratkaisu. Validoi todisteen, jonottaa aikataivutettua forgingia varten ja luo automaattisesti lohkon ajoitettuna aikana.
 
 **Parametrit**:
-1. `block_hash` (merkkijono hex, vaadittu) - Edellisen lohkon tiiviste
-2. `height` (numeerinen, vaadittu) - Lohkon korkeus
+1. `block_hash` (merkkijono hex, vaadittu) - Ketjun nykyisen kärjen tiiviste (`get_mining_info`-vastauksen `block_hash`)
+2. `height` (numeerinen, vaadittu) - Louhittavan lohkon korkeus (`get_mining_info`-vastauksen `height`)
 3. `generation_signature` (merkkijono hex, vaadittu) - Generoinnin allekirjoitus (64 merkkiä)
 4. `base_target` (numeerinen, vaadittu) - Tämän lohkon perustavoite
 5. `account_id` (merkkijono hex, vaadittu) - Tilitunniste (täsmälleen 40 heksamerkkiä = 20 tavua; osoitetta ei hyväksytä)
 6. `seed` (merkkijono hex, vaadittu) - Plotin seed (64 heksamerkkiä = 32 tavua)
 7. `nonce` (numeerinen, vaadittu) - Louhinnan nonce
-8. `compression` (numeerinen, vaadittu) - Käytetty pakkaustaso (1-6)
-9. `raw_quality` (numeerinen, vaadittu) - Todisteen validoinnin raaka laatu
+8. `compression` (numeerinen, vaadittu) - Plotin skaalaustaso; oltava `get_mining_info`-vastauksen välillä `minimum_compression_level`..`target_compression_level` (tällä hetkellä 1-2)
+9. `raw_quality` (numeerinen, vaadittu) - Louhijan laskema laatu (ohjeellinen; solmu laskee sen uudelleen)
 10. `coinbase_outputs` (taulukko, valinnainen) - Poolin maksunjako `[{"address": "...", "amount_sat": n}, ...]`; loppuosa (jakamaton palkkio sekä kaikki maksut) menee teholliselle allekirjoittajalle. Pois jätettynä = yksi tuloste teholliselle allekirjoittajalle
 
 **Palautusarvot** (onnistuminen):
-```json
+```jsonc
 {
   "raw_quality": 120,       // todisteen validoinnin raaka laatu
   "poc_time": 45            // aikataivutettu forging-aika sekunteina
@@ -141,7 +143,7 @@ bitcoin-cli get_mining_info
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Lähetysjono täynnä
 - `RPC_INTERNAL_ERROR`: PoCX-ajastimen alustus epäonnistui
 
-**Todisteen validoinnin virhekoodit**:
+**Todisteen validoinnin virhekoodit** (`error_code` `RPC_VERIFY_REJECTED`-virheen viestissä `PoCX validation failed: ...`; `-2`, `-107` ja `-108` esiintyvät vain lohkon validoinnissa, eivät koskaan `submit_nonce`-kutsussa):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -282,7 +284,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **Parametrit**:
 1. `plot_address` (merkkijono, vaadittu) - Plotin omistajan osoite (on omistettava yksityinen avain, P2WPKH bech32)
 2. `forging_address` (merkkijono, vaadittu) - Osoite jolle forging-oikeudet delegoidaan (P2WPKH bech32)
-3. `fee_rate` (numeerinen, valinnainen) - Maksuaste BTCX/kvB (oletus: `0` → lompakon vakiomuotoinen vähimmäismaksuarvio; 10× minRelayFee -oletus koskee vain Qt GUI -valintaikkunaa, ei tätä RPC:tä)
+3. `fee_rate` (numeerinen, valinnainen) - Maksuaste BTCX/kvB (oletus: `0` → lompakon vakiomuotoinen vähimmäismaksuarvio; 10× minRelayFee -oletus koskee vain Qt GUI -dialogia, ei tätä RPC:tä)
 
 **Palautusarvot**:
 ```json
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Yksityinen avain plot_address:lle lompakossa
 - Molempien osoitteiden on oltava P2WPKH (bech32-muoto: pocx1q... mainnet, tpocx1q... testnet)
 - Plotin osoitteella on oltava vahvistettuja UTXO:ita (todistaa omistajuuden)
-- Plotilla ei saa olla aktiivista delegointia (käytä peruutusta ensin)
+- Plotin on oltava UNASSIGNED- tai REVOKED-tilassa (ASSIGNING-, ASSIGNED- tai REVOKING-tilassa oleva plotti hylätään; peruuta ensin ja odota peruutusviive)
 
 **Transaktiorakenne**:
 - Syöte: UTXO plotin osoitteesta (todistaa omistajuuden)
@@ -339,7 +341,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **Parametrit**:
 1. `plot_address` (merkkijono, vaadittu) - Plotin osoite (on omistettava yksityinen avain, P2WPKH bech32)
-2. `fee_rate` (numeerinen, valinnainen) - Maksuaste BTCX/kvB (oletus: `0` → lompakon vakiomuotoinen vähimmäismaksuarvio; 10× minRelayFee -oletus koskee vain Qt GUI -valintaikkunaa, ei tätä RPC:tä)
+2. `fee_rate` (numeerinen, valinnainen) - Maksuaste BTCX/kvB (oletus: `0` → lompakon vakiomuotoinen vähimmäismaksuarvio; 10× minRelayFee -oletus koskee vain Qt GUI -dialogia, ei tätä RPC:tä)
 
 **Palautusarvot**:
 ```json
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## Käytöstä poistetut RPC:t
+### submitblock
 
-Seuraavat PoW-spesifiset RPC:t on **poistettu käytöstä** PoCX-tilassa:
+**PoCX-muutokset**:
+- Jos lähetetyssä lohkossa ei ole allekirjoitusta, solmu allekirjoittaa sen paikallaan tehollisen allekirjoittajan lompakkoavaimella (avaimen sisältävän lompakon on oltava ladattu ja avattu)
+- Jo allekirjoitettu lohko käsitellään sellaisenaan
+- `RPC_INVALID_ADDRESS_OR_KEY` heitetään, jos lohkoa ei voida allekirjoittaa
+
+**Toteutus**: `src/rpc/mining.cpp`
+
+---
+
+## Käytöstä poistetut ja rajoitetut RPC:t
+
+Seuraavat PoW-spesifiset RPC:t on poistettu käytöstä tai niitä on rajoitettu PoCX-tilassa:
 
 ### getnetworkhashps
 - **Syy**: Hash-nopeus ei sovellu Proof of Capacityyn
@@ -536,7 +549,7 @@ Seuraavat PoW-spesifiset RPC:t on **poistettu käytöstä** PoCX-tilassa:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Tila**: Käytettävissä piilotettuina komentoina (`generatetoaddress`, `generatetodescriptor`, `generateblock` toimivat regtestissä testausta varten; `generate` on tynkä, joka palauttaa aina virheen `RPC_METHOD_NOT_FOUND`, kuten Bitcoin Coressa)
-- **Huomautus**: Regtestin PoCX-tilassa nämä komennot etsivät kelvollisia PoCX-todisteita lennossa
+- **Huomautus**: Regtestissä nämä komennot forgaavat lohkot deterministisellä synteettisellä todisteella, jonka sisäänrakennettu regtest-tili allekirjoittaa; plottitiedostoja tai lompakkoa ei tarvita. Kun mocktime on asetettu (`-mocktime` / `setmocktime`), kello siirretään forging-aikaan; muuten kutsu epäonnistuu virheellä "block not yet forgeable", kunnes deadline on kulunut. Katso [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **Tuotanto**: Käytä ulkoista plotteria + louhijaa + `submit_nonce`
 
 **Toteutus**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Louhintasilmukka
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Skannaa plottitiedostot (ulkoinen toteutus)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Lähetä paras ratkaisu (heittää JSONRPCError-virheen hylkäyksessä)
+    # 3. Lähetä paras ratkaisu (rpc_call heittää RuntimeError-virheen hylkäyksessä)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Odota seuraavaa lohkoa
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Ratkaisu**: Tuo avain plotin tai forging-osoitteelle
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Koodiviittaukset
 
-**Louhinnan RPC:t**: `src/pocx/rpc/mining.cpp`
-**Delegointi-RPC:t**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**Lohkoketju-RPC:t**: `src/rpc/blockchain.cpp`
-**Todisteen validointi**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Delegointitila**: `src/pocx/assignments/assignment_state.cpp`
-**Transaktion luonti**: `src/pocx/assignments/transactions.cpp`
+- **Louhinnan RPC:t**: `src/pocx/rpc/mining.cpp`
+- **Delegointi-RPC:t**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **Lohkoketju-RPC:t**: `src/rpc/blockchain.cpp`
+- **Todisteen validointi**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Delegointitila**: `src/pocx/assignments/assignment_state.cpp`
+- **Transaktion luonti**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

@@ -2,13 +2,11 @@
 
 ---
 
-# Kapittel 4: PoCX forging assignment-system
+# Kapittel 4: PoCX-systemet for forging-tildelinger
 
 ## Sammendrag
 
-Dette dokumentet beskriver det **implementerte** PoCX forging assignment-systemet ved bruk av en OP_RETURN-basert arkitektur. Systemet lar ploteiere delegere forging-rettigheter til separate adresser gjennom on-chain-transaksjoner, med full reorganiseringssikkerhet og atomiske databaseoperasjoner.
-
-**Status:** ✅ Fullstendig implementert og operativt
+Dette dokumentet beskriver PoCX-systemet for forging-tildelinger, som bruker en ren OP_RETURN-arkitektur. Systemet lar ploteiere delegere forging-rettigheter til separate adresser gjennom on-chain-transaksjoner, med full reorganiseringssikkerhet og atomiske databaseoperasjoner.
 
 ## Kjernedesignfilosofi
 
@@ -31,10 +29,10 @@ Inputs:
   Lommeboken plasserer denne inputen først; ytterligere inputs kan dekke gebyrer.
 
 Outputs:
-  [0]: OP_RETURN (POCX-markør + plotadresse + forgeadresse)
+  [0]: OP_RETURN (POCX-markør + plotadresse + forging-adresse)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Størrelse: 46 bytes totalt (1 byte OP_RETURN + 1 byte lengde + 44 bytes data)
-       Verdi: 0 BTC (ubrukbar, legges ikke til i UTXO-sett)
+       Verdi: 0 BTCX (ubrukbar, legges ikke til i UTXO-sett)
 
   [1]: Vekslepenger tilbake til bruker (valgfritt, standard P2WPKH)
 ```
@@ -53,7 +51,7 @@ Outputs:
   [0]: OP_RETURN (XCOP-markør + plotadresse)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Størrelse: 26 bytes totalt (1 byte OP_RETURN + 1 byte lengde + 24 bytes data)
-       Verdi: 0 BTC (ubrukbar, legges ikke til i UTXO-sett)
+       Verdi: 0 BTCX (ubrukbar, legges ikke til i UTXO-sett)
 
   [1]: Vekslepenger tilbake til bruker (valgfritt, standard P2WPKH)
 ```
@@ -72,7 +70,7 @@ Outputs:
 - Standard Bitcoin-transaksjoner (ingen protokollendringer)
 - OP_RETURN-utdata er bevismessig ubrukbare (legges aldri til i UTXO-sett)
 - Ploteierskap bevises ved en SIGHASH_ALL-signatur på en hvilken som helst input som bruker fra plotadressen
-- Lav kostnad (~200 bytes, typisk <0.0001 BTC gebyr)
+- Lav kostnad (~200 bytes, typisk <0.0001 BTCX gebyr)
 - Lommebok velger automatisk største UTXO fra plotadresse for å bevise eierskap
 
 ## Databasearkitektur
@@ -273,10 +271,10 @@ Kun ren `SIGHASH_ALL` autoriserer markøren: `NONE` og `SINGLE` forplikter seg i
 
 ### Aktiveringsforsinkelser
 
-Tildelinger og opphevinger har konfigurerbare aktiveringsforsinkelser for å forhindre reorg-angrep:
+Tildelinger og opphevinger har faste aktiveringsforsinkelser per nettverk for å forhindre raske omtildelinger under blokkras og kjedegafler:
 
 ```cpp
-// Konsensusparametere (konfigurerbare per nettverk)
+// Konsensusparametere (faste per nettverk)
 // Mainnet/testnett-verdier (2-minutters blokktid); regtest bruker 4 og 8
 consensus.nForgingAssignmentDelay = 30;    // Tildelingsaktiveringsforsinkelse (~1 time)
 consensus.nForgingRevocationDelay = 720;   // Opphevingsaktiveringsforsinkelse (~1 dag)
@@ -658,7 +656,7 @@ Hvis den lokale mempoolen ikke aksepterer transaksjonen (for eksempel `plot-not-
 
 Lommeboktransaksjonsopprettingsprosessen:
 
-```cpp
+```
 1. Parse og valider adresser (må være P2WPKH bech32)
 2. Bygg OP_RETURN-utdataen
 3. Fastsett gebyrsatsen; kun bekreftede coins brukes
@@ -707,7 +705,7 @@ src/
     │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPC-er
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, genesis base target, kompresjonsplan
+        └── params.h               # PoCXCompressionBounds, genesis base target, komprimeringsplan
 ```
 
 > **Merk:** Tildelingsforsinkelseskonstantene `nForgingAssignmentDelay` / `nForgingRevocationDelay` ligger i Bitcoin Cores `Consensus::Params` (`src/consensus/params.h`) og settes per nettverk i `src/kernel/chainparams.cpp` — ikke i `pocx/consensus/params.h`.
@@ -743,8 +741,6 @@ Der n = antall tildelinger for et plot (typisk lite, < 10)
 **Nåværende:** Alle tildelinger lagres på ubestemt tid
 
 **Konsekvens:** ~200 bytes per tildeling for alltid
-
-**Fremtidig:** Valgfri rydding av fullstendig opphevede tildelinger eldre enn N blokker
 
 **Merk:** Usannsynlig å være nødvendig - selv 1 million tildelinger = 200 MB
 
@@ -787,7 +783,7 @@ Der n = antall tildelinger for et plot (typisk lite, < 10)
 
 - **Tildelingsaktivering:** `assignment_height + nForgingAssignmentDelay`
 - **Opphevingsaktivering:** `revocation_height + nForgingRevocationDelay`
-- **Forsinkelser:** Konfigurerbare per nettverk (mainnet/testnett: 30 blokker ≈ 1 time for tildelinger, 720 blokker ≈ 1 dag for opphevinger; regtest: 4 og 8)
+- **Forsinkelser:** Faste per nettverk (mainnet/testnett: 30 blokker ≈ 1 time for tildelinger, 720 blokker ≈ 1 dag for opphevinger; regtest: 4 og 8)
 
 ### Blokkvalidering
 
@@ -797,7 +793,7 @@ Der n = antall tildelinger for et plot (typisk lite, < 10)
 
 ## Konklusjon
 
-PoCX forging assignment-systemet som implementert gir:
+PoCX-systemet for forging-tildelinger, slik det er implementert, gir:
 
 - ✅ **Enkelhet:** Standard Bitcoin-transaksjoner, ingen spesielle UTXO-er
 - ✅ **Kostnadseffektivt:** Ingen støvkrav, kun transaksjonsgebyrer
@@ -805,24 +801,6 @@ PoCX forging assignment-systemet som implementert gir:
 - ✅ **Atomiske oppdateringer:** Databasekonsistens gjennom LevelDB-batcher
 - ✅ **Full historikk:** Komplett revisjonssti av alle tildelinger over tid
 - ✅ **Ren arkitektur:** Minimale Bitcoin Core-modifikasjoner, isolert PoCX-kode
-- ✅ **Produksjonsklar:** Fullstendig implementert, testet og operativ
-
-### Implementasjonskvalitet
-
-- **Kodeorganisering:** Utmerket - klar separasjon mellom Bitcoin Core og PoCX
-- **Feilhåndtering:** Omfattende konsensusvalidering
-- **Dokumentasjon:** Kodekommentarer og struktur godt dokumentert
-- **Testing:** Kjernefunksjonalitet testet, integrasjon verifisert
-
-### Validerte nøkkeldesignbeslutninger
-
-1. ✅ OP_RETURN-kun tilnærming (vs UTXO-basert)
-2. ✅ Separat databaselagring (vs Coin extraData)
-3. ✅ Full historikksporing (vs kun-gjeldende)
-4. ✅ Eierskap ved signatur (vs UTXO-forbruk)
-5. ✅ Aktiveringsforsinkelser (forhindrer reorg-angrep)
-
-Systemet oppnår med hell alle arkitektoniske mål med en ren, vedlikeholdbar implementasjon.
 
 ---
 

@@ -16,7 +16,8 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 4. [Coinbase 和区块奖励](#coinbase-和区块奖励)
 5. [动态扩展](#动态扩展)
 6. [网络配置](#网络配置)
-7. [数据目录结构](#数据目录结构)
+7. [P2P 协议配置](#p2p-协议配置)
+8. [数据目录结构](#数据目录结构)
 
 ---
 
@@ -27,9 +28,9 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 **公式**：`genesis_base_target = 2^42 / block_time_seconds`
 
 **原理**：
-- 每个 nonce 代表 256 KiB（64 字节 × 4096 scoops）
-- 1 TiB = 2^22 个 nonces（起始网络容量假设）
-- n 个 nonces 的预期最小质量 ≈ 2^64 / n
+- 每个 nonce 代表 256 KiB（64 字节 × 4096 个 scoop）
+- 1 TiB = 2^22 个 nonce（起始网络容量假设）
+- n 个 nonce 的预期最小质量 ≈ 2^64 / n
 - 对于 1 TiB：E(quality) = 2^64 / 2^22 = 2^42
 - 因此：base_target = 2^42 / block_time
 
@@ -63,9 +64,9 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 - **MAX_FUTURE_BLOCK_TIME**：`15` 秒
 
 **区块奖励**：
-- **初始奖励**：`10 BTC`
+- **初始奖励**：`10 BTCX`
 - **减半间隔**：`1050000` 个区块（约 4 年）
-- **减半次数**：最多 64 次减半
+- **减半次数**：区块奖励在第 30 次减半时归零（第 29 次减半期间为 1 聪）
 
 **难度调整**：
 - **滚动窗口**：`24` 个区块
@@ -94,7 +95,7 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 - **允许最小难度**：`true`
 
 **区块奖励**：
-- **初始奖励**：`10 BTC`
+- **初始奖励**：`10 BTCX`
 - **减半间隔**：`1050000` 个区块
 
 **难度调整**：
@@ -122,7 +123,7 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 - **MAX_FUTURE_BLOCK_TIME**：`15` 秒
 
 **区块奖励**：
-- **初始奖励**：`10 BTC`
+- **初始奖励**：`10 BTCX`
 - **减半间隔**：`500` 个区块
 
 **难度调整**：
@@ -147,7 +148,7 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 - **MAX_FUTURE_BLOCK_TIME**：`15` 秒
 
 **区块奖励**：
-- **初始奖励**：`10 BTC`
+- **初始奖励**：`10 BTCX`
 - **减半间隔**：`1050000` 个区块
 
 **难度调整**：
@@ -169,8 +170,7 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 - 无强制执行，仅供参考
 
 **区块时间目标**：
-- 主网/测试网/Signet：`120` 秒
-- Regtest：`120` 秒
+- 所有网络：`120` 秒
 
 **TIMESTAMP_WINDOW**：`15` 秒（等于 MAX_FUTURE_BLOCK_TIME）
 
@@ -179,11 +179,11 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 ### 难度调整参数
 
 **滚动窗口大小**：`24` 个区块（所有网络）
-- 最近区块时间的加权移动平均（Burstcoin 风格）
+- 最近基础目标值的加权移动平均（Burstcoin 风格），并按窗口的实测时间跨度进行缩放
 - 逐块调整
 - 对容量变化响应迅速
 
-**实现**：`src/consensus/params.h`，区块创建中的难度逻辑
+**实现**：`src/consensus/params.h`、`src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### 委派系统参数
 
@@ -198,7 +198,7 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 - Regtest：`8` 个区块（在 120 秒间隔下约 16 分钟）
 
 **原理**：
-- 激活延迟防止区块竞争期间的快速重新分配
+- 激活延迟防止区块竞争期间的快速重新委派
 - 撤销延迟提供稳定性并防止滥用
 
 **实现**：`src/consensus/params.h`
@@ -209,23 +209,23 @@ Bitcoin-PoCX 所有网络类型的网络配置完整参考。
 
 ### 区块奖励计划
 
-**初始奖励**：`10 BTC`（所有网络）
+**初始奖励**：`10 BTCX`（所有网络）
 
 **减半计划**：
 - 每 `1050000` 个区块（主网/测试网）
 - 每 `500` 个区块（regtest）
-- 最多继续 64 次减半
+- 区块奖励在第 30 次减半时归零（主网/测试网上为区块 31500000）
 
 **减半进度**：
 ```
-减半 0：10.00000000 BTC（区块 0 - 1049999）
-减半 1： 5.00000000 BTC（区块 1050000 - 2099999）
-减半 2： 2.50000000 BTC（区块 2100000 - 3149999）
-减半 3： 1.25000000 BTC（区块 3150000 - 4199999）
+减半 0：10.00000000 BTCX（区块 0 - 1049999）
+减半 1： 5.00000000 BTCX（区块 1050000 - 2099999）
+减半 2： 2.50000000 BTCX（区块 2100000 - 3149999）
+减半 3： 1.25000000 BTCX（区块 3150000 - 4199999）
 ...
 ```
 
-**总供应量**：约 2100 万 BTC（与 Bitcoin 相同）
+**总供应量**：约 2100 万 BTCX（与 Bitcoin 相同）
 
 ### Coinbase 输出规则
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### 扩展增加计划
 
-扩展级别基于减半间隔按**指数计划**增加：
+扩展级别基于减半间隔按**指数间隔的时间表**提高：
 
 | 时间段 | 区块高度 | 减半次数 | 最低 | 目标 |
 |-------------|--------------|----------|-----|--------|
@@ -300,9 +300,8 @@ struct PoCXCompressionBounds {
 ### 绘图验证
 
 **验证规则**：
-- 提交的证明必须具有扩展级别 ≥ 最低要求
-- 扩展级别 > 目标的证明：被拒绝（`bad-pocx-compression`）；接受范围为 [最低, 目标]
-- 低于最低要求的证明：被拒绝（工作量证明不足）
+- 接受范围：最低 ≤ 扩展级别 ≤ 目标
+- 超出该范围的一律被拒绝（`bad-pocx-compression`）
 
 **边界获取**：
 ```cpp
@@ -375,9 +374,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 .bitcoin-pocx/
 ├── blocks/              # 区块数据
 │   ├── blk*.dat        # 区块文件
-│   ├── rev*.dat        # 撤销数据
+│   ├── rev*.dat        # 回滚数据
 │   └── index/          # 区块索引（LevelDB）
-├── chainstate/         # UTXO 集 + 锻造委派（LevelDB）
+├── chainstate/         # UTXO 集 + 锻造权委派（LevelDB）
 ├── wallets/            # 钱包文件
 │   └── wallet.dat      # 默认钱包
 ├── bitcoin.conf        # 配置文件
@@ -391,13 +390,13 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **链状态数据库**：
 - 标准：UTXO 集
-- **PoCX 新增**：锻造委派状态
+- **PoCX 新增**：锻造权委派状态
 - 原子更新：UTXO + 委派一起更新
-- 委派的重组安全撤销数据
+- 委派的重组安全回滚数据
 
 **区块文件**：
 - 标准 Bitcoin 区块格式
-- **PoCX 新增**：扩展了 PoCX 证明字段（account_id、seed、nonce、signature、pubkey）
+- **PoCX 新增**：扩展了 PoCX 证明字段（account_id、seed、nonce、compression、quality、signature、pubkey）
 
 ### 配置文件示例
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# 区块时间目标（信息性，共识强制执行）
-# 主网/测试网 120 秒
 ```
 
 ---
 
 ## 代码参考
 
-**链参数**：`src/kernel/chainparams.cpp`
-**共识参数**：`src/consensus/params.h`
-**压缩边界**：`src/pocx/consensus/params.h`、`src/pocx/consensus/params.cpp`
-**创世基础目标值计算**：`src/pocx/consensus/params.cpp`
-**Coinbase 支付逻辑**：`src/pocx/mining/block_builder.cpp:BuildBlock()`
-**委派状态存储**：`src/coins.h`、`src/coins.cpp`（CCoinsViewCache 扩展）
+- **链参数**：`src/kernel/chainparams.cpp`
+- **共识参数**：`src/consensus/params.h`
+- **压缩边界**：`src/pocx/consensus/params.h`、`src/pocx/consensus/params.cpp`
+- **创世基础目标值计算**：`src/pocx/consensus/params.cpp`
+- **Coinbase 支付逻辑**：`src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **委派状态存储**：`src/coins.h`、`src/coins.cpp`（CCoinsViewCache 扩展）
 
 ---
 

@@ -1,20 +1,20 @@
 # Bitcoin-PoCX: Konsensus Hemat Energi untuk Bitcoin Core
 
-**Versi**: 2.1
-**Tanggal**: Desember 2026
-**Organisasi**: Proof of Capacity Consortium
+- **Versi**: 2.1
+- **Tanggal**: Desember 2026
+- **Organisasi**: Proof of Capacity Consortium
 
 ---
 
 ## Abstrak
 
-Konsensus Proof-of-Work (PoW) Bitcoin memberikan keamanan yang kokoh tetapi mengonsumsi energi yang substansial karena komputasi hash real-time yang terus-menerus. Kami mempresentasikan Bitcoin-PoCX, sebuah fork Bitcoin yang menggantikan PoW dengan Proof of Capacity (PoC), di mana penambang melakukan prakomputasi dan menyimpan set hash besar yang disimpan di disk selama plotting dan kemudian menambang dengan melakukan pencarian ringan daripada hashing berkelanjutan. Dengan menggeser komputasi dari fase penambangan ke fase plotting satu kali, Bitcoin-PoCX secara drastis mengurangi konsumsi energi sambil memungkinkan penambangan pada perangkat keras komoditas, menurunkan hambatan partisipasi dan memitigasi tekanan sentralisasi yang melekat dalam PoW yang didominasi ASIC, sambil tetap mempertahankan asumsi keamanan dan perilaku ekonomi Bitcoin.
+Konsensus Proof-of-Work (PoW) Bitcoin memberikan keamanan yang kokoh tetapi mengonsumsi energi yang substansial karena komputasi hash real-time yang terus-menerus. Kami mempresentasikan Bitcoin-PoCX, sebuah rantai baru yang dibangun di atas fork Bitcoin Core yang menggantikan PoW dengan Proof of Capacity (PoC), di mana penambang melakukan prakomputasi set hash besar dan menyimpannya di disk selama plotting dan kemudian menambang dengan melakukan pencarian ringan daripada hashing berkelanjutan. Dengan menggeser komputasi dari fase penambangan ke fase plotting satu kali, Bitcoin-PoCX secara drastis mengurangi konsumsi energi sambil memungkinkan penambangan pada perangkat keras komoditas, menurunkan hambatan partisipasi dan memitigasi tekanan sentralisasi yang melekat dalam PoW yang didominasi ASIC, sambil tetap mempertahankan asumsi keamanan dan perilaku ekonomi Bitcoin.
 
 Implementasi kami memperkenalkan beberapa inovasi utama:
 (1) Format plot yang diperkeras yang menghilangkan semua serangan tradeoff waktu–memori yang diketahui dalam sistem PoC yang ada, memastikan bahwa kekuatan penambangan efektif tetap proporsional secara ketat dengan kapasitas penyimpanan yang berkomitmen;
-(2) Algoritma Time-Bending, yang mengubah distribusi deadline dari eksponensial ke Weibull (bentuk k=3), mengurangi varians waktu blok tanpa mengubah rata-rata;
+(2) Algoritma Time Bending, yang mengubah distribusi deadline dari eksponensial ke Weibull (bentuk k=3), mengurangi varians waktu blok tanpa mengubah rata-rata;
 (3) Mekanisme penugasan forging berbasis OP_RETURN yang memungkinkan penambangan pool non-kustodial; dan
-(4) Penskalaan kompresi dinamis, yang meningkatkan kesulitan pembuatan plot selaras dengan jadwal halving untuk mempertahankan margin keamanan jangka panjang seiring peningkatan perangkat keras.
+(4) Penskalaan dinamis, yang meningkatkan kesulitan pembuatan plot selaras dengan jadwal halving untuk mempertahankan margin keamanan jangka panjang seiring peningkatan perangkat keras.
 
 Bitcoin-PoCX mempertahankan arsitektur Bitcoin Core melalui modifikasi minimal yang ditandai dengan fitur, mengisolasi logika PoC dari kode konsensus yang ada. Sistem ini mempertahankan kebijakan moneter Bitcoin dengan menargetkan interval blok 120 detik dan menyesuaikan subsidi blok menjadi 10 BTCX. Subsidi yang dikurangi mengimbangi peningkatan lima kali lipat dalam frekuensi blok, menjaga tingkat penerbitan jangka panjang selaras dengan jadwal asli Bitcoin dan mempertahankan pasokan maksimum ~21 juta.
 
@@ -26,11 +26,11 @@ Bitcoin-PoCX mempertahankan arsitektur Bitcoin Core melalui modifikasi minimal y
 
 Konsensus Proof-of-Work (PoW) Bitcoin telah terbukti aman selama lebih dari satu dekade, tetapi dengan biaya yang signifikan: penambang harus terus-menerus mengeluarkan sumber daya komputasi, menghasilkan konsumsi energi yang tinggi. Di luar masalah efisiensi, ada motivasi yang lebih luas: mengeksplorasi mekanisme konsensus alternatif yang mempertahankan keamanan sambil menurunkan hambatan partisipasi. PoC memungkinkan hampir semua orang dengan perangkat keras penyimpanan komoditas untuk menambang secara efektif, mengurangi tekanan sentralisasi yang terlihat dalam penambangan PoW yang didominasi ASIC.
 
-Proof of Capacity (PoC) mencapai ini dengan menurunkan kekuatan penambangan dari komitmen penyimpanan daripada komputasi berkelanjutan. Penambang melakukan prakomputasi set hash besar yang disimpan di disk—plot—selama fase plotting satu kali. Penambangan kemudian terdiri dari pencarian ringan, secara drastis mengurangi penggunaan energi sambil mempertahankan asumsi keamanan konsensus berbasis sumber daya.
+Proof of Capacity (PoC) mencapai ini dengan menurunkan kekuatan penambangan dari komitmen penyimpanan daripada komputasi berkelanjutan. Penambang melakukan prakomputasi set hash besar dan menyimpannya di disk—sebagai plot—selama fase plotting satu kali. Penambangan kemudian terdiri dari pencarian ringan, secara drastis mengurangi penggunaan energi sambil mempertahankan asumsi keamanan konsensus berbasis sumber daya.
 
 ### 1.2 Integrasi dengan Bitcoin Core
 
-Bitcoin-PoCX mengintegrasikan konsensus PoC ke dalam Bitcoin Core daripada membuat blockchain baru. Pendekatan ini memanfaatkan keamanan Bitcoin Core yang terbukti, stack jaringan yang matang, dan tooling yang diadopsi secara luas, sambil menjaga modifikasi minimal dan ditandai dengan fitur. Logika PoC diisolasi dari kode konsensus yang ada, memastikan bahwa fungsionalitas inti—validasi blok, operasi dompet, format transaksi—sebagian besar tetap tidak berubah.
+Bitcoin-PoCX mengintegrasikan konsensus PoC ke dalam perangkat lunak Bitcoin Core daripada membangun implementasi node baru. Ini adalah rantai terpisah dengan blok genesisnya sendiri. Pendekatan ini memanfaatkan keamanan Bitcoin Core yang terbukti, stack jaringan yang matang, dan tooling yang diadopsi secara luas, sambil menjaga modifikasi minimal dan ditandai dengan fitur. Logika PoC diisolasi dari kode konsensus yang ada, memastikan bahwa fungsionalitas inti—validasi blok, operasi dompet, format transaksi—sebagian besar tetap tidak berubah.
 
 ### 1.3 Tujuan Desain
 
@@ -62,7 +62,7 @@ Penambangan PoC didasarkan pada file plot besar yang sudah dihitung sebelumnya y
 Unit dasar data plot. Setiap nonce berisi 4096 scoop (total 256 KiB) yang dihasilkan via Shabal256 dari alamat penambang dan indeks nonce.
 
 **Scoop:**
-Segmen 64-byte di dalam nonce. Untuk setiap blok, jaringan secara deterministik memilih indeks scoop (0–4095) berdasarkan tanda tangan generasi blok sebelumnya. Hanya scoop ini per nonce yang harus dibaca.
+Segmen 64-byte di dalam nonce. Untuk setiap blok, jaringan secara deterministik memilih indeks scoop (0–4095) berdasarkan tanda tangan generasi dan tinggi blok tersebut. Hanya scoop ini per nonce yang harus dibaca.
 
 **Tanda Tangan Generasi:**
 Nilai 256-bit yang diturunkan dari blok sebelumnya. Ini menyediakan entropi untuk pemilihan scoop dan mencegah penambang memprediksi indeks scoop masa depan.
@@ -84,7 +84,7 @@ Penambangan PoC terdiri dari langkah plotting satu kali dan rutinitas ringan per
 **Pipeline Kualitas:**
 - Kualitas mentah: Hash setiap scoop dengan tanda tangan generasi menggunakan Shabal256Lite untuk mendapatkan nilai kualitas 64-bit (lebih rendah lebih baik).
 - Deadline: Konversi kualitas menjadi deadline menggunakan base target (parameter yang disesuaikan kesulitan yang memastikan jaringan mencapai interval blok yang ditargetkan): `deadline = quality / base_target`
-- Deadline bended: Terapkan transformasi Time-Bending untuk mengurangi varians sambil mempertahankan waktu blok yang diharapkan.
+- Deadline bended: Terapkan transformasi Time Bending untuk mengurangi varians sambil mempertahankan waktu blok yang diharapkan.
 
 **Forging Blok:**
 Penambang dengan deadline (bended) terpendek mem-forge blok berikutnya setelah waktu tersebut berlalu.
@@ -97,12 +97,12 @@ Tidak seperti PoW, hampir semua komputasi terjadi selama plotting; penambangan a
 Format POC1 Burstcoin asli menunjukkan bias struktural: scoop indeks rendah secara signifikan lebih murah untuk dihitung ulang secara langsung daripada scoop indeks tinggi. Ini memperkenalkan tradeoff waktu–memori non-seragam, memungkinkan penyerang untuk mengurangi penyimpanan yang diperlukan untuk scoop tersebut dan merusak asumsi bahwa semua data yang sudah dihitung sebelumnya sama mahalnya.
 
 **Serangan Kompresi XOR (POC2):**
-Dalam POC2, penyerang dapat mengambil set 8192 nonce dan mempartisinya menjadi dua blok dari 4096 nonce (A dan B). Alih-alih menyimpan kedua blok, penyerang hanya menyimpan struktur turunan: `A ⊕ transpose(B)`, di mana transpose menukar indeks scoop dan nonce—scoop S dari nonce N di blok B menjadi scoop N dari nonce S.
+Dalam POC2, penyerang dapat mengambil set 8192 nonce dan mempartisinya menjadi dua kelompok berisi 4096 nonce (A dan B). Alih-alih menyimpan kedua kelompok, penyerang hanya menyimpan struktur turunan: `A ⊕ transpose(B)`, di mana transpose menukar indeks scoop dan nonce—scoop S dari nonce N di kelompok B menjadi scoop N dari nonce S.
 
 Selama penambangan, ketika scoop S dari nonce N diperlukan, penyerang merekonstruksinya dengan:
 1. Membaca nilai XOR yang disimpan pada posisi (S, N)
-2. Menghitung nonce N dari blok A untuk mendapatkan scoop S
-3. Menghitung nonce S dari blok B untuk mendapatkan scoop transpose N
+2. Menghitung nonce N dari kelompok A untuk mendapatkan scoop S
+3. Menghitung nonce S dari kelompok B untuk mendapatkan scoop transpose N
 4. XOR ketiga nilai untuk memulihkan scoop 64-byte asli
 
 Ini mengurangi penyimpanan sebesar 50%, sementara hanya memerlukan dua komputasi nonce per pencarian—biaya jauh di bawah ambang yang diperlukan untuk menegakkan prakomputasi penuh. Serangan ini layak karena menghitung baris (satu nonce, 4096 scoop) tidak mahal, sedangkan menghitung kolom (satu scoop di 4096 nonce) akan memerlukan regenerasi semua nonce. Struktur transpose mengekspos ketidakseimbangan ini.
@@ -123,7 +123,7 @@ Nonce adalah struktur data 256 KiB yang diturunkan secara deterministik dari tig
 
 Konstruksi dimulai dengan menggabungkan input ini dan melakukan hash dengan Shabal256 untuk menghasilkan hash awal. Hash ini berfungsi sebagai titik awal untuk proses ekspansi iteratif: Shabal256 diterapkan berulang kali, dengan setiap langkah bergantung pada data yang sudah dihasilkan sebelumnya, sampai seluruh buffer 256 KiB terisi. Proses berantai ini mewakili pekerjaan komputasi yang dilakukan selama plotting.
 
-Langkah difusi akhir melakukan hash buffer yang sudah selesai dan XOR hasilnya di semua byte. Ini memastikan bahwa seluruh buffer telah dihitung dan penambang tidak dapat memotong kalkulasi. Shuffle PoC2 kemudian diterapkan, menukar bagian bawah dan atas dari setiap scoop untuk menjamin bahwa semua scoop memerlukan upaya komputasi yang setara.
+Langkah difusi akhir melakukan hash buffer yang sudah selesai dan XOR hasilnya di semua byte. Ini memastikan bahwa seluruh buffer telah dihitung dan penambang tidak dapat memotong kalkulasi. Shuffle POC2 kemudian diterapkan, menukar bagian bawah dan atas dari setiap scoop untuk menjamin bahwa semua scoop memerlukan upaya komputasi yang setara.
 
 Nonce akhir terdiri dari 4096 scoop masing-masing 64 byte dan membentuk unit fundamental yang digunakan dalam penambangan.
 
@@ -203,7 +203,7 @@ Bab ini menjelaskan bagaimana PoCX menyusun metadata blok, menurunkan ketidakpre
 
 PoCX mempertahankan header blok bergaya Bitcoin yang familiar tetapi memperkenalkan field konsensus tambahan yang diperlukan untuk penambangan berbasis kapasitas. Field-field ini secara kolektif mengikat blok ke plot penambang yang disimpan, kesulitan jaringan, dan entropi kriptografis yang mendefinisikan setiap tantangan penambangan.
 
-Pada tingkat tinggi, blok PoCX berisi: tinggi blok, dicatat secara eksplisit untuk menyederhanakan validasi kontekstual; tanda tangan generasi, sumber entropi segar yang menghubungkan setiap blok ke pendahulunya; base target, mewakili kesulitan jaringan dalam bentuk terbalik (nilai lebih tinggi sesuai dengan penambangan lebih mudah); bukti PoCX, mengidentifikasi plot penambang, tingkat kompresi yang digunakan selama plotting, nonce yang dipilih, dan kualitas yang diturunkan darinya; dan kunci penanda tangan dan tanda tangan, membuktikan kontrol atas kapasitas yang digunakan untuk mem-forge blok (atau kunci forging yang ditugaskan).
+Pada tingkat tinggi, blok PoCX berisi: tinggi blok, dicatat secara eksplisit untuk menyederhanakan validasi kontekstual; tanda tangan generasi, sumber entropi segar yang menghubungkan setiap blok ke pendahulunya; base target, mewakili kesulitan jaringan dalam bentuk terbalik (nilai lebih tinggi sesuai dengan penambangan lebih mudah); bukti PoCX, mengidentifikasi plot penambang, tingkat penskalaan plot, nonce yang dipilih, dan kualitas yang diturunkan darinya; dan kunci penanda tangan dan tanda tangan, membuktikan kontrol atas kapasitas yang digunakan untuk mem-forge blok (atau kunci forging yang ditugaskan).
 
 Bukti menanamkan semua informasi yang relevan konsensus yang diperlukan oleh validator untuk menghitung ulang tantangan, memverifikasi scoop yang dipilih, dan mengkonfirmasi kualitas yang dihasilkan. Dengan memperluas daripada mendesain ulang struktur blok, PoCX tetap selaras secara konseptual dengan Bitcoin sambil memungkinkan sumber pekerjaan penambangan yang secara fundamental berbeda.
 
@@ -213,7 +213,7 @@ Tanda tangan generasi menyediakan ketidakprediktabilan yang diperlukan untuk pen
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Di mana `account_id` adalah akun plot yang tercatat dalam bukti blok sebelumnya—HASH160 20-byte dari kunci publik pemilik plot, terlepas dari penugasan forging apa pun. Ini menghasilkan urutan nilai entropi yang kuat secara kriptografis dan bergantung pada penambang. Karena account ID penambang tidak diketahui sampai blok sebelumnya dipublikasikan, tidak ada peserta yang dapat memprediksi pemilihan scoop masa depan. Ini mencegah prakomputasi selektif atau plotting strategis dan memastikan bahwa setiap blok memperkenalkan pekerjaan penambangan yang benar-benar segar.
+Di mana `account_id` adalah akun plot yang tercatat dalam bukti blok sebelumnya—HASH160 20-byte dari kunci publik pemilik plot, terlepas dari penugasan forging apa pun. Ini menghasilkan urutan nilai entropi yang kuat secara kriptografis dan bergantung pada penambang. Karena ID akun penambang tidak diketahui sampai blok sebelumnya dipublikasikan, tidak ada peserta yang dapat memprediksi pemilihan scoop masa depan. Ini mencegah prakomputasi selektif atau plotting strategis dan memastikan bahwa setiap blok memperkenalkan pekerjaan penambangan yang benar-benar segar.
 
 ### 4.3 Proses Forging
 
@@ -243,7 +243,7 @@ Time Bending mempertahankan konten informasional dari bukti yang mendasarinya. I
 
 PoCX mengatur produksi blok menggunakan base target, ukuran kesulitan terbalik. Waktu blok yang diharapkan proporsional dengan rasio `quality / base_target`, jadi meningkatkan base target mempercepat pembuatan blok sementara menurunkannya memperlambat rantai.
 
-Kesulitan disesuaikan setiap blok menggunakan jendela bergulir 24 blok. Rentang waktu aktual dihitung sebagai koreksi hibrida: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, yang mengompensasi efek Time Bending pada waktu blok yang teramati. Penyesuaian yang sering ini diperlukan karena kapasitas penyimpanan dapat ditambahkan atau dihapus dengan cepat—tidak seperti hashpower Bitcoin, yang berubah lebih lambat.
+Kesulitan disesuaikan setiap blok menggunakan jendela bergulir 24 blok. Rentang waktu aktual dihitung sebagai koreksi hibrida: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, di mana `quality_adj` adalah deadline mentah setiap blok (`quality / base_target`), yang mengompensasi efek Time Bending pada waktu blok yang teramati. Penyesuaian yang sering ini diperlukan karena kapasitas penyimpanan dapat ditambahkan atau dihapus dengan cepat—tidak seperti hashpower Bitcoin, yang berubah lebih lambat.
 
 Penyesuaian mengikuti dua batasan panduan: **Gradualitas**—rentang waktu yang terukur dibatasi antara setengah dan dua kali targetnya, dan perubahan per-blok dibatasi (maksimum ±20%) untuk menghindari osilasi atau manipulasi; **Pengerasan**—base target tidak dapat melebihi nilai genesisnya, mencegah jaringan dari pernah menurunkan kesulitan di bawah asumsi keamanan asli.
 
@@ -316,11 +316,11 @@ Blok yang berisi bukti di bawah tingkat penskalaan minimum untuk tinggi mereka, 
 
 ## 7. Arsitektur Penambangan
 
-PoCX memisahkan operasi kritis konsensus dari tugas intensif sumber daya penambangan, memungkinkan keamanan dan efisiensi. Node mempertahankan blockchain, memvalidasi blok, mengelola mempool, dan mengekspos antarmuka RPC. Miner eksternal menangani penyimpanan plot, pembacaan scoop, kalkulasi kualitas, dan manajemen deadline. Pemisahan ini menjaga logika konsensus sederhana dan dapat diaudit sambil memungkinkan penambang untuk mengoptimalkan throughput disk.
+PoCX memisahkan operasi kritis konsensus dari tugas intensif sumber daya penambangan, memungkinkan keamanan dan efisiensi. Node mempertahankan blockchain, memvalidasi blok, mengelola mempool, dan mengekspos antarmuka RPC. Penambang eksternal menangani penyimpanan plot, pembacaan scoop, kalkulasi kualitas, dan manajemen deadline. Pemisahan ini menjaga logika konsensus sederhana dan dapat diaudit sambil memungkinkan penambang untuk mengoptimalkan throughput disk.
 
 ### 7.1 Antarmuka RPC Penambangan
 
-Penambang berinteraksi dengan node melalui set panggilan RPC minimal. RPC get_mining_info menyediakan tinggi blok saat ini, tanda tangan generasi, base target, kualitas target, hash chain tip saat ini, dan rentang tingkat penskalaan plot yang dapat diterima. Menggunakan informasi ini, penambang menghitung nonce kandidat. RPC submit_nonce memungkinkan penambang untuk mengirim solusi yang diusulkan, termasuk identifier plot, indeks nonce, tingkat penskalaan, dan akun penambang. Node mengevaluasi pengiriman dan merespons dengan kualitas yang dihitung dan deadline time-bended jika bukti valid.
+Penambang berinteraksi dengan node melalui set panggilan RPC minimal. RPC `get_mining_info` menyediakan tinggi blok saat ini, tanda tangan generasi, base target, kualitas target, hash chain tip saat ini, dan rentang tingkat penskalaan plot yang dapat diterima. Menggunakan informasi ini, penambang menghitung nonce kandidat. RPC `submit_nonce` memungkinkan penambang untuk mengirim solusi yang diusulkan, termasuk ID akun, seed plot, nonce, dan tingkat penskalaan. Node mengevaluasi pengiriman dan merespons dengan kualitas yang dihitung dan deadline time-bended jika bukti valid.
 
 ### 7.2 Scheduler Forging
 
@@ -328,7 +328,7 @@ Node mempertahankan scheduler forging, yang melacak pengiriman masuk dan hanya m
 
 ### 7.3 Defensive Forging
 
-Untuk mencegah serangan waktu atau insentif untuk manipulasi jam, PoCX mengimplementasikan defensive forging. Jika blok pesaing tiba untuk tinggi yang sama, scheduler membandingkan solusi lokal dengan blok baru. Jika kualitas lokal superior, node mem-forge segera daripada menunggu deadline asli. Ini memastikan bahwa penambang tidak dapat memperoleh keuntungan hanya dengan menyesuaikan jam lokal; solusi terbaik selalu menang, menjaga keadilan dan keamanan jaringan.
+Untuk mencegah serangan waktu atau insentif untuk manipulasi jam, PoCX mengimplementasikan defensive forging. Jika blok pesaing yang dibangun di atas induk yang sama tiba, scheduler membandingkan solusi lokal dengan blok baru. Jika kualitas lokal superior, node mem-forge segera daripada menunggu deadline asli. Ini memastikan bahwa penambang tidak dapat memperoleh keuntungan hanya dengan menyesuaikan jam lokal; solusi terbaik selalu menang, menjaga keadilan dan keamanan jaringan.
 
 ---
 
@@ -344,7 +344,7 @@ Bagian berikut memeriksa setiap kelas serangan utama secara detail dan menjelask
 
 ### 8.2 Serangan Kapasitas
 
-Seperti PoW, penyerang dengan kapasitas mayoritas dapat menulis ulang sejarah (serangan 51%). Mencapai ini memerlukan memperoleh footprint penyimpanan fisik lebih besar dari jaringan jujur—usaha yang mahal dan menuntut secara logistik. Setelah perangkat keras diperoleh, biaya operasi rendah, tetapi investasi awal menciptakan insentif ekonomi yang kuat untuk berperilaku jujur: merusak rantai akan merusak nilai basis aset penyerang sendiri.
+Seperti halnya dalam PoW, penyerang dengan kapasitas mayoritas dapat menulis ulang sejarah (serangan 51%). Mencapai ini memerlukan memperoleh footprint penyimpanan fisik lebih besar dari jaringan jujur—usaha yang mahal dan menuntut secara logistik. Setelah perangkat keras diperoleh, biaya operasi rendah, tetapi investasi awal menciptakan insentif ekonomi yang kuat untuk berperilaku jujur: merusak rantai akan merusak nilai basis aset penyerang sendiri.
 
 PoC juga menghindari masalah nothing-at-stake yang terkait dengan PoS. Meskipun penambang dapat memindai plot terhadap beberapa fork yang bersaing, setiap pemindaian mengonsumsi waktu nyata—biasanya pada urutan puluhan detik per rantai. Dengan interval blok 120 detik, ini secara inheren membatasi penambangan multi-fork, dan mencoba menambang banyak fork secara bersamaan menurunkan kinerja pada semuanya. Penambangan fork oleh karena itu tidak tanpa biaya; ini secara fundamental dibatasi oleh throughput I/O.
 
@@ -354,7 +354,7 @@ Akhirnya, serangan kapasitas jauh lebih sulit untuk disewa daripada serangan has
 
 ### 8.3 Serangan Waktu
 
-Waktu memainkan peran yang lebih kritis dalam Proof of Capacity daripada dalam Proof of Work. Dalam PoW, timestamp terutama mempengaruhi penyesuaian kesulitan; dalam PoC, mereka menentukan apakah deadline penambang telah berlalu dan dengan demikian apakah blok memenuhi syarat untuk forging. Deadline diukur relatif terhadap timestamp blok induk, tetapi jam lokal node digunakan untuk menilai apakah blok masuk terlalu jauh di masa depan. Untuk alasan ini PoCX menegakkan toleransi timestamp yang ketat: blok tidak boleh menyimpang lebih dari 15 detik dari jam lokal node (dibandingkan dengan jendela 2 jam Bitcoin). Batas ini bekerja di kedua arah—blok terlalu jauh di masa depan ditolak, dan node dengan jam lambat mungkin salah menolak blok masuk yang valid.
+Waktu memainkan peran yang lebih kritis dalam Proof of Capacity daripada dalam Proof of Work. Dalam PoW, timestamp terutama mempengaruhi penyesuaian kesulitan; dalam PoC, mereka menentukan apakah deadline penambang telah berlalu dan dengan demikian apakah blok memenuhi syarat untuk forging. Deadline diukur relatif terhadap timestamp blok induk, tetapi jam lokal node digunakan untuk menilai apakah blok masuk terlalu jauh di masa depan. Untuk alasan ini PoCX menegakkan toleransi timestamp yang ketat: timestamp blok paling banyak boleh 15 detik di depan jam lokal node yang memvalidasi (dibandingkan dengan jendela 2 jam Bitcoin). Batas ini berlaku dua arah: blok dari penambang yang jamnya terlalu cepat ditolak, dan node yang jamnya lambat menolak blok masuk yang valid.
 
 Node oleh karena itu harus menyinkronkan jam mereka menggunakan NTP atau sumber waktu yang setara. PoCX dengan sengaja menghindari mengandalkan sumber waktu internal jaringan untuk mencegah penyerang memanipulasi waktu jaringan yang dipersepsikan. Node memantau penyimpangan mereka sendiri dan mengeluarkan peringatan jika jam lokal berbeda lebih dari 10 detik dari median jam peer mereka; perbandingan ini hanya bersifat informatif dan tidak pernah menyesuaikan waktu yang digunakan untuk validasi.
 
@@ -364,9 +364,9 @@ Upaya untuk memanipulasi kesulitan via timestamp dibatasi oleh cap penyesuaian p
 
 ### 8.4 Serangan Tradeoff Waktu–Memori
 
-Tradeoff waktu–memori mencoba mengurangi persyaratan penyimpanan dengan menghitung ulang bagian plot sesuai permintaan. Sistem Proof of Capacity sebelumnya rentan terhadap serangan seperti itu, terutama cacat ketidakseimbangan scoop POC1 dan serangan kompresi XOR-transpose POC2 (Bagian 2.4). Keduanya mengeksploitasi asimetri dalam seberapa mahal untuk meregenerasi bagian tertentu dari data plot, memungkinkan adversari untuk memotong penyimpanan sambil hanya membayar penalti komputasi kecil. Juga, format plot alternatif untuk PoC2 menderita kelemahan TMTO serupa; contoh menonjol adalah Chia, yang format plotnya dapat dikurangi secara sewenang-wenang dengan faktor lebih besar dari 4.
+Tradeoff waktu–memori mencoba mengurangi persyaratan penyimpanan dengan menghitung ulang bagian plot sesuai permintaan. Sistem Proof of Capacity sebelumnya rentan terhadap serangan seperti itu, terutama cacat ketidakseimbangan scoop POC1 dan serangan kompresi XOR-transpose POC2 (Bagian 2.4). Keduanya mengeksploitasi asimetri dalam seberapa mahal untuk meregenerasi bagian tertentu dari data plot, memungkinkan adversari untuk memotong penyimpanan sambil hanya membayar penalti komputasi kecil. Format di luar keluarga PoC memiliki kelemahan tradeoff waktu–memori yang serupa; format plot Chia, misalnya, dapat dikurangi dengan faktor lebih dari 4.
 
-PoCX menghilangkan permukaan serangan ini sepenuhnya melalui konstruksi nonce dan format warp-nya. Dalam setiap nonce, langkah difusi akhir melakukan hash buffer yang sepenuhnya dihitung dan XOR hasilnya di semua byte, memastikan bahwa setiap bagian buffer bergantung pada setiap bagian lainnya dan tidak dapat dipersingkat. Setelah itu, shuffle PoC2 menukar bagian bawah dan atas dari setiap scoop, menyamakan biaya komputasi untuk memulihkan scoop apa pun.
+PoCX menghilangkan permukaan serangan ini sepenuhnya melalui konstruksi nonce dan format warp-nya. Dalam setiap nonce, langkah difusi akhir melakukan hash buffer yang sepenuhnya dihitung dan XOR hasilnya di semua byte, memastikan bahwa setiap bagian buffer bergantung pada setiap bagian lainnya dan tidak dapat dipersingkat. Setelah itu, shuffle POC2 menukar bagian bawah dan atas dari setiap scoop, menyamakan biaya komputasi untuk memulihkan scoop apa pun.
 
 PoCX lebih lanjut menghilangkan serangan kompresi XOR–transpose POC2 dengan menurunkan format X1 yang diperkeras, di mana setiap scoop adalah XOR dari posisi langsung dan transpose di pasangan warp; ini mengunci setiap scoop dengan seluruh baris dan seluruh kolom dari data X0 yang mendasarinya, membuat rekonstruksi memerlukan ribuan nonce penuh dan dengan demikian menghilangkan tradeoff waktu–memori asimetris sepenuhnya.
 
@@ -404,7 +404,7 @@ Dengan mengisolasi fungsionalitas PoCX dengan cara ini, implementasi tetap dapat
 
 ## 10. Parameter Jaringan
 
-PoCX dibangun di atas infrastruktur jaringan Bitcoin dan menggunakan kembali framework parameter rantainya. Untuk mendukung penambangan berbasis kapasitas, interval blok, penanganan penugasan, dan penskalaan plot, beberapa parameter telah diperluas atau ditimpa. Ini termasuk target waktu blok, subsidi awal, jadwal halving, penundaan aktivasi dan pencabutan penugasan, serta identifier jaringan seperti magic bytes, port, dan prefiks Bech32. Lingkungan testnet dan regtest lebih lanjut menyesuaikan parameter ini untuk memungkinkan iterasi cepat dan pengujian kapasitas rendah.
+PoCX dibangun di atas infrastruktur jaringan Bitcoin dan menggunakan kembali framework parameter rantainya. Untuk mendukung penambangan berbasis kapasitas, interval blok, penanganan penugasan, dan penskalaan plot, beberapa parameter telah diperluas atau ditimpa. Ini termasuk target waktu blok, subsidi awal, jadwal halving, penundaan aktivasi dan pencabutan penugasan, serta identifier jaringan seperti magic bytes, port, dan prefiks Bech32. Lingkungan regtest lebih lanjut menyesuaikan parameter ini untuk memungkinkan iterasi cepat dan pengujian kapasitas rendah.
 
 Tabel di bawah merangkum pengaturan mainnet, testnet, dan regtest yang dihasilkan, menyoroti bagaimana PoCX mengadaptasi parameter inti Bitcoin ke model konsensus terikat penyimpanan.
 
@@ -452,7 +452,7 @@ Tabel di bawah merangkum pengaturan mainnet, testnet, dan regtest yang dihasilka
 
 Selama bertahun-tahun, beberapa proyek blockchain dan konsensus telah mengeksplorasi model penambangan berbasis penyimpanan atau hybrid. PoCX dibangun di atas keturunan ini sambil memperkenalkan peningkatan dalam keamanan, efisiensi, dan kompatibilitas.
 
-**Burstcoin / Signum.** Burstcoin memperkenalkan sistem Proof-of-Capacity (PoC) praktis pertama pada tahun 2014, mendefinisikan konsep inti seperti plot, nonce, scoop, dan penambangan berbasis deadline. Penerusnya, terutama Signum (sebelumnya Burstcoin), memperluas ekosistem dan akhirnya berkembang menjadi apa yang dikenal sebagai Proof-of-Commitment (PoC+), menggabungkan komitmen penyimpanan dengan staking opsional untuk mempengaruhi kapasitas efektif. PoCX mewarisi fondasi penambangan berbasis penyimpanan dari proyek-proyek ini, tetapi berbeda secara signifikan melalui format plot yang diperkeras (encoding XOR-transpose), penskalaan pekerjaan plot dinamis, perataan deadline ("Time Bending"), dan sistem penugasan fleksibel—semuanya sambil berlabuh dalam basis kode Bitcoin Core daripada mempertahankan fork jaringan standalone.
+**Burstcoin / Signum.** Burstcoin memperkenalkan sistem Proof-of-Capacity (PoC) praktis pertama pada tahun 2014, mendefinisikan konsep inti seperti plot, nonce, scoop, dan penambangan berbasis deadline. Penerusnya, Signum (Burstcoin yang berganti nama), memperluas ekosistem dan akhirnya berkembang menjadi apa yang dikenal sebagai Proof-of-Commitment (PoC+), menggabungkan komitmen penyimpanan dengan staking opsional untuk mempengaruhi kapasitas efektif. PoCX mewarisi fondasi penambangan berbasis penyimpanan dari proyek-proyek ini, tetapi berbeda secara signifikan melalui format plot yang diperkeras (encoding XOR-transpose), penskalaan pekerjaan plot dinamis, perataan deadline ("Time Bending"), dan sistem penugasan fleksibel—semuanya sambil berlabuh dalam basis kode Bitcoin Core daripada dalam basis kode standalone.
 
 **Chia.** Chia mengimplementasikan Proof of Space and Time, menggabungkan bukti penyimpanan berbasis disk dengan komponen waktu yang ditegakkan via Verifiable Delay Functions (VDF). Desainnya mengatasi kekhawatiran tertentu tentang penggunaan ulang bukti dan pembuatan tantangan segar, berbeda dari PoC klasik. PoCX tidak mengadopsi model bukti berlabuh waktu itu; sebaliknya, ia mempertahankan konsensus terikat penyimpanan dengan interval yang dapat diprediksi, dioptimalkan untuk kompatibilitas jangka panjang dengan ekonomi UTXO dan tooling turunan Bitcoin.
 
@@ -462,7 +462,7 @@ Selama bertahun-tahun, beberapa proyek blockchain dan konsensus telah mengeksplo
 
 ## 12. Kesimpulan
 
-Bitcoin-PoCX mendemonstrasikan bahwa konsensus hemat energi dapat diintegrasikan ke dalam Bitcoin Core sambil mempertahankan properti keamanan dan model ekonomi. Kontribusi utama meliputi encoding XOR-transpose (memaksa penyerang untuk menghitung 4096 nonce per pencarian, menghilangkan serangan kompresi), algoritma Time Bending (transformasi distribusi mengurangi varians waktu blok), sistem penugasan forging (delegasi berbasis OP_RETURN memungkinkan penambangan pool non-kustodial), penskalaan dinamis (selaras dengan halving untuk mempertahankan margin keamanan), dan integrasi minimal (kode yang ditandai fitur diisolasi dalam direktori khusus).
+Bitcoin-PoCX mendemonstrasikan bahwa konsensus hemat energi dapat diintegrasikan ke dalam Bitcoin Core sambil mempertahankan properti keamanan dan model ekonomi Bitcoin. Kontribusi utama meliputi encoding XOR-transpose (memaksa penyerang untuk menghitung 4096 nonce per pencarian, menghilangkan serangan kompresi), algoritma Time Bending (transformasi distribusi mengurangi varians waktu blok), sistem penugasan forging (delegasi berbasis OP_RETURN memungkinkan penambangan pool non-kustodial), penskalaan dinamis (selaras dengan halving untuk mempertahankan margin keamanan), dan integrasi minimal (kode yang ditandai fitur diisolasi dalam direktori khusus).
 
 Sistem telah aktif di mainnet sejak 3 Mei 2026. Kekuatan penambangan berasal dari kapasitas penyimpanan daripada hash rate, mengurangi konsumsi energi dengan beberapa orde magnitude sambil mempertahankan model ekonomi Bitcoin yang terbukti.
 
@@ -490,17 +490,22 @@ PoC Consortium. *Integrasi Bitcoin-PoCX.* https://github.com/PoC-Consortium/bitc
 
 ### Versi 2.1 (Desember 2026)
 
-**Batasan yang dilonggarkan: tujuan coinbase.** Versi 2.0 menyatakan bahwa blok yang valid harus membayar coinbase-nya ke alamat penanda tangan efektif. Batasan ini telah dilonggarkan dan tidak lagi menjadi aturan konsensus. Penanda tangan efektif tetap harus menandatangani blok, tetapi boleh menentukan ke mana hadiah dikirim: secara default node yang mem-forge membayar satu output ke penanda tangan efektif, dan pool dapat menentukan pembagian pembayaran yang sisanya masuk ke penanda tangan efektif. Hal ini memungkinkan pool membayar para pesertanya langsung di dalam coinbase. Bagian 4.6 dan 5.3 diubah sesuai dengan itu.
+**Batasan yang dilonggarkan: tujuan coinbase.** Versi 2.0 menyatakan bahwa blok yang valid harus membayar coinbase-nya ke alamat penanda tangan efektif. Batasan ini dihapus sebelum peluncuran mainnet: rilis mainnet v30.2 (3 Mei 2026) tidak memuatnya, sehingga batasan ini tidak pernah menjadi aturan konsensus di mainnet. Penanda tangan efektif tetap harus menandatangani blok, tetapi boleh menentukan ke mana hadiah dikirim: secara default node yang mem-forge membayar satu output ke penanda tangan efektif, dan sejak v30.2.2 (12 Juni 2026) pool dapat menentukan pembagian pembayaran yang sisanya masuk ke penanda tangan efektif. Hal ini memungkinkan pool membayar para pesertanya langsung di dalam coinbase. Bagian 4.6 dan 5.3 diubah sesuai dengan itu.
 
 **Koreksi.** Pernyataan-pernyataan berikut dibuat lebih presisi agar sesuai dengan implementasi; protokolnya sendiri tidak berubah:
 
+- Abstrak dan Bagian 1: Bitcoin-PoCX adalah rantai terpisah dengan blok genesisnya sendiri, dibangun di atas fork perangkat lunak Bitcoin Core.
+- Bagian 2.2: indeks scoop dipilih dari tanda tangan generasi dan tinggi blok itu sendiri.
 - Bagian 4.2 dan 4.3: tanda tangan generasi diturunkan dari tanda tangan generasi dan akun plot blok sebelumnya, terlepas dari penugasan forging apa pun.
-- Bagian 4.5: rentang waktu terukur yang digunakan untuk penyesuaian kesulitan dibatasi antara setengah dan dua kali targetnya.
+- Bagian 4.5: rentang waktu terukur yang digunakan untuk penyesuaian kesulitan dibatasi antara setengah dan dua kali targetnya; `quality_adj` didefinisikan.
 - Bagian 4.6 dan 6: tingkat penskalaan yang diterima adalah minimum jaringan atau satu tingkat di atasnya.
 - Bagian 5.1: pencabutan mengakhiri otoritas kunci forging setelah penundaan pencabutan berlalu, tidak secara langsung; penugasan dapat dicabut setelah aktif.
-- Bagian 7.1: `get_mining_info` melaporkan kualitas target dan hash chain tip saat ini; `submit_nonce` mengembalikan kualitas yang dihitung dan deadline time-bended.
+- Bagian 7.1: `get_mining_info` melaporkan kualitas target dan hash chain tip saat ini; `submit_nonce` menerima ID akun, seed plot, nonce, dan tingkat penskalaan, serta mengembalikan kualitas yang dihitung dan deadline time-bended.
 - Bagian 7.2: scheduler menyimpan solusi terbaik untuk chain tip saat ini.
-- Bagian 8.3: peringatan jam membandingkan jam lokal dengan median jam para peer dan hanya bersifat informatif.
+- Bagian 7.3: defensive forging dipicu oleh blok pesaing yang dibangun di atas induk yang sama.
+- Bagian 8.3: timestamp blok paling banyak boleh 15 detik di depan jam node yang memvalidasi; tidak ada batas terpisah ke arah masa lalu selain timestamp blok induk. Peringatan jam membandingkan jam lokal dengan median jam para peer dan hanya bersifat informatif.
+- Bagian 8.4: catatan tentang format plot di luar keluarga PoC dirumuskan dengan lebih hati-hati.
+- Bagian 10: hanya lingkungan regtest yang menyesuaikan parameter untuk iterasi cepat.
 
 ### Versi 2.0 (Desember 2025)
 
@@ -508,6 +513,6 @@ Publikasi awal, sebagai draf. Status mainnet ditambahkan setelah peluncuran pada
 
 ---
 
-**Lisensi**: MIT
-**Organisasi**: Proof of Capacity Consortium
-**Status**: Mainnet Aktif (sejak 3 Mei 2026)
+- **Lisensi**: MIT
+- **Organisasi**: Proof of Capacity Consortium
+- **Status**: Mainnet Aktif (sejak 3 Mei 2026)

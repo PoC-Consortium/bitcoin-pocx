@@ -4,7 +4,7 @@
 
 # Sura ya 8: Mwongozo wa Mtumiaji wa Pochi na GUI
 
-Mwongozo kamili wa pochi ya Bitcoin-PoCX Qt na usimamizi wa ugawaji wa kuunda.
+Mwongozo kamili wa pochi ya Bitcoin-PoCX Qt na usimamizi wa ugawaji wa ufuaji.
 
 ---
 
@@ -12,7 +12,7 @@ Mwongozo kamili wa pochi ya Bitcoin-PoCX Qt na usimamizi wa ugawaji wa kuunda.
 
 1. [Muhtasari](#muhtasari)
 2. [Vitengo vya Sarafu](#vitengo-vya-sarafu)
-3. [Kisanduku cha Mazungumzo cha Ugawaji wa Kuunda](#kisanduku-cha-mazungumzo-cha-ugawaji-wa-kuunda)
+3. [Kisanduku cha Mazungumzo cha Ugawaji wa Ufuaji](#kisanduku-cha-mazungumzo-cha-ugawaji-wa-ufuaji)
 4. [Historia ya Miamala](#historia-ya-miamala)
 5. [Mahitaji ya Anwani](#mahitaji-ya-anwani)
 6. [Muungano wa Uchimbaji](#muungano-wa-uchimbaji)
@@ -27,8 +27,8 @@ Mwongozo kamili wa pochi ya Bitcoin-PoCX Qt na usimamizi wa ugawaji wa kuunda.
 
 Pochi ya Bitcoin-PoCX Qt (`bitcoin-qt`) inatoa:
 - Utendaji wa kawaida wa pochi ya Bitcoin Core (kutuma, kupokea, usimamizi wa miamala)
-- **Meneja wa Ugawaji wa Kuunda**: GUI ya kuunda/kubatilisha ugawaji wa plot
-- **Vipengele vya Uchimbaji**: RPC za uchimbaji na ugawaji wa kuunda zinapatikana daima inapojengwa na `ENABLE_POCX=ON`
+- **Meneja wa Ugawaji wa Ufuaji**: GUI ya kuunda/kubatilisha ugawaji wa plot
+- **Vipengele vya Uchimbaji**: RPC za uchimbaji na ugawaji wa ufuaji zinapatikana daima inapojengwa na `ENABLE_POCX=ON`
 - **Historia ya Miamala**: Kuonyesha miamala ya ugawaji na kubatilisha
 
 ### Kuanzisha Pochi
@@ -56,8 +56,8 @@ Pochi ya Bitcoin-PoCX Qt (`bitcoin-qt`) inatoa:
 - Miner wa nje (`pocx_miner`) kwa uchimbaji
 
 **Kwa Uchimbaji wa Dimbwi**:
-- Unda ugawaji wa kuunda kwa anwani ya dimbwi
-- Pochi haihitajiki kwenye seva ya dimbwi (dimbwi linasimamia funguo)
+- Unda ugawaji wa ufuaji kwa anwani ya dimbwi
+- Hakuna pochi inayohitajika kwenye mashine ya uchimbaji; nodi ya dimbwi inashikilia ufunguo wa ufuaji katika pochi yake
 
 ---
 
@@ -67,29 +67,29 @@ Pochi ya Bitcoin-PoCX Qt (`bitcoin-qt`) inatoa:
 
 Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 
-| Kitengo | Satoshi | Kuonyesha |
+| Kitengo | Satoshi | 1 BTCX inaonyeshwa kama |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Mipangilio ya GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
 ---
 
-## Kisanduku cha Mazungumzo cha Ugawaji wa Kuunda
+## Kisanduku cha Mazungumzo cha Ugawaji wa Ufuaji
 
 ### Kufikia Kisanduku cha Mazungumzo
 
-**Kichupo cha Toolbar**: Ikoni ya uchimbaji katika toolbar kuu (inaonekana inapojengwa na `ENABLE_POCX=ON`)
-**Ukubwa wa Dirisha**: Pikseli 600×450
+- **Kichupo cha Toolbar**: "Forging Assignment" katika toolbar kuu (inaonekana inapojengwa na `ENABLE_POCX=ON`). Pochi lazima ipakiwe kwanza: unapoanza kwa mara ya kwanza bonyeza "Create a new wallet", kisha unda anwani ya plot chini ya Receive kwa aina ya anwani "Bech32 (SegWit)".
+- **Ukubwa wa Dirisha**: Pikseli 600×450
 
 ### Hali za Kisanduku cha Mazungumzo
 
 #### Hali ya 1: Unda Ugawaji
 
-**Madhumuni**: Kabidhi haki za kuunda kwa dimbwi au anwani nyingine huku ukihifadhi umiliki wa plot.
+**Madhumuni**: Kabidhi haki za ufuaji kwa dimbwi au anwani nyingine huku ukihifadhi umiliki wa plot.
 
 **Matumizi**:
 - Uchimbaji wa dimbwi (kabidhi kwa anwani ya dimbwi)
@@ -98,15 +98,15 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 
 **Mahitaji**:
 - Anwani ya plot (P2WPKH bech32, lazima umiliki ufunguo wa kibinafsi)
-- Anwani ya kuunda (P2WPKH bech32, tofauti na anwani ya plot)
-- Pochi imefunguliwa (ikiwa imesimbwa)
+- Anwani ya ufuaji (P2WPKH bech32, tofauti na anwani ya plot)
+- Pochi imefunguliwa (ikiwa imesimbwa). Kisanduku cha mazungumzo hakiombi nywila: fungua kwanza katika Window → Console kwa `walletpassphrase "your_passphrase" 300`
 - Anwani ya plot ina UTXO zilizothibitishwa
 
 **Hatua**:
 1. Chagua hali ya "Create Assignment" (Unda Ugawaji)
 2. Chagua anwani ya plot kutoka orodha au ingiza kwa mkono
-3. Ingiza anwani ya kuunda (dimbwi au mwakilishi)
-4. Bonyeza "Send Assignment" (Tuma Ugawaji; kitufe kinawezeshwa wakati ingizo ni halali)
+3. Ingiza anwani ya ufuaji (dimbwi au mwakilishi)
+4. Bonyeza "Send Assignment" (Tuma Ugawaji; kitufe kinaitwa "Send Transaction" hadi hali ichaguliwe; kinawezeshwa wakati ingizo ni halali)
 5. Muamala unatangazwa mara moja
 6. Ugawaji unakuwa hai baada ya bloku `nForgingAssignmentDelay`:
    - Mainnet/Testnet: bloku 30 (~saa 1)
@@ -121,11 +121,12 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
 
 #### Hali ya 2: Batilisha Ugawaji
 
-**Madhumuni**: Ghairi ugawaji wa kuunda na rudisha haki kwa mmiliki wa plot.
+**Madhumuni**: Ghairi ugawaji wa ufuaji na rudisha haki kwa mmiliki wa plot.
 
 **Mahitaji**:
 - Anwani ya plot (lazima umiliki ufunguo wa kibinafsi)
-- Pochi imefunguliwa (ikiwa imesimbwa)
+- Plot iko katika hali ya ASSIGNED (plot iliyo ASSIGNING haiwezi kubatilishwa hadi ianze kufanya kazi; vinginevyo: "Cannot revoke assignment: plot is in ... state")
+- Pochi imefunguliwa (ikiwa imesimbwa); fungua kama ilivyoelezwa chini ya Hali ya 1
 - Anwani ya plot ina UTXO zilizothibitishwa
 
 **Hatua**:
@@ -138,7 +139,7 @@ Bitcoin-PoCX inatumia kitengo cha sarafu **BTCX** (sio BTC):
    - Regtest: bloku 8 (~dakika 16 kwa nafasi ya 120s)
 
 **Athari**:
-- Anwani ya kuunda bado inaweza kuunda wakati wa kipindi cha ucheleweshaji
+- Anwani ya ufuaji bado inaweza kufua wakati wa kipindi cha ucheleweshaji
 - Mmiliki wa plot anarudishiwa haki baada ya kubatilisha kukamilika
 - Anaweza kuunda ugawaji mpya baadaye
 
@@ -206,29 +207,27 @@ Revocation effective: 13020
 
 ### Kuonyesha Muamala wa Ugawaji
 
-**Aina**: "Assignment" (Ugawaji)
-**Ikoni**: Ikoni ya uchimbaji (sawa na bloku zilizochimbwa)
-
-**Safu ya Anwani**: Anwani ya plot (anwani ambayo haki zake za kuunda zinagawiwa)
-**Safu ya Kiasi**: Ada ya muamala (hasi, muamala unaotoka)
-**Safu ya Hali**: Idadi ya uthibitisho (0-6+)
+- **Aina**: "Assignment" (Ugawaji)
+- **Ikoni**: Ikoni ya uchimbaji (sawa na bloku zilizochimbwa)
+- **Safu ya Anwani**: Anwani ya plot (anwani ambayo haki zake za ufuaji zinagawiwa)
+- **Safu ya Kiasi**: Ada ya muamala (hasi, muamala unaotoka)
+- **Safu ya Hali**: Idadi ya uthibitisho (0-6+)
 
 **Maelezo** (unapobonyeza):
 - Kitambulisho cha muamala
 - Anwani ya plot ya ugawaji
-- Anwani ya kuunda ya ugawaji (imechanganuliwa kutoka OP_RETURN)
+- Anwani ya ufuaji ya ugawaji (imechanganuliwa kutoka OP_RETURN)
 - Urefu wa uanzishaji wa ugawaji ("Pending confirmation" hadi uthibitishwe)
 - Ada ya muamala
 - Muda
 
 ### Kuonyesha Muamala wa Kubatilisha
 
-**Aina**: "Revocation" (Kubatilisha)
-**Ikoni**: Ikoni ya uchimbaji
-
-**Safu ya Anwani**: Anwani ya plot
-**Safu ya Kiasi**: Ada ya muamala (hasi)
-**Safu ya Hali**: Idadi ya uthibitisho
+- **Aina**: "Revocation" (Kubatilisha)
+- **Ikoni**: Ikoni ya uchimbaji
+- **Safu ya Anwani**: Anwani ya plot
+- **Safu ya Kiasi**: Ada ya muamala (hasi)
+- **Safu ya Hali**: Idadi ya uthibitisho
 
 **Maelezo** (unapobonyeza):
 - Kitambulisho cha muamala
@@ -264,7 +263,7 @@ Revocation effective: 13020
 
 ### P2WPKH (SegWit v0) Pekee
 
-**Operesheni za kuunda zinahitaji**:
+**Operesheni za ufuaji zinahitaji**:
 - Anwani zilizosimbwa kwa Bech32 (zinaanza na "pocx1q" mainnet, "tpocx1q" testnet, "rpocx1q" regtest)
 - Muundo wa P2WPKH (Pay-to-Witness-Public-Key-Hash)
 - Hash ya ufunguo wa byte 20
@@ -293,12 +292,12 @@ Revocation effective: 13020
 
 **Makosa ya Kisanduku cha Mazungumzo**:
 - "Plot address must be segwit v0 (bech32)"
-- Anwani batili ya kuunda inazima kitufe cha Send kimyakimya
+- Anwani batili ya ufuaji inazima kitufe cha Send kimyakimya
 - "Invalid address format"
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (kutoka RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (pochi imefungwa; RPC badala yake zinaripoti "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Mahitaji ya Usanidi
 
 **Usanidi wa Nodi**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Mahitaji ya Pochi**:
 - Anwani za P2WPKH kwa umiliki wa plot
-- Funguo za kibinafsi kwa uchimbaji (au anwani ya kuunda ikiwa unatumia ugawaji)
+- Ufunguo wa kibinafsi wa anwani ya plot (au wa anwani ya ufuaji wakati ugawaji unafanya kazi)
 - UTXO zilizothibitishwa kwa uundaji wa miamala
 
 **Zana za Nje**:
@@ -327,47 +326,47 @@ server=1
 
 1. **Zalisha Faili za Plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   warp 1 = 1 GiB. `-x <scaling_level>` ya hiari inaweka kiwango cha upanuzi cha plot (chaguo-msingi: 1).
 
 2. **Anzisha Nodi** huku RPC ikiwa imewezeshwa:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Sanidi Miner**:
-   - Elekeza kwa endpoint ya RPC ya nodi
-   - Bainisha saraka za faili za plot
-   - Sanidi kitambulisho cha akaunti (kutoka anwani ya plot)
+3. **Sanidi Miner** katika `miner_config.yaml`:
+   - Chini ya `chains:` weka endpoint ya RPC ya nodi (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), uthibitishaji wa cookie (`rpc_auth` yenye `type: cookie` na `cookie_path` inayoelekeza kwenye faili ya `.cookie` katika saraka ya data ya nodi) na `submission_mode: wallet`
+   - Orodhesha saraka za faili za plot chini ya `plot_dirs:`
 
 4. **Anza Uchimbaji**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Fuatilia**:
    - Miner inaita `get_mining_info` kila bloku
-   - Inachanganua plot kwa tarehe ya mwisho bora zaidi
+   - Inachanganua plot kwa deadline bora zaidi
    - Inaita `submit_nonce` suluhisho linapopatikana
-   - Nodi inathibitisha na kuunda bloku moja kwa moja
+   - Nodi inathibitisha na kufua bloku moja kwa moja
 
 #### Uchimbaji wa Dimbwi
 
 1. **Zalisha Faili za Plot** (sawa na uchimbaji wa peke yako)
 
-2. **Unda Ugawaji wa Kuunda**:
-   - Fungua Kisanduku cha Mazungumzo cha Ugawaji wa Kuunda
+2. **Unda Ugawaji wa Ufuaji**:
+   - Fungua Kisanduku cha Mazungumzo cha Ugawaji wa Ufuaji
    - Chagua anwani ya plot
-   - Ingiza anwani ya kuunda ya dimbwi
+   - Ingiza anwani ya ufuaji ya dimbwi
    - Bonyeza "Send Assignment"
    - Subiri ucheleweshaji wa uanzishaji (bloku 30 mainnet/testnet)
 
 3. **Sanidi Miner**:
    - Elekeza kwa endpoint ya **dimbwi** (sio nodi ya ndani)
-   - Dimbwi linashughulikia `submit_nonce` kwa mtandao
+   - Dimbwi linashughulikia `submit_nonce` kwa mnyororo
 
 4. **Operesheni ya Dimbwi**:
-   - Pochi ya dimbwi ina funguo za kibinafsi za anwani ya kuunda
+   - Pochi ya dimbwi ina funguo za kibinafsi za anwani ya ufuaji
    - Dimbwi linathibitisha uwasilishaji kutoka kwa wachimbaji
    - Dimbwi linaita `submit_nonce` kwa blockchain
    - Dimbwi linasambaza zawadi kulingana na sera ya dimbwi
@@ -379,13 +378,15 @@ server=1
 - Angalia bakaa katika anwani ya plot
 
 **Na Ugawaji**:
-- Coinbase inalipa anwani ya kuunda
+- Coinbase inalipa anwani ya ufuaji
 - Dimbwi linapokea zawadi
 - Mchimbaji anapokea sehemu kutoka dimbwi
 
+Hii ndiyo tabia ya chaguo-msingi ya nodi. Dimbwi linaweza kuwalipa washiriki moja kwa moja kupitia kigezo cha `coinbase_outputs` cha `submit_nonce`, na mahali coinbase inapolipwa hapatekelezwi na makubaliano.
+
 **Ratiba ya Zawadi**:
 - Awali: 10 BTCX kwa bloku
-- Nusu: Kila bloku 1050000 (~miaka 4)
+- Halving: Kila bloku 1050000 (~miaka 4)
 - Ratiba: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Sababu**: Pochi iliingiza anwani bila ufunguo wa kibinafsi
-**Suluhisho**:
-- Ingiza ufunguo wa kibinafsi kupitia RPC ya `importdescriptors` (k.m. descriptor ya `wpkh(<WIF>)`)
-- Au tumia anwani tofauti ya plot inayomilikiwa na pochi
+- **Sababu**: Pochi iliyopakiwa iliundwa huku funguo za kibinafsi zikiwa zimezimwa
+- **Suluhisho**: Fungua au unda pochi yenye funguo za kibinafsi zilizowezeshwa (File → Create Wallet…, acha "Disable Private Keys" bila tiki), ingiza ufunguo wa plot humo kwa RPC ya `importdescriptors` (k.m. descriptor ya `wpkh(<WIF>)`), na uchague pochi hiyo
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Sababu**: Plot haiko katika hali ya UNASSIGNED wala REVOKED
-**Suluhisho**:
+- **Sababu**: Plot haiko katika hali ya UNASSIGNED wala REVOKED
+- **Suluhisho**:
+
 1. Batilisha ugawaji uliopo
 2. Subiri ucheleweshaji wa kubatilisha (bloku 720 mainnet/testnet, bloku 8 regtest)
 3. Unda ugawaji mpya
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Sababu**: Anwani si P2WPKH bech32
-**Suluhisho**:
-- Tumia anwani zinazoanza na "pocx1q" (mainnet) au "tpocx1q" (testnet)
-- Zalisha anwani mpya ikiwa inahitajika: `getnewaddress "" "bech32"`
+- **Sababu**: Anwani si P2WPKH bech32
+- **Suluhisho**:
+  - Tumia anwani zinazoanza na "pocx1q" (mainnet) au "tpocx1q" (testnet)
+  - Zalisha anwani mpya ikiwa inahitajika: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Sababu**: Msongamano wa mempool ya mtandao au ada ni ndogo sana kwa upitishaji
-**Suluhisho**:
-- Ongeza kigezo cha kiwango cha ada
-- Subiri mempool isafishwe
+- **Sababu**: Msongamano wa mempool ya mtandao au ada ni ndogo sana kwa upitishaji
+- **Suluhisho**:
+  - Tumia RPC ya `create_assignment` / `revoke_assignment` kwa `fee_rate` ya juu zaidi (ada ya kisanduku cha mazungumzo haibadiliki)
+  - Subiri mempool isafishwe
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Sababu**: Ucheleweshaji wa uanzishaji bado haujapita
-**Suluhisho**:
-- Angalia hali: bloku zilizobaki hadi uanzishaji
-- Subiri kipindi cha ucheleweshaji kikamilike
+- **Sababu**: Ucheleweshaji wa uanzishaji bado haujapita
+- **Suluhisho**:
+  - Angalia hali: bloku zilizobaki hadi uanzishaji
+  - Subiri kipindi cha ucheleweshaji kikamilike
 
 #### "No coins available at the plot address"
 
-**Sababu**: Anwani ya plot haina UTXO zilizothibitishwa
-**Suluhisho**:
+- **Sababu**: Anwani ya plot haina UTXO zilizothibitishwa
+- **Suluhisho**:
+
 1. Tuma fedha kwa anwani ya plot
 2. Subiri uthibitisho 1
 3. Jaribu tena kuunda ugawaji
@@ -482,18 +483,18 @@ server=1
 - Hifadhi nakala ya pochi mara kwa mara (`backupwallet`)
 - Hifadhi wallet.dat mahali salama
 
-### Ukabidhi wa Anwani ya Kuunda
+### Ukabidhi wa Anwani ya Ufuaji
 
 **Mfumo wa Usalama**:
-- Anwani ya kuunda inapokea zawadi za bloku
-- Anwani ya kuunda inaweza kusaini bloku (uchimbaji)
-- Anwani ya kuunda **haiwezi** kurekebisha au kubatilisha ugawaji
+- Anwani ya ufuaji inapokea zawadi za bloku
+- Anwani ya ufuaji inaweza kusaini bloku (uchimbaji)
+- Anwani ya ufuaji **haiwezi** kurekebisha au kubatilisha ugawaji
 - Mmiliki wa plot anabaki na udhibiti kamili
 
 **Matumizi**:
-- **Ukabidhi wa Pochi ya Moto**: Ufunguo wa plot katika hifadhi baridi, ufunguo wa kuunda katika pochi ya moto kwa uchimbaji
+- **Ukabidhi wa Pochi ya Moto**: Ufunguo wa plot katika hifadhi baridi, ufunguo wa ufuaji katika pochi ya moto kwa uchimbaji
 - **Uchimbaji wa Dimbwi**: Kabidhi kwa dimbwi, dumisha umiliki wa plot
-- **Miundombinu Iliyoshirikiwa**: Wachimbaji wengi, anwani moja ya kuunda
+- **Miundombinu Iliyoshirikiwa**: Wachimbaji wengi, anwani moja ya ufuaji
 
 ### Usawazishaji wa Muda wa Mtandao
 
@@ -510,14 +511,14 @@ server=1
 ### Ucheleweshaji wa Ugawaji
 
 **Ucheleweshaji wa Uanzishaji** (bloku 30 mainnet/testnet):
-- Unazuia ugawaji upya wa haraka wakati wa fork za mtandao
+- Unazuia ugawaji upya wa haraka wakati wa fork za mnyororo
 - Unaruhusu mtandao kufikia makubaliano
 - Hauwezi kupitwa
 
 **Ucheleweshaji wa Kubatilisha** (bloku 720 mainnet/testnet):
 - Unatoa uthabiti kwa madimbwi ya uchimbaji
 - Unazuia mashambulizi ya usumbufu ("griefing") dhidi ya ugawaji
-- Anwani ya kuunda inabaki hai wakati wa ucheleweshaji
+- Anwani ya ufuaji inabaki hai wakati wa ucheleweshaji
 
 ### Usimbaji wa Pochi
 
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Mazoea Bora**:
 - Tumia nywila imara (herufi 20+)
 - Usihifadhi nywila katika maandishi wazi
-- Funga pochi baada ya kuunda ugawaji
+- Funga pochi baada ya kuunda ugawaji, isipokuwa nodi hii inachimba peke yake: kusaini bloku kunahitaji pochi iwe imefunguliwa. Nodi inayochimba peke yake lazima ibaki imefunguliwa (`walletpassphrase "your_passphrase" <seconds>` yenye muda unaotosha kipindi chote cha uchimbaji); vinginevyo `submit_nonce` inashindwa kwa "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Marejeleo ya Msimbo
 
-**Kisanduku cha Mazungumzo cha Ugawaji wa Kuunda**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Kuonyesha Miamala**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Kuchambua Miamala**: `src/qt/transactionrecord.cpp`
-**Muungano wa Pochi**: `src/pocx/assignments/transactions.cpp`
-**RPC za Ugawaji**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI Kuu**: `src/qt/bitcoingui.cpp`
+- **Kisanduku cha Mazungumzo cha Ugawaji wa Ufuaji**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Kuonyesha Miamala**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Kuchambua Miamala**: `src/qt/transactionrecord.cpp`
+- **Muungano wa Pochi**: `src/pocx/assignments/transactions.cpp`
+- **RPC za Ugawaji**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI Kuu**: `src/qt/bitcoingui.cpp`
 
 ---
 
@@ -553,7 +554,7 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 
 Sura zinazohusiana:
 - [Sura ya 3: Makubaliano na Uchimbaji](3-consensus-and-mining.md) - Mchakato wa uchimbaji
-- [Sura ya 4: Ugawaji wa Kuunda](4-forging-assignments.md) - Muundo wa ugawaji
+- [Sura ya 4: Ugawaji wa Ufuaji](4-forging-assignments.md) - Muundo wa ugawaji
 - [Sura ya 6: Vigezo vya Mtandao](6-network-parameters.md) - Thamani za ucheleweshaji wa ugawaji
 - [Sura ya 7: Marejeleo ya RPC](7-rpc-reference.md) - Maelezo ya amri za RPC
 

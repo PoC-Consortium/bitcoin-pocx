@@ -52,12 +52,12 @@ Bitcoin-PoCX Qt piniginė (`bitcoin-qt`) teikia:
 
 **Kasimo operacijoms**:
 - Piniginė su P2WPKH adresais ir privačiais raktais
-- Išorinis grafikų kūrėjas (`pocx_plotter`) grafikų generavimui
+- Išorinis ploteris (`pocx_plotter`) plotų generavimui
 - Išorinis kasėjas (`pocx_miner`) kasimui
 
 **Baseino kasimui**:
 - Sukurti kalimo priskyrimą baseino adresui
-- Piniginė nereikalinga baseino serveryje (baseinas valdo raktus)
+- Kasimo kompiuteryje piniginės nereikia; kalimo raktą savo piniginėje laiko baseino mazgas
 
 ---
 
@@ -65,14 +65,14 @@ Bitcoin-PoCX Qt piniginė (`bitcoin-qt`) teikia:
 
 ### Vieneto rodymas
 
-Bitcoin-PoCX naudoja **BTCX** valiutos vienetą (ne BTC):
+Bitcoin-PoCX naudoja valiutos vienetą **BTCX** (ne BTC):
 
-| Vienetas | Satoshi | Rodymas |
+| Vienetas | Satoshi | 1 BTCX rodomas kaip |
 |----------|---------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **GUI nustatymai**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,31 +82,31 @@ Bitcoin-PoCX naudoja **BTCX** valiutos vienetą (ne BTC):
 
 ### Prieiga prie dialogo
 
-**Įrankių juostos skirtukas**: Kasimo piktograma pagrindinėje įrankių juostoje (matoma, kai kompiliuojama su `ENABLE_POCX=ON`)
-**Lango dydis**: 600×450 pikselių
+- **Įrankių juostos skirtukas**: "Forging Assignment" (kalimo priskyrimas) pagrindinėje įrankių juostoje (matomas, kai kompiliuojama su `ENABLE_POCX=ON`). Pirmiausia turi būti įkelta piniginė: paleidę pirmą kartą spustelėkite "Create a new wallet" (sukurti naują piniginę), tada skiltyje Receive sukurkite ploto adresą, pasirinkę adreso tipą "Bech32 (SegWit)".
+- **Lango dydis**: 600×450 pikselių
 
 ### Dialogo režimai
 
 #### 1 režimas: Sukurti priskyrimą
 
-**Paskirtis**: Deleguoti kalimo teises baseinui ar kitam adresui, išlaikant grafiko nuosavybę.
+**Paskirtis**: Deleguoti kalimo teises baseinui ar kitam adresui, išlaikant ploto nuosavybę.
 
 **Naudojimo atvejai**:
 - Baseino kasimas (priskirti baseino adresui)
-- Šaltoji saugykla (kasimo raktas atskirtas nuo grafiko nuosavybės)
+- Šaltoji saugykla (kasimo raktas atskirtas nuo ploto nuosavybės)
 - Bendra infrastruktūra (deleguoti karštai piniginei)
 
 **Reikalavimai**:
-- Grafiko adresas (P2WPKH bech32, turi turėti privatų raktą)
-- Kalimo adresas (P2WPKH bech32, skirtingas nuo grafiko adreso)
-- Piniginė atrakinta (jei užšifruota)
-- Grafiko adresas turi patvirtintų UTXO
+- Ploto adresas (P2WPKH bech32, turi turėti privatų raktą)
+- Kalimo adresas (P2WPKH bech32, skirtingas nuo ploto adreso)
+- Piniginė atrakinta (jei užšifruota). Dialogas slaptafrazės neprašo: pirmiausia atrakinkite per Window → Console komanda `walletpassphrase "your_passphrase" 300`
+- Ploto adresas turi patvirtintų UTXO
 
 **Žingsniai**:
 1. Pasirinkite režimą "Create Assignment" (sukurti priskyrimą)
-2. Pasirinkite grafiko adresą iš išskleidžiamojo sąrašo arba įveskite rankiniu būdu
+2. Pasirinkite ploto adresą iš išskleidžiamojo sąrašo arba įveskite rankiniu būdu
 3. Įveskite kalimo adresą (baseino arba įgaliotinio)
-4. Spustelėkite "Send Assignment" (siųsti priskyrimą; mygtukas įjungtas, kai įvestys galiojančios)
+4. Spustelėkite "Send Assignment" (siųsti priskyrimą; kol režimas nepasirinktas, mygtukas vadinasi "Send Transaction"; jis įjungtas, kai įvestys galiojančios)
 5. Transakcija transliuojama iš karto
 6. Priskyrimas aktyvus po `nForgingAssignmentDelay` blokų:
    - Pagrindinis tinklas/Testinis tinklas: 30 blokų (~1 valanda)
@@ -115,22 +115,23 @@ Bitcoin-PoCX naudoja **BTCX** valiutos vienetą (ne BTC):
 **Transakcijos mokestis**: GUI naudoja fiksuotą 10× `minRelayFee`; RPC `create_assignment` / `revoke_assignment` priima neprivalomą `fee_rate`
 
 **Transakcijos struktūra**:
-- Įvestis: UTXO iš grafiko adreso (įrodo nuosavybę)
+- Įvestis: UTXO iš ploto adreso (įrodo nuosavybę)
 - OP_RETURN išvestis (46 baitų scenarijus, 44 baitų duomenų naudingoji apkrova): `POCX` žymeklis + plot_address + forging_address
 - Grąžos išvestis: Grąžinama į piniginę
 
 #### 2 režimas: Atšaukti priskyrimą
 
-**Paskirtis**: Atšaukti kalimo priskyrimą ir grąžinti teises grafiko savininkui.
+**Paskirtis**: Atšaukti kalimo priskyrimą ir grąžinti teises ploto savininkui.
 
 **Reikalavimai**:
-- Grafiko adresas (turi turėti privatų raktą)
-- Piniginė atrakinta (jei užšifruota)
-- Grafiko adresas turi patvirtintų UTXO
+- Ploto adresas (turi turėti privatų raktą)
+- Plotas yra ASSIGNED būsenos (ASSIGNING būsenos ploto priskyrimo negalima atšaukti, kol jis neaktyvuotas; kitu atveju: "Cannot revoke assignment: plot is in ... state")
+- Piniginė atrakinta (jei užšifruota); atrakinkite, kaip aprašyta 1 režime
+- Ploto adresas turi patvirtintų UTXO
 
 **Žingsniai**:
 1. Pasirinkite režimą "Revoke Assignment" (atšaukti priskyrimą)
-2. Pasirinkite grafiko adresą
+2. Pasirinkite ploto adresą
 3. Spustelėkite "Send Revocation" (siųsti atšaukimą)
 4. Transakcija transliuojama iš karto
 5. Atšaukimas įsigalioja po `nForgingRevocationDelay` blokų:
@@ -139,23 +140,23 @@ Bitcoin-PoCX naudoja **BTCX** valiutos vienetą (ne BTC):
 
 **Poveikis**:
 - Kalimo adresas vis dar gali kalti atidėjimo periodo metu
-- Grafiko savininkas atgauna teises po atšaukimo užbaigimo
+- Ploto savininkas atgauna teises po atšaukimo užbaigimo
 - Gali sukurti naują priskyrimą vėliau
 
 **Transakcijos struktūra**:
-- Įvestis: UTXO iš grafiko adreso (įrodo nuosavybę)
+- Įvestis: UTXO iš ploto adreso (įrodo nuosavybę)
 - OP_RETURN išvestis (26 baitų scenarijus, 24 baitų duomenų naudingoji apkrova): `XCOP` žymeklis + plot_address
 - Grąžos išvestis: Grąžinama į piniginę
 
 #### 3 režimas: Tikrinti priskyrimo būseną
 
-**Paskirtis**: Užklausti dabartinę priskyrimo būseną bet kuriam grafiko adresui.
+**Paskirtis**: Užklausti dabartinę priskyrimo būseną bet kuriam ploto adresui.
 
 **Reikalavimai**: Įkelta piniginė (tik skaitymas, privatūs raktai ar atrakinimas nereikalingi). Be piniginės naudokite `bitcoin-cli get_assignment`.
 
 **Žingsniai**:
 1. Pasirinkite režimą "Check Assignment Status" (tikrinti priskyrimo būseną)
-2. Įveskite grafiko adresą
+2. Įveskite ploto adresą
 3. Spustelėkite "Check Status" (tikrinti būseną)
 4. Būsenos laukelis rodo dabartinę būseną su detalėmis
 
@@ -206,16 +207,15 @@ Revocation effective: 13020
 
 ### Priskyrimo transakcijos rodymas
 
-**Tipas**: "Assignment" (priskyrimas)
-**Piktograma**: Kasimo piktograma (ta pati kaip iškastų blokų)
-
-**Adreso stulpelis**: Grafiko adresas (adreso, kurio kalimo teisės priskiriamos)
-**Sumos stulpelis**: Transakcijos mokestis (neigiamas, išeinanti transakcija)
-**Būsenos stulpelis**: Patvirtinimų skaičius (0-6+)
+- **Tipas**: "Assignment" (priskyrimas)
+- **Piktograma**: Kasimo piktograma (ta pati kaip iškastų blokų)
+- **Adreso stulpelis**: Ploto adresas (adresas, kurio kalimo teisės priskiriamos)
+- **Sumos stulpelis**: Transakcijos mokestis (neigiamas, išeinanti transakcija)
+- **Būsenos stulpelis**: Patvirtinimų skaičius (0-6+)
 
 **Detalės** (spustelėjus):
 - Transakcijos ID
-- Priskyrimo grafiko adresas
+- Priskyrimo ploto adresas
 - Priskyrimo kalimo adresas (išanalizuotas iš OP_RETURN)
 - Priskyrimo aktyvacijos aukštis ("Pending confirmation", kol nepatvirtinta)
 - Transakcijos mokestis
@@ -223,16 +223,15 @@ Revocation effective: 13020
 
 ### Atšaukimo transakcijos rodymas
 
-**Tipas**: "Revocation" (atšaukimas)
-**Piktograma**: Kasimo piktograma
-
-**Adreso stulpelis**: Grafiko adresas
-**Sumos stulpelis**: Transakcijos mokestis (neigiamas)
-**Būsenos stulpelis**: Patvirtinimų skaičius
+- **Tipas**: "Revocation" (atšaukimas)
+- **Piktograma**: Kasimo piktograma
+- **Adreso stulpelis**: Ploto adresas
+- **Sumos stulpelis**: Transakcijos mokestis (neigiamas)
+- **Būsenos stulpelis**: Patvirtinimų skaičius
 
 **Detalės** (spustelėjus):
 - Transakcijos ID
-- Atšaukimo grafiko adresas
+- Atšaukimo ploto adresas
 - Atšaukimo įsigaliojimo aukštis
 - Transakcijos mokestis
 - Laiko žymė
@@ -278,7 +277,7 @@ Revocation effective: 13020
 
 ### Adreso išskleidžiamojo sąrašo filtravimas
 
-**Grafiko adreso ComboBox**:
+**Ploto adreso ComboBox**:
 - Automatiškai užpildomas piniginės gavimo adresais
 - Išfiltruoja ne-P2WPKH adresus
 - Rodo formatą: "Label (address)" (etiketė ir adresas), jei adresas turi etiketę, kitaip tik adresą
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (iš RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (piniginė užrakinta; RPC vietoj to praneša "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,57 +306,57 @@ Revocation effective: 13020
 ### Nustatymo reikalavimai
 
 **Mazgo konfigūracija**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Piniginės reikalavimai**:
-- P2WPKH adresai grafiko nuosavybei
-- Privatūs raktai kasimui (arba kalimo adreso jei naudojami priskyrimai)
+- P2WPKH adresai ploto nuosavybei
+- Ploto adreso privatus raktas (arba kalimo adreso, kol priskyrimas aktyvus)
 - Patvirtinti UTXO transakcijų kūrimui
 
 **Išoriniai įrankiai**:
-- `pocx_plotter`: Generuoti grafiko failus
-- `pocx_miner`: Nuskaityti grafikus ir pateikti nonces
+- `pocx_plotter`: Generuoti ploto failus
+- `pocx_miner`: Nuskaityti plotus ir pateikti nonce
 
 ### Darbo eiga
 
 #### Solo kasimas
 
-1. **Generuoti grafiko failus**:
+1. **Generuoti ploto failus**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Neprivalomas `-x <scaling_level>` nustato ploto mastelio lygį (numatytasis: 1).
 
 2. **Paleisti mazgą** su įjungtu RPC:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Konfigūruoti kasėją**:
-   - Nurodyti mazgo RPC galą
-   - Nurodyti grafiko failų katalogus
-   - Konfigūruoti paskyros ID (iš grafiko adreso)
+3. **Konfigūruoti kasėją** faile `miner_config.yaml`:
+   - Skiltyje `chains:` nurodyti mazgo RPC galinį tašką (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), slapuko (cookie) autentifikaciją (`rpc_auth` su `type: cookie` ir `cookie_path`, rodančiu į `.cookie` failą mazgo duomenų kataloge) ir `submission_mode: wallet`
+   - Ploto failų katalogus išvardyti skiltyje `plot_dirs:`
 
 4. **Pradėti kasimą**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Stebėti**:
    - Kasėjas kviečia `get_mining_info` kiekviename bloke
-   - Nuskaito grafikus geriausiam terminui
+   - Nuskaito plotus geriausiam terminui
    - Kviečia `submit_nonce` kai rastas sprendimas
    - Mazgas validuoja ir nukala bloką automatiškai
 
 #### Baseino kasimas
 
-1. **Generuoti grafiko failus** (kaip solo kasime)
+1. **Generuoti ploto failus** (kaip solo kasime)
 
 2. **Sukurti kalimo priskyrimą**:
    - Atidaryti kalimo priskyrimo dialogą
-   - Pasirinkti grafiko adresą
+   - Pasirinkti ploto adresą
    - Įvesti baseino kalimo adresą
    - Spustelėti "Send Assignment"
    - Laukti aktyvacijos atidėjimo (30 blokų pagrindiniame/testiniame tinkle)
@@ -375,17 +374,19 @@ server=1
 ### Coinbase atlygiai
 
 **Be priskyrimo**:
-- Coinbase moka tiesiai grafiko savininko adresui
-- Tikrinti balansą grafiko adrese
+- Coinbase moka tiesiai ploto savininko adresui
+- Tikrinti balansą ploto adrese
 
 **Su priskyrimu**:
 - Coinbase moka kalimo adresui
 - Baseinas gauna atlygius
 - Kasėjas gauna dalį iš baseino
 
+Tai numatytoji mazgo elgsena. Baseinas gali atsiskaityti su dalyviais tiesiogiai per `submit_nonce` parametrą `coinbase_outputs`, o coinbase gavėjo konsensusas netikrina.
+
 **Atlygio grafikas**:
 - Pradinis: 10 BTCX už bloką
-- Pusė: Kas 1050000 blokų (~4 metai)
+- Pusėjimas: Kas 1050000 blokų (~4 metai)
 - Grafikas: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
@@ -396,45 +397,45 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Priežastis**: Piniginė importavo adresą be privataus rakto
-**Sprendimas**:
-- Importuoti privatų raktą per `importdescriptors` RPC (pvz., `wpkh(<WIF>)` deskriptorių)
-- Arba naudoti kitą grafiko adresą, valdomą piniginės
+- **Priežastis**: Įkelta piniginė sukurta su išjungtais privačiais raktais
+- **Sprendimas**: Atidaryti arba sukurti piniginę, kurioje privatūs raktai įjungti (File → Create Wallet…, "Disable Private Keys" palikti nepažymėtą), importuoti į ją ploto raktą per `importdescriptors` RPC (pvz., `wpkh(<WIF>)` deskriptorių) ir pasirinkti tą piniginę
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Priežastis**: Grafikas nėra UNASSIGNED arba REVOKED būsenos
-**Sprendimas**:
+- **Priežastis**: Plotas nėra UNASSIGNED arba REVOKED būsenos
+- **Sprendimas**:
+
 1. Atšaukti esamą priskyrimą
 2. Laukti atšaukimo atidėjimo (720 blokų pagrindiniame/testiniame tinkle, 8 blokai regtest)
 3. Sukurti naują priskyrimą
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Priežastis**: Adresas ne P2WPKH bech32
-**Sprendimas**:
-- Naudoti adresus prasidedančius "pocx1q" (pagrindinis tinklas) arba "tpocx1q" (testinis tinklas)
-- Generuoti naują adresą jei reikia: `getnewaddress "" "bech32"`
+- **Priežastis**: Adresas ne P2WPKH bech32
+- **Sprendimas**:
+  - Naudoti adresus prasidedančius "pocx1q" (pagrindinis tinklas) arba "tpocx1q" (testinis tinklas)
+  - Generuoti naują adresą jei reikia: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Priežastis**: Tinklo mempool perpildymas arba mokestis per mažas perdavimui
-**Sprendimas**:
-- Padidinti mokesčio dažnio parametrą
-- Laukti mempool išsivalymo
+- **Priežastis**: Tinklo mempool perpildymas arba mokestis per mažas perdavimui
+- **Sprendimas**:
+  - Naudoti RPC `create_assignment` / `revoke_assignment` su didesniu `fee_rate` (dialogo mokestis fiksuotas)
+  - Laukti mempool išsivalymo
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Priežastis**: Aktyvacijos atidėjimas dar nepraėjęs
-**Sprendimas**:
-- Tikrinti būseną: kiek blokų liko iki aktyvacijos
-- Laukti kol praeis atidėjimo periodas
+- **Priežastis**: Aktyvacijos atidėjimas dar nepraėjęs
+- **Sprendimas**:
+  - Tikrinti būseną: kiek blokų liko iki aktyvacijos
+  - Laukti kol praeis atidėjimo periodas
 
 #### "No coins available at the plot address"
 
-**Priežastis**: Grafiko adresas neturi patvirtintų UTXO
-**Sprendimas**:
-1. Siųsti lėšas į grafiko adresą
+- **Priežastis**: Ploto adresas neturi patvirtintų UTXO
+- **Sprendimas**:
+
+1. Siųsti lėšas į ploto adresą
 2. Laukti 1 patvirtinimo
 3. Bandyti priskyrimo kūrimą iš naujo
 
@@ -471,12 +472,12 @@ server=1
 
 ## Saugumo geriausia praktika
 
-### Grafiko adreso saugumas
+### Ploto adreso saugumas
 
 **Raktų valdymas**:
-- Saugoti grafiko adreso privačius raktus saugiai
+- Saugoti ploto adreso privačius raktus saugiai
 - Priskyrimo transakcijos įrodo nuosavybę parašu
-- Tik grafiko savininkas gali kurti/atšaukti priskyrimus
+- Tik ploto savininkas gali kurti/atšaukti priskyrimus
 
 **Atsarginė kopija**:
 - Reguliariai kurti piniginės atsarginę kopiją (`backupwallet`)
@@ -488,11 +489,11 @@ server=1
 - Kalimo adresas gauna bloko atlygius
 - Kalimo adresas gali pasirašyti blokus (kasimas)
 - Kalimo adresas **negali** modifikuoti ar atšaukti priskyrimo
-- Grafiko savininkas išlaiko pilną kontrolę
+- Ploto savininkas išlaiko pilną kontrolę
 
 **Naudojimo atvejai**:
-- **Karštos piniginės delegavimas**: Grafiko raktas šaltoje saugykloje, kalimo raktas karštoje piniginėje kasimui
-- **Baseino kasimas**: Deleguoti baseinui, išlaikyti grafiko nuosavybę
+- **Karštos piniginės delegavimas**: Ploto raktas šaltoje saugykloje, kalimo raktas karštoje piniginėje kasimui
+- **Baseino kasimas**: Deleguoti baseinui, išlaikyti ploto nuosavybę
 - **Bendra infrastruktūra**: Keli kasėjai, vienas kalimo adresas
 
 ### Tinklo laiko sinchronizacija
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Geriausia praktika**:
 - Naudoti stiprią slaptafrazę (20+ simbolių)
 - Nesaugoti slaptafrazės paprastu tekstu
-- Užrakinti piniginę sukūrus priskyrimus
+- Užrakinti piniginę sukūrus priskyrimus, nebent šis mazgas kasa solo: blokų pasirašymui piniginė turi būti atrakinta. Solo kasantis mazgas turi likti atrakintas (`walletpassphrase "your_passphrase" <seconds>` su skirtuoju laiku, apimančiu visą kasimo sesiją); kitaip `submit_nonce` baigiasi klaida "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Kodo nuorodos
 
-**Kalimo priskyrimo dialogas**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Transakcijos rodymas**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Transakcijos analizė**: `src/qt/transactionrecord.cpp`
-**Piniginės integracija**: `src/pocx/assignments/transactions.cpp`
-**Priskyrimo RPC**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI pagrindinis**: `src/qt/bitcoingui.cpp`
+- **Kalimo priskyrimo dialogas**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Transakcijos rodymas**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Transakcijos analizė**: `src/qt/transactionrecord.cpp`
+- **Piniginės integracija**: `src/pocx/assignments/transactions.cpp`
+- **Priskyrimo RPC**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI pagrindinis**: `src/qt/bitcoingui.cpp`
 
 ---
 

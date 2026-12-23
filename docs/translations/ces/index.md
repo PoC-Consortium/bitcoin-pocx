@@ -1,9 +1,9 @@
 # Technická dokumentace Bitcoin-PoCX
 
-**Verze**: 1.0
-**Základ Bitcoin Core**: v31.3
-**Stav**: Mainnet aktivní (od 3. května 2026)
-**Poslední aktualizace**: 2026-06-08
+- **Verze**: 1.0
+- **Základ Bitcoin Core**: v31.3
+- **Stav**: Mainnet aktivní (od 3. května 2026)
+- **Poslední aktualizace**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Toto je kompletní technická dokumentace pro Bitcoin-PoCX, integraci do Bitcoin Core přidávající podporu konsenzu Proof of Capacity neXt generation (PoCX). Dokumentace je organizována jako prohlížitelný průvodce s propojenými kapitolami pokrývajícími všechny aspekty systému.
 
 **Cílové skupiny**:
-- **Provozovatelé uzlů**: Kapitoly 1, 5, 6, 8
+- **Provozovatelé uzlů**: Kapitoly 1, 6, 8
 - **Těžaři**: Kapitoly 2, 3, 7
+- **Provozovatelé poolů**: Kapitoly 4, 7
 - **Vývojáři**: Všechny kapitoly
 - **Výzkumníci**: Kapitoly 3, 4, 5
 
@@ -52,10 +53,10 @@ Kompletní technická specifikace konsensuálního mechanismu PoCX: struktura bl
 ### Část II: Pokročilé funkce
 
 **[Kapitola 4: Systém forging přiřazení](4-forging-assignments.md)**
-Architektura pouze s OP_RETURN pro delegování práv na vytváření bloků: struktura transakcí, návrh databáze, stavový automat, zpracování reorganizací a RPC rozhraní.
+Architektura pouze s OP_RETURN pro delegování práv na forging: struktura transakcí, návrh databáze, stavový automat, zpracování reorganizací a RPC rozhraní.
 
 **[Kapitola 5: Časová synchronizace a bezpečnost](5-timing-security.md)**
-Tolerance odchylky hodin, obranný forging mechanismus, ochrana proti manipulaci s hodinami a bezpečnostní aspekty související s časováním.
+Tolerance driftu hodin, mechanismus obranného forgingu, ochrana proti manipulaci s hodinami a bezpečnostní aspekty související s časováním.
 
 **[Kapitola 6: Síťové parametry](6-network-parameters.md)**
 Konfigurace chainparams, genesis blok, konsensuální parametry, pravidla coinbase, dynamické škálování a ekonomický model.
@@ -69,6 +70,16 @@ Kompletní reference RPC příkazů pro těžbu, přiřazení a dotazy na blockc
 
 **[Kapitola 8: Průvodce peněženkou a GUI](8-wallet-guide.md)**
 Uživatelská příručka pro Qt peněženku Bitcoin-PoCX: dialog forging přiřazení, historie transakcí, nastavení těžby a řešení problémů.
+
+---
+
+### Další dokumenty
+
+**[Whitepaper](whitepaper.md)**
+Zdůvodnění návrhu a bezpečnostní analýza.
+
+**[Přestavba regtestu](../../rebuilding-regtest.md)**
+Návrhová poznámka o tom, jak vznikají bloky na regtestu (pouze anglicky).
 
 ---
 
@@ -93,13 +104,13 @@ Uživatelská příručka pro Qt peněženku Bitcoin-PoCX: dialog forging přiř
 → Přečtěte si všechny kapitoly postupně
 → Křížově odkazujte implementační soubory uvedené v textu
 → Prozkoumejte strukturu adresáře `src/pocx/`
-→ Sestavujte release pomocí [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Sestavujte release pomocí [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Konvence dokumentace
 
-**Odkazy na soubory**: Implementační detaily odkazují na zdrojové soubory jako `cesta/k/souboru.cpp:řádek`
+**Odkazy na soubory**: Implementační detaily odkazují na zdrojové soubory jako `cesta/k/souboru.cpp:NázevFunkce()`
 
 **Integrace kódu**: Všechny změny jsou označeny feature flagy pomocí `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Release sestavení
 
-Pro reprodukovatelné release binárky použijte sestavovací systém GUIX: Viz [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Pro reprodukovatelné release binárky použijte sestavovací systém Guix; viz [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -150,7 +161,7 @@ Pro reprodukovatelné release binárky použijte sestavovací systém GUIX: Viz 
 
 **Související projekty**:
 - Plotter: Založen na [engraver](https://github.com/PoC-Consortium/engraver)
-- Miner: Založen na [scavenger](https://github.com/PoC-Consortium/scavenger)
+- Těžební software: Založen na [scavenger](https://github.com/PoC-Consortium/scavenger)
 
 ---
 
@@ -162,18 +173,6 @@ Pro reprodukovatelné release binárky použijte sestavovací systém GUIX: Viz 
 
 **Navigace v prohlížeči**: Otevřete `index.md` v markdown prohlížeči nebo webovém prohlížeči. Všechny interní odkazy jsou relativní a fungují offline.
 
-**Export do PDF**: Tuto dokumentaci lze zřetězit do jediného PDF pro offline čtení.
-
----
-
-## Stav projektu
-
-**✅ Funkce dokončeny**: Všechna konsensuální pravidla, těžba, přiřazení a funkce peněženky jsou implementovány.
-
-**✅ Dokumentace dokončena**: Všech 8 kapitol je dokončeno a ověřeno proti kódové základně.
-
-**🚀 Mainnet aktivní**: Mainnet je aktivní od 3. května 2026.
-
 ---
 
 ## Přispívání
@@ -181,7 +180,7 @@ Pro reprodukovatelné release binárky použijte sestavovací systém GUIX: Viz 
 Příspěvky do dokumentace jsou vítány. Prosím udržujte:
 - Technickou přesnost před rozsáhlostí
 - Stručná a výstižná vysvětlení
-- Žádný kód ani pseudokód v dokumentaci (místo toho odkazujte na zdrojové soubory)
+- Pouze krátké úryvky kódu; zjednodušený pseudokód jako takový označte
 - Pouze implementované funkce (žádné spekulativní vlastnosti)
 
 ---
@@ -190,7 +189,7 @@ Příspěvky do dokumentace jsou vítány. Prosím udržujte:
 
 Bitcoin-PoCX dědí licenci MIT od Bitcoin Core. Viz `bitcoin/COPYING` v kořenovém adresáři repozitáře.
 
-Atribuce PoCX core frameworku dokumentována v [Kapitola 2: Formát plotů](2-plot-format.md).
+Atribuce PoCX core frameworku dokumentována v [Kapitola 1: Úvod](1-introduction.md#atribuce).
 
 ---
 

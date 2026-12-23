@@ -32,14 +32,14 @@ Arquivos de plot PoCX contêm valores de hash Shabal256 pré-computados organiza
 
 ### Formato POC2 (Burstcoin)
 - ✅ **Corrigida falha de distribuição de PoW**
-- ❌ **Vulnerabilidade XOR-transpose permaneceu sem correção**
+- ❌ **Ataque de compressão XOR ainda possível**
 - **Layout**: Manteve otimização sequencial de scoops
 
 ### Formato PoCX (Atual)
 - ✅ **Distribuição de PoW corrigida** (herdada do POC2)
-- ✅ **Vulnerabilidade XOR-transpose corrigida** (exclusivo do PoCX)
+- ✅ **Ataque de compressão XOR eliminado** (exclusivo do PoCX)
 - ✅ **Layout aprimorado para SIMD/GPU** otimizado para processamento paralelo e coalescência de memória
-- ✅ **Proof-of-work escalável** previne tradeoffs tempo-memória conforme o poder computacional cresce (PoW é realizado apenas ao criar ou atualizar plotfiles)
+- ✅ **Proof-of-work escalável** previne tradeoffs tempo-memória conforme o poder computacional cresce (PoW é realizado apenas ao criar ou atualizar arquivos de plot)
 
 ## Codificação XOR-Transpose
 
@@ -49,7 +49,7 @@ Nos formatos POC1/POC2, atacantes podiam explorar a relação matemática entre 
 
 ### A Solução: Endurecimento XOR-Transpose
 
-O PoCX deriva seu formato de mineração (X1) aplicando codificação XOR-transpose a pares de warps base (X0):
+O PoCX deriva seu formato de mineração (X1) aplicando codificação XOR-transpose a pares de warps base (X0). Um warp é um grupo de 4096 nonces (1 GiB):
 
 **Para construir o scoop S do nonce N em um warp X1:**
 1. Pegue o scoop S do nonce N do primeiro warp X0 (posição direta)
@@ -81,12 +81,12 @@ Todos os metadados do plot são codificados no nome do arquivo usando exatamente
 
 2. **SEED** (64 caracteres hexadecimais)
    - Valor de seed de 32 bytes como hex maiúsculo
-   - **Novo no PoCX**: Seed aleatório de 32 bytes no nome do arquivo substitui numeração consecutiva de nonces — prevenindo sobreposições de plots
+   - Seed aleatório de 32 bytes no nome do arquivo substitui numeração consecutiva de nonces — prevenindo sobreposições de plots
    - Exemplo: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (número decimal)
-   - **Nova unidade de tamanho no PoCX**: Substitui dimensionamento baseado em nonces do POC1/POC2
-   - **Design resistente a XOR-transpose**: Cada warp = exatamente 4096 nonces (tamanho de partição necessário para transformação resistente a XOR-transpose)
+   - Tamanho do plot em warps; substitui a contagem de nonces usada pelo POC1/POC2
+   - 1 warp = 4096 nonces, o bloco sobre o qual a codificação XOR-transpose opera
    - **Tamanho**: 1 warp = 1073741824 bytes = 1 GiB (unidade conveniente)
    - Exemplo: `1024` (plot de 1 TiB = 1024 warps)
 
@@ -127,7 +127,7 @@ Arquivo de Plot (SEM CABEÇALHO)
 | **HASH\_SIZE**  | 32 B                   | Saída de um único hash Shabal256                |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Par de hashes lido em uma rodada de mineração   |
 | **NUM\_SCOOPS** | 4096 (2¹²)             | Scoops por nonce; um selecionado por rodada     |
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | Todos os scoops de um nonce (menor unidade PoC1/PoC2) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | Todos os scoops de um nonce (menor unidade POC1/POC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Menor unidade no PoCX                           |
 
 ### Layout de Arquivo de Plot Otimizado para SIMD
@@ -161,7 +161,7 @@ Acesso scatter-gather reduz throughput.
 
 #### Layout Otimizado para SIMD do PoCX
 
-O PoCX armazena **posições de palavras através de 16 nonces** contiguamente:
+O PoCX armazena de forma contígua a mesma palavra de 4 bytes de 16 nonces consecutivos:
 
 ```
 Linha de Cache (64 bytes):
@@ -217,9 +217,9 @@ Palavra2: [N0][N1][N2][N3]...[N15]
 
 ### Níveis de Escala
 - **X0**: Nonces base sem codificação XOR-transpose (teórico, não usado para mineração)
-- **X1**: Baseline XOR-transpose — primeiro formato endurecido (1× trabalho)
-- **X2**: 2× trabalho X1 (XOR entre 2 warps)
-- **X3**: 4× trabalho X1 (XOR entre 4 warps)
+- **X1**: Baseline XOR-transpose, o primeiro formato endurecido (1× trabalho; 2× o trabalho de um plot POC2, pois cada warp X1 é construído a partir de dois warps X0)
+- **X2**: 2× trabalho X1 (XOR de 2 warps X1 = 4 warps X0)
+- **X3**: 4× trabalho X1 (XOR de 4 warps X1 = 8 warps X0)
 - **...**
 - **Xn**: 2^(n-1) × trabalho X1 embutido
 
@@ -229,24 +229,20 @@ Palavra2: [N0][N1][N2][N3]...[N15]
 
 ### Atualização de Plot / Compatibilidade Retroativa
 
-Quando a rede aumenta a escala de PoW (Proof of Work) em 1, plots existentes requerem uma atualização para manter o mesmo tamanho efetivo de plot. Essencialmente, você agora precisa de duas vezes o PoW em seus arquivos de plot para alcançar a mesma contribuição para sua conta.
+Quando a rede eleva o nível de escala mínimo em um, um plot precisa do dobro de proof-of-work para contar com a mesma capacidade. O trabalho já contido no plot é preservado: uma atualização adiciona o trabalho faltante ao arquivo existente, de modo que não é necessário refazer o plot.
 
-A boa notícia é que o PoW que você já completou ao criar seus arquivos de plot não é perdido — você simplesmente precisa adicionar PoW adicional aos arquivos existentes. Não é necessário replottear.
-
-Alternativamente, você pode continuar usando seus plots atuais sem atualizar, mas note que eles agora contribuirão apenas 50% do seu tamanho efetivo anterior para sua conta. Seu software de mineração pode escalar um plotfile em tempo real.
+Um plot que não for atualizado ainda pode ser minerado, pois o software de mineração consegue escalá-lo em tempo real, mas ele passa a contar com apenas 50% de seu tamanho efetivo anterior.
 
 ## Comparação com Formatos Legados
 
 | Recurso | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | Distribuição de PoW | ❌ Falha | ✅ Corrigida | ✅ Corrigida |
-| Resistência XOR-Transpose | ❌ Vulnerável | ❌ Vulnerável | ✅ Corrigida |
+| Ataque de Compressão XOR | ❌ Vulnerável | ❌ Vulnerável | ✅ Corrigido |
 | Otimização SIMD | ❌ Nenhuma | ❌ Nenhuma | ✅ Avançada |
 | Otimização GPU | ❌ Nenhuma | ❌ Nenhuma | ✅ Otimizada |
 | Proof-of-Work Escalável | ❌ Nenhum | ❌ Nenhum | ✅ Sim |
 | Suporte a Seed | ❌ Nenhum | ❌ Nenhum | ✅ Sim |
-
-O formato PoCX representa o estado da arte atual em formatos de plot para Proof of Capacity, abordando todas as vulnerabilidades conhecidas enquanto fornece melhorias significativas de desempenho para hardware moderno.
 
 ## Referências e Leitura Adicional
 

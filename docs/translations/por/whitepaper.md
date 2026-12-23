@@ -1,20 +1,20 @@
 # Bitcoin-PoCX: Consenso Eficiente em Energia para o Bitcoin Core
 
-**Versão**: 2.1
-**Data**: Dezembro de 2026
-**Organização**: Proof of Capacity Consortium
+- **Versão**: 2.1
+- **Data**: Dezembro de 2026
+- **Organização**: Proof of Capacity Consortium
 
 ---
 
 ## Resumo
 
-O consenso Proof-of-Work (PoW) do Bitcoin oferece segurança robusta, mas consome energia substancial devido à computação contínua de hashes em tempo real. Apresentamos o Bitcoin-PoCX, um fork do Bitcoin que substitui o PoW por Proof of Capacity (PoC), onde os mineradores pré-computam e armazenam grandes conjuntos de hashes em disco durante o plotting e subsequentemente mineram realizando consultas leves em vez de hashing contínuo. Ao transferir a computação da fase de mineração para uma fase única de plotting, o Bitcoin-PoCX reduz drasticamente o consumo de energia enquanto permite mineração em hardware comum, reduzindo a barreira de participação e mitigando as pressões de centralização inerentes ao PoW dominado por ASICs, tudo isso preservando as premissas de segurança e comportamento econômico do Bitcoin.
+O consenso Proof-of-Work (PoW) do Bitcoin oferece segurança robusta, mas consome energia substancial devido à computação contínua de hashes em tempo real. Apresentamos o Bitcoin-PoCX, uma nova cadeia construída sobre um fork do Bitcoin Core que substitui o PoW por Proof of Capacity (PoC), onde os mineradores pré-computam grandes conjuntos de hashes e os armazenam em disco durante o plotting e subsequentemente mineram realizando consultas leves em vez de hashing contínuo. Ao transferir a computação da fase de mineração para uma fase única de plotting, o Bitcoin-PoCX reduz drasticamente o consumo de energia enquanto permite mineração em hardware comum, reduzindo a barreira de participação e mitigando as pressões de centralização inerentes ao PoW dominado por ASICs, tudo isso preservando as premissas de segurança e comportamento econômico do Bitcoin.
 
 Nossa implementação introduz várias inovações principais:
 (1) Um formato de plot endurecido que elimina todos os ataques conhecidos de tradeoff tempo-memória em sistemas PoC existentes, garantindo que o poder efetivo de mineração permaneça estritamente proporcional à capacidade de armazenamento comprometida;
-(2) O algoritmo Time-Bending, que transforma distribuições de deadline de exponencial para Weibull (parâmetro de forma k=3), reduzindo a variância do tempo de bloco sem alterar a média;
+(2) O algoritmo Time Bending, que transforma distribuições de deadline de exponencial para Weibull (parâmetro de forma k=3), reduzindo a variância do tempo de bloco sem alterar a média;
 (3) Um mecanismo de atribuição de forja baseado em OP_RETURN que permite mineração em pool sem custódia; e
-(4) Escalonamento dinâmico de compressão, que aumenta a dificuldade de geração de plots alinhada com os cronogramas de halving para manter margens de segurança de longo prazo conforme o hardware melhora.
+(4) Escalonamento dinâmico, que aumenta a dificuldade de geração de plots alinhada com os cronogramas de halving para manter margens de segurança de longo prazo conforme o hardware melhora.
 
 O Bitcoin-PoCX mantém a arquitetura do Bitcoin Core através de modificações mínimas e sinalizadas por feature flags, isolando a lógica PoC do código de consenso existente. O sistema preserva a política monetária do Bitcoin mirando um intervalo de bloco de 120 segundos e ajustando o subsídio de bloco para 10 BTCX. O subsídio reduzido compensa o aumento de cinco vezes na frequência de blocos, mantendo a taxa de emissão de longo prazo alinhada com o cronograma original do Bitcoin e mantendo a oferta máxima de ~21 milhões.
 
@@ -26,11 +26,11 @@ O Bitcoin-PoCX mantém a arquitetura do Bitcoin Core através de modificações 
 
 O consenso Proof-of-Work (PoW) do Bitcoin provou ser seguro por mais de uma década, mas a um custo significativo: mineradores devem continuamente gastar recursos computacionais, resultando em alto consumo de energia. Além de preocupações com eficiência, há uma motivação mais ampla: explorar mecanismos alternativos de consenso que mantenham a segurança enquanto reduzem a barreira de participação. O PoC permite que virtualmente qualquer pessoa com hardware de armazenamento comum minere efetivamente, reduzindo as pressões de centralização vistas na mineração PoW dominada por ASICs.
 
-Proof of Capacity (PoC) alcança isso derivando poder de mineração do comprometimento de armazenamento em vez de computação contínua. Mineradores pré-computam grandes conjuntos de hashes armazenados em disco — plots — durante uma fase única de plotting. A mineração então consiste em consultas leves, reduzindo drasticamente o uso de energia enquanto preserva as premissas de segurança do consenso baseado em recursos.
+Proof of Capacity (PoC) alcança isso derivando poder de mineração do comprometimento de armazenamento em vez de computação contínua. Mineradores pré-computam grandes conjuntos de hashes e os armazenam em disco — como plots — durante uma fase única de plotting. A mineração então consiste em consultas leves, reduzindo drasticamente o uso de energia enquanto preserva as premissas de segurança do consenso baseado em recursos.
 
 ### 1.2 Integração com o Bitcoin Core
 
-O Bitcoin-PoCX integra consenso PoC ao Bitcoin Core em vez de criar uma nova blockchain. Esta abordagem aproveita a segurança comprovada do Bitcoin Core, sua stack de rede madura e ferramentas amplamente adotadas, enquanto mantém modificações mínimas e sinalizadas por feature flags. A lógica PoC é isolada do código de consenso existente, garantindo que funcionalidades core — validação de blocos, operações de carteira, formatos de transação — permaneçam amplamente inalteradas.
+O Bitcoin-PoCX integra consenso PoC ao software Bitcoin Core em vez de construir uma nova implementação de nó. Ele é uma cadeia separada, com seu próprio bloco gênesis. Esta abordagem aproveita a segurança comprovada do Bitcoin Core, sua stack de rede madura e ferramentas amplamente adotadas, enquanto mantém modificações mínimas e sinalizadas por feature flags. A lógica PoC é isolada do código de consenso existente, garantindo que funcionalidades core — validação de blocos, operações de carteira, formatos de transação — permaneçam amplamente inalteradas.
 
 ### 1.3 Objetivos de Design
 
@@ -62,7 +62,7 @@ A mineração PoC é baseada em grandes arquivos de plot pré-computados armazen
 A unidade básica de dados de plot. Cada nonce contém 4096 scoops (256 KiB total) gerados via Shabal256 a partir do endereço do minerador e índice de nonce.
 
 **Scoop:**
-Um segmento de 64 bytes dentro de um nonce. Para cada bloco, a rede seleciona deterministicamente um índice de scoop (0-4095) baseado na assinatura de geração do bloco anterior. Apenas este scoop por nonce deve ser lido.
+Um segmento de 64 bytes dentro de um nonce. Para cada bloco, a rede seleciona deterministicamente um índice de scoop (0–4095) baseado na assinatura de geração e na altura do bloco. Apenas este scoop por nonce deve ser lido.
 
 **Assinatura de Geração:**
 Um valor de 256 bits derivado do bloco anterior. Ele fornece entropia para seleção de scoop e impede mineradores de prever índices futuros de scoop.
@@ -84,10 +84,10 @@ A mineração PoC consiste em um passo único de plotting e uma rotina leve por 
 **Pipeline de Qualidade:**
 - Qualidade bruta: Hash de cada scoop com a assinatura de geração usando Shabal256Lite para obter um valor de qualidade de 64 bits (menor é melhor).
 - Deadline: Converter qualidade em deadline usando o base target (um parâmetro ajustado por dificuldade garantindo que a rede atinja seu intervalo de bloco alvo): `deadline = quality / base_target`
-- Deadline bended: Aplicar a transformação Time-Bending para reduzir variância enquanto preserva tempo esperado de bloco.
+- Deadline com Time Bending: Aplicar a transformação Time Bending para reduzir variância enquanto preserva tempo esperado de bloco.
 
 **Forja de Bloco:**
-O minerador com o menor deadline (bended) forja o próximo bloco uma vez que aquele tempo tenha decorrido.
+O minerador com o menor deadline (com Time Bending) forja o próximo bloco uma vez que aquele tempo tenha decorrido.
 
 Diferente do PoW, quase toda a computação acontece durante o plotting; mineração ativa é principalmente limitada por disco e de consumo muito baixo.
 
@@ -97,12 +97,12 @@ Diferente do PoW, quase toda a computação acontece durante o plotting; minera�
 O formato original POC1 do Burstcoin exibia um viés estrutural: scoops de baixo índice eram significativamente mais baratos de recomputar em tempo real que scoops de alto índice. Isso introduziu um tradeoff tempo-memória não uniforme, permitindo que atacantes reduzissem o armazenamento necessário para esses scoops e quebrando a premissa de que todos os dados pré-computados eram igualmente caros.
 
 **Ataque de Compressão XOR (POC2):**
-No POC2, um atacante pode pegar qualquer conjunto de 8192 nonces e particioná-los em dois blocos de 4096 nonces (A e B). Em vez de armazenar ambos os blocos, o atacante armazena apenas uma estrutura derivada: `A ⊕ transpose(B)`, onde a transposição troca índices de scoop e nonce — scoop S do nonce N no bloco B se torna scoop N do nonce S.
+No POC2, um atacante pode pegar qualquer conjunto de 8192 nonces e particioná-los em dois grupos de 4096 nonces (A e B). Em vez de armazenar ambos os grupos, o atacante armazena apenas uma estrutura derivada: `A ⊕ transpose(B)`, onde a transposição troca índices de scoop e nonce — scoop S do nonce N no grupo B se torna scoop N do nonce S.
 
 Durante a mineração, quando scoop S do nonce N é necessário, o atacante o reconstrói:
 1. Lendo o valor XOR armazenado na posição (S, N)
-2. Computando nonce N do bloco A para obter scoop S
-3. Computando nonce S do bloco B para obter o scoop transposto N
+2. Computando nonce N do grupo A para obter scoop S
+3. Computando nonce S do grupo B para obter o scoop transposto N
 4. Aplicando XOR nos três valores para recuperar o scoop original de 64 bytes
 
 Isso reduz armazenamento em 50%, enquanto requer apenas duas computações de nonce por consulta — um custo muito abaixo do limiar necessário para impor pré-computação completa. O ataque é viável porque computar uma linha (um nonce, 4096 scoops) é barato, enquanto computar uma coluna (um único scoop através de 4096 nonces) exigiria regenerar todos os nonces. A estrutura de transposição expõe este desequilíbrio.
@@ -203,7 +203,7 @@ Este capítulo descreve como o PoCX estrutura metadados de bloco, deriva imprevi
 
 O PoCX mantém o cabeçalho de bloco familiar no estilo Bitcoin, mas introduz campos adicionais de consenso necessários para mineração baseada em capacidade. Esses campos coletivamente vinculam o bloco ao plot armazenado do minerador, à dificuldade da rede e à entropia criptográfica que define cada desafio de mineração.
 
-Em alto nível, um bloco PoCX contém: a altura do bloco, registrada explicitamente para simplificar validação contextual; a assinatura de geração, uma fonte de entropia fresca vinculando cada bloco ao seu predecessor; o base target, representando dificuldade de rede em forma inversa (valores mais altos correspondem a mineração mais fácil); a prova PoCX, identificando o plot do minerador, o nível de compressão usado durante plotting, o nonce selecionado e a qualidade derivada dele; e uma chave de assinatura e assinatura, provando controle da capacidade usada para forjar o bloco (ou de uma chave de forja atribuída).
+Em alto nível, um bloco PoCX contém: a altura do bloco, registrada explicitamente para simplificar validação contextual; a assinatura de geração, uma fonte de entropia fresca vinculando cada bloco ao seu predecessor; o base target, representando dificuldade de rede em forma inversa (valores mais altos correspondem a mineração mais fácil); a prova PoCX, identificando o plot do minerador, o nível de escala do plot, o nonce selecionado e a qualidade derivada dele; e uma chave de assinatura e assinatura, provando controle da capacidade usada para forjar o bloco (ou de uma chave de forja atribuída).
 
 A prova embute toda informação relevante ao consenso necessária por validadores para recomputar o desafio, verificar o scoop escolhido e confirmar a qualidade resultante. Ao estender em vez de redesenhar a estrutura de bloco, o PoCX permanece conceitualmente alinhado com o Bitcoin enquanto habilita uma fonte fundamentalmente diferente de trabalho de mineração.
 
@@ -213,7 +213,7 @@ A assinatura de geração fornece a imprevisibilidade necessária para mineraç�
 
 `generationSignature[n] = dSHA256(generationSignature[n-1] || account_id[n-1])`
 
-Onde `account_id` é a conta do plot registrada na prova do bloco anterior — o HASH160 de 20 bytes da chave pública do proprietário do plot, independente de qualquer atribuição de forja. Isso produz uma sequência de valores de entropia criptograficamente fortes e dependentes do minerador. Como o account ID de um minerador é desconhecido até o bloco anterior ser publicado, nenhum participante pode prever seleções futuras de scoop. Isso previne pré-computação seletiva ou plotting estratégico e garante que cada bloco introduza trabalho de mineração genuinamente novo.
+Onde `account_id` é a conta do plot registrada na prova do bloco anterior — o HASH160 de 20 bytes da chave pública do proprietário do plot, independente de qualquer atribuição de forja. Isso produz uma sequência de valores de entropia criptograficamente fortes e dependentes do minerador. Como o ID da conta de um minerador é desconhecido até o bloco anterior ser publicado, nenhum participante pode prever seleções futuras de scoop. Isso previne pré-computação seletiva ou plotting estratégico e garante que cada bloco introduza trabalho de mineração genuinamente novo.
 
 ### 4.3 Processo de Forja
 
@@ -223,7 +223,7 @@ Mineração no PoCX consiste em transformar dados armazenados em uma prova impul
 
 **Avaliação de Prova (Cálculo de Qualidade):** Para cada nonce em um plot, o minerador recupera o scoop selecionado e aplica hash nele junto com a assinatura de geração para obter uma qualidade — um valor de 64 bits cuja magnitude determina a competitividade do minerador. Qualidade menor corresponde a uma prova melhor.
 
-**Formação de Deadline (Time Bending):** O deadline bruto é proporcional à qualidade e inversamente proporcional ao base target. Em designs PoC legados, esses deadlines seguiam uma distribuição exponencial altamente assimétrica, produzindo atrasos de cauda longa que não forneciam segurança adicional. O PoCX transforma o deadline bruto usando Time Bending (Seção 4.4), reduzindo variância e garantindo intervalos de bloco previsíveis. Uma vez que o deadline bended expira, o minerador forja um bloco embutindo a prova e assinando-a com a chave de forja efetiva.
+**Formação de Deadline (Time Bending):** O deadline bruto é proporcional à qualidade e inversamente proporcional ao base target. Em designs PoC legados, esses deadlines seguiam uma distribuição exponencial altamente assimétrica, produzindo atrasos de cauda longa que não forneciam segurança adicional. O PoCX transforma o deadline bruto usando Time Bending (Seção 4.4), reduzindo variância e garantindo intervalos de bloco previsíveis. Uma vez que o deadline com Time Bending expira, o minerador forja um bloco embutindo a prova e assinando-a com a chave de forja efetiva.
 
 ### 4.4 Time Bending
 
@@ -243,7 +243,7 @@ Time Bending mantém o conteúdo informacional da prova subjacente. Ele não mod
 
 O PoCX regula produção de blocos usando o base target, uma medida de dificuldade inversa. O tempo esperado de bloco é proporcional à razão `quality / base_target`, então aumentar o base target acelera criação de blocos enquanto diminuí-lo desacelera a cadeia.
 
-A dificuldade ajusta a cada bloco usando uma janela móvel de 24 blocos. O timespan real é calculado como uma correção híbrida: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, compensando o efeito do Time Bending sobre os tempos de bloco observados. Este ajuste frequente é necessário porque capacidade de armazenamento pode ser adicionada ou removida rapidamente — diferente do hashpower do Bitcoin, que muda mais lentamente.
+A dificuldade ajusta a cada bloco usando uma janela móvel de 24 blocos. O timespan real é calculado como uma correção híbrida: `actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)`, onde `quality_adj` é o deadline bruto de cada bloco (`quality / base_target`), compensando o efeito do Time Bending sobre os tempos de bloco observados. Este ajuste frequente é necessário porque capacidade de armazenamento pode ser adicionada ou removida rapidamente — diferente do hashpower do Bitcoin, que muda mais lentamente.
 
 O ajuste segue duas restrições guia: **Gradualidade** — o timespan medido é limitado a entre metade e o dobro de seu alvo, e mudanças por bloco são limitadas (±20% máximo) para evitar oscilações ou manipulação; **Endurecimento** — o base target não pode exceder seu valor de gênesis, prevenindo a rede de alguma vez diminuir dificuldade abaixo das premissas de segurança originais.
 
@@ -251,7 +251,7 @@ O ajuste segue duas restrições guia: **Gradualidade** — o timespan medido é
 
 Um bloco no PoCX é válido quando apresenta uma prova verificável derivada de armazenamento consistente com o estado de consenso. Validadores recomputam independentemente a seleção de scoop, derivam a qualidade esperada do nonce submetido e metadados do plot, aplicam a transformação Time Bending e confirmam que o minerador era elegível para forjar o bloco no tempo declarado.
 
-Especificamente, um bloco válido requer: o deadline decorreu desde o bloco pai; a qualidade submetida corresponde à qualidade computada para a prova; o nível de escala está dentro da faixa aceita (o mínimo da rede ou um nível acima); a assinatura de geração corresponde ao valor esperado; o base target corresponde ao valor esperado; e a assinatura do bloco vem do signatário efetivo. O destino do coinbase não faz parte dessas regras: por padrão, o nó forjador paga uma única saída ao signatário efetivo, e um pool pode, em vez disso, especificar uma divisão de pagamento cujo restante vai para o signatário efetivo.
+Especificamente, um bloco válido requer: o deadline decorreu desde o bloco pai; a qualidade submetida corresponde à qualidade computada para a prova; o nível de escala está dentro da faixa aceita (o mínimo da rede ou um nível acima); a assinatura de geração corresponde ao valor esperado; o base target corresponde ao valor esperado; e a assinatura do bloco vem do signatário efetivo. O destino da coinbase não faz parte dessas regras: por padrão, o nó forjador paga uma única saída ao signatário efetivo, e um pool pode, em vez disso, especificar uma divisão de pagamento cujo restante vai para o signatário efetivo.
 
 ---
 
@@ -261,7 +261,7 @@ Especificamente, um bloco válido requer: o deadline decorreu desde o bloco pai;
 
 Atribuições de forja permitem que proprietários de plots deleguem autoridade de forja de blocos sem jamais abrir mão da propriedade de seus plots. Este mecanismo habilita mineração em pool e configurações de armazenamento frio enquanto preserva as garantias de segurança do PoCX.
 
-Na mineração em pool, proprietários de plots podem autorizar um pool a forjar blocos em seu nome. O pool monta blocos e distribui recompensas, mas nunca ganha custódia sobre os plots em si. Delegação é reversível assim que a atribuição estiver ativa, e proprietários de plots permanecem livres para deixar um pool ou mudar configurações sem replottar.
+Na mineração em pool, proprietários de plots podem autorizar um pool a forjar blocos em seu nome. O pool monta blocos e distribui recompensas, mas nunca ganha custódia sobre os plots em si. Delegação é reversível assim que a atribuição estiver ativa, e proprietários de plots permanecem livres para deixar um pool ou mudar configurações sem refazer seus plots.
 
 Atribuições também suportam uma separação limpa entre chaves frias e quentes. A chave privada controlando o plot pode permanecer offline, enquanto uma chave de forja separada — armazenada em uma máquina online — produz blocos. Um comprometimento da chave de forja portanto compromete apenas autoridade de forja, não propriedade. O plot permanece seguro e a atribuição pode ser revogada, o que encerra a autoridade da chave de forja assim que o atraso de revogação tiver decorrido.
 
@@ -279,11 +279,11 @@ O estado de atribuição é mantido em uma estrutura de camada de consenso paral
 
 ### 5.3 Regras de Validação
 
-Para cada bloco, validadores determinam o signatário efetivo — o endereço que deve assinar o bloco e que recebe a recompensa coinbase por padrão. Este signatário depende exclusivamente do estado de atribuição na altura do bloco.
+Para cada bloco, validadores determinam o signatário efetivo — o endereço que deve assinar o bloco e que recebe a recompensa da coinbase por padrão. Este signatário depende exclusivamente do estado de atribuição na altura do bloco.
 
 Se nenhuma atribuição existe ou a atribuição ainda não completou sua fase de ativação, o proprietário do plot permanece o signatário efetivo. Uma vez que uma atribuição se torna ativa, o endereço de forja atribuído deve assinar. Durante revogação, o endereço de forja continua a assinar até o atraso de revogação expirar. Somente então a autoridade retorna ao proprietário do plot.
 
-Validadores aplicam que a assinatura do bloco é produzida pelo signatário efetivo e que todas as transições seguem os atrasos prescritos de ativação e revogação. O destino do coinbase não é imposto pelo consenso: por padrão, o nó forjador paga uma única saída ao signatário efetivo, e uma divisão de pagamento opcional pode listar saídas adicionais, com qualquer restante indo para o signatário efetivo. Apenas o proprietário do plot pode criar ou revogar atribuições; chaves de forja não podem modificar ou estender suas próprias permissões.
+Validadores aplicam que a assinatura do bloco é produzida pelo signatário efetivo e que todas as transições seguem os atrasos prescritos de ativação e revogação. O destino da coinbase não é imposto pelo consenso: por padrão, o nó forjador paga uma única saída ao signatário efetivo, e uma divisão de pagamento opcional pode listar saídas adicionais, com qualquer restante indo para o signatário efetivo. Apenas o proprietário do plot pode criar ou revogar atribuições; chaves de forja não podem modificar ou estender suas próprias permissões.
 
 Atribuições de forja portanto introduzem delegação flexível sem introduzir confiança. Propriedade da capacidade subjacente sempre permanece criptograficamente ancorada ao proprietário do plot, enquanto autoridade de forja pode ser delegada, rotacionada ou revogada conforme necessidades operacionais evoluem.
 
@@ -320,7 +320,7 @@ O PoCX separa operações críticas de consenso das tarefas intensivas em recurs
 
 ### 7.1 Interface RPC de Mineração
 
-Mineradores interagem com o nó através de um conjunto mínimo de chamadas RPC. O RPC get_mining_info fornece a altura atual do bloco, assinatura de geração, base target, qualidade alvo, o hash do tip atual da cadeia e a faixa aceitável de níveis de escala de plot. Usando esta informação, mineradores computam nonces candidatos. O RPC submit_nonce permite que mineradores submetam uma solução proposta, incluindo o identificador de plot, índice de nonce, nível de escala e conta do minerador. O nó avalia a submissão e responde com a qualidade computada e o deadline com Time Bending se a prova for válida.
+Mineradores interagem com o nó através de um conjunto mínimo de chamadas RPC. O RPC `get_mining_info` fornece a altura atual do bloco, assinatura de geração, base target, qualidade alvo, o hash do tip atual da cadeia e a faixa aceitável de níveis de escala de plot. Usando esta informação, mineradores computam nonces candidatos. O RPC `submit_nonce` permite que mineradores submetam uma solução proposta, incluindo o ID da conta, o seed do plot, o nonce e o nível de escala. O nó avalia a submissão e responde com a qualidade computada e o deadline com Time Bending se a prova for válida.
 
 ### 7.2 Scheduler de Forja
 
@@ -328,7 +328,7 @@ O nó mantém um scheduler de forja, que rastreia submissões recebidas e retém
 
 ### 7.3 Forja Defensiva
 
-Para prevenir ataques de timing ou incentivos para manipulação de relógio, o PoCX implementa forja defensiva. Se um bloco concorrente chega para a mesma altura, o scheduler compara a solução local com o novo bloco. Se a qualidade local for superior, o nó forja imediatamente em vez de esperar pelo deadline original. Isso garante que mineradores não possam ganhar vantagem meramente ajustando relógios locais; a melhor solução sempre prevalece, preservando justiça e segurança de rede.
+Para prevenir ataques de timing ou incentivos para manipulação de relógio, o PoCX implementa forja defensiva. Se chega um bloco concorrente construído sobre o mesmo bloco pai, o scheduler compara a solução local com o novo bloco. Se a qualidade local for superior, o nó forja imediatamente em vez de esperar pelo deadline original. Isso garante que mineradores não possam ganhar vantagem meramente ajustando relógios locais; a melhor solução sempre prevalece, preservando justiça e segurança de rede.
 
 ---
 
@@ -344,7 +344,7 @@ As seções seguintes examinam cada classe principal de ataque em detalhe e desc
 
 ### 8.2 Ataques de Capacidade
 
-Como PoW, um atacante com capacidade majoritária pode reescrever histórico (um ataque de 51%). Alcançar isso requer adquirir um footprint físico de armazenamento maior que a rede honesta — uma empreitada cara e logisticamente exigente. Uma vez que o hardware é obtido, custos operacionais são baixos, mas o investimento inicial cria um forte incentivo econômico para comportar-se honestamente: comprometer a cadeia danificaria o valor da própria base de ativos do atacante.
+Como no PoW, um atacante com capacidade majoritária pode reescrever histórico (um ataque de 51%). Alcançar isso requer adquirir um footprint físico de armazenamento maior que a rede honesta — uma empreitada cara e logisticamente exigente. Uma vez que o hardware é obtido, custos operacionais são baixos, mas o investimento inicial cria um forte incentivo econômico para comportar-se honestamente: comprometer a cadeia danificaria o valor da própria base de ativos do atacante.
 
 O PoC também evita o problema de nothing-at-stake associado ao PoS. Embora mineradores possam escanear plots contra múltiplos forks concorrentes, cada escaneamento consome tempo real — tipicamente na ordem de dezenas de segundos por cadeia. Com um intervalo de bloco de 120 segundos, isso inerentemente limita mineração multi-fork, e tentar minerar muitos forks simultaneamente degrada desempenho em todos eles. Mineração de fork portanto não é sem custo; ela é fundamentalmente limitada por throughput de E/S.
 
@@ -354,7 +354,7 @@ Finalmente, ataques de capacidade são muito mais difíceis de alugar que ataque
 
 ### 8.3 Ataques de Timing
 
-Timing desempenha papel mais crítico em Proof of Capacity que em Proof of Work. Em PoW, timestamps influenciam principalmente ajuste de dificuldade; em PoC, eles determinam se o deadline de um minerador decorreu e portanto se um bloco é elegível para forja. Deadlines são medidos relativos ao timestamp do bloco pai, mas o relógio local de um nó é usado para julgar se um bloco recebido está muito no futuro. Por esta razão o PoCX aplica uma tolerância de timestamp apertada: blocos não podem desviar mais de 15 segundos do relógio local do nó (comparado à janela de 2 horas do Bitcoin). Este limite funciona em ambas as direções — blocos muito no futuro são rejeitados, e nós com relógios lentos podem incorretamente rejeitar blocos válidos recebidos.
+Timing desempenha papel mais crítico em Proof of Capacity que em Proof of Work. Em PoW, timestamps influenciam principalmente ajuste de dificuldade; em PoC, eles determinam se o deadline de um minerador decorreu e portanto se um bloco é elegível para forja. Deadlines são medidos relativos ao timestamp do bloco pai, mas o relógio local de um nó é usado para julgar se um bloco recebido está muito no futuro. Por esta razão o PoCX aplica uma tolerância de timestamp apertada: o timestamp de um bloco pode estar no máximo 15 segundos à frente do relógio local do nó validador (comparado à janela de 2 horas do Bitcoin). O limite atua nos dois sentidos: blocos de um minerador cujo relógio está adiantado são rejeitados, e um nó cujo relógio está atrasado rejeita blocos válidos recebidos.
 
 Nós portanto devem sincronizar seus relógios usando NTP ou fonte de tempo equivalente. O PoCX deliberadamente evita depender de fontes de tempo internas à rede para prevenir atacantes de manipular tempo percebido de rede. Nós monitoram seu próprio desvio e emitem um aviso se o relógio local diferir em mais de 10 segundos da mediana dos relógios de seus peers; essa comparação é apenas informativa e nunca ajusta o tempo usado para validação.
 
@@ -364,7 +364,7 @@ Tentativas de manipular dificuldade via timestamps são limitadas por um cap de 
 
 ### 8.4 Ataques de Tradeoff Tempo-Memória
 
-Tradeoffs tempo-memória tentam reduzir requisitos de armazenamento recomputando partes do plot sob demanda. Sistemas Proof of Capacity anteriores eram vulneráveis a tais ataques, mais notavelmente a falha de desbalanceamento de scoop do POC1 e o ataque de compressão XOR-transpose do POC2 (Seção 2.4). Ambos exploravam assimetrias em quão caro era regenerar certas porções de dados de plot, permitindo que adversários cortassem armazenamento enquanto pagavam apenas uma pequena penalidade computacional. Além disso, formatos alternativos de plot ao PoC2 sofrem de fraquezas similares de TMTO; um exemplo proeminente é Chia, cujo formato de plot pode ser arbitrariamente reduzido por um fator maior que 4.
+Tradeoffs tempo-memória tentam reduzir requisitos de armazenamento recomputando partes do plot sob demanda. Sistemas Proof of Capacity anteriores eram vulneráveis a tais ataques, mais notavelmente a falha de desbalanceamento de scoop do POC1 e o ataque de compressão XOR-transpose do POC2 (Seção 2.4). Ambos exploravam assimetrias em quão caro era regenerar certas porções de dados de plot, permitindo que adversários cortassem armazenamento enquanto pagavam apenas uma pequena penalidade computacional. Formatos fora da família PoC têm fraquezas similares de tradeoff tempo-memória; o formato de plot do Chia, por exemplo, pode ser reduzido por um fator maior que 4.
 
 O PoCX remove essas superfícies de ataque inteiramente através de sua construção de nonce e formato de warp. Dentro de cada nonce, o passo final de difusão aplica hash no buffer totalmente computado e aplica XOR do resultado em todos os bytes, garantindo que cada parte do buffer dependa de cada outra parte e não possa ser atalhada. Depois, o shuffle POC2 troca as metades inferior e superior de cada scoop, equalizando o custo computacional de recuperar qualquer scoop.
 
@@ -404,7 +404,7 @@ Ao isolar funcionalidade do PoCX desta forma, a implementação permanece audit�
 
 ## 10. Parâmetros de Rede
 
-O PoCX se constrói sobre a infraestrutura de rede do Bitcoin e reutiliza seu framework de parâmetros de cadeia. Para suportar mineração baseada em capacidade, intervalos de bloco, tratamento de atribuição e escalonamento de plot, vários parâmetros foram estendidos ou sobrescritos. Isso inclui alvo de tempo de bloco, subsídio inicial, cronograma de halving, atrasos de ativação e revogação de atribuição, bem como identificadores de rede como magic bytes, portas e prefixos Bech32. Ambientes de Testnet e regtest ainda ajustam esses parâmetros para permitir iteração rápida e testes de baixa capacidade.
+O PoCX se constrói sobre a infraestrutura de rede do Bitcoin e reutiliza seu framework de parâmetros de cadeia. Para suportar mineração baseada em capacidade, intervalos de bloco, tratamento de atribuição e escalonamento de plot, vários parâmetros foram estendidos ou sobrescritos. Isso inclui alvo de tempo de bloco, subsídio inicial, cronograma de halving, atrasos de ativação e revogação de atribuição, bem como identificadores de rede como magic bytes, portas e prefixos Bech32. O ambiente regtest ainda ajusta esses parâmetros para permitir iteração rápida e testes de baixa capacidade.
 
 As tabelas abaixo resumem as configurações resultantes de mainnet, testnet e regtest, destacando como o PoCX adapta os parâmetros core do Bitcoin para um modelo de consenso limitado por armazenamento.
 
@@ -452,7 +452,7 @@ As tabelas abaixo resumem as configurações resultantes de mainnet, testnet e r
 
 Ao longo dos anos, vários projetos de blockchain e consenso exploraram modelos de mineração baseados em armazenamento ou híbridos. O PoCX se constrói sobre esta linhagem enquanto introduz aprimoramentos em segurança, eficiência e compatibilidade.
 
-**Burstcoin / Signum.** Burstcoin introduziu o primeiro sistema prático de Proof-of-Capacity (PoC) em 2014, definindo conceitos core como plots, nonces, scoops e mineração baseada em deadline. Seus sucessores, notavelmente Signum (anteriormente Burstcoin), estenderam o ecossistema e eventualmente evoluíram para o que é conhecido como Proof-of-Commitment (PoC+), combinando comprometimento de armazenamento com staking opcional para influenciar capacidade efetiva. O PoCX herda a fundação de mineração baseada em armazenamento destes projetos, mas diverge significativamente através de um formato de plot endurecido (codificação XOR-transpose), escalonamento dinâmico de trabalho de plot, suavização de deadline ("Time Bending") e um sistema flexível de atribuição — tudo enquanto se ancora na base de código do Bitcoin Core em vez de manter um fork de rede standalone.
+**Burstcoin / Signum.** Burstcoin introduziu o primeiro sistema prático de Proof-of-Capacity (PoC) em 2014, definindo conceitos core como plots, nonces, scoops e mineração baseada em deadline. Seu sucessor Signum (o Burstcoin renomeado) estendeu o ecossistema e eventualmente evoluiu para o que é conhecido como Proof-of-Commitment (PoC+), combinando comprometimento de armazenamento com staking opcional para influenciar capacidade efetiva. O PoCX herda a fundação de mineração baseada em armazenamento destes projetos, mas diverge significativamente através de um formato de plot endurecido (codificação XOR-transpose), escalonamento dinâmico de trabalho de plot, suavização de deadline ("Time Bending") e um sistema flexível de atribuição — tudo enquanto se ancora na base de código do Bitcoin Core em vez de em uma base de código independente.
 
 **Chia.** Chia implementa Proof of Space and Time, combinando provas de armazenamento baseadas em disco com um componente de tempo aplicado via Verifiable Delay Functions (VDFs). Seu design aborda certas preocupações sobre reuso de prova e geração de desafio fresco, distintas do PoC clássico. O PoCX não adota aquele modelo de prova ancorada em tempo; em vez disso, ele mantém um consenso limitado por armazenamento com intervalos previsíveis, otimizado para compatibilidade de longo prazo com economia UTXO e ferramentas derivadas de Bitcoin.
 
@@ -462,7 +462,7 @@ Ao longo dos anos, vários projetos de blockchain e consenso exploraram modelos 
 
 ## 12. Conclusão
 
-O Bitcoin-PoCX demonstra que consenso eficiente em energia pode ser integrado ao Bitcoin Core enquanto preserva propriedades de segurança e modelo econômico. Contribuições principais incluem a codificação XOR-transpose (força atacantes a computar 4096 nonces por consulta, eliminando o ataque de compressão), o algoritmo Time Bending (transformação de distribuição reduz variância de tempo de bloco), o sistema de atribuição de forja (delegação baseada em OP_RETURN habilita mineração em pool sem custódia), escalonamento dinâmico (alinhado com halvings para manter margens de segurança) e integração mínima (código sinalizado por feature flag isolado em diretório dedicado).
+O Bitcoin-PoCX demonstra que consenso eficiente em energia pode ser integrado ao Bitcoin Core enquanto preserva as propriedades de segurança e o modelo econômico do Bitcoin. Contribuições principais incluem a codificação XOR-transpose (força atacantes a computar 4096 nonces por consulta, eliminando o ataque de compressão), o algoritmo Time Bending (transformação de distribuição reduz variância de tempo de bloco), o sistema de atribuição de forja (delegação baseada em OP_RETURN habilita mineração em pool sem custódia), escalonamento dinâmico (alinhado com halvings para manter margens de segurança) e integração mínima (código sinalizado por feature flag isolado em diretório dedicado).
 
 O sistema está no ar na mainnet desde 3 de maio de 2026. Poder de mineração deriva de capacidade de armazenamento em vez de taxa de hash, reduzindo consumo de energia por ordens de magnitude enquanto mantém o modelo econômico comprovado do Bitcoin.
 
@@ -490,17 +490,22 @@ PoC Consortium. *Bitcoin-PoCX Integration.* https://github.com/PoC-Consortium/bi
 
 ### Versão 2.1 (Dezembro de 2026)
 
-**Restrição relaxada: destino do coinbase.** A versão 2.0 afirmava que um bloco válido deve pagar seu coinbase ao endereço do signatário efetivo. Esta restrição foi relaxada e não é mais uma regra de consenso. O signatário efetivo ainda deve assinar o bloco, mas pode decidir para onde vai a recompensa: por padrão, o nó forjador paga uma única saída ao signatário efetivo, e um pool pode especificar uma divisão de pagamento cujo restante vai para o signatário efetivo. Isso permite que um pool pague seus participantes diretamente no coinbase. As Seções 4.6 e 5.3 foram alteradas de acordo.
+**Restrição relaxada: destino da coinbase.** A versão 2.0 afirmava que um bloco válido deve pagar sua coinbase ao endereço do signatário efetivo. Esta restrição foi removida antes do lançamento da mainnet: o release v30.2 da mainnet (3 de maio de 2026) não a contém, de modo que ela nunca foi uma regra de consenso na mainnet. O signatário efetivo ainda deve assinar o bloco, mas pode decidir para onde vai a recompensa: por padrão, o nó forjador paga uma única saída ao signatário efetivo, e, desde a v30.2.2 (12 de junho de 2026), um pool pode especificar uma divisão de pagamento cujo restante vai para o signatário efetivo. Isso permite que um pool pague seus participantes diretamente na coinbase. As Seções 4.6 e 5.3 foram alteradas de acordo.
 
 **Correções.** As seguintes afirmações foram tornadas mais precisas para corresponder à implementação; o protocolo em si permanece inalterado:
 
+- Resumo e Seção 1: o Bitcoin-PoCX é uma cadeia separada, com seu próprio bloco gênesis, construída sobre um fork do software Bitcoin Core.
+- Seção 2.2: o índice de scoop é selecionado a partir da assinatura de geração e da altura do próprio bloco.
 - Seções 4.2 e 4.3: a assinatura de geração é derivada da assinatura de geração e da conta do plot do bloco anterior, independente de qualquer atribuição de forja.
-- Seção 4.5: o timespan medido usado para o ajuste de dificuldade é limitado a entre metade e o dobro de seu alvo.
+- Seção 4.5: o timespan medido usado para o ajuste de dificuldade é limitado a entre metade e o dobro de seu alvo; `quality_adj` é definido.
 - Seções 4.6 e 6: o nível de escala aceito é o mínimo da rede ou um nível acima dele.
 - Seção 5.1: uma revogação encerra a autoridade da chave de forja assim que o atraso de revogação tiver decorrido, não imediatamente; uma atribuição pode ser revogada assim que estiver ativa.
-- Seção 7.1: `get_mining_info` informa a qualidade alvo e o hash do tip atual da cadeia; `submit_nonce` retorna a qualidade computada e o deadline com Time Bending.
+- Seção 7.1: `get_mining_info` informa a qualidade alvo e o hash do tip atual da cadeia; `submit_nonce` recebe o ID da conta, o seed do plot, o nonce e o nível de escala, e retorna a qualidade computada e o deadline com Time Bending.
 - Seção 7.2: o scheduler mantém a melhor solução para o tip atual da cadeia.
-- Seção 8.3: o aviso de relógio compara o relógio local com a mediana dos relógios dos peers e é apenas informativo.
+- Seção 7.3: a forja defensiva é disparada por um bloco concorrente construído sobre o mesmo bloco pai.
+- Seção 8.3: o timestamp de um bloco pode estar no máximo 15 segundos à frente do relógio do nó validador; não há limite separado em direção ao passado além do timestamp do bloco pai. O aviso de relógio compara o relógio local com a mediana dos relógios dos peers e é apenas informativo.
+- Seção 8.4: a observação sobre formatos de plot fora da família PoC foi redigida com mais cuidado.
+- Seção 10: apenas o ambiente regtest ajusta os parâmetros para iteração rápida.
 
 ### Versão 2.0 (Dezembro de 2025)
 
@@ -508,6 +513,6 @@ Publicação inicial, como rascunho. O status da mainnet foi adicionado após o 
 
 ---
 
-**Licença**: MIT
-**Organização**: Proof of Capacity Consortium
-**Status**: Mainnet no Ar (desde 3 de maio de 2026)
+- **Licença**: MIT
+- **Organização**: Proof of Capacity Consortium
+- **Status**: Mainnet no Ar (desde 3 de maio de 2026)

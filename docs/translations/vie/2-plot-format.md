@@ -32,14 +32,14 @@ Các tệp plot PoCX chứa các giá trị hash Shabal256 được tính trư�
 
 ### Định dạng POC2 (Burstcoin)
 - ✅ **Đã sửa lỗi phân phối PoW**
-- ❌ **Lỗ hổng XOR-transpose vẫn chưa được vá**
+- ❌ **Tấn công nén XOR vẫn còn khả thi**
 - **Bố cục**: Duy trì tối ưu hóa scoop tuần tự
 
 ### Định dạng PoCX (Hiện tại)
 - ✅ **Đã sửa phân phối PoW** (kế thừa từ POC2)
-- ✅ **Đã vá lỗ hổng XOR-transpose** (chỉ có ở PoCX)
+- ✅ **Đã chặn tấn công nén XOR** (chỉ có ở PoCX)
 - ✅ **Bố cục SIMD/GPU nâng cao** được tối ưu hóa cho xử lý song song và hợp nhất bộ nhớ
-- ✅ **Proof-of-work có thể mở rộng** ngăn đánh đổi thời gian-bộ nhớ khi năng lực tính toán tăng (PoW chỉ được thực hiện khi tạo hoặc nâng cấp plotfile)
+- ✅ **Proof-of-work có thể mở rộng** ngăn đánh đổi thời gian-bộ nhớ khi năng lực tính toán tăng (PoW chỉ được thực hiện khi tạo hoặc nâng cấp tệp plot)
 
 ## Mã hóa XOR-Transpose
 
@@ -49,7 +49,7 @@ Trong các định dạng POC1/POC2, kẻ tấn công có thể khai thác mối
 
 ### Giải pháp: Gia cố XOR-Transpose
 
-PoCX suy ra định dạng đào của nó (X1) bằng cách áp dụng mã hóa XOR-transpose cho các cặp warp cơ sở (X0):
+PoCX suy ra định dạng đào của nó (X1) bằng cách áp dụng mã hóa XOR-transpose cho các cặp warp cơ sở (X0). Một warp là một nhóm gồm 4096 nonce (1 GiB):
 
 **Để xây dựng scoop S của nonce N trong một X1 warp:**
 1. Lấy scoop S của nonce N từ X0 warp đầu tiên (vị trí trực tiếp)
@@ -81,12 +81,12 @@ Tất cả metadata plot được mã hóa trong tên tệp sử dụng định 
 
 2. **SEED** (64 ký tự hex)
    - Giá trị seed 32-byte dưới dạng hex viết hoa
-   - **Mới trong PoCX**: Seed 32-byte ngẫu nhiên trong tên tệp thay thế đánh số nonce liên tiếp - ngăn chồng chéo plot
+   - Seed 32-byte ngẫu nhiên trong tên tệp thay thế đánh số nonce liên tiếp - ngăn chồng chéo plot
    - Ví dụ: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (số thập phân)
-   - **Đơn vị kích thước MỚI trong PoCX**: Thay thế kích thước dựa trên nonce từ POC1/POC2
-   - **Thiết kế kháng XOR-transpose**: Mỗi warp = chính xác 4096 nonce (kích thước phân vùng cần thiết cho biến đổi kháng XOR-transpose)
+   - Kích thước plot tính bằng warp; thay thế số lượng nonce mà POC1/POC2 sử dụng
+   - 1 warp = 4096 nonce, khối dữ liệu mà mã hóa XOR-transpose hoạt động trên đó
    - **Kích thước**: 1 warp = 1073741824 byte = 1 GiB (đơn vị tiện lợi)
    - Ví dụ: `1024` (plot 1 TiB = 1024 warp)
 
@@ -127,7 +127,7 @@ Tệp Plot (KHÔNG CÓ HEADER)
 | **HASH\_SIZE**  | 32 B                    | Đầu ra hash Shabal256 đơn                       |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)   | Cặp hash được đọc trong một vòng đào            |
 | **NUM\_SCOOPS** | 4096 (2¹²)              | Scoop mỗi nonce; một được chọn mỗi vòng         |
-| **NONCE\_SIZE** | 262144 B (256 KiB)      | Tất cả scoop của một nonce (đơn vị nhỏ nhất PoC1/PoC2) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)      | Tất cả scoop của một nonce (đơn vị nhỏ nhất POC1/POC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)    | Đơn vị nhỏ nhất trong PoCX                      |
 
 ### Bố cục Tệp Plot Tối ưu SIMD
@@ -159,7 +159,7 @@ Truy cập scatter-gather giảm throughput.
 
 #### Bố cục Tối ưu SIMD PoCX
 
-PoCX lưu trữ **vị trí word giữa 16 nonce** liền kề:
+PoCX lưu trữ cùng một word 4 byte của 16 nonce liên tiếp liền kề nhau:
 
 ```
 Cache Line (64 byte):
@@ -215,10 +215,10 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Các Cấp độ Mở rộng
 - **X0**: Nonce cơ sở không có mã hóa XOR-transpose (lý thuyết, không dùng cho đào)
-- **X1**: Baseline XOR-transpose - định dạng được gia cố đầu tiên (1× work)
-- **X2**: 2× X1 work (XOR giữa 2 warp)
-- **X3**: 4× X1 work (XOR giữa 4 warp)
-- **...**
+- **X1**: Baseline XOR-transpose, định dạng được gia cố đầu tiên (1× work; gấp 2× work của một plot POC2, vì mỗi X1 warp được dựng từ hai X0 warp)
+- **X2**: 2× X1 work (XOR của 2 X1 warp = 4 X0 warp)
+- **X3**: 4× X1 work (XOR của 4 X1 warp = 8 X0 warp)
+- **…**
 - **Xn**: 2^(n-1) × X1 work được nhúng
 
 ### Lợi ích
@@ -227,24 +227,20 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Nâng cấp Plot / Tương thích Ngược
 
-Khi mạng tăng thang đo PoW (Proof of Work) lên 1, các plot hiện có yêu cầu nâng cấp để duy trì cùng kích thước plot hiệu quả. Về cơ bản, bạn hiện cần gấp đôi PoW trong các tệp plot để đạt được cùng đóng góp cho tài khoản của bạn.
+Khi mạng nâng cấp độ mở rộng tối thiểu lên một bậc, một plot cần gấp đôi proof-of-work để được tính với cùng dung lượng. Phần work đã có trong plot được giữ lại: việc nâng cấp bổ sung phần work còn thiếu vào tệp hiện có, nên không cần plot lại.
 
-Tin tốt là PoW bạn đã hoàn thành khi tạo các tệp plot không bị mất - bạn chỉ cần thêm PoW bổ sung vào các tệp hiện có. Không cần plot lại.
-
-Ngoài ra, bạn có thể tiếp tục sử dụng các plot hiện tại mà không cần nâng cấp, nhưng lưu ý rằng chúng hiện chỉ đóng góp 50% kích thước hiệu quả trước đó cho tài khoản của bạn. Phần mềm đào của bạn có thể mở rộng plotfile ngay khi chạy (on-the-fly).
+Một plot không được nâng cấp vẫn có thể dùng để đào, vì phần mềm đào có thể mở rộng nó ngay khi chạy (on-the-fly), nhưng khi đó nó chỉ được tính bằng 50% kích thước hiệu dụng trước đây.
 
 ## So sánh với Định dạng Di sản
 
 | Tính năng | POC1 | POC2 | PoCX |
 |-----------|------|------|------|
 | Phân phối PoW | ❌ Lỗi | ✅ Đã sửa | ✅ Đã sửa |
-| Kháng XOR-Transpose | ❌ Dễ bị tấn công | ❌ Dễ bị tấn công | ✅ Đã sửa |
+| Tấn công Nén XOR | ❌ Dễ bị tấn công | ❌ Dễ bị tấn công | ✅ Đã sửa |
 | Tối ưu hóa SIMD | ❌ Không | ❌ Không | ✅ Nâng cao |
 | Tối ưu hóa GPU | ❌ Không | ❌ Không | ✅ Đã tối ưu |
 | Proof-of-Work có thể Mở rộng | ❌ Không | ❌ Không | ✅ Có |
 | Hỗ trợ Seed | ❌ Không | ❌ Không | ✅ Có |
-
-Định dạng PoCX đại diện cho trình độ tiên tiến nhất hiện nay trong các định dạng plot Proof of Capacity, giải quyết tất cả các lỗ hổng đã biết đồng thời cung cấp cải thiện hiệu năng đáng kể cho phần cứng hiện đại.
 
 ## Tài liệu Tham khảo và Đọc thêm
 

@@ -14,8 +14,9 @@ Riferimento completo per i comandi RPC di Bitcoin-PoCX, inclusi RPC per il minin
 2. [RPC per il mining PoCX](#rpc-per-il-mining-pocx)
 3. [RPC per le assegnazioni](#rpc-per-le-assegnazioni)
 4. [RPC della blockchain modificati](#rpc-della-blockchain-modificati)
-5. [RPC disabilitati](#rpc-disabilitati)
+5. [RPC disabilitati e limitati](#rpc-disabilitati-e-limitati)
 6. [Esempi di integrazione](#esempi-di-integrazione)
+7. [Gestione degli errori](#gestione-degli-errori)
 
 ---
 
@@ -23,7 +24,7 @@ Riferimento completo per i comandi RPC di Bitcoin-PoCX, inclusi RPC per il minin
 
 ### RPC di mining
 
-`get_mining_info` è sempre disponibile quando si compila con `ENABLE_POCX=ON`; `submit_nonce` richiede inoltre una build con supporto wallet (`ENABLE_WALLET`). È richiesta l'autenticazione RPC standard. Gli RPC di mining sono limitati dalla capacità della coda.
+`get_mining_info` è sempre disponibile quando si compila con `ENABLE_POCX=ON`; `submit_nonce` richiede inoltre una build con supporto wallet (`ENABLE_WALLET`). È richiesta l'autenticazione RPC standard. `submit_nonce` è limitato soltanto dalla coda di invio (1000 voci); quando la coda è piena la chiamata fallisce e il miner dovrebbe riprovare.
 
 **Implementazione**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@ Riferimento completo per i comandi RPC di Bitcoin-PoCX, inclusi RPC per il minin
 **Parametri**: Nessuno
 
 **Valori restituiti**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // numerico, altezza del blocco corrente
   "currentblockweight": 4000,                // numerico, opzionale (ultimo blocco assemblato)
@@ -54,7 +55,7 @@ Riferimento completo per i comandi RPC di Bitcoin-PoCX, inclusi RPC per il minin
   "generation_signature": "abc123...",       // hex, 64 caratteri
   "base_target": 36650387592,                // numerico
   "height": 12345,                           // numerico, altezza del prossimo blocco
-  "block_hash": "def456...",                 // hex, blocco precedente
+  "block_hash": "def456...",                 // hex, tip corrente della catena
   "target_quality": 18446744073709551615,    // uint64_max (tutte le soluzioni accettate)
   "minimum_compression_level": 1,            // numerico
   "target_compression_level": 2,             // numerico
@@ -67,10 +68,10 @@ Riferimento completo per i comandi RPC di Bitcoin-PoCX, inclusi RPC per il minin
 - `generation_signature`: Entropia deterministica per il mining a questa altezza di blocco
 - `base_target`: Difficoltà corrente (più alto = più facile)
 - `height`: Altezza del blocco che i miner dovrebbero targetizzare
-- `block_hash`: Hash del blocco precedente (informativo)
+- `block_hash`: Hash del tip corrente della catena (il blocco padre del blocco in fase di mining). Deve essere restituito invariato a `submit_nonce`; una mancata corrispondenza viene rifiutata come obsoleta
 - `target_quality`: Soglia di qualità (attualmente uint64_max, nessun filtraggio)
-- `minimum_compression_level`: Compressione minima richiesta per la validazione
-- `target_compression_level`: Compressione raccomandata per il mining ottimale
+- `minimum_compression_level`: Livello di scaling minimo accettato
+- `target_compression_level`: Livello di scaling raccomandato
 
 **Codici di errore**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Il nodo sta importando o reindicizzando i blocchi (non sollevato durante la normale sincronizzazione di rete)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Categoria**: mining
+
 **Richiede wallet**: Sì (per le chiavi private)
 
 **Scopo**: Invia una soluzione di mining PoCX. Valida la prova, mette in coda per il forging con time bending e crea automaticamente il blocco al momento programmato.
 
 **Parametri**:
-1. `block_hash` (stringa hex, richiesta) - Hash del blocco precedente
-2. `height` (numerico, richiesto) - Altezza del blocco
+1. `block_hash` (stringa hex, richiesta) - Hash del tip corrente della catena (`block_hash` da `get_mining_info`)
+2. `height` (numerico, richiesto) - Altezza del blocco in fase di mining (`height` da `get_mining_info`)
 3. `generation_signature` (stringa hex, richiesta) - Generation signature (64 caratteri)
 4. `base_target` (numerico, richiesto) - Base target per questo blocco
 5. `account_id` (stringa hex, richiesta) - Account ID (esattamente 40 caratteri hex = 20 byte; un indirizzo non è accettato)
 6. `seed` (stringa hex, richiesta) - Seed del plot (64 caratteri hex = 32 byte)
 7. `nonce` (numerico, richiesto) - Nonce di mining
-8. `compression` (numerico, richiesto) - Livello di compressione usato (1-6)
-9. `raw_quality` (numerico, richiesto) - Qualità raw dalla validazione della prova
+8. `compression` (numerico, richiesto) - Livello di scaling del plot; deve rientrare in `minimum_compression_level`..`target_compression_level` di `get_mining_info` (attualmente 1-2)
+9. `raw_quality` (numerico, richiesto) - Qualità calcolata dal miner (indicativa; il nodo la ricalcola)
 10. `coinbase_outputs` (array, opzionale) - Ripartizione dei pagamenti del pool `[{"address": "...", "amount_sat": n}, ...]`; il resto (ricompensa non allocata più tutte le fee) va al firmatario effettivo. Omesso = singolo output al firmatario effettivo
 
 **Valori restituiti** (successo):
-```json
+```jsonc
 {
   "raw_quality": 120,       // qualità raw dalla validazione della prova
   "poc_time": 45            // tempo di forging con time bending in secondi
@@ -141,7 +143,7 @@ Non esiste alcun campo `accepted`. In caso di rifiuto l'RPC **non** restituisce 
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Coda di invio piena
 - `RPC_INTERNAL_ERROR`: Impossibile inizializzare lo scheduler PoCX
 
-**Codici di errore della validazione della prova**:
+**Codici di errore della validazione della prova** (`error_code` nel messaggio `PoCX validation failed: ...` di un errore `RPC_VERIFY_REJECTED`; `-2`, `-107` e `-108` si verificano solo nella validazione dei blocchi, mai da `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -183,7 +185,7 @@ bitcoin-cli submit_nonce \
 
 **Richiede wallet**: No
 
-**Scopo**: Interroga lo stato dell'assegnazione di forging per un indirizzo di plot. Sola lettura, nessun wallet richiesto.
+**Scopo**: Interroga lo stato dell'assegnazione di forging per un indirizzo del plot. Sola lettura, nessun wallet richiesto.
 
 **Parametri**:
 1. `plot_address` (stringa, richiesta) - Indirizzo del plot (formato bech32 P2WPKH)
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Chiave privata per plot_address nel wallet
 - Entrambi gli indirizzi devono essere P2WPKH (formato bech32: pocx1q... mainnet, tpocx1q... testnet)
 - L'indirizzo del plot deve avere UTXO confermati (dimostra la proprietà)
-- Il plot non deve avere un'assegnazione attiva (usare prima revoke)
+- Il plot deve essere UNASSIGNED o REVOKED (un plot ASSIGNING, ASSIGNED o REVOKING viene rifiutato; prima revocare e attendere il ritardo di revoca)
 
 **Struttura della transazione**:
 - Input: UTXO dall'indirizzo del plot (dimostra la proprietà)
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## RPC disabilitati
+### submitblock
 
-I seguenti RPC specifici per PoW sono **disabilitati** in modalità PoCX:
+**Modifiche PoCX**:
+- Se il blocco inviato non contiene una firma, il nodo lo firma sul posto con la chiave del wallet del firmatario effettivo (il wallet che contiene quella chiave deve essere caricato e sbloccato)
+- Un blocco già firmato viene elaborato così com'è
+- Viene lanciato `RPC_INVALID_ADDRESS_OR_KEY` se il blocco non può essere firmato
+
+**Implementazione**: `src/rpc/mining.cpp`
+
+---
+
+## RPC disabilitati e limitati
+
+I seguenti RPC specifici per PoW sono disabilitati o limitati in modalità PoCX:
 
 ### getnetworkhashps
 - **Motivo**: L'hash rate non è applicabile al Proof of Capacity
@@ -536,7 +549,7 @@ I seguenti RPC specifici per PoW sono **disabilitati** in modalità PoCX:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Stato**: Disponibili come comandi nascosti (`generatetoaddress`, `generatetodescriptor`, `generateblock` funzionanti in regtest per i test; `generate` è uno stub che restituisce sempre `RPC_METHOD_NOT_FOUND`, come in Bitcoin Core)
-- **Nota**: In modalità PoCX regtest, questi comandi cercano al volo prove PoCX valide
+- **Nota**: Su regtest questi comandi forgiano blocchi con una prova sintetica deterministica firmata dall'account regtest integrato; non sono coinvolti né file plot né wallet. Con mocktime impostato (`-mocktime` / `setmocktime`) l'orologio viene avanzato fino al tempo di forging; altrimenti la chiamata fallisce con "block not yet forgeable" finché la deadline non è trascorsa. Vedere [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **Produzione**: Usare plotter esterno + miner + `submit_nonce`
 
 **Implementazione**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Loop di mining
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Scansionare file plot (implementazione esterna)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Inviare la migliore soluzione (lancia JSONRPCError in caso di rifiuto)
+    # 3. Inviare la migliore soluzione (rpc_call lancia RuntimeError in caso di rifiuto)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Attendere il prossimo blocco
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Soluzione**: Importare la chiave per l'indirizzo del plot o di forging
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Riferimenti al codice
 
-**RPC mining**: `src/pocx/rpc/mining.cpp`
-**RPC assegnazioni**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**RPC blockchain**: `src/rpc/blockchain.cpp`
-**Validazione della prova**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Stato delle assegnazioni**: `src/pocx/assignments/assignment_state.cpp`
-**Creazione transazioni**: `src/pocx/assignments/transactions.cpp`
+- **RPC mining**: `src/pocx/rpc/mining.cpp`
+- **RPC assegnazioni**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **RPC blockchain**: `src/rpc/blockchain.cpp`
+- **Validazione della prova**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Stato delle assegnazioni**: `src/pocx/assignments/assignment_state.cpp`
+- **Creazione transazioni**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

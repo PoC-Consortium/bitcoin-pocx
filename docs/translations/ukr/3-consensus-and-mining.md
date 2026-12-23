@@ -17,6 +17,7 @@
 5. [Система призначень](#система-призначень)
 6. [Мережеве розповсюдження](#мережеве-розповсюдження)
 7. [Технічні деталі](#технічні-деталі)
+8. [Додаток: Специфікації алгоритмів](#додаток-специфікації-алгоритмів)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCX реалізує чистий механізм консенсусу
 
 **Ключові властивості:**
 - **Енергоефективність:** Майнінг використовує попередньо згенеровані файли плотів замість обчислювального хешування
-- **Time Bended дедлайни:** Трансформація розподілу (експоненційний→Вейбулла, форма k=3) зменшує довгі блоки, покращує середній час блоків
+- **Time-bended дедлайни:** Трансформація розподілу (експоненційний→Вейбулла, форма k=3) зменшує дисперсію часу блоків, зберігаючи середнє значення 120 секунд
 - **Підтримка призначень:** Власники плотів можуть делегувати права кування іншим адресам
 - **Нативна інтеграція C++:** Криптографічні алгоритми реалізовані на C++ для валідації консенсусу
 
@@ -49,7 +50,7 @@ Bitcoin-PoCX реалізує чистий механізм консенсусу
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed плоту (32 байти)
     std::array<uint8_t, 20> account_id;       // Адреса плоту (20-байтовий hash160)
-    uint32_t compression;                     // Рівень масштабування (1-6)
+    uint32_t compression;                     // Рівень масштабування; має бути в межах [min, target] для висоти блоку (зараз 1-2, щонайбільше 7)
     uint64_t nonce;                           // Nonce майнінгу (64-біт)
     uint64_t quality;                         // Заявлена якість (вивід хешу PoC)
 };
@@ -110,6 +111,8 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 
 PoCX підтримує масштабований proof-of-work у файлах плотів через рівні масштабування (Xn).
 
+У коді, полях RPC та назвах помилок рівень масштабування називається *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Обидва слова означають те саме.
+
 **Динамічні межі:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Графік збільшення масштабування:**
-- Експоненційні інтервали: Роки 4, 12, 28, 60, 124 (халвінги 1, 3, 7, 15, 31)
-- Мінімальний рівень масштабування збільшується на 1
-- Цільовий рівень масштабування збільшується на 1
+- На халвінгах 1, 3, 7, 15 і 31 (приблизно роки 4, 12, 28, 60 і 124) мінімальний і цільовий рівні зростають на 1 кожен
 - Підтримує запас міцності між витратами на створення плотів і пошуком
 - Максимальний рівень масштабування: 7 (цільовий = мінімальний + 1, де мінімальний обмежено значенням 6)
 
@@ -189,13 +190,13 @@ coinbase_outputs (опціонально)
 - `raw_quality` має довідковий характер: вузол переобчислює якість і не використовує подане значення
 - `coinbase_outputs` — опціональний розподіл виплат пулу, масив `{address, amount_sat}`
 
-**Результат:** `{ "raw_quality": ..., "poc_time": ... }` (обчислена якість і Time Bended час кування в секундах)
+**Результат:** `{ "raw_quality": ..., "poc_time": ... }` (обчислена якість і time-bended час кування в секундах)
 
 **Потік валідації (оптимізований порядок):**
 
 #### Крок 1: Швидка валідація формату
 ```cpp
-// Account ID: 40 hex символів = 20 байтів
+// ID облікового запису: 40 hex символів = 20 байтів
 if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
 // Seed: 64 hex символи = 32 байти
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Крок 7: Обчислення Time Bending
 ```cpp
 // Сирий дедлайн з урахуванням складності (секунди)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Time Bended час кування (секунди)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Time-bended дедлайн (секунди), повертається майнеру як poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 де:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Призначення:** Трансформує експоненційний розподіл у розподіл Вейбулла (форма k=3). Дуже хороші рішення куються пізніше (мережа має час просканувати диски), погані рішення покращуються. Зменшує довгі блоки, підтримує середні 120с.
+**Призначення:** Трансформує експоненційний розподіл у розподіл Вейбулла (форма k=3). Дуже хороші рішення куються пізніше (мережа має час просканувати свої диски), а погані рішення куються раніше. Це скорочує довгі блоки, зберігаючи середнє значення 120 секунд.
 
 **Реалізація:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -302,7 +303,7 @@ g_pocx_scheduler->SubmitNonce(
     raw_quality,
     compression,
     block_hash,       // єдиний індикатор застарілості
-    coinbase_outputs  // опціональний розподіл виплат пулу (порожньо = один вивід)
+    coinbase_outputs  // опціональний розподіл виплат пулу (порожньо = один вихід)
 );
 ```
 
@@ -349,22 +350,22 @@ while (!shutdown) {
 **Захисне кування:** Коли надходить конкуруючий блок для тієї самої верхівки, валідація викликає `TryDefensiveForge()` через зареєстрований зворотний виклик. Якщо локальне рішення має кращу (нижчу) якість, робочий потік кує негайно, не чекаючи свого дедлайну, а вхідний блок відхиляється з `"pocx-defensive-forge"`. Див. [Розділ 5: Таймінг і безпека](5-timing-security.md#механізм-захисного-кування).
 
 **Логіка ProcessSubmission:**
-```cpp
+```
 1. Отримання свіжого контексту: GetNewBlockContext(*chainman)
 
 2. Перевірка на застарілість (мовчазне відкидання):
    - Невідповідність block_hash → відкинути (охоплює висоту, gen_sig і реорганізації)
 
-3. Обчислення Time Bended дедлайну:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+3. Обчислення time-bended дедлайну:
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Порівняння якості (нижча = краща):
    - Якщо quality >= current_best для тієї самої верхівки → відкинути
 
 5. Оновлення стану кування:
-   - Скасування існуючого кування (якщо знайдено краще)
+   - Припинення поточного кування (якщо знайдено краще)
    - Збереження: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Обчислення: forge_time = block_time + deadline_seconds
+   - Обчислення: forge_time = tip_block_time + deadline
    - Збереження хешу верхівки для виявлення реорганізацій
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **При досягненні дедлайну — валідація свіжого контексту:**
-```cpp
+```
 1. Отримання поточного контексту: GetNewBlockContext(*chainman)
 
 2. Валідація хешу верхівки (охоплює висоту, gen_sig і реорганізації):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Крайній випадок базової цілі:
    if (forging_base_target != current_base_target) {
        // Перерахунок дедлайну з новою базовою ціллю
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Очікування знову
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Процес ForgeBlock:**
 
-```cpp
+```
 1. Визначення ефективного підписанта (підтримка призначень):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -463,7 +464,7 @@ condition_variable.wait_until(forge_time, [&] {
 - Підписання: `src/pocx/mining/wallet_signing.cpp:SignPoCXBlock()`, `src/wallet/scriptpubkeyman.cpp:SignPoCXHash()`
 
 **Ключові проектні рішення:**
-- Coinbase за замовчуванням платить ефективному підписанту (один вивід, дотримується призначень); опціональний розподіл `coinbase_outputs` оплачує перелічені виводи, а залишок надсилає ефективному підписанту. Одержувач coinbase не забезпечується консенсусом
+- Coinbase за замовчуванням платить ефективному підписанту (один вихід, дотримується призначень); опціональний розподіл `coinbase_outputs` оплачує перелічені виходи, а залишок надсилає ефективному підписанту. Одержувач coinbase не забезпечується консенсусом
 - Доказ містить оригінальну адресу плоту (для валідації)
 - Підпис від ключа ефективного підписанта (доказ володіння)
 - Створення шаблону автоматично включає транзакції mempool
@@ -587,7 +588,7 @@ bool CheckBlockHeader(
 
 **Розширена валідація підпису:**
 1. Виконання базової валідації підпису
-2. Витягування account ID з відновленого pubkey
+2. Витягування ID облікового запису з відновленого pubkey
 3. Отримання ефективного підписанта для адреси плоту: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Перевірка відповідності облікового запису pubkey ефективному підписанту
 
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Етап 5: Активація ланцюга
 
 **Потік ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Валідація та збереження на диск
-    2. ActivateBestChain → Оновлення верхівки ланцюга якщо це найкращий ланцюг
+    2. ActivateBestChain → Оновлення верхівки ланцюга, якщо це найкращий ланцюг
     3. Сповіщення мережі про новий блок
-}
 ```
 
 **Реалізація:** `src/validation.cpp:ProcessNewBlock()`
@@ -665,7 +661,7 @@ ActivateBestChain (обробка реорганізацій, розширенн
 ### Архітектура призначень
 
 **Дизайн тільки на OP_RETURN:**
-- Призначення зберігаються у виводах OP_RETURN (без UTXO)
+- Призначення зберігаються у виходах OP_RETURN (без UTXO)
 - Без вимог витрачання (без dust, без комісій за утримання)
 - Відстежуються в розширеному стані CCoinsViewCache
 - Активуються після періоду затримки (за замовчуванням: 30 блоків; 4 на regtest)
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Формат транзакції:**
 ```cpp
 Transaction {
-    inputs: [any]  // Доводить володіння адресою плоту
+    inputs: [...]  // щонайменше один вхід P2WPKH з адреси плоту (доводить володіння)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // один 44-байтовий push (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Формат транзакції:**
 ```cpp
 Transaction {
-    inputs: [any]  // Доводить володіння адресою плоту
+    inputs: [...]  // щонайменше один вхід P2WPKH з адреси плоту (доводить володіння)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // один 24-байтовий push (REVOCATION_MARKER)
     ]
@@ -831,7 +827,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### Оптимізації продуктивності
 
 **Швидкий провал валідації:**
-```cpp
+```
 1. Перевірки формату (негайні)
 2. Валідація контексту (легка)
 3. Перевірка гаманця (локальна)
@@ -885,22 +881,15 @@ hash = hasher.GetHash();  // подвійний SHA256
 - Дозволяє відновлення публічного ключа
 - Використовується для економії простору
 
-**Account ID:**
+**ID облікового запису:**
 - 20-байтовий HASH160 стиснутого публічного ключа
-- Відповідає форматам адрес Bitcoin (P2PKH, P2WPKH)
+- Той самий 20-байтовий хеш ключа, що й witness-програма P2WPKH; PoCX приймає лише адреси P2WPKH (bech32)
 
-### Майбутні покращення
+### Відомі обмеження
 
-**Задокументовані обмеження:**
 1. Без метрик продуктивності (частота подань, розподіл дедлайнів)
 2. Без детальної категоризації помилок для майнерів
 3. Обмежене запитування статусу кувача (поточний дедлайн, глибина черги)
-
-**Можливі покращення:**
-- RPC для статусу кувача
-- Метрики ефективності майнінгу
-- Покращене логування для налагодження
-- Підтримка протоколу пулу
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // подвійний SHA256
 
 **Математичне визначення:**
 ```
-deadline_seconds = quality / base_target  (сирий)
+raw_deadline = quality / base_target  (сирий)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 де:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### Обчислення якості
 
 **Процес:**
-1. Генерація scoop з сигнатури генерації та висоти
-2. Читання даних плоту для обчисленого scoop
+1. Виведення індексу scoop (0–4095) із сигнатури генерації та висоти
+2. Отримання цього scoop відповідного nonce на заявленому рівні масштабування: майнер читає його з плоту, валідатор генерує його заново (XOR 2^level базових nonces)
 3. Хеш: `Shabal256Lite(scoop_data, generation_signature)`
-4. Генерація scoop на заявленому рівні масштабування (XOR 2^level базових nonce)
-5. Повернення його якості
+4. Результат — це якість (менше — краще)
 
 **Масштабування:**
 - Рівень X0: Базовий рівень POC2 (теоретичний)
@@ -970,8 +958,9 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ```
 avg_base_target = moving_average(недавні базові цілі)
 
-// Гібридна корекція: реальний час, скоригований на bended-дедлайни
+// Гібридна корекція: реальний час, скоригований на time-bended дедлайни
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target кожного блоку у вікні (його сирий, не time-bended дедлайн)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-*Ця документація відображає повну реалізацію консенсусу PoCX станом на жовтень 2025.*
+*Ця документація відображає реалізацію консенсусу PoCX станом на v31.3.1-pocx (грудень 2026).*
 
 ---
 

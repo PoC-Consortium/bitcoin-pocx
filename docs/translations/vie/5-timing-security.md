@@ -23,6 +23,7 @@
 3. [Cơ chế Forging Phòng thủ](#cơ-chế-forging-phòng-thủ)
 4. [Phân tích Mối đe dọa Bảo mật](#phân-tích-mối-đe-dọa-bảo-mật)
 5. [Thực hành Tốt nhất cho Người vận hành Node](#thực-hành-tốt-nhất-cho-người-vận-hành-node)
+6. [Quyết định Thiết kế và Lý do](#quyết-định-thiết-kế-và-lý-do)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 giây
 
 **Xác thực Timestamp Khối** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Kiểm tra đơn điệu: timestamp >= timestamp khối trước
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Kiểm tra tương lai: timestamp <= now + 15 giây
+// 1. Kiểm tra tương lai: timestamp <= now + 15 giây
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Kiểm tra đơn điệu: timestamp >= timestamp khối trước
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Kiểm tra deadline: thời gian đã trôi >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Độ lệch Đồng hồ | Có thể Sync? | Có thể Đào? | Trạng thái Xác thực | Hiệu quả Cạnh tranh |
 |----------------|--------------|-------------|---------------------|---------------------|
-| -30s chậm | ❌ KHÔNG - Kiểm tra tương lai thất bại | N/A | **NODE CHẾT** 💀 | Không thể tham gia |
+| -30s chậm | ❌ KHÔNG - Kiểm tra tương lai thất bại | N/A | Node bị cô lập | Không thể tham gia |
 | -14s chậm | ✅ Có | ✅ Có | Forging muộn, vượt qua xác thực | Thua cuộc đua |
 | 0s hoàn hảo | ✅ Có | ✅ Có | Tối ưu | Tối ưu |
 | +14s nhanh | ✅ Có | ✅ Có | Forging sớm, vượt qua xác thực | Thắng cuộc đua ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Thuật toán Time Bending (chi tiết trong [Chương 3](3-consensus-and-mining.md#bước-7-tính-toán-time-bending)) biến đổi deadline thô sử dụng căn bậc ba:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Tương tác với Lệch Đồng hồ**:
-- Lời giải tốt hơn forge sớm hơn (căn bậc ba khuếch đại khác biệt chất lượng)
+- Lời giải tốt hơn vẫn forge trước (phép biến đổi là đơn điệu), nhưng các deadline rất ngắn bị kéo dài và các deadline dài bị nén lại
 - Lệch đồng hồ ảnh hưởng đến thời gian forging so với mạng
 - Forging phòng thủ đảm bảo cạnh tranh dựa trên chất lượng bất chấp variance thời gian
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX giám sát độ lệch thời gian giữa node cục bộ và các
 
 ### Nó là gì
 
-Forging phòng thủ là hành vi thợ đào tiêu chuẩn trong Bitcoin-PoCX loại bỏ lợi thế dựa trên timing trong sản xuất khối. Khi thợ đào của bạn nhận được khối cạnh tranh ở cùng độ cao, nó tự động kiểm tra xem bạn có lời giải tốt hơn không. Nếu có, nó ngay lập tức forge khối của bạn, đảm bảo cạnh tranh dựa trên chất lượng thay vì cạnh tranh dựa trên thao túng đồng hồ.
+Forging phòng thủ là hành vi node tiêu chuẩn trong Bitcoin-PoCX loại bỏ lợi thế dựa trên timing trong sản xuất khối. Khi node của bạn nhận được khối cạnh tranh xây trên cùng khối cha (cùng chiều cao, cùng đỉnh chuỗi), nó tự động kiểm tra xem bạn có lời giải tốt hơn không. Nếu có, nó ngay lập tức forge khối của bạn, đảm bảo cạnh tranh dựa trên chất lượng thay vì cạnh tranh dựa trên thao túng đồng hồ.
 
 ### Vấn đề
 
@@ -139,9 +140,9 @@ Bitcoin-PoCX giám sát độ lệch thời gian giữa node của bạn và cá
 
 #### Lớp 2: Forging Phòng thủ (Phản ứng)
 
-Khi thợ đào khác publish khối ở cùng độ cao bạn đang đào:
+Khi thợ đào khác publish một khối trên cùng khối cha mà bạn đang đào:
 
-1. **Phát hiện**: Node của bạn nhận diện cạnh tranh cùng độ cao
+1. **Phát hiện**: Node của bạn nhận diện cạnh tranh cùng chiều cao
 2. **Xác thực**: Trích xuất và xác thực chất lượng khối cạnh tranh
 3. **So sánh**: Kiểm tra xem chất lượng của bạn có tốt hơn không
 4. **Phản hồi**: Nếu tốt hơn, từ chối khối cạnh tranh ở phía cục bộ (`pocx-defensive-forge`, không trừng phạt peer) và forge khối của bạn ngay lập tức
@@ -150,14 +151,14 @@ Khi thợ đào khác publish khối ở cùng độ cao bạn đang đào:
 
 ### Cách Hoạt động
 
-#### Kịch bản: Cạnh tranh Cùng Độ cao
+#### Kịch bản: Cạnh tranh Cùng Chiều cao
 
 ```
 Thời gian 150s: Thợ đào B (đồng hồ +10s) forge với chất lượng 1000
            → Timestamp khối hiển thị 160s (10s trong tương lai)
 
 Thời gian 150s: Node của bạn nhận khối của Thợ đào B
-           → Phát hiện: cùng độ cao, chất lượng 1000
+           → Phát hiện: cùng chiều cao, chất lượng 1000
            → Bạn có: chất lượng 800 (tốt hơn!)
            → Hành động: Từ chối khối của Thợ đào B ở phía cục bộ, forge ngay lập tức
            → Timestamp khối được đẩy tới thêm phần deadline còn lại để
@@ -172,8 +173,8 @@ Thời gian 152s: Các node khác xác thực cả hai khối
 #### Kịch bản: Reorg Thực sự
 
 ```
-Độ cao đào của bạn 100, đối thủ publish khối 99
-→ Không phải cạnh tranh cùng độ cao
+Chiều cao đào của bạn 100, đối thủ publish khối 99
+→ Không phải cạnh tranh cùng chiều cao
 → Forging phòng thủ KHÔNG kích hoạt
 → Xử lý reorg bình thường tiếp tục
 ```
@@ -190,7 +191,7 @@ Thời gian 152s: Các node khác xác thực cả hai khối
 
 **Bảo mật Mạng**
 - Kháng các chiến lược chơi dựa trên timing
-- Không yêu cầu thay đổi đồng thuận - hành vi thợ đào thuần túy
+- Không yêu cầu thay đổi đồng thuận - hành vi node thuần túy
 
 **Hoàn toàn Tự động**
 - Không cần cấu hình
@@ -211,23 +212,13 @@ Thời gian 152s: Các node khác xác thực cả hai khối
 
 ### Chi tiết Kỹ thuật
 
-**Tác động Hiệu năng:** Không đáng kể
-- Chỉ kích hoạt khi có cạnh tranh cùng độ cao
+- Chỉ kích hoạt khi có cạnh tranh cùng chiều cao
 - Sử dụng dữ liệu trong bộ nhớ (không có I/O đĩa)
 - Xác thực hoàn thành trong mili giây
 
-**Sử dụng Tài nguyên:** Tối thiểu
 - Triển khai gọn nhẹ trong `scheduler.cpp` và `defensive_forge.cpp`
 - Tái sử dụng cơ sở hạ tầng xác thực hiện có
 - Hai lần lấy mutex ngắn
-
-**Tương thích:** Đầy đủ
-- Không thay đổi quy tắc đồng thuận
-- Hoạt động với tất cả tính năng Bitcoin Core
-- Giám sát tùy chọn qua log debug
-
-**Trạng thái**: Hoạt động trong tất cả bản phát hành Bitcoin-PoCX
-**Giới thiệu Lần đầu**: 2025-10-10
 
 ---
 
@@ -237,7 +228,7 @@ Thời gian 152s: Các node khác xác thực cả hai khối
 
 **Vector Tấn công**:
 Một thợ đào với đồng hồ **nhanh +14s** có thể:
-1. Nhận khối bình thường (với họ các khối trông có vẻ cũ)
+1. Nhận khối bình thường (timestamp của chúng trông có vẻ cũ so với đồng hồ của kẻ tấn công)
 2. Forge khối ngay lập tức khi deadline qua
 3. Phát sóng các khối mà mạng thấy là "sớm" 14s
 4. **Khối được chấp nhận** (trong dung sai 15s)
@@ -247,7 +238,7 @@ Một thợ đào với đồng hồ **nhanh +14s** có thể:
 Lợi thế bị giới hạn ở 14.9 giây (không đủ để bỏ qua công việc PoC đáng kể), nhưng cung cấp lợi thế nhất quán trong các cuộc đua khối.
 
 **Giảm thiểu (Forging Phòng thủ)**:
-- Thợ đào trung thực phát hiện cạnh tranh cùng độ cao
+- Thợ đào trung thực phát hiện cạnh tranh cùng chiều cao
 - So sánh giá trị chất lượng
 - Forge ngay lập tức nếu chất lượng tốt hơn
 - **Kết quả**: Đồng hồ nhanh chỉ giúp nếu bạn đã có chất lượng tốt nhất
@@ -256,7 +247,7 @@ Lợi thế bị giới hạn ở 14.9 giây (không đủ để bỏ qua công 
 ### Lỗi Đồng hồ Chậm (Nghiêm trọng)
 
 **Chế độ Lỗi**:
-Một node **chậm >15s** là thảm họa:
+Đồng hồ chậm hơn 15 s sẽ cô lập node:
 - Không thể xác thực khối đến (kiểm tra tương lai thất bại)
 - Bị cô lập khỏi mạng
 - Không thể đào hoặc sync
@@ -296,7 +287,7 @@ Một node **chậm >15s** là thảm họa:
 ### Dành cho Thợ đào
 
 **Không Yêu cầu Hành động**:
-- Tính năng luôn hoạt động
+- Forging phòng thủ luôn hoạt động
 - Hoạt động tự động
 - Chỉ cần giữ đồng hồ hệ thống chính xác
 
@@ -306,8 +297,8 @@ Một node **chậm >15s** là thảm họa:
 - Xử lý cảnh báo nhanh chóng nếu xuất hiện
 
 **Hành vi Mong đợi**:
-- Đào solo: Forging phòng thủ hiếm khi kích hoạt (không có cạnh tranh)
-- Đào mạng: Bảo vệ chống các nỗ lực thao túng đồng hồ
+- Mạng riêng hoặc mạng chỉ có một thợ đào: không bao giờ kích hoạt (không có khối cạnh tranh)
+- Mạng công khai: chỉ kích hoạt khi một khối cạnh tranh kém hơn đến trước deadline của bạn
 - Hoạt động minh bạch: Hầu hết thợ đào không bao giờ nhận thấy
 
 ### Khắc phục Sự cố
@@ -334,7 +325,6 @@ Một node **chậm >15s** là thảm họa:
 ### Tại sao Dung sai 15 Giây?
 
 **Lý do**:
-- Timing deadline biến thiên của Bitcoin-PoCX ít quan trọng về thời gian hơn đồng thuận timing cố định
 - 15s cung cấp bảo vệ đầy đủ trong khi ngăn phân mảnh mạng
 
 **Đánh đổi**:
@@ -364,8 +354,7 @@ Một node **chậm >15s** là thảm họa:
 ### Tại sao Không Đồng bộ Thời gian Nội Mạng?
 
 **Lý do Bảo mật**:
-- Bitcoin Core hiện đại đã loại bỏ điều chỉnh thời gian dựa trên peer
-- Dễ bị tấn công Sybil về thời gian mạng được nhận thức
+- Điều chỉnh thời gian dựa trên peer dễ bị tấn công Sybil vào thời gian mạng được nhận thức; Bitcoin Core đã loại bỏ nó
 - PoCX cố tình tránh dựa vào nguồn thời gian nội mạng
 - Đồng hồ hệ thống đáng tin cậy hơn đồng thuận peer
 - Người vận hành nên đồng bộ sử dụng NTP hoặc nguồn thời gian bên ngoài tương đương
@@ -385,12 +374,6 @@ Một node **chậm >15s** là thảm họa:
 **Tài liệu Liên quan**:
 - Thuật toán Time Bending: [Chương 3: Đồng thuận và Đào](3-consensus-and-mining.md#bước-7-tính-toán-time-bending)
 - Xác thực khối: [Chương 3: Xác thực Khối](3-consensus-and-mining.md#xác-thực-khối)
-
----
-
-**Tạo**: 2025-10-10
-**Trạng thái**: Triển khai Hoàn chỉnh
-**Phạm vi**: Yêu cầu đồng bộ thời gian, xử lý lệch đồng hồ, forging phòng thủ
 
 ---
 

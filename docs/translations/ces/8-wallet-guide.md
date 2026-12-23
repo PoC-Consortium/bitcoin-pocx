@@ -53,11 +53,11 @@ Qt peněženka Bitcoin-PoCX (`bitcoin-qt`) poskytuje:
 **Pro těžební operace**:
 - Peněženka s P2WPKH adresami a privátními klíči
 - Externí plotter (`pocx_plotter`) pro generování plotů
-- Externí miner (`pocx_miner`) pro těžbu
+- Externí těžební software (`pocx_miner`) pro těžbu
 
 **Pro poolovou těžbu**:
 - Vytvořte forging přiřazení na adresu poolu
-- Peněženka není vyžadována na serveru poolu (pool spravuje klíče)
+- Na těžebním stroji není peněženka potřeba; forging klíč drží ve své peněžence uzel poolu
 
 ---
 
@@ -67,12 +67,12 @@ Qt peněženka Bitcoin-PoCX (`bitcoin-qt`) poskytuje:
 
 Bitcoin-PoCX používá měnovou jednotku **BTCX** (ne BTC):
 
-| Jednotka | Satoshi | Zobrazení |
+| Jednotka | Satoshi | 1 BTCX se zobrazí jako |
 |----------|---------|-----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Nastavení GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX používá měnovou jednotku **BTCX** (ne BTC):
 
 ### Přístup k dialogu
 
-**Záložka v panelu nástrojů**: Ikona těžby v hlavním panelu nástrojů (viditelná při kompilaci s `ENABLE_POCX=ON`)
-**Velikost okna**: 600×450 pixelů
+- **Záložka v panelu nástrojů**: "Forging Assignment" v hlavním panelu nástrojů (viditelná při kompilaci s `ENABLE_POCX=ON`). Nejprve musí být načtena peněženka: při prvním spuštění klikněte na "Create a new wallet" (vytvořit novou peněženku) a poté v záložce Receive vytvořte adresu plotu s typem adresy "Bech32 (SegWit)".
+- **Velikost okna**: 600×450 pixelů
 
 ### Režimy dialogu
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX používá měnovou jednotku **BTCX** (ne BTC):
 **Požadavky**:
 - Adresa plotu (P2WPKH bech32, musíte vlastnit privátní klíč)
 - Forging adresa (P2WPKH bech32, odlišná od adresy plotu)
-- Peněženka odemčena (pokud je zašifrována)
+- Peněženka odemčena (pokud je zašifrována). Dialog se na heslo neptá: nejprve peněženku odemkněte v Window → Console příkazem `walletpassphrase "your_passphrase" 300`
 - Adresa plotu má potvrzená UTXO
 
 **Kroky**:
 1. Vyberte režim "Create Assignment" (vytvořit přiřazení)
 2. Vyberte adresu plotu z rozbalovací nabídky nebo zadejte ručně
 3. Zadejte forging adresu (pool nebo delegát)
-4. Klikněte na "Send Assignment" (odeslat přiřazení; tlačítko je povoleno, když jsou vstupy platné)
+4. Klikněte na "Send Assignment" (odeslat přiřazení; dokud není vybrán režim, nese tlačítko popisek "Send Transaction"; povoleno je, když jsou vstupy platné)
 5. Transakce okamžitě vysílána
 6. Přiřazení aktivní po `nForgingAssignmentDelay` blocích:
    - Mainnet/Testnet: 30 bloků (~1 hodina)
@@ -121,11 +121,12 @@ Bitcoin-PoCX používá měnovou jednotku **BTCX** (ne BTC):
 
 #### Režim 2: Revokovat přiřazení
 
-**Účel**: Zrušit forging přiřazení a vrátit práva vlastníkovi plotu.
+**Účel**: Revokovat forging přiřazení a vrátit práva vlastníkovi plotu.
 
 **Požadavky**:
 - Adresa plotu (musíte vlastnit privátní klíč)
-- Peněženka odemčena (pokud je zašifrována)
+- Plot je ve stavu ASSIGNED (plot ve stavu ASSIGNING nelze revokovat, dokud se přiřazení neaktivuje; jinak: "Cannot revoke assignment: plot is in ... state")
+- Peněženka odemčena (pokud je zašifrována); odemkněte ji, jak je popsáno u režimu 1
 - Adresa plotu má potvrzená UTXO
 
 **Kroky**:
@@ -138,7 +139,7 @@ Bitcoin-PoCX používá měnovou jednotku **BTCX** (ne BTC):
    - Regtest: 8 bloků (~16 minut při rozestupu 120s)
 
 **Efekt**:
-- Forging adresa může stále provádět forging během období zpoždění
+- Forging adresa může stále forgovat během období zpoždění
 - Vlastník plotu získává zpět práva po dokončení revokace
 - Poté může vytvořit nové přiřazení
 
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Zobrazení transakce přiřazení
 
-**Typ**: "Assignment" (přiřazení)
-**Ikona**: Ikona těžby (stejná jako vytěžené bloky)
-
-**Sloupec adresy**: Adresa plotu (adresa, jejíž práva na forging jsou přiřazována)
-**Sloupec částky**: Transakční poplatek (záporný, odchozí transakce)
-**Sloupec stavu**: Počet potvrzení (0-6+)
+- **Typ**: "Assignment" (přiřazení)
+- **Ikona**: Ikona těžby (stejná jako vytěžené bloky)
+- **Sloupec adresy**: Adresa plotu (adresa, jejíž práva na forging jsou přiřazována)
+- **Sloupec částky**: Transakční poplatek (záporný, odchozí transakce)
+- **Sloupec stavu**: Počet potvrzení (0-6+)
 
 **Detaily** (po kliknutí):
 - ID transakce
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Zobrazení transakce revokace
 
-**Typ**: "Revocation" (revokace)
-**Ikona**: Ikona těžby
-
-**Sloupec adresy**: Adresa plotu
-**Sloupec částky**: Transakční poplatek (záporný)
-**Sloupec stavu**: Počet potvrzení
+- **Typ**: "Revocation" (revokace)
+- **Ikona**: Ikona těžby
+- **Sloupec adresy**: Adresa plotu
+- **Sloupec částky**: Transakční poplatek (záporný)
+- **Sloupec stavu**: Počet potvrzení
 
 **Detaily** (po kliknutí):
 - ID transakce
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (z RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (peněženka je uzamčena; RPC místo toho hlásí "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,19 +306,19 @@ Revocation effective: 13020
 ### Požadavky na nastavení
 
 **Konfigurace uzlu**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Požadavky na peněženku**:
 - P2WPKH adresy pro vlastnictví plotu
-- Privátní klíče pro těžbu (nebo forging adresu, pokud používáte přiřazení)
+- Privátní klíč adresy plotu (nebo forging adresy, dokud je přiřazení aktivní)
 - Potvrzená UTXO pro vytváření transakcí
 
 **Externí nástroje**:
 - `pocx_plotter`: Generování plot souborů
-- `pocx_miner`: Skenování plotů a odesílání nonces
+- `pocx_miner`: Skenování plotů a odesílání nonce
 
 ### Workflow
 
@@ -327,29 +326,29 @@ server=1
 
 1. **Vygenerovat plot soubory**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Volitelný přepínač `-x <scaling_level>` nastavuje úroveň škálování plotu (výchozí: 1).
 
 2. **Spustit uzel** s povoleným RPC:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Nakonfigurovat miner**:
-   - Nasměrovat na RPC endpoint uzlu
-   - Specifikovat adresáře plot souborů
-   - Nakonfigurovat account ID (z adresy plotu)
+3. **Nakonfigurovat těžební software** v `miner_config.yaml`:
+   - Pod `chains:` nastavte RPC endpoint uzlu (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), autentizaci pomocí cookie (`rpc_auth` s `type: cookie` a `cookie_path` ukazujícím na soubor `.cookie` v datovém adresáři uzlu) a `submission_mode: wallet`
+   - Pod `plot_dirs:` uveďte adresáře s plot soubory
 
 4. **Spustit těžbu**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Monitorovat**:
-   - Miner volá `get_mining_info` každý blok
+   - Těžební software volá `get_mining_info` každý blok
    - Skenuje ploty pro nejlepší deadline
    - Volá `submit_nonce`, když je nalezeno řešení
-   - Uzel automaticky validuje a vytváří blok
+   - Uzel automaticky validuje a forguje blok
 
 #### Poolová těžba
 
@@ -362,7 +361,7 @@ server=1
    - Kliknout na "Send Assignment"
    - Čekat na zpoždění aktivace (30 bloků mainnet/testnet)
 
-3. **Nakonfigurovat miner**:
+3. **Nakonfigurovat těžební software**:
    - Nasměrovat na endpoint **poolu** (ne lokální uzel)
    - Pool zpracovává `submit_nonce` do řetězce
 
@@ -383,6 +382,8 @@ server=1
 - Pool přijímá odměny
 - Těžař přijímá podíl od poolu
 
+Toto je výchozí chování uzlu. Pool může své účastníky vyplácet přímo prostřednictvím parametru `coinbase_outputs` volání `submit_nonce` a cíl coinbase není vynucován konsenzem.
+
 **Harmonogram odměn**:
 - Počáteční: 10 BTCX za blok
 - Halving: Každých 1050000 bloků (~4 roky)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Příčina**: Peněženka importovala adresu bez privátního klíče
-**Řešení**:
-- Importujte privátní klíč přes RPC `importdescriptors` (např. deskriptor `wpkh(<WIF>)`)
-- Nebo použijte jinou adresu plotu vlastněnou peněženkou
+- **Příčina**: Načtená peněženka byla vytvořena se zakázanými privátními klíči
+- **Řešení**: Otevřete nebo vytvořte peněženku s povolenými privátními klíči (File → Create Wallet…, volbu "Disable Private Keys" nechte nezaškrtnutou), importujte do ní klíč plotu přes RPC `importdescriptors` (např. deskriptor `wpkh(<WIF>)`) a tuto peněženku vyberte
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Příčina**: Plot není ve stavu UNASSIGNED ani REVOKED
-**Řešení**:
+- **Příčina**: Plot není ve stavu UNASSIGNED ani REVOKED
+- **Řešení**:
+
 1. Revokujte existující přiřazení
 2. Čekejte na zpoždění revokace (720 bloků mainnet/testnet, 8 bloků regtest)
 3. Vytvořte nové přiřazení
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Příčina**: Adresa není P2WPKH bech32
-**Řešení**:
-- Použijte adresy začínající na "pocx1q" (mainnet) nebo "tpocx1q" (testnet)
-- V případě potřeby vygenerujte novou adresu: `getnewaddress "" "bech32"`
+- **Příčina**: Adresa není P2WPKH bech32
+- **Řešení**:
+  - Použijte adresy začínající na "pocx1q" (mainnet) nebo "tpocx1q" (testnet)
+  - V případě potřeby vygenerujte novou adresu: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Příčina**: Zatížení mempoolu sítě nebo poplatek příliš nízký pro přenos
-**Řešení**:
-- Zvyšte parametr sazby poplatku
-- Čekejte na vyčištění mempoolu
+- **Příčina**: Zatížení mempoolu sítě nebo poplatek příliš nízký pro přenos
+- **Řešení**:
+  - Použijte RPC `create_assignment` / `revoke_assignment` s vyšším `fee_rate` (poplatek v dialogu je pevný)
+  - Čekejte na vyčištění mempoolu
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Příčina**: Zpoždění aktivace ještě neuplynulo
-**Řešení**:
-- Zkontrolujte stav: zbývající bloky do aktivace
-- Čekejte na dokončení období zpoždění
+- **Příčina**: Zpoždění aktivace ještě neuplynulo
+- **Řešení**:
+  - Zkontrolujte stav: zbývající bloky do aktivace
+  - Čekejte na dokončení období zpoždění
 
 #### "No coins available at the plot address"
 
-**Příčina**: Adresa plotu nemá potvrzená UTXO
-**Řešení**:
+- **Příčina**: Adresa plotu nemá potvrzená UTXO
+- **Řešení**:
+
 1. Odešlete prostředky na adresu plotu
 2. Čekejte na 1 potvrzení
 3. Zkuste znovu vytvořit přiřazení
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Osvědčené postupy**:
 - Používejte silné heslo (20+ znaků)
 - Neukládejte heslo v prostém textu
-- Zamkněte peněženku po vytvoření přiřazení
+- Po vytvoření přiřazení peněženku zamkněte, ledaže tento uzel těží sólově: podepisování bloků vyžaduje odemčenou peněženku. Sólově těžící uzel musí zůstat odemčený (`walletpassphrase "your_passphrase" <seconds>` s časovým limitem pokrývajícím celou dobu těžby); jinak `submit_nonce` selže s "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Reference kódu
 
-**Dialog forging přiřazení**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Zobrazení transakcí**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Parsování transakcí**: `src/qt/transactionrecord.cpp`
-**Integrace peněženky**: `src/pocx/assignments/transactions.cpp`
-**RPC přiřazení**: `src/pocx/rpc/assignments_wallet.cpp`
-**Hlavní GUI**: `src/qt/bitcoingui.cpp`
+- **Dialog forging přiřazení**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Zobrazení transakcí**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Parsování transakcí**: `src/qt/transactionrecord.cpp`
+- **Integrace peněženky**: `src/pocx/assignments/transactions.cpp`
+- **RPC přiřazení**: `src/pocx/rpc/assignments_wallet.cpp`
+- **Hlavní GUI**: `src/qt/bitcoingui.cpp`
 
 ---
 

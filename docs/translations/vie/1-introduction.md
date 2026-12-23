@@ -6,7 +6,7 @@
 
 ## Bitcoin-PoCX là gì?
 
-Bitcoin-PoCX là một bản tích hợp Bitcoin Core bổ sung hỗ trợ cơ chế đồng thuận **Proof of Capacity thế hệ mới (PoCX)**. Nó duy trì kiến trúc hiện có của Bitcoin Core đồng thời cho phép một giải pháp thay thế đào tiết kiệm năng lượng sử dụng Proof of Capacity như sự thay thế hoàn toàn cho Proof of Work.
+Bitcoin-PoCX là một bản tích hợp Bitcoin Core bổ sung hỗ trợ cơ chế đồng thuận **Proof of Capacity thế hệ mới (PoCX)**. Nó giữ nguyên kiến trúc của Bitcoin Core và thay thế hoàn toàn Proof of Work bằng cơ chế đào Proof of Capacity tiết kiệm năng lượng.
 
 **Điểm khác biệt Quan trọng**: Đây là một **chuỗi mới** không có khả năng tương thích ngược với Bitcoin PoW. Các khối PoCX được thiết kế không tương thích với các node PoW.
 
@@ -28,11 +28,19 @@ Proof of Capacity (PoC) là một cơ chế đồng thuận trong đó năng l�
 **Hiệu quả Năng lượng**: Các tệp plot được tạo một lần và tái sử dụng vô thời hạn. Đào tiêu thụ rất ít năng lượng CPU - chủ yếu là I/O ổ đĩa.
 
 **Các cải tiến PoCX**:
-- Sửa lỗi tấn công nén XOR-transpose (đánh đổi thời gian-bộ nhớ 50% trong POC2)
+- Khắc phục tấn công nén XOR (đánh đổi thời gian-bộ nhớ 50% trong POC2)
 - Bố cục căn chỉnh 16-nonce cho phần cứng hiện đại
 - Proof-of-work có thể mở rộng trong tạo plot (các cấp độ mở rộng Xn)
 - Tích hợp C++ native trực tiếp vào Bitcoin Core
 - Thuật toán Time Bending để cải thiện phân phối thời gian khối
+
+### Thuật ngữ Dùng trong Tài liệu này
+
+- **Plot**: tệp chứa các hash được tính toán trước, gắn với một địa chỉ. **Nonce**: một đơn vị 256 KiB của plot, gồm 4096 **scoop**, mỗi scoop 64 byte. **Warp**: 4096 nonce (1 GiB).
+- **Địa chỉ plot**: địa chỉ P2WPKH mà plot được gắn vào. **Account ID** (còn gọi là *account payload*): hash khóa 20 byte nằm trong địa chỉ đó, viết dưới dạng 40 ký tự hex.
+- **Cấp độ mở rộng** (Xn): lượng proof-of-work được nhúng trong plot. Trong mã nguồn, các trường RPC và tên lỗi, nó được gọi là *compression*.
+- **Chất lượng**: số 64-bit mà một nonce cho ra đối với khối hiện tại; càng thấp càng tốt. **Base target**: nghịch đảo của độ khó. **Deadline**: thời gian chờ được suy ra từ chất lượng và base target.
+- **Forging**: tạo và ký một khối khi deadline đã trôi qua. **Người ký hiệu lực**: địa chỉ phải ký khối: địa chỉ plot, hoặc địa chỉ forging khi một ủy quyền đang có hiệu lực.
 
 ---
 
@@ -65,13 +73,13 @@ bitcoin-pocx/
 
 - **Cấu trúc Khối**: Các trường đặc thù PoCX thay thế nonce PoW và bit độ khó
   - Chữ ký sinh (entropy đào xác định)
-  - Mục tiêu cơ sở (nghịch đảo của độ khó)
-  - Bằng chứng PoCX (ID tài khoản, seed, nonce, nén, chất lượng)
+  - Base target (nghịch đảo của độ khó)
+  - Bằng chứng PoCX (account ID, seed, nonce, nén, chất lượng)
   - Chữ ký khối (chứng minh quyền sở hữu plot)
 
 - **Xác thực**: Pipeline xác thực 5 giai đoạn từ kiểm tra header đến kết nối khối
 
-- **Điều chỉnh Độ khó**: Điều chỉnh mỗi khối sử dụng trung bình trượt của các mục tiêu cơ sở gần đây
+- **Điều chỉnh Độ khó**: Điều chỉnh mỗi khối sử dụng trung bình trượt của các base target gần đây
 
 ### 2. Thuật toán Time Bending
 
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Vấn đề**: Đồng hồ nhanh có thể cung cấp lợi thế về thời gian trong dung sai 15 giây tương lai.
 
-**Giải pháp**: Khi nhận được khối cạnh tranh ở cùng độ cao, tự động kiểm tra chất lượng cục bộ. Nếu tốt hơn, forge ngay lập tức.
+**Giải pháp**: Khi nhận được khối cạnh tranh cho cùng chiều cao (xây trên cùng khối cha), tự động kiểm tra chất lượng cục bộ. Nếu tốt hơn, forge ngay lập tức.
 
 **Hiệu quả**: Loại bỏ động cơ thao túng đồng hồ - đồng hồ nhanh chỉ giúp ích nếu bạn đã có lời giải tốt nhất.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Mở rộng Nén Động
 
-**Căn chỉnh Kinh tế**: Yêu cầu cấp độ mở rộng tăng theo lịch trình mũ (Năm 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
+**Căn chỉnh Kinh tế**: Yêu cầu cấp độ mở rộng tăng theo lịch trình có các mốc giãn cách theo cấp số mũ (Năm 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
 
 **Hiệu quả**: Khi phần thưởng khối giảm, độ khó tạo plot tăng. Duy trì biên độ an toàn giữa chi phí tạo plot và chi phí tra cứu.
 
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Quy trình Đào** | Tìm nonce với hash < mục tiêu | Tìm nonce với deadline < thời gian đã trôi |
 | **Độ khó** | Trường `bits`, điều chỉnh mỗi 2016 khối | Trường `base_target`, điều chỉnh mỗi khối |
 | **Thời gian Khối** | ~10 phút (phân phối mũ) | 120 giây (time-bended, variance giảm) |
-| **Trợ cấp** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Trợ cấp** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Phần cứng** | ASIC (chuyên dụng) | HDD (phần cứng phổ thông) |
 | **Danh tính Đào** | Ẩn danh | Chủ sở hữu plot hoặc người được ủy quyền |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Tương tự Bitcoin Core**:
 - **CPU**: Bộ xử lý x86_64 hiện đại
 - **Bộ nhớ**: 4-8 GB RAM
-- **Lưu trữ**: Chuỗi mới, vẫn còn nhỏ (có thể tăng ~5 lần nhanh hơn Bitcoin do khối 2 phút và cơ sở dữ liệu ủy quyền)
+- **Lưu trữ**: Có thể tăng nhanh hơn ~5 lần so với chuỗi của Bitcoin (khối 2 phút, cơ sở dữ liệu ủy quyền)
 - **Mạng**: Kết nối internet ổn định
 - **Đồng hồ**: Khuyến nghị đồng bộ NTP để hoạt động tối ưu
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Chạy Node
 
-**Chỉ Node**:
 ```bash
-./build/bin/bitcoind
-# hoặc
-./build/bin/bitcoin-qt
-```
-
-**Để Đào** (bật truy cập RPC cho thợ đào bên ngoài):
-```bash
-./build/bin/bitcoind
-# hoặc
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # Máy chủ RPC được bật theo mặc định
+./build/bin/bitcoin-qt -server   # GUI; -server bật RPC cho thợ đào bên ngoài
 ```
 
 **Chi tiết**: [Chương 6: Tham số Mạng](6-network-parameters.md)
@@ -237,7 +236,7 @@ Sử dụng `pocx_miner` (triển khai tham chiếu) để kết nối với gia
 ### Định dạng Plot
 
 Dựa trên định dạng POC2 (Burstcoin) với các cải tiến:
-- Sửa lỗ hổng bảo mật (tấn công nén XOR-transpose)
+- Sửa lỗ hổng bảo mật (tấn công nén XOR)
 - Proof-of-work có thể mở rộng
 - Bố cục tối ưu SIMD
 - Chức năng seed
@@ -247,20 +246,18 @@ Dựa trên định dạng POC2 (Burstcoin) với các cải tiến:
 - **pocx_miner**: Triển khai tham chiếu dựa trên [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Triển khai tham chiếu dựa trên [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Ghi nhận Đầy đủ**: [Chương 2: Định dạng Plot](2-plot-format.md)
-
 ---
 
 ## Tóm tắt Thông số Kỹ thuật
 
 - **Thời gian Khối**: 120 giây (tất cả các mạng: mainnet, testnet, regtest)
-- **Trợ cấp Khối**: 10 BTC ban đầu, halving mỗi 1050000 khối (~4 năm)
-- **Tổng Cung**: ~21 triệu BTC (giống như Bitcoin)
+- **Trợ cấp Khối**: 10 BTCX ban đầu, halving mỗi 1050000 khối (~4 năm)
+- **Tổng Cung**: ~21 triệu BTCX (giống như Bitcoin)
 - **Dung sai Tương lai**: 15 giây (khối đi trước tối đa 15s được chấp nhận)
 - **Cảnh báo Đồng hồ**: 10 giây (cảnh báo người vận hành về lệch thời gian)
 - **Độ trễ Ủy quyền**: 30 khối (~1 giờ)
 - **Độ trễ Thu hồi**: 720 khối (~24 giờ)
-- **Định dạng Địa chỉ**: P2WPKH (bech32, pocx1q...) chỉ dùng cho các hoạt động đào PoCX và ủy quyền forging
+- **Định dạng Địa chỉ**: Đào PoCX và ủy quyền forging chỉ chấp nhận địa chỉ P2WPKH (bech32, pocx1q...)
 
 ---
 
@@ -305,9 +302,9 @@ Dựa trên định dạng POC2 (Burstcoin) với các cải tiến:
 
 ## Trạng thái Mạng
 
-**Mainnet**: Đã hoạt động (từ 3 tháng 5 năm 2026)
-**Testnet**: Khả dụng để thử nghiệm
-**Regtest**: Hoạt động đầy đủ cho phát triển
+- **Mainnet**: Đã hoạt động (từ 3 tháng 5 năm 2026)
+- **Testnet**: Khả dụng để thử nghiệm
+- **Regtest**: Hoạt động đầy đủ cho phát triển
 
 **Tham số Khối Genesis**: [Chương 6: Tham số Mạng](6-network-parameters.md)
 

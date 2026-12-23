@@ -32,12 +32,12 @@ File plot PoCX berisi nilai hash Shabal256 yang telah dihitung sebelumnya, diorg
 
 ### Format POC2 (Burstcoin)
 - ✅ **Cacat distribusi PoW diperbaiki**
-- ❌ **Kerentanan XOR-transpose tetap tidak ditambal**
+- ❌ **Serangan kompresi XOR masih mungkin dilakukan**
 - **Tata Letak**: Mempertahankan optimasi scoop sekuensial
 
 ### Format PoCX (Saat Ini)
 - ✅ **Distribusi PoW diperbaiki** (diwarisi dari POC2)
-- ✅ **Kerentanan XOR-transpose ditambal** (unik untuk PoCX)
+- ✅ **Serangan kompresi XOR ditutup** (unik untuk PoCX)
 - ✅ **Tata letak SIMD/GPU yang ditingkatkan**, dioptimalkan untuk pemrosesan paralel dan memory coalescing
 - ✅ **Proof-of-work yang dapat diskalakan** mencegah tradeoff waktu–memori seiring kekuatan komputasi berkembang (PoW dilakukan hanya saat membuat atau meningkatkan file plot)
 
@@ -49,7 +49,7 @@ Dalam format POC1/POC2, penyerang dapat mengeksploitasi hubungan matematis antar
 
 ### Solusi: Pengerasan XOR-Transpose
 
-PoCX menurunkan format penambangannya (X1) dengan menerapkan encoding XOR-transpose ke pasangan warp dasar (X0):
+PoCX menurunkan format penambangannya (X1) dengan menerapkan encoding XOR-transpose ke pasangan warp dasar (X0). Satu warp adalah kelompok 4096 nonce (1 GiB):
 
 **Untuk membangun scoop S dari nonce N dalam warp X1:**
 1. Ambil scoop S dari nonce N dari warp X0 pertama (posisi langsung)
@@ -81,12 +81,12 @@ Semua metadata plot dikodekan dalam nama file menggunakan format persis ini:
 
 2. **SEED** (64 karakter heksadesimal)
    - Nilai seed 32-byte sebagai hex huruf besar
-   - **Baru di PoCX**: Seed acak 32-byte dalam nama file menggantikan penomoran nonce berurutan — mencegah tumpang tindih plot
+   - Seed acak 32-byte dalam nama file menggantikan penomoran nonce berurutan — mencegah tumpang tindih plot
    - Contoh: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (angka desimal)
-   - **Unit ukuran BARU di PoCX**: Menggantikan ukuran berbasis nonce dari POC1/POC2
-   - **Desain tahan XOR-transpose**: Setiap warp = tepat 4096 nonce (ukuran partisi yang diperlukan untuk transformasi tahan XOR-transpose)
+   - Ukuran plot dalam warp; menggantikan jumlah nonce yang digunakan POC1/POC2
+   - 1 warp = 4096 nonce, blok tempat encoding XOR-transpose beroperasi
    - **Ukuran**: 1 warp = 1073741824 byte = 1 GiB (unit yang nyaman)
    - Contoh: `1024` (plot 1 TiB = 1024 warp)
 
@@ -127,7 +127,7 @@ File Plot (TANPA HEADER)
 | **HASH\_SIZE**  | 32 B                   | Output hash Shabal256 tunggal                    |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Pasangan hash yang dibaca dalam satu putaran penambangan |
 | **NUM\_SCOOPS** | 4096 (2¹²)             | Scoop per nonce; satu dipilih per putaran        |
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | Semua scoop dari satu nonce (unit terkecil PoC1/PoC2) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | Semua scoop dari satu nonce (unit terkecil POC1/POC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Unit terkecil di PoCX                           |
 
 ### Tata Letak File Plot yang Dioptimalkan SIMD
@@ -161,7 +161,7 @@ Akses scatter-gather mengurangi throughput.
 
 #### Tata Letak yang Dioptimalkan SIMD PoCX
 
-PoCX menyimpan **posisi word di 16 nonce** secara bersebelahan:
+PoCX menyimpan word 4-byte yang sama dari 16 nonce berurutan secara bersebelahan:
 
 ```
 Cache Line (64 byte):
@@ -217,9 +217,9 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Tingkat Penskalaan
 - **X0**: Nonce dasar tanpa encoding XOR-transpose (teoritis, tidak digunakan untuk penambangan)
-- **X1**: Baseline XOR-transpose—format pertama yang diperkeras (1× pekerjaan)
-- **X2**: 2× pekerjaan X1 (XOR di 2 warp)
-- **X3**: 4× pekerjaan X1 (XOR di 4 warp)
+- **X1**: Baseline XOR-transpose, format pertama yang diperkeras (1× pekerjaan; 2× pekerjaan plot POC2, karena setiap warp X1 dibangun dari dua warp X0)
+- **X2**: 2× pekerjaan X1 (XOR dari 2 warp X1 = 4 warp X0)
+- **X3**: 4× pekerjaan X1 (XOR dari 4 warp X1 = 8 warp X0)
 - **…**
 - **Xn**: 2^(n-1) × pekerjaan X1 tertanam
 
@@ -229,24 +229,20 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Upgrade Plot / Kompatibilitas Mundur
 
-Ketika jaringan meningkatkan skala PoW (Proof of Work) sebesar 1, plot yang ada memerlukan upgrade untuk mempertahankan ukuran plot efektif yang sama. Pada dasarnya, Anda sekarang membutuhkan dua kali PoW dalam file plot Anda untuk mencapai kontribusi yang sama ke akun Anda.
+Ketika jaringan menaikkan tingkat penskalaan minimum sebesar satu, sebuah plot memerlukan dua kali proof-of-work agar tetap dihitung dengan kapasitas yang sama. Pekerjaan yang sudah ada di dalam plot tetap dipertahankan: upgrade menambahkan pekerjaan yang kurang ke file yang ada, sehingga tidak perlu plotting ulang.
 
-Kabar baiknya adalah PoW yang telah Anda selesaikan saat membuat file plot tidak hilang—Anda hanya perlu menambahkan PoW tambahan ke file yang ada. Tidak perlu plotting ulang.
-
-Alternatifnya, Anda dapat terus menggunakan plot Anda saat ini tanpa upgrade, tetapi perhatikan bahwa sekarang mereka hanya akan berkontribusi 50% dari ukuran efektif sebelumnya terhadap akun Anda. Perangkat lunak penambangan Anda dapat menskalakan file plot secara langsung.
+Plot yang tidak di-upgrade masih dapat ditambang, karena perangkat lunak penambangan dapat menskalakannya secara langsung, tetapi plot tersebut kemudian hanya dihitung 50% dari ukuran efektif sebelumnya.
 
 ## Perbandingan dengan Format Warisan
 
 | Fitur | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | Distribusi PoW | ❌ Cacat | ✅ Diperbaiki | ✅ Diperbaiki |
-| Ketahanan XOR-Transpose | ❌ Rentan | ❌ Rentan | ✅ Diperbaiki |
+| Serangan Kompresi XOR | ❌ Rentan | ❌ Rentan | ✅ Diperbaiki |
 | Optimasi SIMD | ❌ Tidak ada | ❌ Tidak ada | ✅ Lanjutan |
 | Optimasi GPU | ❌ Tidak ada | ❌ Tidak ada | ✅ Dioptimalkan |
 | Proof-of-Work yang Dapat Diskalakan | ❌ Tidak ada | ❌ Tidak ada | ✅ Ya |
 | Dukungan Seed | ❌ Tidak ada | ❌ Tidak ada | ✅ Ya |
-
-Format PoCX mewakili state-of-the-art saat ini dalam format plot Proof of Capacity, mengatasi semua kerentanan yang diketahui sambil memberikan peningkatan kinerja yang signifikan untuk perangkat keras modern.
 
 ## Referensi dan Bacaan Lanjutan
 

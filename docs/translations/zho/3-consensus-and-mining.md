@@ -17,6 +17,7 @@
 5. [委派系统](#委派系统)
 6. [网络传播](#网络传播)
 7. [技术细节](#技术细节)
+8. [附录：算法规范](#附录算法规范)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCX 实现了一个纯容量证明共识机制，完全取代 Bitcoin �
 
 **核心特性：**
 - **节能**：挖矿使用预生成的绘图文件而非计算哈希
-- **时间弯曲截止时间**：分布转换（指数→Weibull，形状 k=3）减少长区块，改善平均区块时间
+- **时间弯曲截止时间**：分布转换（指数→Weibull，形状 k=3）在保持 120 秒平均值的同时降低区块时间方差
 - **委派支持**：绘图所有者可以将锻造权委派给其他地址
 - **原生 C++ 集成**：加密算法使用 C++ 实现用于共识验证
 
@@ -49,7 +50,7 @@ PoCX 区块通过额外的共识字段扩展了 Bitcoin 的区块结构：
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // 绘图种子（32 字节）
     std::array<uint8_t, 20> account_id;       // 绘图地址（20 字节 hash160）
-    uint32_t compression;                     // 扩展级别（1-6）
+    uint32_t compression;                     // 扩展级别；必须在该区块高度的 [最低, 目标] 范围内（目前为 1-2，最高为 7）
     uint64_t nonce;                           // 挖矿 nonce（64 位）
     uint64_t quality;                         // 声称的质量（PoC 哈希输出）
 };
@@ -110,6 +111,8 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 
 PoCX 通过扩展级别（Xn）支持绘图文件中可扩展的工作量证明。
 
+在代码、RPC 字段和错误名称中，扩展级别被称为 *compression*（压缩）（`compression`、`minimum_compression_level`、`nPoCXMinCompression`）。这两个词含义相同。
+
 **动态边界：**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **扩展增加计划：**
-- 指数间隔：第 4、12、28、60、124 年（第 1、3、7、15、31 次减半）
-- 最低扩展级别增加 1
-- 目标扩展级别增加 1
+- 在第 1、3、7、15 和 31 次减半时（约第 4、12、28、60 和 124 年），最低级别和目标级别各提高 1
 - 保持绘图创建和查找成本之间的安全边际
 - 最高扩展级别：7（目标 = 最低 + 1，最低级别上限为 6）
 
@@ -176,7 +177,7 @@ struct PoCXCompressionBounds {
 
 **矿工实现：** 外部（例如基于 Scavenger）
 
-### 3. Nonce 提交和验证
+### 3. nonce 提交和验证
 
 **RPC 命令：** `submit_nonce`
 
@@ -238,7 +239,7 @@ if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
 if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**委派支持：** 绘图所有者可以将锻造权分配给另一个地址。钱包必须拥有有效签名者的密钥，不一定是绘图所有者。只要有一个钱包持有可用密钥即可；已锁定的钱包会单独报告，以便运营者将其解锁。
+**委派支持：** 绘图所有者可以将锻造权委派给另一个地址。钱包必须拥有有效签名者的密钥，不一定是绘图所有者。只要有一个钱包持有可用密钥即可；已锁定的钱包会单独报告，以便运营者将其解锁。
 
 #### 步骤 5：压缩验证
 ```cpp
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### 步骤 7：时间弯曲计算
 ```cpp
 // 原始难度调整后的截止时间（秒）
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// 时间弯曲后的锻造时间（秒）
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// 时间弯曲后的截止时间（秒），作为 poc_time 返回给矿工
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 其中：
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**目的：** 将指数分布转换为 Weibull 分布（形状 k=3）。非常好的解决方案会延迟锻造（网络有时间扫描磁盘），较差的解决方案得到改善。减少长区块，保持 120 秒平均值。
+**目的：** 将指数分布转换为 Weibull 分布（形状 k=3）。非常好的解决方案会延迟锻造（网络有时间扫描其磁盘），较差的解决方案则会更早锻造。这在保持 120 秒平均值的同时缩短了长区块。
 
 **实现：** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **防御性锻造：** 当针对同一链顶端的竞争区块到达时，验证流程通过已注册的回调调用 `TryDefensiveForge()`。如果本地解决方案的质量更好（更低），工作线程会立即锻造而不再等待其截止时间，传入的区块则以 `"pocx-defensive-forge"` 被拒绝。参见[第5章：时间同步与安全](5-timing-security.md#防御性锻造机制)。
 
 **ProcessSubmission 逻辑：**
-```cpp
+```
 1. 获取新鲜上下文：GetNewBlockContext(*chainman)
 
 2. 过期检查（静默丢弃）：
    - block_hash 不匹配 → 丢弃（涵盖高度、gen_sig 和重组）
 
 3. 计算时间弯曲截止时间：
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. 质量比较（越低越好）：
    - 如果 quality >= 同一链顶端的 current_best → 丢弃
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. 更新锻造状态：
    - 取消现有锻造（如果找到更好的）
    - 存储：account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - 计算：forge_time = block_time + deadline_seconds
+   - 计算：forge_time = tip_block_time + deadline
    - 存储链顶端哈希用于重组检测
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **截止时间到达时——新鲜上下文验证：**
-```cpp
+```
 1. 获取当前上下文：GetNewBlockContext(*chainman)
 
 2. 链顶端哈希验证（涵盖高度、gen_sig 和重组）：
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. 基础目标值边缘情况：
    if (forging_base_target != current_base_target) {
        // 使用新基础目标值重新计算截止时间
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // 再次等待
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock 流程：**
 
-```cpp
+```
 1. 确定有效签名者（委派支持）：
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -437,7 +438,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 7. 仅限防御性锻造：将 nTime 前移到原始截止时间（签名之前）
 
-8. 签署区块（wallet->signPoCXBlock）：
+8. 为区块签名（wallet->signPoCXBlock）：
    // 使用有效签名者的密钥（可能与绘图所有者不同）
    block.vchPubKey = effective_signer_pubkey;    // 先设置，区块哈希涵盖它
    hash = PoCXBlockSignatureHash(block.GetHash());
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### 阶段 5：链激活
 
 **ProcessNewBlock 流程：**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → 验证并存储到磁盘
     2. ActivateBestChain → 如果这是最佳链则更新链顶端
     3. 通知网络新区块
-}
 ```
 
 **实现：** `src/validation.cpp:ProcessNewBlock()`
@@ -658,7 +654,7 @@ ActivateBestChain（重组处理、链扩展）
 委派允许绘图所有者将锻造权委派给其他地址，同时保留绘图所有权。
 
 **用例：**
-- 矿池挖矿（绘图分配给矿池地址）
+- 矿池挖矿（绘图委派给矿池地址）
 - 冷存储（挖矿密钥与绘图所有权分离）
 - 多方挖矿（共享基础设施）
 
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **交易格式：**
 ```cpp
 Transaction {
-    inputs: [any]  // 证明绘图地址所有权
+    inputs: [...]  // 至少一个来自绘图地址的 P2WPKH 输入（证明所有权）
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // 单个 44 字节推送（ASSIGNMENT_MARKER）
     ]
@@ -703,7 +699,7 @@ Transaction {
 **激活：**
 - 委派在确认高度变为 ASSIGNING
 - 延迟期后（regtest 4 个区块，主网 30 个区块）变为 ASSIGNED
-- 延迟防止区块竞争期间的快速重新分配
+- 延迟防止区块竞争期间的快速重新委派
 
 **实现：** `src/pocx/assignments/opcodes.h`，ConnectBlock 中的验证
 
@@ -712,7 +708,7 @@ Transaction {
 **交易格式：**
 ```cpp
 Transaction {
-    inputs: [any]  // 证明绘图地址所有权
+    inputs: [...]  // 至少一个来自绘图地址的 P2WPKH 输入（证明所有权）
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // 单个 24 字节推送（REVOCATION_MARKER）
     ]
@@ -831,7 +827,7 @@ if (current_tip_hash != stored_tip_hash) {
 ### 性能优化
 
 **快速失败验证：**
-```cpp
+```
 1. 格式检查（立即）
 2. 上下文验证（轻量级）
 3. 钱包验证（本地）
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // 双重 SHA256
 
 **账户 ID：**
 - 压缩公钥的 20 字节 HASH160
-- 匹配 Bitcoin 地址格式（P2PKH、P2WPKH）
+- 与 P2WPKH 见证程序中的 20 字节密钥哈希相同；PoCX 仅接受 P2WPKH（bech32）地址
 
-### 未来增强
+### 已知限制
 
-**记录的限制：**
 1. 无性能指标（提交率、截止时间分布）
 2. 无详细的矿工错误分类
 3. 有限的锻造器状态查询（当前截止时间、队列深度）
-
-**潜在改进：**
-- 锻造器状态 RPC
-- 挖矿效率指标
-- 增强的调试日志
-- 矿池协议支持
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // 双重 SHA256
 
 **数学定义：**
 ```
-deadline_seconds = quality / base_target（原始）
+raw_deadline = quality / base_target（原始）
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 其中：
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### 质量计算
 
 **流程：**
-1. 从生成签名和高度生成 scoop
-2. 读取计算的 scoop 的绘图数据
+1. 从生成签名和高度推导出 scoop 索引（0–4095）
+2. 获取该 nonce 在所声明扩展级别下的这个 scoop：矿工从绘图中读取，验证者则重新生成（2^level 个基础 nonce 的 XOR）
 3. 哈希：`Shabal256Lite(scoop_data, generation_signature)`
-4. 在声明的扩展级别生成 scoop（2^level 个基础 nonce 的 XOR）
-5. 返回其质量
+4. 结果即为质量（越低越好）
 
 **扩展：**
 - 级别 X0：POC2 基线（理论上的）
@@ -972,6 +960,7 @@ avg_base_target = moving_average(recent base targets)
 
 // 混合校正：按弯曲后的截止时间调整的实际经过时间
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = 窗口内每个区块的 quality / base_target（其原始的、未弯曲的截止时间）
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-*本文档反映了截至 2025 年 10 月的完整 PoCX 共识实现。*
+*本文档反映了截至 v31.3.1-pocx（2026 年 12 月）的 PoCX 共识实现。*
 
 ---
 

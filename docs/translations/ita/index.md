@@ -1,9 +1,9 @@
 # Documentazione Tecnica di Bitcoin-PoCX
 
-**Versione**: 1.0
-**Base Bitcoin Core**: v31.3
-**Stato**: Mainnet Attiva (dal 3 maggio 2026)
-**Ultimo aggiornamento**: 2026-06-08
+- **Versione**: 1.0
+- **Base Bitcoin Core**: v31.3
+- **Stato**: Mainnet Attiva (dal 3 maggio 2026)
+- **Ultimo aggiornamento**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Questa è la documentazione tecnica completa di Bitcoin-PoCX, un'integrazione di Bitcoin Core che aggiunge il supporto al consenso Proof of Capacity neXt generation (PoCX). La documentazione è organizzata come una guida navigabile con capitoli interconnessi che coprono tutti gli aspetti del sistema.
 
 **Destinatari**:
-- **Operatori di nodi**: Capitoli 1, 5, 6, 8
+- **Operatori di nodi**: Capitoli 1, 6, 8
 - **Miner**: Capitoli 2, 3, 7
+- **Operatori di pool**: Capitoli 4, 7
 - **Sviluppatori**: Tutti i capitoli
 - **Ricercatori**: Capitoli 3, 4, 5
 
@@ -47,7 +48,7 @@ Specifica tecnica completa del meccanismo di consenso PoCX: struttura dei blocch
 
 ### Parte II: Funzionalità avanzate
 
-**[Capitolo 4: Sistema di assegnazione del forging](4-forging-assignments.md)**
+**[Capitolo 4: Sistema di assegnazione di forging](4-forging-assignments.md)**
 Architettura basata esclusivamente su OP_RETURN per la delega dei diritti di forging: struttura delle transazioni, progettazione del database, macchina a stati, gestione delle riorganizzazioni e interfaccia RPC.
 
 **[Capitolo 5: Sincronizzazione temporale e sicurezza](5-timing-security.md)**
@@ -64,7 +65,17 @@ Configurazione chainparams, blocco genesis, parametri di consenso, regole coinba
 Riferimento completo dei comandi RPC per mining, assegnazioni e interrogazioni della blockchain. Essenziale per l'integrazione di miner e pool.
 
 **[Capitolo 8: Guida al wallet e alla GUI](8-wallet-guide.md)**
-Guida utente per il wallet Qt di Bitcoin-PoCX: finestra di dialogo per l'assegnazione del forging, cronologia delle transazioni, configurazione del mining e risoluzione dei problemi.
+Guida utente per il wallet Qt di Bitcoin-PoCX: finestra di dialogo per l'assegnazione di forging, cronologia delle transazioni, configurazione del mining e risoluzione dei problemi.
+
+---
+
+### Altri documenti
+
+**[Whitepaper](whitepaper.md)**
+Motivazioni progettuali e analisi di sicurezza.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Nota di progettazione su come vengono prodotti i blocchi regtest (solo in inglese).
 
 ---
 
@@ -89,13 +100,13 @@ Guida utente per il wallet Qt di Bitcoin-PoCX: finestra di dialogo per l'assegna
 → Leggere tutti i capitoli in sequenza
 → Fare riferimenti incrociati ai file di implementazione indicati nel testo
 → Esaminare la struttura della directory `src/pocx/`
-→ Creare release con [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Creare release con [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Convenzioni della documentazione
 
-**Riferimenti ai file**: I dettagli implementativi fanno riferimento ai file sorgente come `percorso/del/file.cpp:riga`
+**Riferimenti ai file**: I dettagli implementativi fanno riferimento ai file sorgente come `percorso/del/file.cpp:NomeFunzione()`
 
 **Integrazione del codice**: Tutte le modifiche sono contrassegnate con `#ifdef ENABLE_POCX`
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Build di release
 
-Per binari di release riproducibili, utilizzare il sistema di build GUIX: Vedere [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Per binari di release riproducibili, utilizzare il sistema di build Guix; vedere [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -158,18 +169,6 @@ Per binari di release riproducibili, utilizzare il sistema di build GUIX: Vedere
 
 **Navigazione nel browser**: Aprire `index.md` in un visualizzatore markdown o nel browser. Tutti i link interni sono relativi e funzionano offline.
 
-**Esportazione PDF**: Questa documentazione può essere concatenata in un singolo PDF per la lettura offline.
-
----
-
-## Stato del progetto
-
-**✅ Funzionalità complete**: Tutte le regole di consenso, mining, assegnazioni e funzionalità del wallet sono implementate.
-
-**✅ Documentazione completa**: Tutti gli 8 capitoli sono completi e verificati rispetto al codice sorgente.
-
-**🚀 Mainnet Attiva**: La mainnet è attiva dal 3 maggio 2026.
-
 ---
 
 ## Contribuire
@@ -177,7 +176,7 @@ Per binari di release riproducibili, utilizzare il sistema di build GUIX: Vedere
 I contributi alla documentazione sono benvenuti. Si prega di mantenere:
 - Accuratezza tecnica prima della verbosità
 - Spiegazioni brevi e concise
-- Nessun codice o pseudo-codice nella documentazione (fare riferimento ai file sorgente)
+- Solo brevi estratti di codice; contrassegnare come tale lo pseudo-codice semplificato
 - Solo funzionalità implementate (nessuna caratteristica speculativa)
 
 ---
@@ -186,7 +185,7 @@ I contributi alla documentazione sono benvenuti. Si prega di mantenere:
 
 Bitcoin-PoCX eredita la licenza MIT di Bitcoin Core. Vedere `bitcoin/COPYING` nella directory principale del repository.
 
-Attribuzione del framework PoCX core documentata nel [Capitolo 2: Formato dei plot](2-plot-format.md).
+Attribuzione del framework PoCX core documentata nel [Capitolo 1: Introduzione](1-introduction.md#attribuzione).
 
 ---
 

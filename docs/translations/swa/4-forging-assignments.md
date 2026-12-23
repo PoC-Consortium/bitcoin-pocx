@@ -2,13 +2,11 @@
 
 ---
 
-# Sura ya 4: Mfumo wa Ugawaji wa Kuunda wa PoCX
+# Sura ya 4: Mfumo wa Ugawaji wa Ufuaji wa PoCX
 
 ## Muhtasari wa Mtendaji
 
-Hati hii inaelezea mfumo wa ugawaji wa kuunda wa PoCX **uliotekelezwa** kwa kutumia muundo wa OP_RETURN pekee. Mfumo unawezesha wamiliki wa plot kukabidhi haki za kuunda kwa anwani tofauti kupitia miamala ya on-chain, na usalama kamili wa reorg na operesheni za atomiki za hifadhidata.
-
-**Hali:** Imetekelezwa na Inafanya Kazi Kikamilifu
+Hati hii inaelezea mfumo wa ugawaji wa ufuaji wa PoCX kwa kutumia muundo wa OP_RETURN pekee. Mfumo unawezesha wamiliki wa plot kukabidhi haki za ufuaji kwa anwani tofauti kupitia miamala ya on-chain, na usalama kamili wa reorg na operesheni za atomiki za hifadhidata.
 
 ## Falsafa ya Msingi ya Usanifu
 
@@ -31,10 +29,10 @@ Ingizo:
   Pochi inaweka ingizo hili kwanza; ingizo zaidi zinaweza kulipia ada.
 
 Matokeo:
-  [0]: OP_RETURN (alama ya POCX + anwani ya plot + anwani ya kuunda)
+  [0]: OP_RETURN (alama ya POCX + anwani ya plot + anwani ya ufuaji)
        Muundo: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Ukubwa: byte 46 jumla (1 byte OP_RETURN + 1 byte urefu + 44 byte data)
-       Thamani: 0 BTC (haiwezi kutumika, haiongezwi kwenye seti ya UTXO)
+       Thamani: 0 BTCX (haiwezi kutumika, haiongezwi kwenye seti ya UTXO)
 
   [1]: Chenji inarudi kwa mtumiaji (hiari, P2WPKH ya kawaida)
 ```
@@ -53,7 +51,7 @@ Matokeo:
   [0]: OP_RETURN (alama ya XCOP + anwani ya plot)
        Muundo: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Ukubwa: byte 26 jumla (1 byte OP_RETURN + 1 byte urefu + 24 byte data)
-       Thamani: 0 BTC (haiwezi kutumika, haiongezwi kwenye seti ya UTXO)
+       Thamani: 0 BTCX (haiwezi kutumika, haiongezwi kwenye seti ya UTXO)
 
   [1]: Chenji inarudi kwa mtumiaji (hiari, P2WPKH ya kawaida)
 ```
@@ -72,7 +70,7 @@ Matokeo:
 - Miamala ya kawaida ya Bitcoin (hakuna mabadiliko ya itifaki)
 - Matokeo ya OP_RETURN yanaweza kuthibitishwa kuwa hayawezi kutumika (hayaongezwi kamwe kwenye seti ya UTXO)
 - Umiliki wa plot unathibitishwa na sahihi ya SIGHASH_ALL kwenye ingizo lolote linalotumia kutoka anwani ya plot
-- Gharama ya chini (~byte 200, kawaida <0.0001 BTC ada)
+- Gharama ya chini (~byte 200, kawaida <0.0001 BTCX ada)
 - Pochi inachagua moja kwa moja UTXO kubwa zaidi kutoka anwani ya plot kuthibitisha umiliki
 
 ## Muundo wa Hifadhidata
@@ -99,7 +97,7 @@ chainstate/ LevelDB:
 struct ForgingAssignment {
     // Utambulisho
     std::array<uint8_t, 20> plotAddress;      // Mmiliki wa plot (hash ya P2WPKH ya byte 20)
-    std::array<uint8_t, 20> forgingAddress;   // Mshika haki za kuunda (hash ya P2WPKH ya byte 20)
+    std::array<uint8_t, 20> forgingAddress;   // Mshika haki za ufuaji (hash ya P2WPKH ya byte 20)
 
     // Mzunguko wa maisha wa ugawaji
     uint256 assignment_txid;                   // Muamala uliounda ugawaji
@@ -126,7 +124,7 @@ struct ForgingAssignment {
 enum class ForgingState : uint8_t {
     UNASSIGNED = 0,  // Hakuna ugawaji uliopo
     ASSIGNING = 1,   // Ugawaji umeundwa, unasubiri ucheleweshaji wa uanzishaji
-    ASSIGNED = 2,    // Ugawaji unafanya kazi, kuunda kunaruhusiwa
+    ASSIGNED = 2,    // Ugawaji unafanya kazi, ufuaji unaruhusiwa
     REVOKING = 3,    // Umebatilishwa, lakini bado unafanya kazi wakati wa kipindi cha ucheleweshaji
     REVOKED = 4      // Umebatilishwa kikamilifu, haufanyi kazi tena
 };
@@ -273,10 +271,10 @@ Ni `SIGHASH_ALL` ya kawaida pekee inayoidhinisha alama: `NONE` na `SINGLE` hazif
 
 ### Ucheleweshaji wa Uanzishaji
 
-Ugawaji na kubatilisha una ucheleweshaji wa uanzishaji unaoweza kusanidiwa kuzuia mashambulizi ya reorg:
+Ugawaji na kubatilisha vina ucheleweshaji wa uanzishaji usiobadilika, uliowekwa kwa kila mtandao, kuzuia ugawaji upya wa haraka wakati wa mashindano ya bloku na fork:
 
 ```cpp
-// Vigezo vya makubaliano (vinaweza kusanidiwa kwa mtandao)
+// Vigezo vya makubaliano (havibadiliki, kwa kila mtandao)
 // Thamani za mainnet/testnet (muda wa bloku wa dakika 2); regtest inatumia 4 na 8
 consensus.nForgingAssignmentDelay = 30;    // Ucheleweshaji wa uanzishaji wa ugawaji (~saa 1)
 consensus.nForgingRevocationDelay = 720;   // Ucheleweshaji wa uanzishaji wa kubatilisha (~siku 1)
@@ -294,7 +292,7 @@ Miamala ya ugawaji na kubatilisha inathibitishwa wakati wa kukubalika kwa mempoo
 
 ### Ukaguzi wa Kiwango cha Muamala (CheckTransaction)
 
-Unafanywa katika `src/consensus/tx_check.cpp` bila ufikiaji wa hali ya mtandao:
+Unafanywa katika `src/consensus/tx_check.cpp` bila ufikiaji wa hali ya mnyororo:
 
 1. **OP_RETURN Moja ya POCX Zaidi:** Muamala hauwezi kuwa na alama nyingi za POCX/XCOP
 
@@ -302,7 +300,7 @@ Unafanywa katika `src/consensus/tx_check.cpp` bila ufikiaji wa hali ya mtandao:
 
 ### Ukaguzi wa Kukubalika kwa Mempool (PreChecks)
 
-Unafanywa katika `src/validation.cpp` na ufikiaji kamili wa hali ya mtandao na mempool:
+Unafanywa katika `src/validation.cpp` na ufikiaji kamili wa hali ya mnyororo na mempool:
 
 #### Uthibitishaji wa Ugawaji
 
@@ -658,7 +656,7 @@ Ikiwa mempool ya ndani haikubali muamala (kwa mfano `plot-not-available-for-assi
 
 Mchakato wa uundaji wa muamala wa pochi:
 
-```cpp
+```
 1. Changanua na thibitisha anwani (lazima iwe P2WPKH bech32)
 2. Jenga tokeo la OP_RETURN
 3. Amua kiwango cha ada; sarafu zilizothibitishwa pekee ndizo zinazotumika
@@ -679,11 +677,11 @@ Mchakato wa uundaji wa muamala wa pochi:
 
 ```
 src/
-├── coins.h                        # Muundo wa ForgingAssignment, mbinu za CCoinsViewCache [mistari 710]
-├── coins.cpp                      # Usimamizi wa cache, uandishi wa kundi [mistari 603]
+├── coins.h                        # Muundo wa ForgingAssignment, mbinu za CCoinsViewCache
+├── coins.cpp                      # Usimamizi wa cache, uandishi wa kundi
 │
-├── txdb.h                         # Mbinu za ugawaji za CCoinsViewDB [mistari 90]
-├── txdb.cpp                       # Kusoma/kuandika hifadhidata [mistari 349]
+├── txdb.h                         # Mbinu za ugawaji za CCoinsViewDB
+├── txdb.cpp                       # Kusoma/kuandika hifadhidata
 │
 ├── undo.h                         # Muundo wa ForgingUndo kwa reorg
 │
@@ -692,7 +690,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # Muundo wa OP_RETURN, uchanganuzi, uthibitishaji
-    │   ├── opcodes.cpp            # [mistari 259] Ufafanuzi wa alama, operesheni za OP_RETURN, ukaguzi wa umiliki
+    │   ├── opcodes.cpp            # Ufafanuzi wa alama, operesheni za OP_RETURN, ukaguzi wa umiliki
     │   ├── assignment_state.h     # Wasaidizi wa GetEffectiveSigner, GetAssignmentState
     │   ├── assignment_state.cpp   # Kazi za hoja ya hali ya ugawaji
     │   ├── replay.h               # Reorg/urudiaji wa athari za ugawaji
@@ -744,23 +742,21 @@ Ambapo n = idadi ya ugawaji kwa plot (kawaida ndogo, < 10)
 
 **Athari:** ~byte 200 kwa ugawaji milele
 
-**Baadaye:** Kupogoa kwa hiari kwa ugawaji uliobatilishwa kikamilifu mkubwa zaidi ya bloku N
-
 **Kumbuka:** Haiwezekani kuhitajika - hata ugawaji milioni 1 = 200 MB
 
 ## Hali ya Majaribio
 
 ### Majaribio Yaliyotekelezwa
 
-- Uchanganuzi na uthibitishaji wa OP_RETURN
-- Uthibitishaji wa umiliki
-- Uundaji wa ugawaji wa ConnectBlock
-- Kubatilisha kwa ConnectBlock
-- Kushughulikia reorg kwa DisconnectBlock
-- Operesheni za kusoma/kuandika za hifadhidata
-- Mabadiliko ya hali (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-- Amri za RPC (get_assignment, create_assignment, revoke_assignment)
-- Uundaji wa muamala wa pochi
+- ✅ Uchanganuzi na uthibitishaji wa OP_RETURN
+- ✅ Uthibitishaji wa umiliki
+- ✅ Uundaji wa ugawaji wa ConnectBlock
+- ✅ Kubatilisha kwa ConnectBlock
+- ✅ Kushughulikia reorg kwa DisconnectBlock
+- ✅ Operesheni za kusoma/kuandika za hifadhidata
+- ✅ Mabadiliko ya hali (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Amri za RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Uundaji wa muamala wa pochi
 
 ### Maeneo ya Majaribio
 
@@ -787,7 +783,7 @@ Ambapo n = idadi ya ugawaji kwa plot (kawaida ndogo, < 10)
 
 - **Uanzishaji wa ugawaji:** `assignment_height + nForgingAssignmentDelay`
 - **Uanzishaji wa kubatilisha:** `revocation_height + nForgingRevocationDelay`
-- **Ucheleweshaji:** Unaweza kusanidiwa kwa mtandao (mainnet/testnet: bloku 30 ≈ saa 1 kwa ugawaji, bloku 720 ≈ siku 1 kwa kubatilisha; regtest: 4 na 8)
+- **Ucheleweshaji:** Haubadiliki, umewekwa kwa kila mtandao (mainnet/testnet: bloku 30 ≈ saa 1 kwa ugawaji, bloku 720 ≈ siku 1 kwa kubatilisha; regtest: 4 na 8)
 
 ### Uthibitishaji wa Bloku
 
@@ -797,32 +793,14 @@ Ambapo n = idadi ya ugawaji kwa plot (kawaida ndogo, < 10)
 
 ## Hitimisho
 
-Mfumo wa ugawaji wa kuunda wa PoCX kama ulivyotekelezwa unatoa:
+Mfumo wa ugawaji wa ufuaji wa PoCX kama ulivyotekelezwa unatoa:
 
-- **Urahisi:** Miamala ya kawaida ya Bitcoin, hakuna UTXO maalum
-- **Ufanisi wa Gharama:** Hakuna hitaji la vumbi, ada za muamala pekee
-- **Usalama wa Reorg:** Data ya kina ya kutengua inarejesha hali sahihi
-- **Sasisho za Atomiki:** Uthabiti wa hifadhidata kupitia makundi ya LevelDB
-- **Historia Kamili:** Rekodi kamili ya ukaguzi ya ugawaji wote kwa wakati
-- **Muundo Safi:** Marekebisho madogo ya Bitcoin Core, msimbo uliotengwa wa PoCX
-- **Tayari kwa Uzalishaji:** Imetekelezwa kikamilifu, imejaribiwa, na inafanya kazi
-
-### Ubora wa Utekelezaji
-
-- **Mpangilio wa msimbo:** Bora - utenganisho wazi kati ya Bitcoin Core na PoCX
-- **Kushughulikia makosa:** Uthibitishaji wa kina wa makubaliano
-- **Nyaraka:** Maoni ya msimbo na muundo umeandikwa vizuri
-- **Majaribio:** Utendaji wa msingi umejaribiwa, muungano umethibitishwa
-
-### Maamuzi Muhimu ya Usanifu Yaliyothibitishwa
-
-1. Mbinu ya OP_RETURN pekee (dhidi ya msingi wa UTXO)
-2. Hifadhi tofauti ya hifadhidata (dhidi ya Coin extraData)
-3. Ufuatiliaji kamili wa historia (dhidi ya sasa pekee)
-4. Umiliki kwa sahihi (dhidi ya matumizi ya UTXO)
-5. Ucheleweshaji wa uanzishaji (unazuia mashambulizi ya reorg)
-
-Mfumo unafanikiwa kufikia malengo yote ya muundo na utekelezaji safi, unaoweza kudumishwa.
+- ✅ **Urahisi:** Miamala ya kawaida ya Bitcoin, hakuna UTXO maalum
+- ✅ **Ufanisi wa Gharama:** Hakuna hitaji la vumbi, ada za muamala pekee
+- ✅ **Usalama wa Reorg:** Data ya kina ya kutengua inarejesha hali sahihi
+- ✅ **Sasisho za Atomiki:** Uthabiti wa hifadhidata kupitia makundi ya LevelDB
+- ✅ **Historia Kamili:** Rekodi kamili ya ukaguzi ya ugawaji wote kwa wakati
+- ✅ **Muundo Safi:** Marekebisho madogo ya Bitcoin Core, msimbo uliotengwa wa PoCX
 
 ---
 

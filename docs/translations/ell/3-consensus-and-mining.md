@@ -17,6 +17,7 @@
 5. [Σύστημα Αναθέσεων](#σύστημα-αναθέσεων)
 6. [Διάδοση Δικτύου](#διάδοση-δικτύου)
 7. [Τεχνικές Λεπτομέρειες](#τεχνικές-λεπτομέρειες)
+8. [Παράρτημα: Προδιαγραφές Αλγορίθμων](#παράρτημα-προδιαγραφές-αλγορίθμων)
 
 ---
 
@@ -26,7 +27,7 @@
 
 **Βασικές Ιδιότητες:**
 - **Ενεργειακά Αποδοτική:** Η εξόρυξη χρησιμοποιεί προ-δημιουργημένα αρχεία plot αντί υπολογιστικού hashing
-- **Time Bended Deadlines:** Μετασχηματισμός κατανομής (εκθετική→Weibull (shape k=3)) μειώνει τα μεγάλα blocks, βελτιώνει τους μέσους χρόνους block
+- **Time-Bended Deadlines:** Μετασχηματισμός κατανομής (εκθετική→Weibull, shape k=3) μειώνει τη διακύμανση του χρόνου block διατηρώντας τον μέσο όρο των 120 δευτερολέπτων
 - **Υποστήριξη Αναθέσεων:** Οι ιδιοκτήτες plot μπορούν να αναθέσουν δικαιώματα σφυρηλάτησης σε άλλες διευθύνσεις
 - **Εγγενής Ενσωμάτωση C++:** Κρυπτογραφικοί αλγόριθμοι υλοποιημένοι σε C++ για επικύρωση συναίνεσης
 
@@ -49,7 +50,7 @@
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed plot (32 bytes)
     std::array<uint8_t, 20> account_id;       // Διεύθυνση plot (20-byte hash160)
-    uint32_t compression;                     // Επίπεδο κλιμάκωσης (1-6)
+    uint32_t compression;                     // Επίπεδο κλιμάκωσης· πρέπει να βρίσκεται εντός [min, target] για το ύψος του block (1-2 σήμερα, 7 το πολύ)
     uint64_t nonce;                           // Nonce εξόρυξης (64-bit)
     uint64_t quality;                         // Δηλωμένη ποιότητα (έξοδος PoC hash)
 };
@@ -110,6 +111,8 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 
 Το PoCX υποστηρίζει κλιμακούμενο proof-of-work σε αρχεία plot μέσω επιπέδων κλιμάκωσης (Xn).
 
+Στον κώδικα, στα πεδία RPC και στα ονόματα σφαλμάτων το επίπεδο κλιμάκωσης ονομάζεται *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Οι δύο λέξεις σημαίνουν το ίδιο πράγμα.
+
 **Δυναμικά Όρια:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Πρόγραμμα Αύξησης Κλιμάκωσης:**
-- Εκθετικά διαστήματα: Έτη 4, 12, 28, 60, 124 (halvings 1, 3, 7, 15, 31)
-- Το ελάχιστο επίπεδο κλιμάκωσης αυξάνεται κατά 1
-- Το επίπεδο στόχου κλιμάκωσης αυξάνεται κατά 1
+- Στα halvings 1, 3, 7, 15 και 31 (περίπου τα έτη 4, 12, 28, 60 και 124) το ελάχιστο επίπεδο και το επίπεδο-στόχος αυξάνονται το καθένα κατά 1
 - Διατηρεί περιθώριο ασφαλείας μεταξύ κόστους δημιουργίας plot και κόστους αναζήτησης
 - Μέγιστο επίπεδο κλιμάκωσης: 7 (στόχος = ελάχιστο + 1, με το ελάχιστο να φτάνει το πολύ στο 6)
 
@@ -189,7 +190,7 @@ coinbase_outputs (προαιρετικά)
 - Το `raw_quality` είναι ενδεικτικό: ο κόμβος επανυπολογίζει την ποιότητα και δεν χρησιμοποιεί την υποβληθείσα τιμή
 - Το `coinbase_outputs` είναι ένας προαιρετικός επιμερισμός πληρωμών pool, ένας πίνακας από `{address, amount_sat}`
 
-**Αποτέλεσμα:** `{ "raw_quality": ..., "poc_time": ... }` (υπολογισμένη ποιότητα και Time Bended χρόνος σφυρηλάτησης σε δευτερόλεπτα)
+**Αποτέλεσμα:** `{ "raw_quality": ..., "poc_time": ... }` (υπολογισμένη ποιότητα και time-bended χρόνος σφυρηλάτησης σε δευτερόλεπτα)
 
 **Ροή Επικύρωσης (Βελτιστοποιημένη Σειρά):**
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Βήμα 7: Υπολογισμός Time Bending
 ```cpp
 // Ακατέργαστο deadline προσαρμοσμένο σε δυσκολία (δευτερόλεπτα)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Time Bended χρόνος σφυρηλάτησης (δευτερόλεπτα)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Time-bended deadline (δευτερόλεπτα), επιστρέφεται στον εξορύκτη ως poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 όπου:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Σκοπός:** Μετασχηματίζει εκθετική σε κατανομή Weibull (shape k=3). Πολύ καλές λύσεις σφυρηλατούνται αργότερα (το δίκτυο έχει χρόνο να σαρώσει δίσκους), οι κακές λύσεις βελτιώνονται. Μειώνει τα μεγάλα blocks, διατηρεί μέσο όρο 120s.
+**Σκοπός:** Μετασχηματίζει την εκθετική κατανομή σε Weibull (shape k=3). Οι πολύ καλές λύσεις σφυρηλατούνται αργότερα (το δίκτυο έχει χρόνο να σαρώσει τους δίσκους του) και οι κακές λύσεις σφυρηλατούνται νωρίτερα. Έτσι συντομεύουν τα μεγάλα blocks, ενώ διατηρείται ο μέσος όρος των 120 δευτερολέπτων.
 
 **Υλοποίηση:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Αμυντική Σφυρηλάτηση:** Όταν φτάνει ένα ανταγωνιστικό block για το ίδιο tip, η επικύρωση καλεί το `TryDefensiveForge()` μέσω ενός καταχωρισμένου callback. Αν η τοπική λύση έχει καλύτερη (χαμηλότερη) ποιότητα, το worker thread σφυρηλατεί αμέσως αντί να περιμένει το deadline του, και το εισερχόμενο block απορρίπτεται με `"pocx-defensive-forge"`. Δείτε [Κεφάλαιο 5: Χρονικός Συγχρονισμός και Ασφάλεια](5-timing-security.md#μηχανισμός-αμυντικής-σφυρηλάτησης).
 
 **Λογική ProcessSubmission:**
-```cpp
+```
 1. Λήψη φρέσκου context: GetNewBlockContext(*chainman)
 
 2. Έλεγχος παλαιότητας (σιωπηλή απόρριψη):
    - Αναντιστοιχία block_hash → απόρριψη (καλύπτει ύψος, gen_sig και reorgs)
 
 3. Υπολογισμός Time Bended deadline:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Σύγκριση ποιότητας (χαμηλότερη = καλύτερη):
    - Εάν quality >= current_best για το ίδιο tip → απόρριψη
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Ενημέρωση κατάστασης σφυρηλάτησης:
    - Ακύρωση υπάρχουσας σφυρηλάτησης (αν βρέθηκε καλύτερη)
    - Αποθήκευση: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Υπολογισμός: forge_time = block_time + deadline_seconds
+   - Υπολογισμός: forge_time = tip_block_time + deadline
    - Αποθήκευση tip hash για ανίχνευση reorg
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Όταν το Deadline Φτάσει - Επικύρωση Φρέσκου Context:**
-```cpp
+```
 1. Λήψη τρέχοντος context: GetNewBlockContext(*chainman)
 
 2. Επικύρωση tip hash (καλύπτει ύψος, gen_sig και reorgs):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Ακραία περίπτωση base target:
    if (forging_base_target != current_base_target) {
        // Επανυπολογισμός deadline με νέο base target
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Αναμονή ξανά
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Διαδικασία ForgeBlock:**
 
-```cpp
+```
 1. Προσδιορισμός effective signer (υποστήριξη ανάθεσης):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Στάδιο 5: Ενεργοποίηση Αλυσίδας
 
 **Ροή ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Επικύρωση και αποθήκευση στο δίσκο
     2. ActivateBestChain → Ενημέρωση chain tip αν αυτή είναι η καλύτερη αλυσίδα
     3. Ειδοποίηση δικτύου για νέο block
-}
 ```
 
 **Υλοποίηση:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Μορφή Συναλλαγής:**
 ```cpp
 Transaction {
-    inputs: [any]  // Αποδεικνύει ιδιοκτησία διεύθυνσης plot
+    inputs: [...]  // τουλάχιστον μία είσοδος P2WPKH από τη διεύθυνση plot (αποδεικνύει ιδιοκτησία)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // ένα push 44 bytes (ASSIGNMENT_MARKER)
     ]
@@ -703,7 +699,7 @@ Transaction {
 **Ενεργοποίηση:**
 - Η ανάθεση γίνεται ASSIGNING στο ύψος επιβεβαίωσης
 - Γίνεται ASSIGNED μετά την περίοδο καθυστέρησης (4 blocks regtest, 30 blocks mainnet)
-- Η καθυστέρηση αποτρέπει γρήγορες επανααναθέσεις κατά τη διάρκεια block races
+- Η καθυστέρηση αποτρέπει γρήγορες επαναναθέσεις κατά τη διάρκεια block races
 
 **Υλοποίηση:** `src/pocx/assignments/opcodes.h`, επικύρωση στο ConnectBlock
 
@@ -712,7 +708,7 @@ Transaction {
 **Μορφή Συναλλαγής:**
 ```cpp
 Transaction {
-    inputs: [any]  // Αποδεικνύει ιδιοκτησία διεύθυνσης plot
+    inputs: [...]  // τουλάχιστον μία είσοδος P2WPKH από τη διεύθυνση plot (αποδεικνύει ιδιοκτησία)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // ένα push 24 bytes (REVOCATION_MARKER)
     ]
@@ -831,7 +827,7 @@ Thread B: cs_wallet → cs_main
 ### Βελτιστοποιήσεις Επιδόσεων
 
 **Επικύρωση Γρήγορης Αποτυχίας:**
-```cpp
+```
 1. Έλεγχοι μορφής (άμεσοι)
 2. Επικύρωση context (ελαφριά)
 3. Επαλήθευση πορτοφολιού (τοπική)
@@ -861,7 +857,7 @@ Thread B: cs_wallet → cs_main
 - Ανθεκτική σε ακραίες περιπτώσεις
 
 **Ακραίες Περιπτώσεις που Χειρίζονται:**
-- Αλλαγές tip hash (νέο block, νέο ύψος, νέο generation signature) → απόρριψη
+- Αλλαγές tip hash (νέο block, νέο ύψος, νέα generation signature) → απόρριψη
 - Αλλαγές base target → επανυπολογισμός deadline
 - Reorgs → επαναφορά κατάστασης σφυρηλάτησης
 
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Account ID:**
 - 20-byte HASH160 συμπιεσμένου δημόσιου κλειδιού
-- Ταιριάζει με μορφές διευθύνσεων Bitcoin (P2PKH, P2WPKH)
+- Το ίδιο hash κλειδιού 20 bytes με ένα witness program P2WPKH· το PoCX δέχεται μόνο διευθύνσεις P2WPKH (bech32)
 
-### Μελλοντικές Βελτιώσεις
+### Γνωστοί Περιορισμοί
 
-**Τεκμηριωμένοι Περιορισμοί:**
 1. Χωρίς μετρικές επιδόσεων (ρυθμοί υποβολής, κατανομές deadline)
 2. Χωρίς λεπτομερή κατηγοριοποίηση σφαλμάτων για εξορύκτες
 3. Περιορισμένη αναζήτηση κατάστασης forger (τρέχον deadline, βάθος ουράς)
-
-**Πιθανές Βελτιώσεις:**
-- RPC για κατάσταση forger
-- Μετρικές για αποδοτικότητα εξόρυξης
-- Βελτιωμένη καταγραφή για αποσφαλμάτωση
-- Υποστήριξη πρωτοκόλλου pool
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Μαθηματικός Ορισμός:**
 ```
-deadline_seconds = quality / base_target  (ακατέργαστο)
+raw_deadline = quality / base_target  (ακατέργαστο)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 όπου:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### Υπολογισμός Ποιότητας
 
 **Διαδικασία:**
-1. Δημιουργία scoop από generation signature και ύψος
-2. Ανάγνωση δεδομένων plot για υπολογισμένο scoop
+1. Προσδιορισμός του δείκτη scoop (0–4095) από την generation signature και το ύψος
+2. Λήψη αυτού του scoop του nonce στο δηλωμένο επίπεδο κλιμάκωσης: ο εξορύκτης το διαβάζει από το plot, ο επικυρωτής το αναδημιουργεί (XOR 2^level βασικών nonces)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Δημιουργία του scoop στο δηλωμένο επίπεδο κλιμάκωσης (XOR 2^level βασικών nonces)
-5. Επιστροφή της ποιότητάς του
+4. Το αποτέλεσμα είναι η ποιότητα (χαμηλότερη είναι καλύτερη)
 
 **Κλιμάκωση:**
 - Επίπεδο X0: Βασική γραμμή POC2 (θεωρητικό)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(πρόσφατα base targets)
 
 // Υβριδική διόρθωση: πραγματικός χρόνος προσαρμοσμένος κατά τα bended deadlines
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target κάθε block του παραθύρου (το ακατέργαστο, μη time-bended deadline του)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-*Αυτή η τεκμηρίωση αντικατοπτρίζει την πλήρη υλοποίηση συναίνεσης PoCX από τον Οκτώβριο 2025.*
+*Αυτή η τεκμηρίωση αντικατοπτρίζει την υλοποίηση συναίνεσης PoCX ως την έκδοση v31.3.1-pocx (Δεκέμβριος 2026).*
 
 ---
 

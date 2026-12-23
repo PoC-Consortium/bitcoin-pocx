@@ -1,9 +1,9 @@
 # Bitcoin-PoCX Műszaki Dokumentáció
 
-**Verzió**: 1.0
-**Bitcoin Core Alapverzió**: v31.3
-**Állapot**: Mainnet Élő (2026. május 3. óta)
-**Utolsó Frissítés**: 2026-06-08
+- **Verzió**: 1.0
+- **Bitcoin Core Alapverzió**: v31.3
+- **Állapot**: Mainnet Élő (2026. május 3. óta)
+- **Utolsó Frissítés**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Ez a Bitcoin-PoCX teljes műszaki dokumentációja, amely egy Bitcoin Core integráció, ami a Proof of Capacity neXt generation (PoCX) konszenzus támogatást biztosítja. A dokumentáció böngészhető útmutatóként van felépítve, összekapcsolt fejezetekkel, amelyek a rendszer minden aspektusát lefedik.
 
 **Célközönség**:
-- **Csomópont-üzemeltetők**: 1., 5., 6., 8. fejezet
+- **Csomópont-üzemeltetők**: 1., 6., 8. fejezet
 - **Bányászok**: 2., 3., 7. fejezet
+- **Pool Üzemeltetők**: 4., 7. fejezet
 - **Fejlesztők**: Minden fejezet
 - **Kutatók**: 3., 4., 5. fejezet
 
@@ -72,6 +73,16 @@ Felhasználói útmutató a Bitcoin-PoCX Qt tárcához: kovácsolási megbízás
 
 ---
 
+### További Dokumentumok
+
+**[Whitepaper](whitepaper.md)**
+Tervezési indoklás és biztonsági elemzés.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Tervezési jegyzet arról, hogyan készülnek a regtest blokkok (csak angolul).
+
+---
+
 ## Gyors Navigáció
 
 ### Csomópont-üzemeltetőknek
@@ -93,13 +104,13 @@ Felhasználói útmutató a Bitcoin-PoCX Qt tárcához: kovácsolási megbízás
 → Olvassa végig az összes fejezetet sorrendben
 → Hivatkozzon a dokumentumokban szereplő implementációs fájlokra
 → Vizsgálja meg az `src/pocx/` könyvtárstruktúrát
-→ Készítsen kiadásokat a [GUIX](../../../bitcoin/contrib/guix/README.md) segítségével
+→ Készítsen kiadásokat a [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md) segítségével
 
 ---
 
 ## Dokumentációs Konvenciók
 
-**Fájl Hivatkozások**: Az implementációs részletek forrásfájlokra hivatkoznak mint `path/to/file.cpp:line`
+**Fájl Hivatkozások**: Az implementációs részletek forrásfájlokra hivatkoznak mint `path/to/file.cpp:FunctionName()`
 
 **Kód Integráció**: Minden módosítás `#ifdef ENABLE_POCX` direktívával van védve
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Kiadási Buildek
 
-Reprodukálható kiadási binárisokhoz használja a GUIX build rendszert: Lásd [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Reprodukálható kiadási binárisokhoz használja a Guix build rendszert; lásd [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -162,18 +173,6 @@ Reprodukálható kiadási binárisokhoz használja a GUIX build rendszert: Lásd
 
 **Böngésző Navigáció**: Nyissa meg az `index.md` fájlt egy markdown megjelenítőben vagy böngészőben. Minden belső link relatív és offline is működik.
 
-**PDF Export**: Ez a dokumentáció egyetlen PDF-be összefűzhető offline olvasáshoz.
-
----
-
-## Projekt Állapot
-
-**✅ Funkciók Teljesek**: Minden konszenzus szabály, bányászat, megbízások és tárca funkciók implementálva.
-
-**✅ Dokumentáció Teljes**: Mind a 8 fejezet elkészült és a kódbázissal összevetett.
-
-**🚀 Mainnet Élő**: A mainnet 2026. május 3. óta él.
-
 ---
 
 ## Közreműködés
@@ -181,7 +180,7 @@ Reprodukálható kiadási binárisokhoz használja a GUIX build rendszert: Lásd
 A dokumentációhoz való hozzájárulásokat szívesen fogadjuk. Kérjük, tartsa be:
 - Műszaki pontosság a bőbeszédűség helyett
 - Rövid, lényegre törő magyarázatok
-- Nincs kód vagy pszeudokód a dokumentációban (helyette forrásfájlokra hivatkozzon)
+- Csak rövid kódrészletek; az egyszerűsített pszeudokódot jelölje meg ilyenként
 - Csak az implementált funkciók (nincs spekulatív funkció)
 
 ---
@@ -190,7 +189,7 @@ A dokumentációhoz való hozzájárulásokat szívesen fogadjuk. Kérjük, tart
 
 A Bitcoin-PoCX a Bitcoin Core MIT licencét örökli. Lásd `bitcoin/COPYING` a repository gyökerében.
 
-PoCX keretrendszer attribúció a [2. Fejezet: Plotfájl Formátum](2-plot-format.md) részben dokumentálva.
+PoCX keretrendszer attribúció az [1. Fejezet: Bevezetés](1-introduction.md#attribúció) részben dokumentálva.
 
 ---
 

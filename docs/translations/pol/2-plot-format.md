@@ -8,7 +8,7 @@ Ten dokument opisuje format plot PoCX, ulepszoną wersję formatu POC2 z poprawi
 
 ## Przegląd formatu
 
-Pliki plot PoCX zawierają wstępnie obliczone wartości haszów Shabal256 zorganizowane dla efektywnych operacji wydobywczych. Zgodnie z tradycją PoC od POC1, **wszystkie metadane są osadzone w nazwie pliku** — nie ma nagłówka pliku.
+Pliki plot PoCX zawierają wstępnie obliczone wartości hashy Shabal256 zorganizowane dla efektywnych operacji wydobywczych. Zgodnie z tradycją PoC od POC1, **wszystkie metadane są osadzone w nazwie pliku** — nie ma nagłówka pliku.
 
 ### Rozszerzenie pliku
 - **Standardowe**: `.pocx` (ukończone ploty)
@@ -32,12 +32,12 @@ Pliki plot PoCX zawierają wstępnie obliczone wartości haszów Shabal256 zorga
 
 ### Format POC2 (Burstcoin)
 - ✅ **Naprawiony błąd rozkładu PoW**
-- ❌ **Podatność XOR-transpose pozostała niezałatana**
+- ❌ **Atak kompresji XOR nadal możliwy**
 - **Układ**: Zachowana optymalizacja sekwencyjnych scoopów
 
 ### Format PoCX (aktualny)
 - ✅ **Naprawiony rozkład PoW** (odziedziczone z POC2)
-- ✅ **Załatana podatność XOR-transpose** (unikalna dla PoCX)
+- ✅ **Zamknięty atak kompresji XOR** (unikalne dla PoCX)
 - ✅ **Ulepszony układ SIMD/GPU** zoptymalizowany dla przetwarzania równoległego i koalescencji pamięci
 - ✅ **Skalowalny proof-of-work** zapobiega kompromisom czas–pamięć wraz ze wzrostem mocy obliczeniowej (PoW jest wykonywany tylko podczas tworzenia lub uaktualniania plików plot)
 
@@ -49,7 +49,7 @@ W formatach POC1/POC2 atakujący mogli wykorzystać matematyczną zależność m
 
 ### Rozwiązanie: Hartowanie XOR-Transpose
 
-PoCX wywodzi swój format wydobywczy (X1) poprzez zastosowanie kodowania XOR-transpose do par bazowych warpów (X0):
+PoCX wywodzi swój format wydobywczy (X1) poprzez zastosowanie kodowania XOR-transpose do par bazowych warpów (X0). Warp to grupa 4096 nonce'ów (1 GiB):
 
 **Aby skonstruować scoop S nonce'a N w warpie X1:**
 1. Weź scoop S nonce'a N z pierwszego warpa X0 (bezpośrednia pozycja)
@@ -81,12 +81,12 @@ Wszystkie metadane plotu są zakodowane w nazwie pliku przy użyciu tego dokład
 
 2. **SEED** (64 znaki hex)
    - 32-bajtowa wartość seed jako wielkie litery hex
-   - **Nowość w PoCX**: Losowy 32-bajtowy seed w nazwie pliku zastępuje kolejne numerowanie nonce'ów — zapobiegając nakładaniu się plotów
+   - Losowy 32-bajtowy seed w nazwie pliku zastępuje kolejne numerowanie nonce'ów — zapobiegając nakładaniu się plotów
    - Przykład: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (liczba dziesiętna)
-   - **NOWA jednostka rozmiaru w PoCX**: Zastępuje rozmiar oparty na nonce'ach z POC1/POC2
-   - **Projekt odporny na XOR-transpose**: Każdy warp = dokładnie 4096 nonce'ów (rozmiar partycji wymagany dla transformacji odpornej na XOR-transpose)
+   - Rozmiar plotu w warpach; zastępuje liczbę nonce'ów używaną w POC1/POC2
+   - 1 warp = 4096 nonce'ów, czyli blok, na którym działa kodowanie XOR-transpose
    - **Rozmiar**: 1 warp = 1073741824 bajtów = 1 GiB (wygodna jednostka)
    - Przykład: `1024` (1 TiB plot = 1024 warpy)
 
@@ -124,10 +124,10 @@ Plik plot (BEZ NAGŁÓWKA)
 
 | Stała          | Rozmiar                   | Opis                                            |
 | -------------- | ------------------------- | ----------------------------------------------- |
-| **HASH\_SIZE** | 32 B                      | Pojedyncze wyjście hasza Shabal256              |
-| **SCOOP\_SIZE**| 64 B (2 × HASH\_SIZE)     | Para haszy czytana w rundzie wydobycia          |
+| **HASH\_SIZE** | 32 B                      | Pojedyncze wyjście hasha Shabal256              |
+| **SCOOP\_SIZE**| 64 B (2 × HASH\_SIZE)     | Para hashy czytana w rundzie wydobycia          |
 | **NUM\_SCOOPS**| 4096 (2¹²)                | Scoopy na nonce; jeden wybierany na rundę       |
-| **NONCE\_SIZE**| 262144 B (256 KiB)        | Wszystkie scoopy nonce'a (najmniejsza jednostka PoC1/PoC2) |
+| **NONCE\_SIZE**| 262144 B (256 KiB)        | Wszystkie scoopy nonce'a (najmniejsza jednostka POC1/POC2) |
 | **WARP\_SIZE** | 1073741824 B (1 GiB)      | Najmniejsza jednostka w PoCX                    |
 
 ### Układ pliku plot zoptymalizowany pod SIMD
@@ -159,7 +159,7 @@ Dostęp scatter-gather zmniejsza przepustowość.
 
 #### Układ PoCX zoptymalizowany pod SIMD
 
-PoCX przechowuje **pozycje słów z 16 nonce'ów** ciągle:
+PoCX przechowuje to samo 4-bajtowe słowo 16 kolejnych nonce'ów w sposób ciągły:
 
 ```
 Linia cache (64 bajty):
@@ -215,9 +215,9 @@ Słowo2: [N0][N1][N2][N3]...[N15]
 
 ### Poziomy skalowania
 - **X0**: Bazowe nonce'y bez kodowania XOR-transpose (teoretyczne, nieużywane do wydobycia)
-- **X1**: Bazowy XOR-transpose — pierwszy zahartowany format (1× praca)
-- **X2**: 2× praca X1 (XOR z 2 warpów)
-- **X3**: 4× praca X1 (XOR z 4 warpów)
+- **X1**: Bazowy XOR-transpose, pierwszy zahartowany format (1× praca; 2× praca plotu POC2, ponieważ każdy warp X1 powstaje z dwóch warpów X0)
+- **X2**: 2× praca X1 (XOR 2 warpów X1 = 4 warpy X0)
+- **X3**: 4× praca X1 (XOR 4 warpów X1 = 8 warpów X0)
 - **…**
 - **Xn**: 2^(n-1) × praca X1 osadzona
 
@@ -227,30 +227,26 @@ Słowo2: [N0][N1][N2][N3]...[N15]
 
 ### Uaktualnianie plotu / kompatybilność wsteczna
 
-Gdy sieć zwiększa skalę PoW (Proof of Work) o 1, istniejące ploty wymagają uaktualnienia, aby zachować ten sam efektywny rozmiar plotu. Zasadniczo potrzebujesz teraz dwa razy więcej PoW w plikach plot, aby osiągnąć ten sam wkład do swojego konta.
+Gdy sieć podnosi minimalny poziom skalowania o jeden, plot potrzebuje dwa razy więcej proof-of-work, aby liczyć się jako ta sama pojemność. Praca już zawarta w plocie zostaje zachowana: uaktualnienie dodaje brakującą pracę do istniejącego pliku, więc replotowanie nie jest potrzebne.
 
-Dobra wiadomość jest taka, że PoW, który już wykonałeś podczas tworzenia plików plot, nie jest utracony — musisz po prostu dodać dodatkowy PoW do istniejących plików. Nie ma potrzeby replotowania.
-
-Alternatywnie możesz kontynuować używanie swoich obecnych plotów bez uaktualniania, ale pamiętaj, że teraz będą one wnosić tylko 50% poprzedniego efektywnego rozmiaru do twojego konta. Twoje oprogramowanie wydobywcze może skalować plik plot w locie.
+Plotem, który nie został uaktualniony, nadal można wydobywać, ponieważ oprogramowanie wydobywcze potrafi skalować go w locie, ale liczy się on wtedy tylko jako 50% poprzedniego efektywnego rozmiaru.
 
 ## Porównanie z formatami starszymi
 
 | Cecha | POC1 | POC2 | PoCX |
 |-------|------|------|------|
 | Rozkład PoW | ❌ Wadliwy | ✅ Naprawiony | ✅ Naprawiony |
-| Odporność XOR-Transpose | ❌ Podatny | ❌ Podatny | ✅ Naprawiony |
+| Atak kompresji XOR | ❌ Podatny | ❌ Podatny | ✅ Naprawiony |
 | Optymalizacja SIMD | ❌ Brak | ❌ Brak | ✅ Zaawansowana |
 | Optymalizacja GPU | ❌ Brak | ❌ Brak | ✅ Zoptymalizowana |
 | Skalowalny proof-of-work | ❌ Brak | ❌ Brak | ✅ Tak |
 | Wsparcie seed | ❌ Brak | ❌ Brak | ✅ Tak |
 
-Format PoCX reprezentuje aktualny stan sztuki w formatach plot Proof of Capacity, adresując wszystkie znane podatności, jednocześnie zapewniając znaczące ulepszenia wydajności dla nowoczesnego sprzętu.
-
 ## Odniesienia i dalsza lektura
 
 - **Tło POC1/POC2**: [Przegląd wydobycia Burstcoin](https://www.burstcoin.community/burstcoin-mining/) - Kompleksowy przewodnik po tradycyjnych formatach wydobycia Proof of Capacity
 - **Badania POC2×16**: [Ogłoszenie CIP: POC2×16 - Nowy zoptymalizowany format plot](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) - Oryginalne badania optymalizacji SIMD, które zainspirowały PoCX
-- **Algorytm haszowania Shabal**: [Projekt Saphir: Shabal, zgłoszenie do konkursu algorytmów haszujących NIST](https://www.cs.rit.edu/~ark/20090927/Round2Candidates/Shabal.pdf) - Specyfikacja techniczna algorytmu Shabal256 używanego w wydobyciu PoC
+- **Algorytm hashowania Shabal**: [Projekt Saphir: Shabal, zgłoszenie do konkursu algorytmów hashujących NIST](https://www.cs.rit.edu/~ark/20090927/Round2Candidates/Shabal.pdf) - Specyfikacja techniczna algorytmu Shabal256 używanego w wydobyciu PoC
 
 ---
 

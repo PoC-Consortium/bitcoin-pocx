@@ -6,7 +6,7 @@
 
 ## Bitcoin-PoCX Nedir?
 
-Bitcoin-PoCX, Bitcoin Core'a **Yeni Nesil Kapasite Kanıtı (PoCX)** konsensüs desteği ekleyen bir entegrasyondur. Bitcoin Core'un mevcut mimarisini korurken, İş Kanıtının tam yerine geçen, enerji verimli bir Kapasite Kanıtı madencilik alternatifi sunar.
+Bitcoin-PoCX, Bitcoin Core'a **Yeni Nesil Kapasite Kanıtı (PoCX)** konsensüs desteği ekleyen bir entegrasyondur. Bitcoin Core'un mimarisini korur ve İş Kanıtının yerine tümüyle enerji verimli Kapasite Kanıtı madenciliğini koyar.
 
 **Önemli Ayrım**: Bu, Bitcoin PoW ile geriye dönük uyumu olmayan **yeni bir zincirdir**. PoCX blokları, tasarım gereği PoW düğümleriyle uyumsuzdur.
 
@@ -28,11 +28,19 @@ Kapasite Kanıtı (PoC), madencilik gücünün hesaplama gücü yerine **disk al
 **Enerji Verimliliği**: Plot dosyaları bir kez oluşturulur ve süresiz olarak yeniden kullanılır. Madencilik minimum CPU gücü tüketir - esas olarak disk G/Ç işlemleri.
 
 **PoCX Geliştirmeleri**:
-- XOR-transpose sıkıştırma saldırısı düzeltildi (POC2'de %50 zaman-bellek değiş tokuşu)
+- XOR sıkıştırma saldırısı giderildi (POC2'de %50 zaman-bellek değiş tokuşu)
 - Modern donanım için 16-nonce hizalı düzen
 - Plot üretiminde ölçeklenebilir iş kanıtı (Xn ölçeklendirme seviyeleri)
 - Doğrudan Bitcoin Core'a yerel C++ entegrasyonu
 - Geliştirilmiş blok süresi dağılımı için Zaman Bükme algoritması
+
+### Bu Dokümantasyonda Kullanılan Terimler
+
+- **Plot**: tek bir adrese bağlı, önceden hesaplanmış hash'lerden oluşan dosya. **Nonce**: bir plot'un 256 KiB'lik bir birimi; 64 baytlık 4096 **scoop**'tan oluşur. **Warp**: 4096 nonce (1 GiB).
+- **Plot adresi**: bir plot'un bağlı olduğu P2WPKH adresi. **Hesap kimliği** (diğer adıyla *hesap yükü*): bu adresin içindeki 20 baytlık anahtar hash'i; 40 onaltılık karakter olarak yazılır.
+- **Ölçeklendirme seviyesi** (Xn): bir plot'a gömülü iş kanıtı miktarı. Kod, RPC alanları ve hata adları bunu *compression* (sıkıştırma) olarak adlandırır.
+- **Kalite**: bir nonce'un geçerli blok için verdiği 64 bitlik sayı; düşük olan daha iyidir. **Temel hedef**: zorluğun tersi. **Son tarih**: kalite ve temel hedeften türetilen bekleme süresi.
+- **Dövme**: son tarih geçtikten sonra bir bloğun üretilip imzalanması. **Etkin imzalayan**: bloğu imzalaması gereken adres: plot adresi veya bir atama aktifken dövme adresi.
 
 ---
 
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Problem**: 15 saniyelik gelecek toleransı içinde hızlı saatler zamanlama avantajı sağlayabilir.
 
-**Çözüm**: Aynı yükseklikte rakip bir blok alındığında, otomatik olarak yerel kalite kontrol edilir. Daha iyiyse, hemen döver.
+**Çözüm**: Aynı yükseklik için (aynı üst blok üzerine kurulmuş) rakip bir blok alındığında, otomatik olarak yerel kalite kontrol edilir. Daha iyiyse, hemen döver.
 
 **Etki**: Saat manipülasyonu teşvikini ortadan kaldırır - hızlı saatler yalnızca zaten en iyi çözüme sahipseniz yardımcı olur.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Dinamik Sıkıştırma Ölçeklendirmesi
 
-**Ekonomik Uyum**: Ölçeklendirme seviyesi gereksinimleri üstel bir programa göre artar (Yıl 4, 12, 28, 60, 124 = yarılanmalar 1, 3, 7, 15, 31).
+**Ekonomik Uyum**: Ölçeklendirme seviyesi gereksinimleri üstel olarak aralıklanmış bir programa göre artar (Yıl 4, 12, 28, 60, 124 = yarılanmalar 1, 3, 7, 15, 31).
 
 **Etki**: Blok ödülleri azaldıkça, plot üretim zorluğu artar. Plot oluşturma ve arama maliyetleri arasındaki güvenlik marjını korur.
 
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Madencilik Süreci** | Hash < hedef olan nonce bul | Son tarih < geçen süre olan nonce bul |
 | **Zorluk** | `bits` alanı, her 2016 blokta ayarlanır | `base_target` alanı, her blokta ayarlanır |
 | **Blok Süresi** | ~10 dakika (üstel dağılım) | 120 saniye (zaman bükülmüş, azaltılmış varyans) |
-| **Sübvansiyon** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Sübvansiyon** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Donanım** | ASIC'ler (uzmanlaşmış) | HDD'ler (standart donanım) |
 | **Madencilik Kimliği** | Anonim | Plot sahibi veya temsilci |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Bitcoin Core ile Aynı**:
 - **CPU**: Modern x86_64 işlemci
 - **Bellek**: 4-8 GB RAM
-- **Depolama**: Yeni zincir, henüz küçük (2 dakikalık bloklar ve atama veritabanı nedeniyle Bitcoin'den ~5× daha hızlı büyüyebilir)
+- **Depolama**: Bitcoin zincirinden ~5× daha hızlı büyüyebilir (2 dakikalık bloklar, atama veritabanı)
 - **Ağ**: Kararlı internet bağlantısı
 - **Saat**: Optimum işletim için NTP senkronizasyonu önerilir
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Düğüm Çalıştırma
 
-**Yalnızca düğüm**:
 ```bash
-./build/bin/bitcoind
-# veya
-./build/bin/bitcoin-qt
-```
-
-**Madencilik için** (harici madenciler için RPC erişimini etkinleştirir):
-```bash
-./build/bin/bitcoind
-# veya
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # RPC sunucusu varsayılan olarak açıktır
+./build/bin/bitcoin-qt -server   # GUI; -server harici madenciler için RPC'yi etkinleştirir
 ```
 
 **Detaylar**: [Bölüm 6: Ağ Parametreleri](6-network-parameters.md)
@@ -237,7 +236,7 @@ Düğümünüzün RPC arayüzüne bağlanmak için `pocx_miner` (referans uygula
 ### Plot Formatı
 
 POC2 formatına (Burstcoin) dayalı, geliştirmeler dahil:
-- Güvenlik açığı düzeltildi (XOR-transpose sıkıştırma saldırısı)
+- Güvenlik açığı giderildi (XOR sıkıştırma saldırısı)
 - Ölçeklenebilir iş kanıtı
 - SIMD optimizeli düzen
 - Seed işlevselliği
@@ -247,20 +246,18 @@ POC2 formatına (Burstcoin) dayalı, geliştirmeler dahil:
 - **pocx_miner**: [scavenger](https://github.com/PoC-Consortium/scavenger) tabanlı referans uygulama
 - **pocx_plotter**: [engraver](https://github.com/PoC-Consortium/engraver) tabanlı referans uygulama
 
-**Tam Atıf**: [Bölüm 2: Plot Formatı](2-plot-format.md)
-
 ---
 
 ## Teknik Spesifikasyon Özeti
 
 - **Blok Süresi**: 120 saniye (tüm ağlar: mainnet, testnet, regtest)
-- **Blok Sübvansiyonu**: 10 BTC başlangıç, her 1050000 blokta yarılanma (~4 yıl)
-- **Toplam Arz**: ~21 milyon BTC (Bitcoin ile aynı)
+- **Blok Sübvansiyonu**: 10 BTCX başlangıç, her 1050000 blokta yarılanma (~4 yıl)
+- **Toplam Arz**: ~21 milyon BTCX (Bitcoin ile aynı)
 - **Gelecek Toleransı**: 15 saniye (15s'ye kadar ileride olan bloklar kabul edilir)
 - **Saat Uyarısı**: 10 saniye (operatörleri zaman sapması konusunda uyarır)
 - **Atama Gecikmesi**: 30 blok (~1 saat)
 - **İptal Gecikmesi**: 720 blok (~24 saat)
-- **Adres Formatı**: PoCX madencilik işlemleri ve dövme atamaları için yalnızca P2WPKH (bech32, pocx1q...)
+- **Adres Formatı**: PoCX madenciliği ve dövme atamaları yalnızca P2WPKH adreslerini kabul eder (bech32, pocx1q...)
 
 ---
 
@@ -305,9 +302,9 @@ POC2 formatına (Burstcoin) dayalı, geliştirmeler dahil:
 
 ## Ağ Durumu
 
-**Mainnet**: Yayında (3 Mayıs 2026'dan beri)
-**Testnet**: Test için kullanılabilir
-**Regtest**: Geliştirme için tam işlevsel
+- **Mainnet**: Yayında (3 Mayıs 2026'dan beri)
+- **Testnet**: Test için kullanılabilir
+- **Regtest**: Geliştirme için tam işlevsel
 
 **Genesis Blok Parametreleri**: [Bölüm 6: Ağ Parametreleri](6-network-parameters.md)
 

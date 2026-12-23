@@ -32,12 +32,12 @@ PoCX plot dosyaları, verimli madencilik işlemleri için düzenlenmiş, öncede
 
 ### POC2 Formatı (Burstcoin)
 - ✅ **PoW dağılım kusuru düzeltildi**
-- ❌ **XOR-transpose güvenlik açığı yamalanmadan kaldı**
+- ❌ **XOR sıkıştırma saldırısı hâlâ mümkündü**
 - **Düzen**: Sıralı scoop optimizasyonu korundu
 
 ### PoCX Formatı (Güncel)
 - ✅ **PoW dağılımı düzeltildi** (POC2'den miras)
-- ✅ **XOR-transpose güvenlik açığı yamalandı** (PoCX'e özgü)
+- ✅ **XOR sıkıştırma saldırısı engellendi** (PoCX'e özgü)
 - ✅ **Gelişmiş SIMD/GPU düzeni** paralel işleme ve bellek birleştirme için optimize edildi
 - ✅ **Ölçeklenebilir iş kanıtı** hesaplama gücü arttıkça zaman-bellek değiş tokuşlarını önler (PoW yalnızca plot dosyaları oluşturulurken veya yükseltilirken gerçekleştirilir)
 
@@ -49,7 +49,7 @@ POC1/POC2 formatlarında, saldırganlar verilerin yalnızca yarısını depolay�
 
 ### Çözüm: XOR-Transpose Güçlendirme
 
-PoCX, temel warp çiftlerine (X0) XOR-transpose kodlaması uygulayarak madencilik formatını (X1) türetir:
+PoCX, temel warp çiftlerine (X0) XOR-transpose kodlaması uygulayarak madencilik formatını (X1) türetir. Bir warp, 4096 nonce'luk bir gruptur (1 GiB):
 
 **Bir X1 warp'ında N nonce'unun S scoop'unu oluşturmak için:**
 1. İlk X0 warp'ından N nonce'unun S scoop'unu alın (doğrudan konum)
@@ -81,12 +81,12 @@ Tüm plot metadata'sı dosya adında bu kesin format kullanılarak kodlanır:
 
 2. **SEED** (64 onaltılık karakter)
    - 32 baytlık seed değeri, büyük harfli onaltılık olarak
-   - **PoCX'te Yeni**: Dosya adında rastgele 32 baytlık seed, ardışık nonce numaralandırmasının yerini alır — plot örtüşmelerini önler
+   - Dosya adındaki rastgele 32 baytlık seed, ardışık nonce numaralandırmasının yerini alır — plot örtüşmelerini önler
    - Örnek: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (warp sayısı; ondalık sayı)
-   - **PoCX'te YENİ boyut birimi**: POC1/POC2'den nonce tabanlı boyutlandırmanın yerini alır
-   - **XOR-transpose dirençli tasarım**: Her warp = tam 4096 nonce (XOR-transpose dirençli dönüşüm için gereken bölüm boyutu)
+   - Warp cinsinden plot boyutu; POC1/POC2'de kullanılan nonce sayısının yerini alır
+   - 1 warp = 4096 nonce; XOR-transpose kodlamasının üzerinde çalıştığı blok
    - **Boyut**: 1 warp = 1073741824 bayt = 1 GiB (kullanışlı birim)
    - Örnek: `1024` (1 TiB plot = 1024 warp)
 
@@ -127,7 +127,7 @@ Plot Dosyası (BAŞLIK YOK)
 | **HASH\_SIZE** | 32 B                    | Tek Shabal256 hash çıktısı                      |
 | **SCOOP\_SIZE**| 64 B (2 × HASH\_SIZE)   | Bir madencilik turunda okunan hash çifti        |
 | **NUM\_SCOOPS**| 4096 (2¹²)              | Nonce başına scoop; her turda bir tanesi seçilir|
-| **NONCE\_SIZE**| 262144 B (256 KiB)      | Bir nonce'un tüm scoop'ları (PoC1/PoC2 en küçük birim)|
+| **NONCE\_SIZE**| 262144 B (256 KiB)      | Bir nonce'un tüm scoop'ları (POC1/POC2 en küçük birim)|
 | **WARP\_SIZE** | 1073741824 B (1 GiB)    | PoCX'te en küçük birim                          |
 
 ### SIMD Optimizeli Plot Dosya Düzeni
@@ -159,7 +159,7 @@ Dağıtma-toplama erişimi çıktıyı azaltır.
 
 #### PoCX SIMD Optimizeli Düzeni
 
-PoCX, **16 nonce arasındaki kelime konumlarını** bitişik olarak depolar:
+PoCX, ardışık 16 nonce'un aynı 4 baytlık kelimesini bitişik olarak depolar:
 
 ```
 Önbellek Satırı (64 bayt):
@@ -215,9 +215,9 @@ Kelime2: [N0][N1][N2][N3]...[N15]
 
 ### Ölçeklendirme Seviyeleri
 - **X0**: XOR-transpose kodlaması olmadan temel nonce'lar (teorik, madencilik için kullanılmaz)
-- **X1**: XOR-transpose temel çizgisi - ilk güçlendirilmiş format (1× iş)
-- **X2**: 2× X1 işi (2 warp arasında XOR)
-- **X3**: 4× X1 işi (4 warp arasında XOR)
+- **X1**: XOR-transpose temel çizgisi, ilk güçlendirilmiş format (1× iş; her X1 warp'ı iki X0 warp'ından oluşturulduğu için bir POC2 plot'unun 2× işi)
+- **X2**: 2× X1 işi (2 X1 warp'ının XOR'u = 4 X0 warp'ı)
+- **X3**: 4× X1 işi (4 X1 warp'ının XOR'u = 8 X0 warp'ı)
 - **...**
 - **Xn**: 2^(n-1) × X1 işi gömülü
 
@@ -227,24 +227,20 @@ Kelime2: [N0][N1][N2][N3]...[N15]
 
 ### Plot Yükseltme / Geriye Dönük Uyumluluk
 
-Ağ PoW (İş Kanıtı) ölçeğini 1 artırdığında, mevcut plot'lar aynı efektif plot boyutunu korumak için yükseltme gerektirir. Temelde, hesabınıza aynı katkıyı sağlamak için artık plot dosyalarınızda iki kat PoW'a ihtiyacınız var.
+Ağ minimum ölçeklendirme seviyesini bir artırdığında, bir plot'un aynı kapasite olarak sayılması için iki kat iş kanıtı gerekir. Plot'ta hâlihazırda bulunan iş korunur: yükseltme, eksik işi mevcut dosyaya ekler; dolayısıyla yeniden plot oluşturmaya gerek yoktur.
 
-İyi haber şu ki, plot dosyalarınızı oluştururken tamamladığınız PoW kaybolmaz - mevcut dosyalara sadece ek PoW eklemeniz gerekir. Yeniden plot oluşturmaya gerek yok.
-
-Alternatif olarak, yükseltmeden mevcut plot'larınızı kullanmaya devam edebilirsiniz, ancak bunların artık hesabınıza yönelik önceki efektif boyutlarının yalnızca %50'sini katkıda bulunacağını unutmayın. Madencilik yazılımınız bir plot dosyasını anında ölçeklendirebilir.
+Yükseltilmemiş bir plot'la madencilik yapmaya devam edilebilir, çünkü madencilik yazılımı onu anında ölçeklendirebilir; ancak bu durumda plot, önceki efektif boyutunun yalnızca %50'si olarak sayılır.
 
 ## Eski Formatlarla Karşılaştırma
 
 | Özellik | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | PoW Dağılımı | ❌ Kusurlu | ✅ Düzeltildi | ✅ Düzeltildi |
-| XOR-Transpose Direnci | ❌ Güvenlik Açığı | ❌ Güvenlik Açığı | ✅ Düzeltildi |
+| XOR Sıkıştırma Saldırısı | ❌ Savunmasız | ❌ Savunmasız | ✅ Giderildi |
 | SIMD Optimizasyonu | ❌ Yok | ❌ Yok | ✅ Gelişmiş |
 | GPU Optimizasyonu | ❌ Yok | ❌ Yok | ✅ Optimize |
 | Ölçeklenebilir İş Kanıtı | ❌ Yok | ❌ Yok | ✅ Evet |
 | Seed Desteği | ❌ Yok | ❌ Yok | ✅ Evet |
-
-PoCX formatı, tüm bilinen güvenlik açıklarını giderirken modern donanım için önemli performans iyileştirmeleri sağlayan, Kapasite Kanıtı plot formatlarında güncel son teknolojiyi temsil eder.
 
 ## Referanslar ve İleri Okuma
 

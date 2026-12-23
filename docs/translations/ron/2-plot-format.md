@@ -32,12 +32,12 @@ Fișierele plot PoCX conțin valori hash Shabal256 precalculate, organizate pent
 
 ### Formatul POC2 (Burstcoin)
 - ✅ **Corectat defectul distribuției PoW**
-- ❌ **Vulnerabilitatea XOR-transpose a rămas nerezolvată**
+- ❌ **Atacul de compresie XOR era încă posibil**
 - **Layout**: Menținut optimizarea secvențială a scoop-urilor
 
 ### Formatul PoCX (actual)
 - ✅ **Distribuție PoW corectată** (moștenită din POC2)
-- ✅ **Vulnerabilitatea XOR-transpose rezolvată** (unic pentru PoCX)
+- ✅ **Atacul de compresie XOR eliminat** (unic pentru PoCX)
 - ✅ **Layout SIMD/GPU îmbunătățit** optimizat pentru procesare paralelă și coalescentă memorie
 - ✅ **Proof-of-work scalabil** previne compromisurile timp-memorie pe măsură ce puterea de calcul crește (PoW este efectuat doar la crearea sau actualizarea fișierelor plot)
 
@@ -49,7 +49,7 @@ Fișierele plot PoCX conțin valori hash Shabal256 precalculate, organizate pent
 
 ### Soluția: întărirea XOR-Transpose
 
-PoCX derivă formatul său de minerit (X1) prin aplicarea codificării XOR-transpose perechilor de warp-uri de bază (X0):
+PoCX derivă formatul său de minerit (X1) prin aplicarea codificării XOR-transpose perechilor de warp-uri de bază (X0). Un warp este un grup de 4096 nonce-uri (1 GiB):
 
 **Pentru a construi scoop-ul S al nonce-ului N într-un warp X1:**
 1. Se ia scoop-ul S al nonce-ului N din primul warp X0 (poziție directă)
@@ -81,12 +81,12 @@ Toate metadatele plot-ului sunt codificate în numele fișierului folosind acest
 
 2. **SEED** (64 caractere hexazecimale)
    - Valoare seed de 32 de octeți ca hex majuscule
-   - **Nou în PoCX**: Seed aleatoriu de 32 de octeți în numele fișierului înlocuiește numerotarea consecutivă a nonce-urilor - previne suprapunerile de plot-uri
+   - Seed aleatoriu de 32 de octeți în numele fișierului înlocuiește numerotarea consecutivă a nonce-urilor - previne suprapunerile de plot-uri
    - Exemplu: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (număr zecimal)
-   - **Unitate de dimensiune NOUĂ în PoCX**: Înlocuiește dimensionarea bazată pe nonce din POC1/POC2
-   - **Design rezistent la XOR-transpose**: Fiecare warp = exact 4096 nonce-uri (dimensiunea partiției necesară pentru transformarea rezistentă la XOR-transpose)
+   - Dimensiunea plot-ului în warp-uri; înlocuiește numărul de nonce-uri folosit de POC1/POC2
+   - 1 warp = 4096 nonce-uri, grupul asupra căruia operează codificarea XOR-transpose
    - **Dimensiune**: 1 warp = 1073741824 octeți = 1 GiB (unitate convenabilă)
    - Exemplu: `1024` (plot de 1 TiB = 1024 warp-uri)
 
@@ -127,7 +127,7 @@ Fișier plot (FĂRĂ HEADER)
 | **HASH\_SIZE**  | 32 B                    | Ieșirea unui singur hash Shabal256              |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)   | Pereche de hash-uri citită într-o rundă de minerit |
 | **NUM\_SCOOPS** | 4096 (2¹²)              | Scoop-uri per nonce; unul selectat per rundă    |
-| **NONCE\_SIZE** | 262144 B (256 KiB)      | Toate scoop-urile unui nonce (cea mai mică unitate PoC1/PoC2) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)      | Toate scoop-urile unui nonce (cea mai mică unitate POC1/POC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)    | Cea mai mică unitate în PoCX                    |
 
 ### Layout optimizat SIMD pentru fișierele plot
@@ -159,7 +159,7 @@ Accesul dispersat-colectat reduce throughput-ul.
 
 #### Layout optimizat SIMD PoCX
 
-PoCX stochează **pozițiile cuvintelor de la 16 nonce-uri** contiguu:
+PoCX stochează contiguu același cuvânt de 4 octeți din 16 nonce-uri consecutive:
 
 ```
 Linie cache (64 octeți):
@@ -215,9 +215,9 @@ Cuvânt2: [N0][N1][N2][N3]...[N15]
 
 ### Niveluri de scalare
 - **X0**: Nonce-uri de bază fără codificare XOR-transpose (teoretic, nu se folosește pentru minerit)
-- **X1**: Linia de bază XOR-transpose - primul format întărit (1× muncă)
-- **X2**: 2× munca X1 (XOR între 2 warp-uri)
-- **X3**: 4× munca X1 (XOR între 4 warp-uri)
+- **X1**: Linia de bază XOR-transpose, primul format întărit (1× muncă; de 2× munca unui plot POC2, deoarece fiecare warp X1 este construit din două warp-uri X0)
+- **X2**: 2× munca X1 (XOR a 2 warp-uri X1 = 4 warp-uri X0)
+- **X3**: 4× munca X1 (XOR a 4 warp-uri X1 = 8 warp-uri X0)
 - **…**
 - **Xn**: 2^(n-1) × munca X1 încorporată
 
@@ -227,24 +227,20 @@ Cuvânt2: [N0][N1][N2][N3]...[N15]
 
 ### Actualizarea plot-urilor / Compatibilitate retroactivă
 
-Când rețeaua crește scala PoW (Proof of Work) cu 1, plot-urile existente necesită o actualizare pentru a menține aceeași dimensiune efectivă a plot-ului. În esență, acum aveți nevoie de dublu PoW în fișierele plot pentru a obține aceeași contribuție la cont.
+Când rețeaua ridică nivelul minim de scalare cu unu, un plot are nevoie de un proof-of-work dublu pentru a conta drept aceeași capacitate. Munca aflată deja în plot se păstrează: o actualizare adaugă munca lipsă la fișierul existent, deci nu este nevoie ca plot-ul să fie generat din nou.
 
-Vestea bună este că PoW-ul pe care l-ați efectuat deja când ați creat fișierele plot nu se pierde - trebuie doar să adăugați PoW suplimentar la fișierele existente. Nu este nevoie de re-plotare.
-
-Alternativ, puteți continua să folosiți plot-urile actuale fără actualizare, dar rețineți că acestea vor contribui acum doar 50% din dimensiunea lor efectivă anterioară pentru contul dvs. Software-ul de minerit poate scala un fișier plot din mers.
+Un plot care nu este actualizat poate fi folosit în continuare la minerit, deoarece software-ul de minerit îl poate scala din mers, dar atunci contează doar pentru 50% din dimensiunea sa efectivă anterioară.
 
 ## Comparație cu formatele vechi
 
 | Caracteristică | POC1 | POC2 | PoCX |
 |----------------|------|------|------|
 | Distribuția PoW | ❌ Defectă | ✅ Corectată | ✅ Corectată |
-| Rezistență XOR-Transpose | ❌ Vulnerabilă | ❌ Vulnerabilă | ✅ Corectată |
+| Atacul de compresie XOR | ❌ Vulnerabil | ❌ Vulnerabil | ✅ Corectat |
 | Optimizare SIMD | ❌ Fără | ❌ Fără | ✅ Avansată |
 | Optimizare GPU | ❌ Fără | ❌ Fără | ✅ Optimizată |
 | Proof-of-Work scalabil | ❌ Fără | ❌ Fără | ✅ Da |
 | Suport Seed | ❌ Fără | ❌ Fără | ✅ Da |
-
-Formatul PoCX reprezintă starea actuală a tehnicii în formatele de plot Proof of Capacity, adresând toate vulnerabilitățile cunoscute oferind în același timp îmbunătățiri semnificative de performanță pentru hardware-ul modern.
 
 ## Referințe și lectură suplimentară
 

@@ -6,9 +6,9 @@
 
 ## Bitcoin-PoCX ni Nini?
 
-Bitcoin-PoCX ni muungano wa Bitcoin Core unaoongeza msaada wa makubaliano ya **Proof of Capacity neXt generation (PoCX)**. Inadumisha muundo uliopo wa Bitcoin Core huku ikiwezesha njia mbadala ya uchimbaji yenye ufanisi wa nishati kama mbadala kamili wa Proof of Work.
+Bitcoin-PoCX ni muungano wa Bitcoin Core unaoongeza msaada wa makubaliano ya **Proof of Capacity neXt generation (PoCX)**. Inadumisha muundo wa Bitcoin Core na inabadilisha Proof of Work kikamilifu kwa uchimbaji wa Proof of Capacity wenye ufanisi wa nishati.
 
-**Tofauti Muhimu**: Hii ni **mtandao mpya** bila utangamano wa nyuma na Bitcoin PoW. Bloku za PoCX haziendani na nodi za PoW kwa makusudi.
+**Tofauti Muhimu**: Huu ni **mnyororo mpya** bila utangamano wa nyuma na Bitcoin PoW. Bloku za PoCX haziendani na nodi za PoW kwa makusudi.
 
 ---
 
@@ -23,16 +23,24 @@ Bitcoin-PoCX ni muungano wa Bitcoin Core unaoongeza msaada wa makubaliano ya **P
 
 ## Proof of Capacity ni Nini?
 
-Proof of Capacity (PoC) ni utaratibu wa makubaliano ambapo nguvu ya uchimbaji inalingana na **nafasi ya diski** badala ya nguvu ya kompyuta. Wachimbaji huzalisha mapema faili kubwa za plot zenye heshi za kriptografia, kisha hutumia plot hizi kupata suluhisho halali za bloku.
+Proof of Capacity (PoC) ni utaratibu wa makubaliano ambapo nguvu ya uchimbaji inalingana na **nafasi ya diski** badala ya nguvu ya kompyuta. Wachimbaji huzalisha mapema faili kubwa za plot zenye hash za kriptografia, kisha hutumia plot hizi kupata suluhisho halali za bloku.
 
 **Ufanisi wa Nishati**: Faili za plot huzalishwa mara moja na kutumika tena bila kikomo. Uchimbaji unatumia nguvu ndogo sana ya CPU—hasa I/O ya diski.
 
 **Uboreshaji wa PoCX**:
-- Ilirekebisha shambulio la ukandamizaji wa XOR-transpose (biashara ya 50% ya muda-kumbukumbu katika POC2)
+- Ilirekebisha shambulio la ukandamizaji wa XOR (biashara ya 50% ya muda-kumbukumbu katika POC2)
 - Mpangilio uliojipanga kwa nonce 16 kwa vifaa vya kisasa
 - Proof-of-work inayopanuka katika uzalishaji wa plot (viwango vya upanuzi Xn)
 - Muungano wa asili wa C++ moja kwa moja katika Bitcoin Core
 - Algorithm ya Kupinda Muda kwa usambazaji bora wa muda wa bloku
+
+### Istilahi Zinazotumika katika Nyaraka Hizi
+
+- **Plot**: faili ya hash zilizohesabiwa mapema, iliyofungamanishwa na anwani moja. **Nonce**: kitengo kimoja cha plot cha 256 KiB, chenye **scoop** 4096 za byte 64. **Warp**: nonce 4096 (1 GiB).
+- **Anwani ya plot**: anwani ya P2WPKH ambayo plot imefungamanishwa nayo. **Kitambulisho cha akaunti** (pia *account payload*): hash ya ufunguo ya byte 20 iliyo ndani ya anwani hiyo, inayoandikwa kama herufi 40 za hex.
+- **Kiwango cha upanuzi** (Xn): kiasi cha proof-of-work kilichojumuishwa katika plot. Msimbo, sehemu za RPC na majina ya makosa hukiita *compression* (ukandamizaji).
+- **Ubora**: nambari ya 64-bit ambayo nonce inatoa kwa bloku ya sasa; ndogo ni bora. **Lengo la msingi**: kinyume cha ugumu. **Deadline**: muda wa kusubiri unaotokana na ubora na lengo la msingi.
+- **Ufuaji** (forging): kuzalisha na kusaini bloku mara deadline inapopita. **Msaini anayefanya kazi**: anwani ambayo lazima isaini bloku: anwani ya plot, au anwani ya ufuaji wakati ugawaji unafanya kazi.
 
 ---
 
@@ -83,9 +91,9 @@ bitcoin-pocx/
 
 **Maelezo**: [Sura ya 3: Makubaliano na Uchimbaji](3-consensus-and-mining.md)
 
-### 3. Mfumo wa Ugawaji wa Haki za Kuunda
+### 3. Mfumo wa Ugawaji wa Haki za Ufuaji
 
-**Uwezo**: Wamiliki wa plot wanaweza kukabidhi haki za kuunda kwa anwani nyingine huku wakidumisha umiliki wa plot.
+**Uwezo**: Wamiliki wa plot wanaweza kukabidhi haki za ufuaji kwa anwani nyingine huku wakidumisha umiliki wa plot.
 
 **Matumizi**:
 - Uchimbaji wa dimbwi (plot zinagawa kwa anwani ya dimbwi)
@@ -94,21 +102,21 @@ bitcoin-pocx/
 
 **Muundo**: Usanifu wa OP_RETURN pekee—hakuna UTXO maalum, ugawaji unafuatiliwa tofauti katika hifadhidata ya chainstate.
 
-**Maelezo**: [Sura ya 4: Ugawaji wa Kuunda](4-forging-assignments.md)
+**Maelezo**: [Sura ya 4: Ugawaji wa Ufuaji](4-forging-assignments.md)
 
-### 4. Kuunda kwa Kujilinda
+### 4. Ufuaji wa Kujilinda
 
 **Tatizo**: Saa za haraka zinaweza kutoa faida za muda ndani ya uvumilivu wa sekunde 15 za baadaye.
 
-**Suluhisho**: Unapopokea bloku inayoshindana kwa urefu sawa, angalia ubora wa ndani moja kwa moja. Ikiwa ni bora, unda mara moja.
+**Suluhisho**: Unapopokea bloku inayoshindana kwa urefu uleule (iliyojengwa juu ya mzazi yuleyule), angalia ubora wa ndani moja kwa moja. Ikiwa ni bora, fua mara moja.
 
 **Athari**: Inaondoa motisha ya kudanganya saa—saa za haraka zinasaidia tu ikiwa tayari una suluhisho bora zaidi.
 
 **Maelezo**: [Sura ya 5: Usalama wa Muda](5-timing-security.md)
 
-### 5. Upanuzi Wenye Nguvu wa Ukandamizaji
+### 5. Upanuzi Unaobadilika wa Ukandamizaji
 
-**Usawazishaji wa Kiuchumi**: Mahitaji ya kiwango cha upanuzi yanaongezeka kwa ratiba ya exponential (Miaka 4, 12, 28, 60, 124 = nusu 1, 3, 7, 15, 31).
+**Usawazishaji wa Kiuchumi**: Mahitaji ya kiwango cha upanuzi yanaongezeka kwa ratiba yenye vipindi vinavyoongezeka kwa exponential (Miaka 4, 12, 28, 60, 124 = halving 1, 3, 7, 15, 31).
 
 **Athari**: Kadri zawadi za bloku zinavyopungua, ugumu wa uzalishaji wa plot unaongezeka. Inadumisha ukingo wa usalama kati ya gharama za kuunda plot na kutafuta.
 
@@ -142,7 +150,7 @@ bitcoin-pocx/
 ### Usalama wa Reorg
 
 - Data kamili ya kutengua kwa mabadiliko ya hali ya ugawaji
-- Kuweka upya hali ya kuunda kwa mabadiliko ya ncha ya mtandao
+- Kuweka upya hali ya ufuaji kwa mabadiliko ya ncha ya mnyororo
 - Kugundua uchakavu katika pointi zote za uthibitishaji
 
 ---
@@ -153,10 +161,10 @@ bitcoin-pocx/
 |--------|---------------|--------------|
 | **Rasilimali ya Uchimbaji** | Nguvu ya kompyuta (kiwango cha hash) | Nafasi ya diski (uwezo) |
 | **Matumizi ya Nishati** | Juu (hashing ya mara kwa mara) | Chini (I/O ya diski pekee) |
-| **Mchakato wa Uchimbaji** | Pata nonce yenye hash < lengo | Pata nonce yenye tarehe ya mwisho < muda uliopita |
+| **Mchakato wa Uchimbaji** | Pata nonce yenye hash < lengo | Pata nonce yenye deadline < muda uliopita |
 | **Ugumu** | Sehemu ya `bits`, inarekebishwa kila bloku 2016 | Sehemu ya `base_target`, inarekebishwa kila bloku |
 | **Muda wa Bloku** | ~dakika 10 (usambazaji wa exponential) | Sekunde 120 (imepindwa muda, tofauti iliyopunguzwa) |
-| **Ruzuku** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Ruzuku** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Vifaa** | ASIC (maalum) | HDD (vifaa vya kawaida) |
 | **Utambulisho wa Uchimbaji** | Isiyojulikana | Mmiliki wa plot au mwakilishi |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Sawa na Bitcoin Core**:
 - **CPU**: Processor ya kisasa ya x86_64
 - **Kumbukumbu**: 4-8 GB RAM
-- **Hifadhi**: Mtandao mpya, bado mdogo (inaweza kukua ~5× haraka kuliko Bitcoin kutokana na bloku za dakika 2 na hifadhidata ya ugawaji)
+- **Hifadhi**: Inaweza kukua ~5× haraka kuliko mnyororo wa Bitcoin (bloku za dakika 2, hifadhidata ya ugawaji)
 - **Mtandao**: Muunganisho wa mtandao imara
 - **Saa**: Usawazishaji wa NTP unapendekezwa kwa uendeshaji bora
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Endesha Nodi
 
-**Nodi pekee**:
 ```bash
-./build/bin/bitcoind
-# au
-./build/bin/bitcoin-qt
-```
-
-**Kwa uchimbaji** (inawezesha ufikiaji wa RPC kwa wachimbaji wa nje):
-```bash
-./build/bin/bitcoind
-# au
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # Seva ya RPC imewashwa kwa chaguo-msingi
+./build/bin/bitcoin-qt -server   # GUI; -server inawezesha RPC kwa wachimbaji wa nje
 ```
 
 **Maelezo**: [Sura ya 6: Vigezo vya Mtandao](6-network-parameters.md)
@@ -237,7 +236,7 @@ Tumia `pocx_miner` (utekelezaji wa marejeleo) kuunganisha na kiolesura cha RPC c
 ### Muundo wa Plot
 
 Imejengwa juu ya muundo wa POC2 (Burstcoin) na uboreshaji:
-- Ilirekebisha kasoro ya usalama (shambulio la ukandamizaji wa XOR-transpose)
+- Ilirekebisha kasoro ya usalama (shambulio la ukandamizaji wa XOR)
 - Proof-of-work inayopanuka
 - Mpangilio ulioimarishwa kwa SIMD
 - Utendaji wa mbegu
@@ -247,20 +246,18 @@ Imejengwa juu ya muundo wa POC2 (Burstcoin) na uboreshaji:
 - **pocx_miner**: Utekelezaji wa marejeleo uliojengwa juu ya [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Utekelezaji wa marejeleo uliojengwa juu ya [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Utambuzi Kamili**: [Sura ya 2: Muundo wa Plot](2-plot-format.md)
-
 ---
 
 ## Muhtasari wa Maelezo ya Kiufundi
 
 - **Muda wa Bloku**: Sekunde 120 (mitandao yote: mainnet, testnet, regtest)
-- **Ruzuku ya Bloku**: 10 BTC awali, nusu kila bloku 1050000 (~miaka 4)
-- **Usambazaji wa Jumla**: ~milioni 21 BTC (sawa na Bitcoin)
+- **Ruzuku ya Bloku**: 10 BTCX awali, halving kila bloku 1050000 (~miaka 4)
+- **Usambazaji wa Jumla**: ~milioni 21 BTCX (sawa na Bitcoin)
 - **Uvumilivu wa Baadaye**: Sekunde 15 (bloku hadi sekunde 15 mbele zinakubaliwa)
 - **Onyo la Saa**: Sekunde 10 (inaonya waendeshaji kuhusu mkengeuko wa muda)
 - **Ucheleweshaji wa Ugawaji**: Bloku 30 (~saa 1)
 - **Ucheleweshaji wa Kubatilisha**: Bloku 720 (~saa 24)
-- **Muundo wa Anwani**: P2WPKH (bech32, pocx1q...) pekee kwa operesheni za uchimbaji wa PoCX na ugawaji wa kuunda
+- **Muundo wa Anwani**: Uchimbaji wa PoCX na ugawaji wa ufuaji vinakubali anwani za P2WPKH pekee (bech32, pocx1q...)
 
 ---
 
@@ -278,7 +275,7 @@ Imejengwa juu ya muundo wa POC2 (Burstcoin) na uboreshaji:
 
 - Uvumilivu wa sekunde 15 za baadaye unazuia kugawanyika kwa mtandao
 - Kizingiti cha onyo cha sekunde 10 kinaarifu waendeshaji kuhusu mkengeuko wa saa
-- Kuunda kwa kujilinda kunaondoa motisha ya kudanganya saa
+- Ufuaji wa kujilinda unaondoa motisha ya kudanganya saa
 - Kupinda Muda kunapunguza athari ya tofauti za muda
 
 **Maelezo**: [Sura ya 5: Usalama wa Muda](5-timing-security.md)
@@ -290,7 +287,7 @@ Imejengwa juu ya muundo wa POC2 (Burstcoin) na uboreshaji:
 - Ucheleweshaji wa uanzishaji unazuia udanganyifu wa haraka wa hali
 - Data ya kutengua salama kwa reorg kwa mabadiliko yote ya hali
 
-**Maelezo**: [Sura ya 4: Ugawaji wa Kuunda](4-forging-assignments.md)
+**Maelezo**: [Sura ya 4: Ugawaji wa Ufuaji](4-forging-assignments.md)
 
 ### Usalama wa Makubaliano
 
@@ -305,9 +302,9 @@ Imejengwa juu ya muundo wa POC2 (Burstcoin) na uboreshaji:
 
 ## Hali ya Mtandao
 
-**Mainnet**: Inafanya kazi (tangu 3 Mei 2026)
-**Testnet**: Inapatikana kwa majaribio
-**Regtest**: Inafanya kazi kikamilifu kwa maendeleo
+- **Mainnet**: Inafanya kazi (tangu 3 Mei 2026)
+- **Testnet**: Inapatikana kwa majaribio
+- **Regtest**: Inafanya kazi kikamilifu kwa maendeleo
 
 **Vigezo vya Bloku ya Mwanzo**: [Sura ya 6: Vigezo vya Mtandao](6-network-parameters.md)
 

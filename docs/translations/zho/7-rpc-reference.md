@@ -14,8 +14,9 @@ Bitcoin-PoCX RPC 命令的完整参考，包括挖矿 RPC、委派管理和修�
 2. [PoCX 挖矿 RPC](#pocx-挖矿-rpc)
 3. [委派 RPC](#委派-rpc)
 4. [修改的区块链 RPC](#修改的区块链-rpc)
-5. [禁用的 RPC](#禁用的-rpc)
+5. [禁用和受限的 RPC](#禁用和受限的-rpc)
 6. [集成示例](#集成示例)
+7. [错误处理](#错误处理)
 
 ---
 
@@ -23,7 +24,7 @@ Bitcoin-PoCX RPC 命令的完整参考，包括挖矿 RPC、委派管理和修�
 
 ### 挖矿 RPC
 
-只要以 `ENABLE_POCX=ON` 编译，`get_mining_info` 始终可用；`submit_nonce` 还需要启用钱包的构建（`ENABLE_WALLET`）。需要标准 RPC 身份验证。挖矿 RPC 受队列容量的速率限制。
+只要以 `ENABLE_POCX=ON` 编译，`get_mining_info` 始终可用；`submit_nonce` 还需要启用钱包的构建（`ENABLE_WALLET`）。需要标准 RPC 身份验证。`submit_nonce` 仅受提交队列（1000 个条目）的限制；队列已满时调用失败，矿工应重试。
 
 **实现**：`src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@ Bitcoin-PoCX RPC 命令的完整参考，包括挖矿 RPC、委派管理和修�
 **参数**：无
 
 **返回值**：
-```json
+```jsonc
 {
   "blocks": 12344,                           // 数值，当前区块高度
   "currentblockweight": 4000,                // 数值，可选（最近组装的区块）
@@ -54,7 +55,7 @@ Bitcoin-PoCX RPC 命令的完整参考，包括挖矿 RPC、委派管理和修�
   "generation_signature": "abc123...",       // 十六进制，64 个字符
   "base_target": 36650387592,                // 数值
   "height": 12345,                           // 数值，下一个区块高度
-  "block_hash": "def456...",                 // 十六进制，上一个区块
+  "block_hash": "def456...",                 // 十六进制，当前链顶端
   "target_quality": 18446744073709551615,    // uint64_max（接受所有解决方案）
   "minimum_compression_level": 1,            // 数值
   "target_compression_level": 2,             // 数值
@@ -67,10 +68,10 @@ Bitcoin-PoCX RPC 命令的完整参考，包括挖矿 RPC、委派管理和修�
 - `generation_signature`：此区块高度的确定性挖矿熵
 - `base_target`：当前难度（越高越容易）
 - `height`：矿工应该目标的区块高度
-- `block_hash`：上一个区块哈希（信息性）
+- `block_hash`：当前链顶端的哈希（即正在挖的区块的父区块）。必须原样传回 `submit_nonce`；不匹配时会作为过期提交被拒绝
 - `target_quality`：质量阈值（目前 uint64_max，无过滤）
-- `minimum_compression_level`：验证所需的最低压缩级别
-- `target_compression_level`：最优挖矿的推荐压缩级别
+- `minimum_compression_level`：接受的最低扩展级别
+- `target_compression_level`：推荐的扩展级别
 
 **错误码**：
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`：节点正在导入区块或重建索引（正常网络同步期间不会触发）
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **类别**：挖矿
+
 **需要钱包**：是（用于私钥）
 
 **目的**：提交 PoCX 挖矿解决方案。验证证明，排队进行时间弯曲锻造，并在预定时间自动创建区块。
 
 **参数**：
-1. `block_hash`（字符串十六进制，必需）- 上一个区块哈希
-2. `height`（数值，必需）- 区块高度
+1. `block_hash`（字符串十六进制，必需）- 当前链顶端的哈希（`get_mining_info` 返回的 `block_hash`）
+2. `height`（数值，必需）- 正在挖的区块的高度（`get_mining_info` 返回的 `height`）
 3. `generation_signature`（字符串十六进制，必需）- 生成签名（64 个字符）
 4. `base_target`（数值，必需）- 此区块的基础目标值
 5. `account_id`（字符串十六进制，必需）- 账户 ID（正好 40 个十六进制字符 = 20 字节；不接受地址）
 6. `seed`（字符串十六进制，必需）- 绘图种子（64 个十六进制字符 = 32 字节）
 7. `nonce`（数值，必需）- 挖矿 nonce
-8. `compression`（数值，必需）- 使用的压缩级别（1-6）
-9. `raw_quality`（数值，必需）- 来自证明验证的原始质量
+8. `compression`（数值，必需）- 绘图的扩展级别；必须位于 `get_mining_info` 返回的 `minimum_compression_level`..`target_compression_level` 范围内（目前为 1-2）
+9. `raw_quality`（数值，必需）- 矿工计算出的质量（仅供参考；节点会重新计算）
 10. `coinbase_outputs`（数组，可选）- 矿池支付拆分 `[{"address": "...", "amount_sat": n}, ...]`；余额（未分配的奖励加上全部费用）归有效签名者。省略 = 向有效签名者支付单个输出
 
 **返回值**（成功）：
-```json
+```jsonc
 {
   "raw_quality": 120,       // 来自证明验证的原始质量
   "poc_time": 45            // 时间弯曲的锻造时间（秒）
@@ -141,7 +143,7 @@ bitcoin-cli get_mining_info
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`：提交队列已满
 - `RPC_INTERNAL_ERROR`：无法初始化 PoCX 调度器
 
-**证明验证错误码**：
+**证明验证错误码**（`RPC_VERIFY_REJECTED` 错误的消息 `PoCX validation failed: ...` 中的 `error_code`；`-2`、`-107` 和 `-108` 仅出现在区块验证中，`submit_nonce` 绝不会返回）：
 - `0`：VALIDATION_SUCCESS
 - `-1`：VALIDATION_ERROR_NULL_POINTER
 - `-2`：VALIDATION_ERROR_INVALID_INPUT
@@ -183,7 +185,7 @@ bitcoin-cli submit_nonce \
 
 **需要钱包**：否
 
-**目的**：查询绘图地址的锻造委派状态。只读，无需钱包。
+**目的**：查询绘图地址的锻造权委派状态。只读，无需钱包。
 
 **参数**：
 1. `plot_address`（字符串，必需）- 绘图地址（bech32 P2WPKH 格式）
@@ -277,7 +279,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **需要钱包**：是（必须已加载并解锁）
 
-**目的**：创建锻造委派交易，将锻造权委派给另一个地址（例如矿池）。
+**目的**：创建锻造权委派交易，将锻造权委派给另一个地址（例如矿池）。
 
 **参数**：
 1. `plot_address`（字符串，必需）- 绘图所有者地址（必须拥有私钥，P2WPKH bech32）
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - 钱包中有 plot_address 的私钥
 - 两个地址都必须是 P2WPKH（bech32 格式：pocx1q... 主网，tpocx1q... 测试网）
 - 绘图地址必须有已确认的 UTXO（证明所有权）
-- 绘图不能有活跃委派（先撤销）
+- 绘图必须处于 UNASSIGNED 或 REVOKED 状态（处于 ASSIGNING、ASSIGNED 或 REVOKING 状态的绘图会被拒绝；请先撤销并等待撤销延迟结束）
 
 **交易结构**：
 - 输入：来自绘图地址的 UTXO（证明所有权）
@@ -309,7 +311,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 **激活**：
 - 委派在确认时变为 ASSIGNING
 - 在 `nForgingAssignmentDelay` 个区块后变为 ASSIGNED
-- 延迟防止链分叉期间的快速重新分配
+- 延迟防止链分叉期间的快速重新委派
 
 **错误码**：
 - `RPC_WALLET_NOT_FOUND`：没有可用钱包
@@ -335,7 +337,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **需要钱包**：是（必须已加载并解锁）
 
-**目的**：撤销现有锻造委派，将锻造权返回给绘图所有者。
+**目的**：撤销现有锻造权委派，将锻造权返回给绘图所有者。
 
 **参数**：
 1. `plot_address`（字符串，必需）- 绘图地址（必须拥有私钥，P2WPKH bech32）
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## 禁用的 RPC
+### submitblock
 
-以下 PoW 特定的 RPC 在 PoCX 模式下**被禁用**：
+**PoCX 修改**：
+- 如果提交的区块不带签名，节点会使用有效签名者的钱包密钥就地为其签名（持有该密钥的钱包必须已加载并解锁）
+- 已签名的区块按原样处理
+- 如果区块无法签名，则抛出 `RPC_INVALID_ADDRESS_OR_KEY`
+
+**实现**：`src/rpc/mining.cpp`
+
+---
+
+## 禁用和受限的 RPC
+
+以下 PoW 特定的 RPC 在 PoCX 模式下被禁用或受到限制：
 
 ### getnetworkhashps
 - **原因**：哈希率不适用于容量证明
@@ -536,7 +549,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **状态**：作为隐藏命令可用（`generatetoaddress`、`generatetodescriptor`、`generateblock` 在 regtest 中可用于测试；`generate` 是一个存根，始终返回 `RPC_METHOD_NOT_FOUND`，与 Bitcoin Core 相同）
-- **注意**：在 regtest PoCX 模式下，这些命令会即时扫描有效的 PoCX 证明
+- **注意**：在 regtest 上，这些命令使用由内置 regtest 账户签名的确定性合成证明来锻造区块；不涉及绘图文件，也不涉及钱包。设置了 mocktime（`-mocktime` / `setmocktime`）时，时钟会被推进到锻造时间；否则在截止时间到期之前，调用会以 "block not yet forgeable"（区块尚不可锻造）失败。参见 [重建 Regtest](../../rebuilding-regtest.md)
 - **生产环境**：使用外部绘图工具 + 矿工 + `submit_nonce`
 
 **实现**：`src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # 挖矿循环
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. 扫描绘图文件（外部实现）
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. 提交最佳解决方案（被拒绝时抛出 JSONRPCError）
+    # 3. 提交最佳解决方案（被拒绝时 rpc_call 抛出 RuntimeError）
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. 等待下一个区块
@@ -605,7 +618,7 @@ while True:
 ### 矿池集成模式
 
 **矿池服务器工作流**：
-1. 矿工创建到矿池地址的锻造委派
+1. 矿工创建到矿池地址的锻造权委派
 2. 矿池运行带锻造地址密钥的钱包
 3. 矿池调用 `get_mining_info` 并分发给矿工
 4. 矿工通过矿池提交解决方案（不直接到链）
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **解决方案**：导入绘图或锻造地址的密钥
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## 代码参考
 
-**挖矿 RPC**：`src/pocx/rpc/mining.cpp`
-**委派 RPC**：`src/pocx/rpc/assignments.cpp`、`src/pocx/rpc/assignments_wallet.cpp`
-**区块链 RPC**：`src/rpc/blockchain.cpp`
-**证明验证**：`src/pocx/consensus/proof.cpp`、`src/pocx/consensus/signature.cpp`
-**委派状态**：`src/pocx/assignments/assignment_state.cpp`
-**交易创建**：`src/pocx/assignments/transactions.cpp`
+- **挖矿 RPC**：`src/pocx/rpc/mining.cpp`
+- **委派 RPC**：`src/pocx/rpc/assignments.cpp`、`src/pocx/rpc/assignments_wallet.cpp`
+- **区块链 RPC**：`src/rpc/blockchain.cpp`
+- **证明验证**：`src/pocx/consensus/proof.cpp`、`src/pocx/consensus/signature.cpp`
+- **委派状态**：`src/pocx/assignments/assignment_state.cpp`
+- **交易创建**：`src/pocx/assignments/transactions.cpp`
 
 ---
 

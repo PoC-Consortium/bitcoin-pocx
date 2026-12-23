@@ -17,6 +17,7 @@ Specificația tehnică completă a mecanismului de consens PoCX (Proof of Capaci
 5. [Sistemul de atribuiri](#sistemul-de-atribuiri)
 6. [Propagarea în rețea](#propagarea-în-rețea)
 7. [Detalii tehnice](#detalii-tehnice)
+8. [Anexă: Specificații algoritmi](#anexă-specificații-algoritmi)
 
 ---
 
@@ -26,7 +27,7 @@ Bitcoin-PoCX implementează un mecanism de consens pur Proof of Capacity ca înl
 
 **Proprietăți cheie:**
 - **Eficient energetic:** Mineritul folosește fișiere plot pre-generate în loc de hashing computațional
-- **Deadline-uri Time Bended:** Transformarea distribuției (exponențială→Weibull, parametru de formă k=3) reduce blocurile lungi, îmbunătățește timpii medii ai blocurilor
+- **Deadline-uri Time-Bended:** Transformarea distribuției (exponențială→Weibull, parametru de formă k=3) reduce varianța timpului de bloc, păstrând media de 120 de secunde
 - **Suport pentru atribuiri:** Proprietarii de plot-uri pot delega drepturile de forjare către alte adrese
 - **Integrare nativă C++:** Algoritmi criptografici implementați în C++ pentru validarea consensului
 
@@ -48,8 +49,8 @@ Blocurile PoCX extind structura blocului Bitcoin cu câmpuri de consens suplimen
 ```cpp
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed plot (32 octeți)
-    std::array<uint8_t, 20> account_id;       // Adresa plot (hash160 de 20 octeți)
-    uint32_t compression;                     // Nivel de scalare (1-6)
+    std::array<uint8_t, 20> account_id;       // Adresa de plot (hash160 de 20 octeți)
+    uint32_t compression;                     // Nivel de scalare; trebuie să fie în [min, țintă] pentru înălțimea blocului (în prezent 1-2, cel mult 7)
     uint64_t nonce;                           // Nonce de minerit (64 biți)
     uint64_t quality;                         // Calitate declarată (ieșirea hash-ului PoC)
 };
@@ -110,6 +111,8 @@ generationSignature = dSHA256(prev_generationSignature || prev_account_id_20byte
 
 PoCX suportă proof-of-work scalabil în fișierele plot prin niveluri de scalare (Xn).
 
+În cod, în câmpurile RPC și în numele erorilor, nivelul de scalare este numit *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Cei doi termeni înseamnă același lucru.
+
 **Limite dinamice:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Calendarul creșterii scalării:**
-- Intervale exponențiale: Anii 4, 12, 28, 60, 124 (înjumătățirile 1, 3, 7, 15, 31)
-- Nivelul minim de scalare crește cu 1
-- Nivelul țintă de scalare crește cu 1
+- La înjumătățirile 1, 3, 7, 15 și 31 (aproximativ anii 4, 12, 28, 60 și 124), nivelul minim și nivelul țintă cresc fiecare cu 1
 - Menține marja de siguranță între costurile de creare și căutare a plot-urilor
 - Nivel maxim de scalare: 7 (țintă = minim + 1, minimul fiind plafonat la 6)
 
@@ -189,13 +190,13 @@ coinbase_outputs (opțional)
 - `raw_quality` este orientativ: nodul recalculează calitatea și nu folosește valoarea trimisă
 - `coinbase_outputs` este o împărțire opțională a plăților pentru pool, un tablou de `{address, amount_sat}`
 
-**Rezultat:** `{ "raw_quality": ..., "poc_time": ... }` (calitatea calculată și timpul de forjare Time Bended în secunde)
+**Rezultat:** `{ "raw_quality": ..., "poc_time": ... }` (calitatea calculată și timpul de forjare time-bended în secunde)
 
 **Fluxul de validare (ordine optimizată):**
 
 #### Pasul 1: Validare rapidă a formatului
 ```cpp
-// Account ID: 40 caractere hex = 20 octeți
+// ID de cont: 40 caractere hex = 20 octeți
 if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
 // Seed: 64 caractere hex = 32 octeți
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Pasul 7: Calculul Time Bending
 ```cpp
 // Deadline brut ajustat la dificultate (secunde)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Timp de forjare Time Bended (secunde)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Deadline time-bended (secunde), returnat minerului ca poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 unde:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Scop:** Transformă distribuția din exponențială în Weibull (parametru de formă k=3). Soluțiile foarte bune sunt forjate mai târziu (rețeaua are timp să scaneze discurile), soluțiile slabe sunt îmbunătățite. Reduce blocurile lungi, menține media de 120s.
+**Scop:** Transformă distribuția din exponențială în Weibull (parametru de formă k=3). Soluțiile foarte bune sunt forjate mai târziu (rețeaua are timp să își scaneze discurile), iar soluțiile slabe sunt forjate mai devreme. Astfel blocurile lungi sunt scurtate, iar media de 120 de secunde este păstrată.
 
 **Implementare:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Forjare defensivă:** Când sosește un bloc concurent pentru același vârf, validarea apelează `TryDefensiveForge()` printr-un callback înregistrat. Dacă soluția locală are o calitate mai bună (mai mică), worker-ul forjează imediat în loc să își aștepte deadline-ul, iar blocul primit este respins cu `"pocx-defensive-forge"`. Consultați [Capitolul 5: Sincronizare temporală și securitate](5-timing-security.md#mecanismul-de-forjare-defensivă).
 
 **Logica ProcessSubmission:**
-```cpp
+```
 1. Obține context proaspăt: GetNewBlockContext(*chainman)
 
 2. Verificare de învechire (respingere silențioasă):
    - Nepotrivire block_hash → respinge (acoperă înălțimea, gen_sig și reorg-urile)
 
-3. Calculează deadline-ul Time Bended:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+3. Calculează deadline-ul time-bended:
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Compararea calității (mai mic = mai bun):
    - Dacă quality >= current_best pentru același vârf → respinge
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Actualizează starea de forjare:
    - Anulează forjarea existentă (dacă s-a găsit una mai bună)
    - Stochează: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Calculează: forge_time = block_time + deadline_seconds
+   - Calculează: forge_time = tip_block_time + deadline
    - Stochează hash-ul vârfului pentru detectarea reorg-urilor
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Când deadline-ul este atins - validarea contextului proaspăt:**
-```cpp
+```
 1. Obține contextul curent: GetNewBlockContext(*chainman)
 
 2. Validare hash vârf (acoperă înălțimea, gen_sig și reorg-urile):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Caz marginal țintă de bază:
    if (forging_base_target != current_base_target) {
        // Recalculează deadline-ul cu noua țintă de bază
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Așteaptă din nou
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Procesul ForgeBlock:**
 
-```cpp
+```
 1. Determină semnatarul efectiv (suport pentru atribuiri):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -426,7 +427,7 @@ condition_variable.wait_until(forge_time, [&] {
        ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // restul către semnatarul efectiv
 
 5. Adaugă dovada PoCX:
-   block.pocxProof.account_id = plot_address;    // Adresa plot-ului original
+   block.pocxProof.account_id = plot_address;    // Adresa de plot originală
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
    block.pocxProof.quality = quality;
@@ -464,7 +465,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Decizii de design cheie:**
 - Coinbase plătește implicit semnatarului efectiv (o singură ieșire, respectă atribuirile); o împărțire opțională `coinbase_outputs` plătește ieșirile listate și trimite restul semnatarului efectiv. Destinația coinbase nu este impusă de consens
-- Dovada conține adresa originală a plot-ului (pentru validare)
+- Dovada conține adresa de plot originală (pentru validare)
 - Semnătura de la cheia semnatarului efectiv (dovada proprietății)
 - Crearea șablonului include automat tranzacțiile din mempool
 
@@ -535,12 +536,12 @@ Pașii 3 și 4 sunt omiși când `skip_pocx_proof` este setat, adică atunci câ
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-diff");
     }
 
-    // Pasul 4: Marcajul de timp nu este prea departe în viitor (MAX_FUTURE_BLOCK_TIME = 15 secunde)
+    // Pasul 4: Timestamp-ul nu este prea departe în viitor (MAX_FUTURE_BLOCK_TIME = 15 secunde)
     if (block.Time() > NodeClock::now() + MAX_FUTURE_BLOCK_TIME) {
         return state.Invalid(BLOCK_TIME_FUTURE, "time-too-new");
     }
 
-    // Pasul 5: Marcajul de timp nu merge înapoi
+    // Pasul 5: Timestamp-ul nu merge înapoi
     if (block.nTime < pindexPrev->nTime) {
         return state.Invalid(BLOCK_INVALID_HEADER, "time-too-old");
     }
@@ -562,8 +563,8 @@ Pașii 3 și 4 sunt omiși când `skip_pocx_proof` este setat, adică atunci câ
 1. **Înălțime:** Trebuie să fie înălțimea anterioară + 1
 2. **Semnătura de generare:** Trebuie să corespundă valorii calculate din blocul anterior
 3. **Ținta de bază:** Trebuie să corespundă valorii precalculate din blocul anterior
-4. **Limita în viitor:** Marcajul de timp este cu cel mult 15 secunde înaintea ceasului local
-5. **Timp monoton:** Marcajul de timp nu este anterior celui al blocului precedent
+4. **Limita în viitor:** Timestamp-ul este cu cel mult 15 secunde înaintea ceasului local
+5. **Timp monoton:** Timestamp-ul nu este anterior celui al blocului precedent
 6. **Sincronizarea deadline-ului:** Deadline-ul time-bended trebuie să fie ≤ timpul scurs
 7. **Forjare defensivă:** Blocul este refuzat dacă forger-ul local deține o soluție mai bună pentru același vârf (consultați [Capitolul 5](5-timing-security.md#mecanismul-de-forjare-defensivă))
 
@@ -587,8 +588,8 @@ Pașii 3 și 4 sunt omiși când `skip_pocx_proof` este setat, adică atunci câ
 
 **Validarea extinsă a semnăturii:**
 1. Efectuează validarea de bază a semnăturii
-2. Extrage ID-ul contului din pubkey-ul recuperat
-3. Obține semnatarul efectiv pentru adresa plot-ului: `GetEffectiveSigner(plot_address, height, plot_assignment)`
+2. Extrage ID-ul de cont din pubkey-ul recuperat
+3. Obține semnatarul efectiv pentru adresa de plot: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Verifică că contul pubkey-ului corespunde cu semnatarul efectiv
 
 **Logica atribuirilor:**
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Etapa 5: Activarea lanțului
 
 **Fluxul ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Validează și stochează pe disc
     2. ActivateBestChain → Actualizează vârful lanțului dacă acesta este cel mai bun lanț
     3. Notifică rețeaua despre noul bloc
-}
 ```
 
 **Implementare:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Formatul tranzacției:**
 ```cpp
 Transaction {
-    inputs: [any]  // Demonstrează proprietatea adresei plot-ului
+    inputs: [...]  // cel puțin o intrare P2WPKH de la adresa de plot (demonstrează proprietatea)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // un singur push de 44 de octeți (ASSIGNMENT_MARKER)
     ]
@@ -694,7 +690,7 @@ Transaction {
 ```
 
 **Reguli de validare:**
-1. Intrarea trebuie semnată de proprietarul plot-ului (demonstrează proprietatea): o intrare P2WPKH de la adresa plot-ului, semnată cu SIGHASH_ALL simplu
+1. Intrarea trebuie semnată de proprietarul plot-ului (demonstrează proprietatea): o intrare P2WPKH de la adresa de plot, semnată cu SIGHASH_ALL simplu
 2. OP_RETURN conține date de atribuire valide
 3. Plot-ul trebuie să fie UNASSIGNED sau REVOKED
 4. Fără atribuiri în așteptare duplicate în mempool și cel mult o atribuire per plot într-un bloc
@@ -712,7 +708,7 @@ Transaction {
 **Formatul tranzacției:**
 ```cpp
 Transaction {
-    inputs: [any]  // Demonstrează proprietatea adresei plot-ului
+    inputs: [...]  // cel puțin o intrare P2WPKH de la adresa de plot (demonstrează proprietatea)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // un singur push de 24 de octeți (REVOCATION_MARKER)
     ]
@@ -754,7 +750,7 @@ if (pubkey_account != effective_signer) reject;
 ```
 
 **Proprietăți cheie:**
-- Dovada conține întotdeauna adresa originală a plot-ului
+- Dovada conține întotdeauna adresa de plot originală
 - Semnătura trebuie să fie de la semnatarul efectiv
 - Coinbase plătește implicit semnatarului efectiv (împărțire opțională `coinbase_outputs`, restul către semnatarul efectiv; nu este impusă de consens)
 - Validarea folosește starea atribuirii la înălțimea blocului
@@ -831,7 +827,7 @@ Thread B: cs_wallet → cs_main
 ### Optimizări de performanță
 
 **Validare cu eșec rapid:**
-```cpp
+```
 1. Verificări de format (imediate)
 2. Validare context (ușoară)
 3. Verificare portofel (locală)
@@ -885,22 +881,15 @@ hash = hasher.GetHash();  // double-SHA256
 - Permite recuperarea cheii publice
 - Folosit pentru eficiența spațiului
 
-**ID cont:**
+**ID de cont:**
 - HASH160 de 20 de octeți al cheii publice comprimate
-- Corespunde formatelor de adrese Bitcoin (P2PKH, P2WPKH)
+- Același hash de cheie de 20 de octeți ca un program witness P2WPKH; PoCX acceptă doar adrese P2WPKH (bech32)
 
-### Îmbunătățiri viitoare
+### Limitări cunoscute
 
-**Limitări documentate:**
 1. Fără metrici de performanță (rate de trimitere, distribuții deadline)
 2. Fără categorizare detaliată a erorilor pentru mineri
 3. Interogare limitată a stării forger-ului (deadline curent, adâncime coadă)
-
-**Îmbunătățiri potențiale:**
-- RPC pentru starea forger-ului
-- Metrici pentru eficiența mineritului
-- Logging îmbunătățit pentru depanare
-- Suport pentru protocolul de pool
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Definiție matematică:**
 ```
-deadline_seconds = quality / base_target  (brut)
+raw_deadline = quality / base_target  (brut)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 unde:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ unde:
 ### Calculul calității
 
 **Proces:**
-1. Generează scoop din semnătura de generare și înălțime
-2. Citește datele plot pentru scoop-ul calculat
+1. Derivă indexul scoop-ului (0–4095) din semnătura de generare și înălțime
+2. Obține acel scoop al nonce-ului la nivelul de scalare declarat: un miner îl citește din plot, un validator îl regenerează (XOR a 2^nivel nonce-uri de bază)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. Generează scoop-ul la nivelul de scalare declarat (XOR a 2^nivel nonce-uri de bază)
-5. Returnează calitatea acestuia
+4. Rezultatul este calitatea (mai mică înseamnă mai bună)
 
 **Scalare:**
 - Nivel X0: Linie de bază POC2 (teoretic)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(ținte de bază recente)
 
 // Corecție hibridă: timpul real (wall-clock) ajustat cu deadline-urile time-bended
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target al fiecărui bloc din fereastră (deadline-ul său brut, netransformat)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ Blocul care urmează blocului genesis folosește neschimbată ținta de bază a 
 
 ---
 
-*Această documentație reflectă implementarea completă a consensului PoCX din octombrie 2025.*
+*Această documentație reflectă implementarea consensului PoCX la versiunea v31.3.1-pocx (decembrie 2026).*
 
 ---
 

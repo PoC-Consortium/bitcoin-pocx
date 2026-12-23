@@ -23,6 +23,7 @@ PoCX-konsensus vaatii tarkkaa aikasynkronointia koko verkon kesken. Tämä luku 
 3. [Puolustava forging-mekanismi](#puolustava-forging-mekanismi)
 4. [Turvallisuusuhka-analyysi](#turvallisuusuhka-analyysi)
 5. [Parhaat käytännöt solmuoperaattoreille](#parhaat-käytännöt-solmuoperaattoreille)
+6. [Suunnittelupäätökset ja perustelut](#suunnittelupäätökset-ja-perustelut)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 sekuntia
 
 **Lohkon aikaleiman validointi** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monotonisuustarkistus: aikaleima >= edellisen lohkon aikaleima
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Tulevaisuustarkistus: aikaleima <= nyt + 15 sekuntia
+// 1. Tulevaisuustarkistus: aikaleima <= nyt + 15 sekuntia
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monotonisuustarkistus: aikaleima >= edellisen lohkon aikaleima
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Deadlinen tarkistus: kulunut aika >= deadline
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Kellon siirtymä | Voiko synkronoida? | Voiko louhia? | Validointitila | Kilpailuvaikutus |
 |--------------|-----------|-----------|-------------------|-------------------|
-| -30s jäljessä | EI - Tulevaisuustarkistus epäonnistuu | Ei sovellettavissa | **KUOLLUT SOLMU** | Ei voi osallistua |
+| -30s jäljessä | EI - Tulevaisuustarkistus epäonnistuu | Ei sovellettavissa | Solmu eristyksissä | Ei voi osallistua |
 | -14s jäljessä | Kyllä | Kyllä | Myöhäinen forging, läpäisee validoinnin | Häviää kilpailut |
 | 0s täsmällinen | Kyllä | Kyllä | Optimaalinen | Optimaalinen |
 | +14s edellä | Kyllä | Kyllä | Aikainen forging, läpäisee validoinnin | Voittaa kilpailut |
@@ -74,14 +75,14 @@ if (poc_time > elapsed_time) {
 
 ### Time Bending -integraatio
 
-Time Bending -algoritmi (kuvailtu yksityiskohtaisesti [Luvussa 3](3-consensus-and-mining.md#vaihe-7-aikataivutuksen-laskenta)) muuntaa raa'at deadlinet kuutiojuurella:
+Time Bending -algoritmi (kuvailtu yksityiskohtaisesti [Luvussa 3](3-consensus-and-mining.md#vaihe-7-time-bendingin-laskenta)) muuntaa raa'at deadlinet kuutiojuurella:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Vuorovaikutus kellodriftin kanssa**:
-- Paremmat ratkaisut forgataan nopeammin (kuutiojuuri vahvistaa laatueroja)
+- Paremmat ratkaisut forgataan edelleen ensin (muunnos on monotoninen), mutta hyvin lyhyitä deadlineja venytetään ja pitkiä lyhennetään
 - Kellodrifti vaikuttaa forging-aikaan suhteessa verkkoon
 - Puolustava forging varmistaa laatupohjaisen kilpailun ajoitusvaihtelusta huolimatta
 
@@ -94,7 +95,7 @@ time_bended_deadline = scale × (deadline_seconds)^(1/3)
 Bitcoin-PoCX seuraa aikaeroa paikallisen solmun ja verkon vertaisten välillä.
 
 **Varoitusviesti** (kun drifti ylittää 10 sekuntia):
-> "Tietokoneesi päivämäärä ja aika näyttävät olevan yli 10 sekuntia poikki synkronista verkon kanssa, tämä voi johtaa PoCX-konsensusvirheeseen. Tarkista järjestelmäsi kello."
+> "Your computer's date and time appear to be more than 10 seconds out of sync with the network, this may lead to PoCX consensus failure. Please check your system clock." (Tietokoneesi päivämäärä ja aika näyttävät poikkeavan verkon ajasta yli kymmenen sekuntia, mikä voi johtaa PoCX-konsensusvirheeseen. Tarkista järjestelmäsi kello.)
 
 **Toteutus**: `src/node/timeoffsets.cpp`
 
@@ -116,7 +117,7 @@ Bitcoin-PoCX seuraa aikaeroa paikallisen solmun ja verkon vertaisten välillä.
 
 ### Mikä se on
 
-Puolustava forging on vakio louhijakäyttäytyminen Bitcoin-PoCX:ssä, joka poistaa ajoituspohjaiset edut lohkon tuotannossa. Kun louhijasi vastaanottaa kilpailevan lohkon samalla korkeudella, se tarkistaa automaattisesti onko sinulla parempi ratkaisu. Jos on, se forgaa lohkosi välittömästi, varmistaen laatupohjaisen kilpailun kellon manipuloinnin sijaan.
+Puolustava forging on Bitcoin-PoCX-solmun vakiokäyttäytymistä, joka poistaa ajoituspohjaiset edut lohkon tuotannossa. Kun solmusi vastaanottaa kilpailevan lohkon, joka on rakennettu saman edeltäjälohkon päälle (sama korkeus, sama kärki), se tarkistaa automaattisesti, onko sinulla parempi ratkaisu. Jos on, se forgaa lohkosi välittömästi, mikä varmistaa laatupohjaisen kilpailun kellon manipulointiin perustuvan kilpailun sijaan.
 
 ### Ongelma
 
@@ -137,14 +138,14 @@ Bitcoin-PoCX seuraa aikaeroa solmusi ja verkon vertaisten välillä. Jos kellosi
 
 #### Taso 2: Puolustava forging (reaktiivinen)
 
-Kun toinen louhija julkaisee lohkon samalla korkeudella kuin olet louhimassa:
+Kun toinen louhija julkaisee lohkon saman edeltäjälohkon päälle, jonka päälle itse louhit:
 
 1. **Tunnistus**: Solmusi tunnistaa saman korkeuden kilpailun
 2. **Validointi**: Poimii ja validoi kilpailevan lohkon laadun
 3. **Vertailu**: Tarkistaa onko sinun laatusi parempi
 4. **Vastaus**: Jos parempi, hylkää kilpailevan lohkon paikallisesti (ei-rankaiseva `pocx-defensive-forge`) ja forgaa lohkosi välittömästi
 
-**Tulos:** Muu verkko vastaanottaa molemmat lohkot ja valitsee paremman laadun perusteella vakio haarukan ratkaisun kautta.
+**Tulos:** Muu verkko vastaanottaa molemmat lohkot ja valitsee laadultaan paremman tavanomaisen haarautuman ratkaisun kautta.
 
 ### Kuinka se toimii
 
@@ -188,7 +189,7 @@ Louhintakorkeusi 100, kilpailija julkaisee lohkon 99
 
 **Verkkoturvallisuus**
 - Vastustuskykyinen ajoituspohjaisille pelistrategioille
-- Ei konsensusmuutoksia vaadittu – puhdasta louhijakäyttäytymistä
+- Ei konsensusmuutoksia vaadittu – puhdasta solmun käyttäytymistä
 
 **Täysin automaattinen**
 - Ei konfigurointia tarvita
@@ -200,7 +201,7 @@ Louhintakorkeusi 100, kilpailija julkaisee lohkon 99
 **Minimaalinen orpoudutusasteen kasvu**
 - Tarkoituksellinen – hyökkäyslohkot orpoutuvat
 - Tapahtuu vain todellisten kellon manipulointiyritysten aikana
-- Luonnollinen tulos laadun perustuvasta haarukan ratkaisusta
+- Luonnollinen tulos laatuun perustuvasta haarautuman ratkaisusta
 
 **Lyhyt verkkokilpailu**
 - Verkko näkee lyhyesti kaksi kilpailevaa lohkoa
@@ -209,23 +210,12 @@ Louhintakorkeusi 100, kilpailija julkaisee lohkon 99
 
 ### Tekniset yksityiskohdat
 
-**Suorituskykyvaikutus:** Merkityksetön
 - Käynnistyy vain saman korkeuden kilpailussa
 - Käyttää muistissa olevaa dataa (ei levyn I/O:ta)
 - Validointi valmistuu millisekunneissa
-
-**Resurssinkäyttö:** Minimaalinen
 - Kompakti toteutus tiedostoissa `scheduler.cpp` ja `defensive_forge.cpp`
 - Uudelleenkäyttää olemassa olevaa validointi-infrastruktuuria
 - Kaksi lyhyttä mutex-lukon hankintaa
-
-**Yhteensopivuus:** Täysi
-- Ei konsensussääntömuutoksia
-- Toimii kaikkien Bitcoin Core -ominaisuuksien kanssa
-- Valinnainen seuranta debug-lokien kautta
-
-**Tila**: Aktiivinen kaikissa Bitcoin-PoCX-julkaisuissa
-**Ensimmäinen käyttöönotto**: 2025-10-10
 
 ---
 
@@ -235,7 +225,7 @@ Louhintakorkeusi 100, kilpailija julkaisee lohkon 99
 
 **Hyökkäysvektori**:
 Louhija kellolla **+14s edellä** voi:
-1. Vastaanottaa lohkoja normaalisti (näyttävät vanhoilta hänelle)
+1. Vastaanottaa lohkoja normaalisti (niiden aikaleimat näyttävät hyökkääjän kellon mukaan vanhoilta)
 2. Forgata lohkoja välittömästi kun deadline täyttyy
 3. Lähettää lohkoja jotka näyttävät 14s "aikaisilta" verkolle
 4. **Lohkot hyväksytään** (15s toleranssin sisällä)
@@ -254,7 +244,7 @@ Etu rajoittuu 14,9 sekuntiin (ei riittävästi ohittamaan merkittävää PoC-ty�
 ### Hitaan kellon virhe (kriittinen)
 
 **Virhetila**:
-Solmu **>15s jäljessä** on katastrofaalinen:
+Yli 15 s jäljessä oleva kello eristää solmun:
 - Ei voi validoida saapuvia lohkoja (tulevaisuustarkistus epäonnistuu)
 - Eristäytyy verkosta
 - Ei voi louhia tai synkronoida
@@ -294,7 +284,7 @@ Solmu **>15s jäljessä** on katastrofaalinen:
 ### Louhijoille
 
 **Toimenpiteitä ei tarvita**:
-- Ominaisuus on aina aktiivinen
+- Puolustava forging on aina aktiivinen
 - Toimii automaattisesti
 - Pidä vain järjestelmäkellosi tarkkana
 
@@ -304,13 +294,13 @@ Solmu **>15s jäljessä** on katastrofaalinen:
 - Reagoi varoituksiin nopeasti jos niitä ilmenee
 
 **Odotettu käyttäytyminen**:
-- Yksinlouhinta: Puolustava forging käynnistyy harvoin (ei kilpailua)
-- Verkkolouhinta: Suojaa kellon manipulointiyrityksiltä
+- Yksityinen tai yhden louhijan verkko: ei käynnisty koskaan (ei kilpailevia lohkoja)
+- Julkinen verkko: käynnistyy vain, kun huonompi kilpaileva lohko saapuu ennen deadlineasi
 - Läpinäkyvä toiminta: Useimmat louhijat eivät koskaan huomaa sitä
 
 ### Vianetsintä
 
-**Varoitus: "10 sekuntia poikki synkronista"**
+**Varoitus: "10 seconds out of sync"**
 - Toiminto: Tarkista ja korjaa järjestelmän kellon synkronointi
 - Vaikutus: 5 sekunnin puskuri ennen kriittistä virhettä
 - Työkalut: NTP, chrony, systemd-timesyncd
@@ -332,7 +322,6 @@ Solmu **>15s jäljessä** on katastrofaalinen:
 ### Miksi 15 sekunnin toleranssi?
 
 **Perustelu**:
-- Bitcoin-PoCX:n muuttuva deadline-ajoitus on vähemmän aikakriittinen kuin kiinteän ajoituksen konsensus
 - 15s tarjoaa riittävän suojan samalla estäen verkon fragmentoitumisen
 
 **Kompromissit**:
@@ -362,8 +351,7 @@ Solmu **>15s jäljessä** on katastrofaalinen:
 ### Miksi ei verkon sisäistä aikasynkronointia?
 
 **Turvallisuusperustelu**:
-- Moderni Bitcoin Core poisti vertaispohjaisen ajan säädön
-- Haavoittuva Sybil-hyökkäyksille havaitun verkkoajan suhteen
+- Vertaispohjainen ajan säätö on haavoittuva Sybil-hyökkäyksille, jotka kohdistuvat havaittuun verkkoaikaan; Bitcoin Core on poistanut sen
 - PoCX välttää tarkoituksella luottamasta verkon sisäisiin aikalähteisiin
 - Järjestelmäkello on luotettavampi kuin vertaisten konsensus
 - Operaattoreiden tulisi synkronoida NTP:llä tai vastaavalla ulkoisella aikalähteellä
@@ -381,14 +369,8 @@ Solmu **>15s jäljessä** on katastrofaalinen:
 - Puolustava forging: `src/pocx/mining/scheduler.cpp`, `src/pocx/mining/defensive_forge.cpp`
 
 **Liittyvä dokumentaatio**:
-- Time Bending -algoritmi: [Luku 3: Konsensus ja louhinta](3-consensus-and-mining.md#vaihe-7-aikataivutuksen-laskenta)
+- Time Bending -algoritmi: [Luku 3: Konsensus ja louhinta](3-consensus-and-mining.md#vaihe-7-time-bendingin-laskenta)
 - Lohkon validointi: [Luku 3: Lohkon validointi](3-consensus-and-mining.md#lohkon-validointi)
-
----
-
-**Luotu**: 2025-10-10
-**Tila**: Täydellinen toteutus
-**Kattavuus**: Aikasynkronointivaatimukset, kellodriftin käsittely, puolustava forging
 
 ---
 

@@ -14,8 +14,9 @@ Madencilik RPC'leri, atama yönetimi ve değiştirilmiş blok zinciri RPC'leri d
 2. [PoCX Madencilik RPC'leri](#pocx-madencilik-rpcleri)
 3. [Atama RPC'leri](#atama-rpcleri)
 4. [Değiştirilmiş Blok Zinciri RPC'leri](#değiştirilmiş-blok-zinciri-rpcleri)
-5. [Devre Dışı RPC'ler](#devre-dışı-rpcler)
+5. [Devre Dışı ve Kısıtlanmış RPC'ler](#devre-dışı-ve-kısıtlanmış-rpcler)
 6. [Entegrasyon Örnekleri](#entegrasyon-örnekleri)
+7. [Hata Yönetimi](#hata-yönetimi)
 
 ---
 
@@ -23,7 +24,7 @@ Madencilik RPC'leri, atama yönetimi ve değiştirilmiş blok zinciri RPC'leri d
 
 ### Madencilik RPC'leri
 
-`get_mining_info`, `ENABLE_POCX=ON` ile derlendiğinde her zaman kullanılabilir; `submit_nonce` ayrıca cüzdan desteğiyle derlenmiş bir sürüm (`ENABLE_WALLET`) gerektirir. Standart RPC kimlik doğrulaması gereklidir. Madencilik RPC'leri kuyruk kapasitesiyle hız sınırlamasına tabidir.
+`get_mining_info`, `ENABLE_POCX=ON` ile derlendiğinde her zaman kullanılabilir; `submit_nonce` ayrıca cüzdan desteğiyle derlenmiş bir sürüm (`ENABLE_WALLET`) gerektirir. Standart RPC kimlik doğrulaması gereklidir. `submit_nonce` yalnızca gönderim kuyruğuyla (1000 girdi) sınırlanır; kuyruk dolduğunda çağrı başarısız olur ve madenci yeniden denemelidir.
 
 **Uygulama**: `src/pocx/rpc/mining.cpp`
 
@@ -41,7 +42,7 @@ Madencilik RPC'leri, atama yönetimi ve değiştirilmiş blok zinciri RPC'leri d
 **Parametreler**: Yok
 
 **Dönüş Değerleri**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // sayısal, mevcut blok yüksekliği
   "currentblockweight": 4000,                // sayısal, isteğe bağlı (son oluşturulan blok)
@@ -53,7 +54,7 @@ Madencilik RPC'leri, atama yönetimi ve değiştirilmiş blok zinciri RPC'leri d
   "generation_signature": "abc123...",       // hex, 64 karakter
   "base_target": 36650387592,                // sayısal
   "height": 12345,                           // sayısal, sonraki blok yüksekliği
-  "block_hash": "def456...",                 // hex, önceki blok
+  "block_hash": "def456...",                 // hex, mevcut zincir ucu
   "target_quality": 18446744073709551615,    // uint64_max (tüm çözümler kabul edilir)
   "minimum_compression_level": 1,            // sayısal
   "target_compression_level": 2,             // sayısal
@@ -66,10 +67,10 @@ Madencilik RPC'leri, atama yönetimi ve değiştirilmiş blok zinciri RPC'leri d
 - `generation_signature`: Bu blok yüksekliği için deterministik madencilik entropisi
 - `base_target`: Mevcut zorluk (yüksek = daha kolay)
 - `height`: Madencilerin hedeflemesi gereken blok yüksekliği
-- `block_hash`: Önceki blok hash'i (bilgilendirme)
+- `block_hash`: Mevcut zincir ucunun (madenciliği yapılan bloğun üst bloğunun) hash'i. `submit_nonce` çağrısına değiştirilmeden geri verilmelidir; uyuşmazlık bayat olarak reddedilir
 - `target_quality`: Kalite eşiği (şu anda uint64_max, filtreleme yok)
-- `minimum_compression_level`: Doğrulama için gereken minimum sıkıştırma
-- `target_compression_level`: Optimal madencilik için önerilen sıkıştırma
+- `minimum_compression_level`: Kabul edilen minimum ölçeklendirme seviyesi
+- `target_compression_level`: Önerilen ölçeklendirme seviyesi
 
 **Hata Kodları**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Düğüm blokları içe aktarıyor veya yeniden indeksliyor (normal ağ senkronizasyonu sırasında oluşmaz)
@@ -86,24 +87,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Kategori**: mining
+
 **Cüzdan Gerekli**: Evet (özel anahtarlar için)
 
 **Amaç**: Bir PoCX madencilik çözümü gönderir. Kanıtı doğrular, zaman bükülmüş dövme için kuyruğa alır ve planlanan zamanda otomatik olarak blok oluşturur.
 
 **Parametreler**:
-1. `block_hash` (string hex, gerekli) - Önceki blok hash'i
-2. `height` (sayısal, gerekli) - Blok yüksekliği
+1. `block_hash` (string hex, gerekli) - Mevcut zincir ucunun hash'i (`get_mining_info` yanıtındaki `block_hash`)
+2. `height` (sayısal, gerekli) - Madenciliği yapılan bloğun yüksekliği (`get_mining_info` yanıtındaki `height`)
 3. `generation_signature` (string hex, gerekli) - Üretim imzası (64 karakter)
 4. `base_target` (sayısal, gerekli) - Bu blok için temel hedef
 5. `account_id` (string hex, gerekli) - Hesap kimliği (tam 40 hex karakter = 20 bayt; adres kabul edilmez)
 6. `seed` (string hex, gerekli) - Plot seed'i (64 hex karakter = 32 bayt)
 7. `nonce` (sayısal, gerekli) - Madencilik nonce'u
-8. `compression` (sayısal, gerekli) - Kullanılan sıkıştırma seviyesi (1-6)
-9. `raw_quality` (sayısal, gerekli) - Kanıt doğrulamasından gelen ham kalite
+8. `compression` (sayısal, gerekli) - Plot'un ölçeklendirme seviyesi; `get_mining_info` yanıtındaki `minimum_compression_level`..`target_compression_level` aralığında olmalıdır (şu anda 1-2)
+9. `raw_quality` (sayısal, gerekli) - Madencinin hesapladığı kalite (bilgi amaçlıdır; düğüm yeniden hesaplar)
 10. `coinbase_outputs` (dizi, isteğe bağlı) - Havuz ödeme paylaşımı `[{"address": "...", "amount_sat": n}, ...]`; kalan (dağıtılmamış ödül ile tüm ücretler) etkin imzalayana gider. Verilmezse = etkin imzalayana tek çıktı
 
 **Dönüş Değerleri** (başarılı):
-```json
+```jsonc
 {
   "raw_quality": 120,       // kanıt doğrulamasından gelen ham kalite
   "poc_time": 45            // zaman bükülmüş dövme süresi (saniye)
@@ -140,7 +142,7 @@ bitcoin-cli get_mining_info
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Gönderim kuyruğu dolu
 - `RPC_INTERNAL_ERROR`: PoCX zamanlayıcısını başlatma başarısız
 
-**Kanıt Doğrulama Hata Kodları**:
+**Kanıt Doğrulama Hata Kodları** (bir `RPC_VERIFY_REJECTED` hatasının `PoCX validation failed: ...` mesajındaki `error_code`; `-2`, `-107` ve `-108` yalnızca blok doğrulamasında oluşur, `submit_nonce` bunları asla döndürmez):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -296,7 +298,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - plot_address için özel anahtar cüzdanda mevcut
 - Her iki adres de P2WPKH olmalı (bech32 formatı: pocx1q... mainnet, tpocx1q... testnet)
 - Plot adresinin onaylanmış UTXO'ları olmalı (sahipliği kanıtlar)
-- Plot'un aktif ataması olmamalı (önce iptal kullanın)
+- Plot UNASSIGNED veya REVOKED olmalı (ASSIGNING, ASSIGNED veya REVOKING durumundaki bir plot reddedilir; önce iptal edin ve iptal gecikmesini bekleyin)
 
 **İşlem Yapısı**:
 - Giriş: Plot adresinden UTXO (sahipliği kanıtlar)
@@ -518,9 +520,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## Devre Dışı RPC'ler
+### submitblock
 
-Aşağıdaki PoW'a özgü RPC'ler PoCX modunda **devre dışıdır**:
+**PoCX Değişiklikleri**:
+- Gönderilen blok imza taşımıyorsa, düğüm onu etkin imzalayanın cüzdan anahtarıyla yerinde imzalar (bu anahtarı tutan cüzdan yüklenmiş ve kilidi açık olmalıdır)
+- Zaten imzalanmış bir blok olduğu gibi işlenir
+- Blok imzalanamazsa `RPC_INVALID_ADDRESS_OR_KEY` fırlatılır
+
+**Uygulama**: `src/rpc/mining.cpp`
+
+---
+
+## Devre Dışı ve Kısıtlanmış RPC'ler
+
+Aşağıdaki PoW'a özgü RPC'ler PoCX modunda devre dışıdır veya kısıtlanmıştır:
 
 ### getnetworkhashps
 - **Neden**: Hash oranı Kapasite Kanıtına uygulanamaz
@@ -532,7 +545,7 @@ Aşağıdaki PoW'a özgü RPC'ler PoCX modunda **devre dışıdır**:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Durum**: Gizli komutlar olarak kullanılabilir (`generatetoaddress`, `generatetodescriptor`, `generateblock` test için regtest'te işlevseldir; `generate`, Bitcoin Core'da olduğu gibi her zaman `RPC_METHOD_NOT_FOUND` döndüren bir taslaktır)
-- **Not**: Regtest PoCX modunda bu komutlar geçerli PoCX kanıtlarını anında tarar
+- **Not**: Regtest'te bu komutlar, yerleşik regtest hesabıyla imzalanan deterministik bir sentetik kanıtla blok döver; plot dosyaları ve cüzdan kullanılmaz. Mocktime ayarlıysa (`-mocktime` / `setmocktime`) saat dövme zamanına ilerletilir; aksi halde son tarih geçene kadar çağrı "block not yet forgeable" (blok henüz dövülemez) hatasıyla başarısız olur. Bkz. [Regtest'in Yeniden Yapılandırılması](../../rebuilding-regtest.md)
 - **Üretim**: Harici plotter + madenci + `submit_nonce` kullanın
 
 **Uygulama**: `src/rpc/mining.cpp`
@@ -557,8 +570,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Madencilik döngüsü
 while True:
@@ -568,13 +583,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Plot dosyalarını tara (harici uygulama)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. En iyi çözümü gönder (reddedilirse JSONRPCError fırlatır)
+    # 3. En iyi çözümü gönder (reddedilirse rpc_call RuntimeError fırlatır)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -589,7 +602,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Sonraki bloğu bekle
@@ -642,7 +655,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -683,7 +697,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Çözüm**: Plot veya dövme adresi için anahtar içe aktar
@@ -702,12 +716,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Kod Referansları
 
-**Madencilik RPC'leri**: `src/pocx/rpc/mining.cpp`
-**Atama RPC'leri**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**Blok Zinciri RPC'leri**: `src/rpc/blockchain.cpp`
-**Kanıt Doğrulaması**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Atama Durumu**: `src/pocx/assignments/assignment_state.cpp`
-**İşlem Oluşturma**: `src/pocx/assignments/transactions.cpp`
+- **Madencilik RPC'leri**: `src/pocx/rpc/mining.cpp`
+- **Atama RPC'leri**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **Blok Zinciri RPC'leri**: `src/rpc/blockchain.cpp`
+- **Kanıt Doğrulaması**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Atama Durumu**: `src/pocx/assignments/assignment_state.cpp`
+- **İşlem Oluşturma**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

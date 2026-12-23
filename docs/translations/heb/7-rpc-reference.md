@@ -14,8 +14,9 @@
 2. [קריאות RPC כריית PoCX](#קריאות-rpc-כריית-pocx)
 3. [קריאות RPC הקצאה](#קריאות-rpc-הקצאה)
 4. [קריאות RPC Blockchain ששונו](#קריאות-rpc-blockchain-ששונו)
-5. [קריאות RPC מושבתות](#קריאות-rpc-מושבתות)
+5. [קריאות RPC מושבתות ומוגבלות](#קריאות-rpc-מושבתות-ומוגבלות)
 6. [דוגמאות אינטגרציה](#דוגמאות-אינטגרציה)
+7. [טיפול בשגיאות](#טיפול-בשגיאות)
 
 ---
 
@@ -23,7 +24,7 @@
 
 ### קריאות RPC כרייה
 
-`get_mining_info` זמין תמיד כאשר הקוד מקומפל עם `ENABLE_POCX=ON`; `submit_nonce` דורש בנוסף build עם תמיכת ארנק (`ENABLE_WALLET`). נדרש אימות RPC סטנדרטי. קריאות RPC כרייה מוגבלות בקצב על ידי קיבולת תור.
+`get_mining_info` זמין תמיד כאשר הקוד מקומפל עם `ENABLE_POCX=ON`; `submit_nonce` דורש בנוסף build עם תמיכת ארנק (`ENABLE_WALLET`). נדרש אימות RPC סטנדרטי. `submit_nonce` מוגבל רק על ידי תור ההגשות (1000 רשומות); כאשר התור מלא הקריאה נכשלת ועל הכורה לנסות שוב.
 
 **יישום**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@
 **פרמטרים**: אין
 
 **ערכי החזרה**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // מספרי, גובה בלוק נוכחי
   "currentblockweight": 4000,                // מספרי, אופציונלי (הבלוק האחרון שהורכב)
@@ -54,7 +55,7 @@
   "generation_signature": "abc123...",       // hex, 64 תווים
   "base_target": 36650387592,                // מספרי
   "height": 12345,                           // מספרי, גובה בלוק הבא
-  "block_hash": "def456...",                 // hex, בלוק קודם
+  "block_hash": "def456...",                 // hex, קצה השרשרת הנוכחי
   "target_quality": 18446744073709551615,    // uint64_max (כל הפתרונות מתקבלים)
   "minimum_compression_level": 1,            // מספרי
   "target_compression_level": 2,             // מספרי
@@ -67,10 +68,10 @@
 - `generation_signature`: אנטרופיית כרייה דטרמיניסטית לגובה בלוק זה
 - `base_target`: קושי נוכחי (גבוה יותר = קל יותר)
 - `height`: גובה בלוק שכורים צריכים למקד
-- `block_hash`: hash בלוק קודם (מידע)
+- `block_hash`: ה-hash של קצה השרשרת הנוכחי (בלוק האב של הבלוק הנכרה). יש להחזיר אותו ללא שינוי ל-`submit_nonce`; אי-התאמה נדחית כמיושנת
 - `target_quality`: סף איכות (כרגע uint64_max, ללא סינון)
-- `minimum_compression_level`: דחיסה מינימלית נדרשת לאימות
-- `target_compression_level`: דחיסה מומלצת לכרייה אופטימלית
+- `minimum_compression_level`: רמת הסילום המינימלית המתקבלת
+- `target_compression_level`: רמת הסילום המומלצת
 
 **קודי שגיאה**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: הצומת מייבא בלוקים או מבצע reindex (לא נזרק במהלך סנכרון רשת רגיל)
@@ -87,27 +88,28 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **קטגוריה**: mining
+
 **דורש ארנק**: כן (למפתחות פרטיים)
 
-**מטרה**: הגש פתרון כריית PoCX. מאמת הוכחה, מכניס לתור לכרייה עם עיקום זמן, ויוצר בלוק אוטומטית בזמן המתוזמן.
+**מטרה**: הגש פתרון כריית PoCX. מאמת הוכחה, מכניס לתור לחישול עם עיקום זמן, ויוצר בלוק אוטומטית בזמן המתוזמן.
 
 **פרמטרים**:
-1. `block_hash` (מחרוזת hex, נדרש) - hash הבלוק הקודם
-2. `height` (מספרי, נדרש) - גובה בלוק
+1. `block_hash` (מחרוזת hex, נדרש) - ה-hash של קצה השרשרת הנוכחי (`block_hash` מתוך `get_mining_info`)
+2. `height` (מספרי, נדרש) - גובה הבלוק הנכרה (`height` מתוך `get_mining_info`)
 3. `generation_signature` (מחרוזת hex, נדרש) - חתימת יצירה (64 תווים)
 4. `base_target` (מספרי, נדרש) - base target לבלוק זה
 5. `account_id` (מחרוזת hex, נדרש) - מזהה חשבון (בדיוק 40 תווי hex = 20 בתים; כתובת אינה מתקבלת)
 6. `seed` (מחרוזת hex, נדרש) - seed של ה-plot (64 תווי hex = 32 בתים)
 7. `nonce` (מספרי, נדרש) - nonce כרייה
-8. `compression` (מספרי, נדרש) - רמת הדחיסה שבשימוש (1-6)
-9. `raw_quality` (מספרי, נדרש) - איכות גולמית מאימות ההוכחה
+8. `compression` (מספרי, נדרש) - רמת הסילום של ה-plot; חייבת להיות בטווח `minimum_compression_level`..`target_compression_level` מתוך `get_mining_info` (כרגע 1-2)
+9. `raw_quality` (מספרי, נדרש) - האיכות שחישב הכורה (לידיעה בלבד; הצומת מחשב אותה מחדש)
 10. `coinbase_outputs` (מערך, אופציונלי) - פיצול תשלומי בריכה `[{"address": "...", "amount_sat": n}, ...]`; היתרה (תגמול שלא הוקצה בתוספת כל העמלות) עוברת לחותם האפקטיבי. אם מושמט = פלט יחיד לחותם האפקטיבי
 
 **ערכי החזרה** (הצלחה):
-```json
+```jsonc
 {
   "raw_quality": 120,       // איכות גולמית מאימות ההוכחה
-  "poc_time": 45            // זמן כרייה עם עיקום זמן בשניות
+  "poc_time": 45            // זמן חישול עם עיקום זמן בשניות
 }
 ```
 
@@ -115,11 +117,11 @@ bitcoin-cli get_mining_info
 
 **שלבי אימות**:
 1. **אימות פורמט** (fail-fast):
-   - Account ID: בדיוק 40 תווי hex
+   - מזהה חשבון: בדיוק 40 תווי hex
    - Seed: בדיוק 64 תווי hex
 2. **אימות הקשר**:
-   - hash הבלוק חייב להתאים ל-tip הנוכחי
-   - גובה חייב להתאים ל-tip נוכחי + 1
+   - hash הבלוק חייב להתאים לקצה השרשרת הנוכחי
+   - גובה חייב להתאים לקצה השרשרת הנוכחי + 1
    - חתימת יצירה חייבת להתאים לנוכחית
    - Base target חייב להתאים לנוכחי
 3. **אימות ארנק**:
@@ -129,11 +131,11 @@ bitcoin-cli get_mining_info
    - אמת הוכחת PoCX עם גבולות דחיסה
    - חשב איכות גולמית
 5. **הגשה למתזמן**:
-   - הכנס nonce לתור לכרייה עם עיקום זמן
+   - הכנס nonce לתור לחישול עם עיקום זמן
    - בלוק ייווצר אוטומטית ב-forge_time
 
 **קודי שגיאה** (נזרקים כ-`JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: פורמט לא תקף (account_id, seed), חוסר התאמה בגובה (`"Invalid height: expected X, got Y"`), רמת דחיסה מחוץ ל-[מינימום, יעד], או רשומת `coinbase_outputs` פגומה
+- `RPC_INVALID_PARAMETER`: פורמט לא תקף (account_id, seed), חוסר התאמה בגובה (`"Invalid height: expected X, got Y"`), רמת סילום מחוץ ל-[מינימום, יעד], או רשומת `coinbase_outputs` פגומה
 - `RPC_VERIFY_REJECTED`: חוסר התאמה ב-hash הבלוק, חוסר התאמה בחתימת יצירה, חוסר התאמה ב-base target, או אימות הוכחה נכשל
 - `RPC_INVALID_ADDRESS_OR_KEY`: אין מפתח פרטי לחותם אפקטיבי, או כתובת לא תקפה ב-`coinbase_outputs`
 - `RPC_TYPE_ERROR`: `amount_sat` מחוץ לטווח ב-`coinbase_outputs`
@@ -141,7 +143,7 @@ bitcoin-cli get_mining_info
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: תור הגשה מלא
 - `RPC_INTERNAL_ERROR`: נכשלה אתחול מתזמן PoCX
 
-**קודי שגיאת אימות הוכחה**:
+**קודי שגיאת אימות הוכחה** (`error_code` בהודעה `PoCX validation failed: ...` של שגיאת `RPC_VERIFY_REJECTED`; `-2`, `-107` ו-`-108` מופיעים רק באימות בלוקים, לעולם לא מ-`submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -166,9 +168,9 @@ bitcoin-cli submit_nonce \
 ```
 
 **הערות**:
-- הגשה היא אסינכרונית - RPC חוזר מיד, בלוק נכרה מאוחר יותר
+- הגשה היא אסינכרונית - RPC חוזר מיד, הבלוק מחושל מאוחר יותר
 - עיקום זמן מעכב פתרונות טובים כדי לאפשר סריקת plots ברחבי הרשת
-- מערכת הקצאות: אם plot מוקצה, הארנק חייב להחזיק מפתח כתובת כרייה
+- מערכת הקצאות: אם plot מוקצה, הארנק חייב להחזיק את מפתח כתובת החישול
 - גבולות דחיסה מותאמים דינמית על בסיס גובה בלוק
 
 **יישום**: `src/pocx/rpc/mining.cpp:submit_nonce()`
@@ -183,11 +185,11 @@ bitcoin-cli submit_nonce \
 
 **דורש ארנק**: לא
 
-**מטרה**: שאילתת סטטוס הקצאת כרייה לכתובת plot. קריאה בלבד, אין צורך בארנק.
+**מטרה**: שאילתת סטטוס הקצאת חישול לכתובת plot. קריאה בלבד, אין צורך בארנק.
 
 **פרמטרים**:
 1. `plot_address` (מחרוזת, נדרש) - כתובת plot (פורמט bech32 P2WPKH)
-2. `height` (מספרי, אופציונלי) - גובה בלוק לשאילתה (ברירת מחדל: tip נוכחי)
+2. `height` (מספרי, אופציונלי) - גובה בלוק לשאילתה (ברירת מחדל: קצה השרשרת הנוכחי)
 
 **ערכי החזרה** (ללא הקצאה):
 ```json
@@ -254,9 +256,9 @@ bitcoin-cli submit_nonce \
 **מצבי הקצאה**:
 - `UNASSIGNED`: אין הקצאה קיימת
 - `ASSIGNING`: עסקת הקצאה אושרה, עיכוב הפעלה בתהליך
-- `ASSIGNED`: הקצאה פעילה, זכויות כרייה הואצלו
+- `ASSIGNED`: הקצאה פעילה, זכויות החישול הואצלו
 - `REVOKING`: עסקת ביטול אושרה, עדיין פעיל עד שעיכוב מסתיים
-- `REVOKED`: ביטול הושלם, זכויות כרייה חזרו לבעל plot
+- `REVOKED`: ביטול הושלם, זכויות החישול חזרו לבעל plot
 
 **קודי שגיאה**:
 - `RPC_INVALID_ADDRESS_OR_KEY`: כתובת לא תקפה או לא P2WPKH (bech32)
@@ -277,11 +279,11 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 
 **דורש ארנק**: כן (חייב להיות טעון ופתוח)
 
-**מטרה**: יצירת עסקת הקצאת כרייה להאצלת זכויות כרייה לכתובת אחרת (למשל, בריכת כרייה).
+**מטרה**: יצירת עסקת הקצאת חישול להאצלת זכויות חישול לכתובת אחרת (למשל, בריכת כרייה).
 
 **פרמטרים**:
 1. `plot_address` (מחרוזת, נדרש) - כתובת בעל plot (חייב להחזיק מפתח פרטי, P2WPKH bech32)
-2. `forging_address` (מחרוזת, נדרש) - כתובת להקצאת זכויות כרייה אליה (P2WPKH bech32)
+2. `forging_address` (מחרוזת, נדרש) - כתובת להקצאת זכויות החישול אליה (P2WPKH bech32)
 3. `fee_rate` (מספרי, אופציונלי) - קצב עמלה ב-BTCX/kvB (ברירת מחדל: `0` ← אומדן עמלת המינימום הסטנדרטית של הארנק; ברירת המחדל של 10× minRelayFee חלה רק על דיאלוג Qt GUI, לא על RPC זה)
 
 **ערכי החזרה**:
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - מפתח פרטי ל-plot_address בארנק
 - שתי הכתובות חייבות להיות P2WPKH (פורמט bech32: pocx1q... mainnet, tpocx1q... testnet)
 - לכתובת plot חייבים להיות UTXOs מאושרים (מוכיח בעלות)
-- ל-plot אסור שתהיה הקצאה פעילה (השתמש בביטול קודם)
+- ה-plot חייב להיות במצב UNASSIGNED או REVOKED (plot במצב ASSIGNING, ASSIGNED או REVOKING נדחה; יש לבטל תחילה ולהמתין לעיכוב הביטול)
 
 **מבנה עסקה**:
 - קלט: UTXO מכתובת plot (מוכיח בעלות)
@@ -335,7 +337,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **דורש ארנק**: כן (חייב להיות טעון ופתוח)
 
-**מטרה**: ביטול הקצאת כרייה קיימת, החזרת זכויות כרייה לבעל plot.
+**מטרה**: ביטול הקצאת חישול קיימת, החזרת זכויות החישול לבעל plot.
 
 **פרמטרים**:
 1. `plot_address` (מחרוזת, נדרש) - כתובת plot (חייב להחזיק מפתח פרטי, P2WPKH bech32)
@@ -363,9 +365,9 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." 0.0001
 
 **אפקט**:
 - מצב עובר ל-REVOKING ברגע שהביטול מאושר (עד אז `get_assignment` מדווח עליו כ-`pending`)
-- כתובת כרייה יכולה עדיין לכרות במהלך תקופת עיכוב
+- כתובת החישול יכולה עדיין לחשל במהלך תקופת העיכוב
 - הופך ל-REVOKED לאחר `nForgingRevocationDelay` בלוקים
-- בעל plot יכול לכרות לאחר שביטול אפקטיבי
+- בעל plot יכול לחשל לאחר שהביטול נכנס לתוקף
 - יכול ליצור הקצאה חדשה לאחר השלמת ביטול
 
 **קודי שגיאה**:
@@ -416,7 +418,7 @@ bitcoin-cli getdifficulty
 
 **שדות PoCX שנוספו**:
 - `time_since_last_block` (מספרי) - שניות מאז בלוק קודם (נוסף לצד mediantime)
-- `poc_time` (מספרי) - זמן כרייה עם עיקום זמן בשניות
+- `poc_time` (מספרי) - זמן חישול עם עיקום זמן בשניות
 - `base_target` (מספרי) - base target קושי PoCX
 - `generation_signature` (מחרוזת hex) - חתימת יצירה
 - `pocx_proof` (אובייקט):
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## קריאות RPC מושבתות
+### submitblock
 
-קריאות RPC הבאות ספציפיות ל-PoW **מושבתות** במצב PoCX:
+**שינויי PoCX**:
+- אם הבלוק המוגש אינו נושא חתימה, הצומת חותם עליו במקום באמצעות מפתח הארנק של החותם האפקטיבי (הארנק המחזיק במפתח זה חייב להיות טעון ופתוח)
+- בלוק שכבר חתום מעובד כמות שהוא
+- `RPC_INVALID_ADDRESS_OR_KEY` נזרק אם לא ניתן לחתום על הבלוק
+
+**יישום**: `src/rpc/mining.cpp`
+
+---
+
+## קריאות RPC מושבתות ומוגבלות
+
+קריאות ה-RPC הבאות, הספציפיות ל-PoW, מושבתות או מוגבלות במצב PoCX:
 
 ### getnetworkhashps
 - **סיבה**: קצב hash לא רלוונטי ל-Proof of Capacity
@@ -536,7 +549,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **סטטוס**: זמינות כפקודות מוסתרות (`generatetoaddress`, `generatetodescriptor`, `generateblock` פועלות ב-regtest לצורכי בדיקה; `generate` היא stub שתמיד מחזירה `RPC_METHOD_NOT_FOUND`, כמו ב-Bitcoin Core)
-- **הערה**: במצב PoCX ב-regtest, פקודות אלה סורקות בזמן אמת אחר הוכחות PoCX תקפות
+- **הערה**: ב-regtest פקודות אלה מחשלות בלוקים עם הוכחה סינתטית דטרמיניסטית החתומה על ידי חשבון ה-regtest המובנה; אין מעורבות של קובצי plot או של ארנק. כאשר מוגדר mocktime (`-mocktime` / `setmocktime`) השעון מקודם לזמן החישול; אחרת הקריאה נכשלת עם "block not yet forgeable" עד שה-deadline חלף. ראו [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **ייצור**: השתמש ב-plotter חיצוני + כורה + `submit_nonce`
 
 **יישום**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # לולאת כרייה
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. סרוק קובצי plot (יישום חיצוני)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. הגש את הפתרון הטוב ביותר (זורק JSONRPCError בדחייה)
+    # 3. הגש את הפתרון הטוב ביותר (rpc_call זורק RuntimeError בדחייה)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. המתן לבלוק הבא
@@ -605,8 +618,8 @@ while True:
 ### דפוס אינטגרציית בריכה
 
 **זרימת עבודת שרת בריכה**:
-1. כורים יוצרים הקצאות כרייה לכתובת הבריכה
-2. הבריכה מפעילה ארנק עם מפתחות כתובת כרייה
+1. כורים יוצרים הקצאות חישול לכתובת הבריכה
+2. הבריכה מפעילה ארנק עם מפתחות כתובת החישול
 3. הבריכה קוראת ל-`get_mining_info` ומפיצה לכורים
 4. כורים מגישים פתרונות דרך הבריכה (לא ישירות לשרשרת)
 5. הבריכה מאמתת וקוראת ל-`submit_nonce` עם מפתחות הבריכה
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,10 +701,10 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
-**פתרון**: ייבא מפתח לכתובת plot או כתובת כרייה
+**פתרון**: ייבא מפתח לכתובת ה-plot או לכתובת החישול
 
 **הפעלת הקצאה ממתינה**:
 ```json
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## הפניות לקוד
 
-**קריאות RPC כרייה**: `src/pocx/rpc/mining.cpp`
-**קריאות RPC הקצאה**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**קריאות RPC Blockchain**: `src/rpc/blockchain.cpp`
-**אימות הוכחה**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**מצב הקצאה**: `src/pocx/assignments/assignment_state.cpp`
-**יצירת עסקה**: `src/pocx/assignments/transactions.cpp`
+- **קריאות RPC כרייה**: `src/pocx/rpc/mining.cpp`
+- **קריאות RPC הקצאה**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **קריאות RPC Blockchain**: `src/rpc/blockchain.cpp`
+- **אימות הוכחה**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **מצב הקצאה**: `src/pocx/assignments/assignment_state.cpp`
+- **יצירת עסקה**: `src/pocx/assignments/transactions.cpp`
 
 ---
 
@@ -719,7 +733,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 פרקים קשורים:
 - [פרק 3: קונצנזוס וכרייה](3-consensus-and-mining.md) - פרטי תהליך כרייה
-- [פרק 4: הקצאות כרייה](4-forging-assignments.md) - ארכיטקטורת מערכת הקצאות
+- [פרק 4: הקצאות חישול](4-forging-assignments.md) - ארכיטקטורת מערכת הקצאות
 - [פרק 6: פרמטרי רשת](6-network-parameters.md) - ערכי עיכוב הקצאה
 - [פרק 8: מדריך ארנק](8-wallet-guide.md) - ממשק גרפי לניהול הקצאות
 

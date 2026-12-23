@@ -14,9 +14,10 @@ Marejeleo kamili ya usanidi wa mtandao wa Bitcoin-PoCX kwa aina zote za mtandao.
 2. [Usanidi wa Chainparams](#usanidi-wa-chainparams)
 3. [Vigezo vya Makubaliano](#vigezo-vya-makubaliano)
 4. [Coinbase na Zawadi za Bloku](#coinbase-na-zawadi-za-bloku)
-5. [Upanuzi Wenye Nguvu](#upanuzi-wenye-nguvu)
+5. [Upanuzi Unaobadilika](#upanuzi-unaobadilika)
 6. [Usanidi wa Mtandao](#usanidi-wa-mtandao)
-7. [Muundo wa Saraka ya Data](#muundo-wa-saraka-ya-data)
+7. [Usanidi wa Itifaki ya P2P](#usanidi-wa-itifaki-ya-p2p)
+8. [Muundo wa Saraka ya Data](#muundo-wa-saraka-ya-data)
 
 ---
 
@@ -63,9 +64,9 @@ Kila mtandao una ujumbe wake wa mwanzo. Tazama `src/kernel/chainparams.cpp` kwa 
 - **MAX_FUTURE_BLOCK_TIME**: sekunde `15`
 
 **Zawadi za Bloku**:
-- **Ruzuku ya Awali**: `10 BTC`
-- **Muda wa Nusu**: bloku `1050000` (~miaka 4)
-- **Idadi ya Nusu**: nusu 64 za juu zaidi
+- **Ruzuku ya Awali**: `10 BTCX`
+- **Kipindi cha Halving**: bloku `1050000` (~miaka 4)
+- **Idadi ya Halving**: ruzuku inafika sifuri katika halving 30 (satoshi 1 wakati wa halving 29)
 
 **Marekebisho ya Ugumu**:
 - **Dirisha Linalosongelea**: bloku `24`
@@ -94,8 +95,8 @@ Kila mtandao una ujumbe wake wa mwanzo. Tazama `src/kernel/chainparams.cpp` kwa 
 - **Ruhusu Ugumu wa Chini**: `true`
 
 **Zawadi za Bloku**:
-- **Ruzuku ya Awali**: `10 BTC`
-- **Muda wa Nusu**: bloku `1050000`
+- **Ruzuku ya Awali**: `10 BTCX`
+- **Kipindi cha Halving**: bloku `1050000`
 
 **Marekebisho ya Ugumu**:
 - **Dirisha Linalosongelea**: bloku `24`
@@ -122,8 +123,8 @@ Kila mtandao una ujumbe wake wa mwanzo. Tazama `src/kernel/chainparams.cpp` kwa 
 - **MAX_FUTURE_BLOCK_TIME**: sekunde `15`
 
 **Zawadi za Bloku**:
-- **Ruzuku ya Awali**: `10 BTC`
-- **Muda wa Nusu**: bloku `500`
+- **Ruzuku ya Awali**: `10 BTCX`
+- **Kipindi cha Halving**: bloku `500`
 
 **Marekebisho ya Ugumu**:
 - **Dirisha Linalosongelea**: bloku `24`
@@ -147,8 +148,8 @@ Kila mtandao una ujumbe wake wa mwanzo. Tazama `src/kernel/chainparams.cpp` kwa 
 - **MAX_FUTURE_BLOCK_TIME**: sekunde `15`
 
 **Zawadi za Bloku**:
-- **Ruzuku ya Awali**: `10 BTC`
-- **Muda wa Nusu**: bloku `1050000`
+- **Ruzuku ya Awali**: `10 BTCX`
+- **Kipindi cha Halving**: bloku `1050000`
 
 **Marekebisho ya Ugumu**:
 - **Dirisha Linalosongelea**: bloku `24`
@@ -169,8 +170,7 @@ Kila mtandao una ujumbe wake wa mwanzo. Tazama `src/kernel/chainparams.cpp` kwa 
 - Hakuna utekelezaji, habari pekee
 
 **Malengo ya Muda wa Bloku**:
-- Mainnet/Testnet/Signet: sekunde `120`
-- Regtest: sekunde `120`
+- Mitandao yote: sekunde `120`
 
 **TIMESTAMP_WINDOW**: sekunde `15` (sawa na MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Kila mtandao una ujumbe wake wa mwanzo. Tazama `src/kernel/chainparams.cpp` kwa 
 ### Vigezo vya Marekebisho ya Ugumu
 
 **Ukubwa wa Dirisha Linalosongelea**: bloku `24` (mitandao yote)
-- Wastani unaosogea wenye uzani wa muda wa bloku za hivi karibuni (mtindo wa Burstcoin)
+- Wastani unaosogea wenye uzani wa lengo la msingi la hivi karibuni (mtindo wa Burstcoin), unaorekebishwa kwa muda uliopimwa wa dirisha
 - Marekebisho ya kila bloku
 - Inajibu mabadiliko ya uwezo
 
-**Utekelezaji**: `src/consensus/params.h`, mantiki ya ugumu katika uundaji wa bloku
+**Utekelezaji**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Vigezo vya Mfumo wa Ugawaji
 
@@ -209,29 +209,29 @@ Kila mtandao una ujumbe wake wa mwanzo. Tazama `src/kernel/chainparams.cpp` kwa 
 
 ### Ratiba ya Ruzuku ya Bloku
 
-**Ruzuku ya Awali**: `10 BTC` (mitandao yote)
+**Ruzuku ya Awali**: `10 BTCX` (mitandao yote)
 
-**Ratiba ya Nusu**:
+**Ratiba ya Halving**:
 - Kila bloku `1050000` (mainnet/testnet)
 - Kila bloku `500` (regtest)
-- Inaendelea kwa nusu 64 za juu zaidi
+- Ruzuku inafika sifuri katika halving 30 (bloku 31500000 kwenye mainnet/testnet)
 
-**Maendeleo ya Nusu**:
+**Mfululizo wa Halving**:
 ```
-Nusu 0: 10.00000000 BTC  (bloku 0 - 1049999)
-Nusu 1:  5.00000000 BTC  (bloku 1050000 - 2099999)
-Nusu 2:  2.50000000 BTC  (bloku 2100000 - 3149999)
-Nusu 3:  1.25000000 BTC  (bloku 3150000 - 4199999)
+Halving 0: 10.00000000 BTCX (bloku 0 - 1049999)
+Halving 1:  5.00000000 BTCX (bloku 1050000 - 2099999)
+Halving 2:  2.50000000 BTCX (bloku 2100000 - 3149999)
+Halving 3:  1.25000000 BTCX (bloku 3150000 - 4199999)
 ...
 ```
 
-**Usambazaji wa Jumla**: ~milioni 21 BTC (sawa na Bitcoin)
+**Usambazaji wa Jumla**: ~milioni 21 BTCX (sawa na Bitcoin)
 
 ### Sheria za Tokeo la Coinbase
 
 **Lengwa la Malipo**:
 - **Hakuna Ugawaji**: Coinbase inalipa anwani ya plot (proof.account_id)
-- **Na Ugawaji**: Coinbase inalipa anwani ya kuunda (msaini anayefanya kazi)
+- **Na Ugawaji**: Coinbase inalipa anwani ya ufuaji (msaini anayefanya kazi)
 
 **Muundo wa Tokeo**: P2WPKH kwa chaguo-msingi
 - Chaguo-msingi: tokeo moja la P2WPKH (SegWit v0 ya bech32) kwa msaini anayefanya kazi
@@ -248,7 +248,7 @@ coinbase_script = P2WPKH(effective_signer);
 
 ---
 
-## Upanuzi Wenye Nguvu
+## Upanuzi Unaobadilika
 
 ### Mipaka ya Upanuzi
 
@@ -266,9 +266,9 @@ struct PoCXCompressionBounds {
 
 ### Ratiba ya Kuongeza Upanuzi
 
-Viwango vya upanuzi vinaongezeka kwa **ratiba ya exponential** kulingana na vipindi vya nusu:
+Viwango vya upanuzi vinaongezeka kwa **ratiba yenye vipindi vinavyoongezeka kwa exponential** kulingana na vipindi vya halving:
 
-| Kipindi cha Muda | Urefu wa Bloku | Nusu | Chini | Lengo |
+| Kipindi cha Muda | Urefu wa Bloku | Halving | Chini | Lengo |
 |-------------|--------------|----------|-----|--------|
 | Miaka 0-4 | 0 hadi 1049999 | 0 | X1 | X2 |
 | Miaka 4-12 | 1050000 hadi 3149999 | 1-2 | X2 | X3 |
@@ -277,12 +277,12 @@ Viwango vya upanuzi vinaongezeka kwa **ratiba ya exponential** kulingana na vipi
 | Miaka 60-124 | 15750000 hadi 32549999 | 15-30 | X5 | X6 |
 | Miaka 124+ | 32550000+ | 31+ | X6 | X7 |
 
-**Urefu Muhimu** (miaka → nusu → bloku):
-- Mwaka 4: Nusu 1 katika bloku 1050000
-- Mwaka 12: Nusu 3 katika bloku 3150000
-- Mwaka 28: Nusu 7 katika bloku 7350000
-- Mwaka 60: Nusu 15 katika bloku 15750000
-- Mwaka 124: Nusu 31 katika bloku 32550000
+**Urefu Muhimu** (miaka → halving → bloku):
+- Mwaka 4: Halving 1 katika bloku 1050000
+- Mwaka 12: Halving 3 katika bloku 3150000
+- Mwaka 28: Halving 7 katika bloku 7350000
+- Mwaka 60: Halving 15 katika bloku 15750000
+- Mwaka 124: Halving 31 katika bloku 32550000
 
 ### Ugumu wa Kiwango cha Upanuzi
 
@@ -293,16 +293,15 @@ Viwango vya upanuzi vinaongezeka kwa **ratiba ya exponential** kulingana na vipi
 - Kila kiwango kinaongeza mara mbili kazi ya uzalishaji wa plot
 
 **Usawazishaji wa Kiuchumi**:
-- Zawadi za bloku zinanusu → ugumu wa uzalishaji wa plot unaongezeka
+- Zawadi za bloku zinapunguzwa nusu (halving) → ugumu wa uzalishaji wa plot unaongezeka
 - Inadumisha ukingo wa usalama: gharama ya kuunda plot > gharama ya kutafuta
 - Inazuia mfumuko wa uwezo kutoka uboreshaji wa vifaa
 
 ### Uthibitishaji wa Plot
 
 **Sheria za Uthibitishaji**:
-- Uthibitisho uliowasilishwa lazima uwe na kiwango cha upanuzi ≥ chini
-- Uthibitisho wenye upanuzi > lengo: unakataliwa (`bad-pocx-compression`); anuwai inayokubaliwa ni [chini, lengo]
-- Uthibitisho chini ya chini: unakataliwa (PoW haitoshi)
+- Anuwai inayokubaliwa: chini ≤ kiwango cha upanuzi ≤ lengo
+- Chochote kilicho nje ya anuwai hiyo kinakataliwa (`bad-pocx-compression`)
 
 **Kupata Mipaka**:
 ```cpp
@@ -332,9 +331,9 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Utekelezaji**: `src/kernel/chainparams.cpp`
 
-### Alama
+### Checkpoint (Vituo vya Ukaguzi)
 
-**Alama**: Hakuna (msingi wa Bitcoin Core v31 hauna utaratibu wa alama (checkpoint))
+**Checkpoint**: Hakuna (msingi wa Bitcoin Core v31 hauna utaratibu wa checkpoint)
 
 **Kazi ya Chini ya Mnyororo / Assume-Valid**: `nMinimumChainWork` na `defaultAssumeValid` kwa sasa hazijawekwa (sifuri) kwenye mainnet na testnet
 
@@ -377,7 +376,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 │   ├── blk*.dat        # Faili za bloku
 │   ├── rev*.dat        # Data ya kutengua
 │   └── index/          # Fahirisi ya bloku (LevelDB)
-├── chainstate/         # Seti ya UTXO + ugawaji wa kuunda (LevelDB)
+├── chainstate/         # Seti ya UTXO + ugawaji wa ufuaji (LevelDB)
 ├── wallets/            # Faili za pochi
 │   └── wallet.dat      # Pochi ya default
 ├── bitcoin.conf        # Faili ya usanidi
@@ -391,13 +390,13 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Hifadhidata ya Chainstate**:
 - Kawaida: Seti ya UTXO
-- **Nyongeza ya PoCX**: Hali ya ugawaji wa kuunda
+- **Nyongeza ya PoCX**: Hali ya ugawaji wa ufuaji
 - Sasisho za atomiki: UTXO + ugawaji zinasasishwa pamoja
 - Data ya kutengua salama kwa reorg kwa ugawaji
 
 **Faili za Bloku**:
 - Muundo wa kawaida wa bloku wa Bitcoin
-- **Nyongeza ya PoCX**: Imeongezwa na sehemu za uthibitisho wa PoCX (account_id, seed, nonce, signature, pubkey)
+- **Nyongeza ya PoCX**: Imeongezwa na sehemu za uthibitisho wa PoCX (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Mfano wa Faili ya Usanidi
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Lengo la muda wa bloku (habari, linatekelezwa na makubaliano)
-# sekunde 120 kwa mainnet/testnet
 ```
 
 ---
 
 ## Marejeleo ya Msimbo
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Vigezo vya Makubaliano**: `src/consensus/params.h`
-**Mipaka ya Ukandamizaji**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Hesabu ya Lengo la Msingi ya Mwanzo**: `src/pocx/consensus/params.cpp`
-**Mantiki ya Malipo ya Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Hifadhi ya Hali ya Ugawaji**: `src/coins.h`, `src/coins.cpp` (viendelezi vya CCoinsViewCache)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Vigezo vya Makubaliano**: `src/consensus/params.h`
+- **Mipaka ya Ukandamizaji**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Hesabu ya Lengo la Msingi ya Mwanzo**: `src/pocx/consensus/params.cpp`
+- **Mantiki ya Malipo ya Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Hifadhi ya Hali ya Ugawaji**: `src/coins.h`, `src/coins.cpp` (viendelezi vya CCoinsViewCache)
 
 ---
 
@@ -441,7 +437,7 @@ maxconnections=125
 Sura zinazohusiana:
 - [Sura ya 2: Muundo wa Plot](2-plot-format.md) - Viwango vya upanuzi katika uzalishaji wa plot
 - [Sura ya 3: Makubaliano na Uchimbaji](3-consensus-and-mining.md) - Uthibitishaji wa upanuzi, mfumo wa ugawaji
-- [Sura ya 4: Ugawaji wa Kuunda](4-forging-assignments.md) - Vigezo vya ucheleweshaji wa ugawaji
+- [Sura ya 4: Ugawaji wa Ufuaji](4-forging-assignments.md) - Vigezo vya ucheleweshaji wa ugawaji
 - [Sura ya 5: Usalama wa Muda](5-timing-security.md) - Sababu ya MAX_FUTURE_BLOCK_TIME
 
 ---

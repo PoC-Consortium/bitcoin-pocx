@@ -17,6 +17,7 @@ Bitcoin Core में एकीकृत PoCX (Proof of Capacity neXt generatio
 5. [असाइनमेंट सिस्टम](#असाइनमेंट-सिस्टम)
 6. [नेटवर्क प्रसार](#नेटवर्क-प्रसार)
 7. [तकनीकी विवरण](#तकनीकी-विवरण)
+8. [परिशिष्ट: एल्गोरिथम विनिर्देश](#परिशिष्ट-एल्गोरिथम-विनिर्देश)
 
 ---
 
@@ -26,14 +27,14 @@ Bitcoin-PoCX Bitcoin के Proof of Work के पूर्ण प्रति
 
 **मुख्य गुण:**
 - **ऊर्जा कुशल:** माइनिंग कम्प्यूटेशनल हैशिंग के बजाय पूर्व-उत्पन्न plot फ़ाइलों का उपयोग करती है
-- **Time Bended Deadlines:** वितरण परिवर्तन (घातांकीय→Weibull, आकार k=3) लंबे ब्लॉक कम करता है, औसत ब्लॉक समय में सुधार
+- **Time-Bended Deadlines:** वितरण परिवर्तन (घातांकीय→Weibull, आकार k=3) 120-सेकंड का औसत बनाए रखते हुए ब्लॉक समय का विचलन (variance) कम करता है
 - **असाइनमेंट समर्थन:** Plot मालिक फोर्जिंग अधिकार अन्य पतों को प्रत्यायोजित कर सकते हैं
 - **नेटिव C++ एकीकरण:** सहमति सत्यापन के लिए C++ में लागू क्रिप्टोग्राफिक एल्गोरिथम
 
 **माइनिंग प्रवाह:**
 ```
 बाहरी माइनर → get_mining_info → Nonce गणना → submit_nonce →
-Forger कतार → Deadline प्रतीक्षा → ब्लॉक फोर्जिंग → नेटवर्क प्रसार →
+फोर्जर कतार → Deadline प्रतीक्षा → ब्लॉक फोर्जिंग → नेटवर्क प्रसार →
 ब्लॉक सत्यापन → चेन विस्तार
 ```
 
@@ -49,7 +50,7 @@ PoCX ब्लॉक अतिरिक्त सहमति फ़ील्ड
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Plot seed (32 बाइट्स)
     std::array<uint8_t, 20> account_id;       // Plot पता (20-बाइट hash160)
-    uint32_t compression;                     // स्केलिंग स्तर (1-6)
+    uint32_t compression;                     // स्केलिंग स्तर; ब्लॉक ऊंचाई के लिए [min, target] के भीतर होना चाहिए (आज 1-2, अधिकतम 7)
     uint64_t nonce;                           // माइनिंग nonce (64-bit)
     uint64_t quality;                         // दावा की गई गुणवत्ता (PoC हैश आउटपुट)
 };
@@ -110,6 +111,8 @@ Base target कठिनाई का विलोम है - उच्च म�
 
 PoCX स्केलिंग स्तरों (Xn) के माध्यम से plot फ़ाइलों में स्केलेबल proof-of-work का समर्थन करता है।
 
+कोड, RPC फ़ील्ड और त्रुटि नामों में स्केलिंग स्तर को *compression* कहा जाता है (`compression`, `minimum_compression_level`, `nPoCXMinCompression`)। दोनों शब्दों का अर्थ एक ही है।
+
 **डायनामिक सीमाएं:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **स्केलिंग वृद्धि अनुसूची:**
-- घातांकीय अंतराल: वर्ष 4, 12, 28, 60, 124 (halvings 1, 3, 7, 15, 31)
-- न्यूनतम स्केलिंग स्तर 1 से बढ़ता है
-- लक्ष्य स्केलिंग स्तर 1 से बढ़ता है
+- Halvings 1, 3, 7, 15 और 31 पर (लगभग वर्ष 4, 12, 28, 60 और 124) न्यूनतम और लक्ष्य स्तर दोनों 1 से बढ़ते हैं
 - Plot निर्माण और लुकअप लागत के बीच सुरक्षा मार्जिन बनाए रखता है
 - अधिकतम स्केलिंग स्तर: 7 (target = min + 1, जहां min की ऊपरी सीमा 6 है)
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### चरण 7: Time Bending गणना
 ```cpp
 // रॉ कठिनाई-समायोजित deadline (सेकंड)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Time Bended फोर्ज समय (सेकंड)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Time-bended deadline (सेकंड), माइनर को poc_time के रूप में लौटाई जाती है
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,15 +286,15 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 जहां:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**उद्देश्य:** घातांकीय को Weibull (आकार k=3) वितरण में बदलता है। बहुत अच्छे समाधान बाद में फोर्ज होते हैं (नेटवर्क के पास डिस्क स्कैन करने का समय होता है), खराब समाधान में सुधार। लंबे ब्लॉक कम, 120s औसत बनाए रखा।
+**उद्देश्य:** घातांकीय को Weibull (आकार k=3) वितरण में बदलता है। बहुत अच्छे समाधान बाद में फोर्ज होते हैं (नेटवर्क के पास अपनी डिस्क स्कैन करने का समय होता है) और खराब समाधान जल्दी फोर्ज होते हैं। इससे 120-सेकंड का औसत बनाए रखते हुए लंबे ब्लॉक छोटे हो जाते हैं।
 
 **कार्यान्वयन:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### चरण 8: Forger सबमिशन
+#### चरण 8: फोर्जर सबमिशन
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -313,7 +314,7 @@ g_pocx_scheduler->SubmitNonce(
 
 **कार्यान्वयन:** `src/pocx/rpc/mining.cpp:submit_nonce()`
 
-### 4. Forger कतार प्रोसेसिंग
+### 4. फोर्जर कतार प्रोसेसिंग
 
 **आर्किटेक्चर:**
 - एकल स्थायी वर्कर थ्रेड
@@ -349,14 +350,14 @@ while (!shutdown) {
 **डिफेंसिव फोर्जिंग:** जब समान टिप के लिए कोई प्रतिस्पर्धी ब्लॉक आता है, तो सत्यापन एक पंजीकृत कॉलबैक के माध्यम से `TryDefensiveForge()` को कॉल करता है। यदि स्थानीय समाधान की गुणवत्ता बेहतर (कम) है, तो वर्कर अपनी deadline की प्रतीक्षा करने के बजाय तुरंत फोर्ज करता है, और आने वाला ब्लॉक `"pocx-defensive-forge"` के साथ अस्वीकार कर दिया जाता है। देखें [अध्याय 5: समय सिंक्रनाइज़ेशन और सुरक्षा](5-timing-security.md#डिफेंसिव-फोर्जिंग-तंत्र)।
 
 **ProcessSubmission लॉजिक:**
-```cpp
+```
 1. ताज़ा संदर्भ प्राप्त करें: GetNewBlockContext(*chainman)
 
 2. Staleness जांच (मौन त्याग):
    - block_hash बेमेल → त्याग (ऊंचाई, gen_sig और reorgs को कवर करता है)
 
 3. Time Bended deadline गणना करें:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. गुणवत्ता तुलना (कम = बेहतर):
    - यदि समान टिप के लिए quality >= current_best → त्याग
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. फोर्जिंग स्थिति अपडेट करें:
    - मौजूदा फोर्जिंग रद्द करें (यदि बेहतर मिला)
    - संग्रहीत करें: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - गणना करें: forge_time = block_time + deadline_seconds
+   - गणना करें: forge_time = tip_block_time + deadline
    - Reorg पहचान के लिए टिप हैश संग्रहीत करें
 ```
 
@@ -384,8 +385,8 @@ condition_variable.wait_until(forge_time, [&] {
 });
 ```
 
-**जब Deadline पहुंचा - ताज़ा संदर्भ सत्यापन:**
-```cpp
+**जब Deadline पूरी हो - ताज़ा संदर्भ सत्यापन:**
+```
 1. वर्तमान संदर्भ प्राप्त करें: GetNewBlockContext(*chainman)
 
 2. टिप हैश सत्यापन (ऊंचाई, gen_sig और reorgs को कवर करता है):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Base target एज केस:
    if (forging_base_target != current_base_target) {
        // नए base target के साथ deadline पुनर्गणना करें
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // फिर से प्रतीक्षा करें
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock प्रक्रिया:**
 
-```cpp
+```
 1. प्रभावी हस्ताक्षरकर्ता निर्धारित करें (असाइनमेंट समर्थन):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -565,7 +566,7 @@ bool CheckBlockHeader(
 4. **भविष्य सीमा:** टाइमस्टैम्प स्थानीय घड़ी से अधिकतम 15 सेकंड आगे
 5. **मोनोटोनिक समय:** टाइमस्टैम्प पिछले ब्लॉक के टाइमस्टैम्प से पहले का नहीं
 6. **Deadline टाइमिंग:** Time-bended deadline ≤ बीता हुआ समय होना चाहिए
-7. **डिफेंसिव फोर्जिंग:** यदि स्थानीय forger के पास समान टिप के लिए बेहतर समाधान है तो ब्लॉक अस्वीकार कर दिया जाता है ([अध्याय 5](5-timing-security.md#डिफेंसिव-फोर्जिंग-तंत्र) देखें)
+7. **डिफेंसिव फोर्जिंग:** यदि स्थानीय फोर्जर के पास समान टिप के लिए बेहतर समाधान है तो ब्लॉक अस्वीकार कर दिया जाता है ([अध्याय 5](5-timing-security.md#डिफेंसिव-फोर्जिंग-तंत्र) देखें)
 
 **कार्यान्वयन:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### चरण 5: चेन सक्रियण
 
 **ProcessNewBlock प्रवाह:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → सत्यापित करें और डिस्क में संग्रहीत करें
     2. ActivateBestChain → यदि यह सर्वोत्तम चेन है तो चेन टिप अपडेट करें
     3. नए ब्लॉक की नेटवर्क को सूचना दें
-}
 ```
 
 **कार्यान्वयन:** `src/validation.cpp:ProcessNewBlock()`
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **लेनदेन प्रारूप:**
 ```cpp
 Transaction {
-    inputs: [any]  // Plot पते का स्वामित्व सिद्ध करता है
+    inputs: [...]  // plot पते से कम से कम एक P2WPKH इनपुट (स्वामित्व सिद्ध करता है)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // एक 44-बाइट push (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **लेनदेन प्रारूप:**
 ```cpp
 Transaction {
-    inputs: [any]  // Plot पते का स्वामित्व सिद्ध करता है
+    inputs: [...]  // plot पते से कम से कम एक P2WPKH इनपुट (स्वामित्व सिद्ध करता है)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // एक 24-बाइट push (REVOCATION_MARKER)
     ]
@@ -788,7 +784,7 @@ if (pubkey_account != effective_signer) reject;
 
 **Reorg हैंडलिंग:**
 ```cpp
-// forger वर्कर थ्रेड में
+// फोर्जर वर्कर थ्रेड में
 if (current_tip_hash != stored_tip_hash) {
     // चेन पुनर्गठन का पता चला
     reset_forging_state();
@@ -817,9 +813,9 @@ Thread B: cs_wallet → cs_main
 1. **submit_nonce:** `cs_main` दो बार थोड़ी देर के लिए लिया जाता है, प्रमाण सत्यापन के दौरान कभी नहीं रखा जाता
    - `GetNewBlockContext()` आंतरिक रूप से लॉकिंग संभालता है
    - असाइनमेंट लुकअप के लिए दूसरा संक्षिप्त अधिग्रहण
-   - Forger सबमिशन से पहले सभी सत्यापन
+   - फोर्जर सबमिशन से पहले सभी सत्यापन
 
-2. **Forger:** कतार-आधारित आर्किटेक्चर
+2. **फोर्जर:** कतार-आधारित आर्किटेक्चर
    - एकल वर्कर थ्रेड (शटडाउन पर जॉइन किया जाता है)
    - प्रत्येक एक्सेस पर ताज़ा संदर्भ
    - `cs_main` केवल संक्षिप्त टिप लुकअप के लिए लिया जाता है, `cs_wallet` रखते हुए कभी नहीं
@@ -831,7 +827,7 @@ Thread B: cs_wallet → cs_main
 ### प्रदर्शन अनुकूलन
 
 **फास्ट-फेल सत्यापन:**
-```cpp
+```
 1. प्रारूप जांच (तत्काल)
 2. संदर्भ सत्यापन (हल्का)
 3. वॉलेट सत्यापन (स्थानीय)
@@ -841,7 +837,7 @@ Thread B: cs_wallet → cs_main
 **एकल संदर्भ फ़ेच:**
 - प्रति सबमिशन एक `GetNewBlockContext()` कॉल
 - कई जांचों के लिए परिणाम कैश करें
-- एक और संक्षिप्त cs_main अधिग्रहण (RPC में असाइनमेंट लुकअप, forger में टिप समय)
+- एक और संक्षिप्त cs_main अधिग्रहण (RPC में असाइनमेंट लुकअप, फोर्जर में टिप समय)
 
 **कतार दक्षता:**
 - हल्की सबमिशन संरचना
@@ -850,7 +846,7 @@ Thread B: cs_wallet → cs_main
 
 ### Staleness हैंडलिंग
 
-**"Stupid" Forger डिज़ाइन:**
+**"Stupid" फोर्जर डिज़ाइन:**
 - कोई validation-interface ईवेंट सब्सक्रिप्शन नहीं (एकमात्र हुक हेडर सत्यापन से कॉल किया जाने वाला डिफेंसिव-फोर्ज कॉलबैक है)
 - जब आवश्यक हो तब आलसी सत्यापन
 - Stale सबमिशन का मौन त्याग
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // double-SHA256
 
 **Account ID:**
 - संपीड़ित सार्वजनिक कुंजी का 20-बाइट HASH160
-- Bitcoin पता प्रारूपों से मेल खाता है (P2PKH, P2WPKH)
+- वही 20-बाइट कुंजी हैश जो P2WPKH witness program में होता है; PoCX केवल P2WPKH (bech32) पते स्वीकार करता है
 
-### भविष्य के संवर्द्धन
+### ज्ञात सीमाएं
 
-**दस्तावेज़ित सीमाएं:**
 1. कोई प्रदर्शन मेट्रिक्स नहीं (सबमिशन दर, deadline वितरण)
-2. माइनर्स के लिए कोई विस्तृत त्रुटि वर्गीकरण नहीं
-3. सीमित forger स्थिति क्वेरीइंग (वर्तमान deadline, कतार गहराई)
-
-**संभावित सुधार:**
-- Forger स्थिति के लिए RPC
-- माइनिंग दक्षता के लिए मेट्रिक्स
-- डीबगिंग के लिए उन्नत लॉगिंग
-- पूल प्रोटोकॉल समर्थन
+2. माइनरों के लिए कोई विस्तृत त्रुटि वर्गीकरण नहीं
+3. फोर्जर स्थिति की सीमित क्वेरी (वर्तमान deadline, कतार गहराई)
 
 ---
 
@@ -908,7 +897,7 @@ hash = hasher.GetHash();  // double-SHA256
 
 **कोर कार्यान्वयन:**
 - RPC इंटरफ़ेस: `src/pocx/rpc/mining.cpp`
-- Forger कतार: `src/pocx/mining/scheduler.cpp`
+- फोर्जर कतार: `src/pocx/mining/scheduler.cpp`
 - प्रमाण सत्यापन: `src/pocx/consensus/proof.cpp`
 - हस्ताक्षर सत्यापन: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **गणितीय परिभाषा:**
 ```
-deadline_seconds = quality / base_target  (रॉ)
+raw_deadline = quality / base_target  (रॉ)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 जहां:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### गुणवत्ता गणना
 
 **प्रक्रिया:**
-1. Generation signature और ऊंचाई से scoop उत्पन्न करें
-2. गणना किए गए scoop के लिए plot डेटा पढ़ें
+1. Generation signature और ऊंचाई से scoop सूचकांक (0–4095) निकालें
+2. दावा किए गए स्केलिंग स्तर पर nonce का वह scoop प्राप्त करें: माइनर उसे plot से पढ़ता है, सत्यापनकर्ता उसे फिर से उत्पन्न करता है (2^level बेस nonces का XOR)
 3. हैश: `Shabal256Lite(scoop_data, generation_signature)`
-4. दावा किए गए स्केलिंग स्तर पर scoop उत्पन्न करें (2^level बेस nonces का XOR)
-5. उसकी गुणवत्ता लौटाएं
+4. परिणाम ही गुणवत्ता है (कम बेहतर है)
 
 **स्केलिंग:**
 - स्तर X0: POC2 बेसलाइन (सैद्धांतिक)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(recent base targets)
 
 // हाइब्रिड सुधार: bended deadlines द्वारा समायोजित वॉल-क्लॉक समय
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = विंडो के प्रत्येक ब्लॉक का quality / base_target (उसकी रॉ, बिना bend की गई deadline)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ Genesis के बाद वाला ब्लॉक genesis base target को
 
 ---
 
-*यह दस्तावेज़ीकरण अक्टूबर 2025 तक पूर्ण PoCX सहमति कार्यान्वयन को दर्शाता है।*
+*यह दस्तावेज़ीकरण v31.3.1-pocx (दिसंबर 2026) तक के PoCX सहमति कार्यान्वयन को दर्शाता है।*
 
 ---
 

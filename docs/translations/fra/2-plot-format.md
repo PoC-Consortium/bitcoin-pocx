@@ -32,12 +32,12 @@ Les fichiers plot PoCX contiennent des valeurs de hachage Shabal256 pré-calcul�
 
 ### Format POC2 (Burstcoin)
 - ✅ **Défaut de distribution PoW corrigé**
-- ❌ **Vulnérabilité XOR-transpose non corrigée**
+- ❌ **Attaque par compression XOR toujours possible**
 - **Disposition** : Optimisation séquentielle des scoops maintenue
 
 ### Format PoCX (Actuel)
 - ✅ **Distribution PoW corrigée** (héritée de POC2)
-- ✅ **Vulnérabilité XOR-transpose corrigée** (unique à PoCX)
+- ✅ **Attaque par compression XOR éliminée** (unique à PoCX)
 - ✅ **Disposition SIMD/GPU améliorée** optimisée pour le traitement parallèle et la coalescence mémoire
 - ✅ **Preuve de travail évolutive** empêche les compromis temps-mémoire à mesure que la puissance de calcul augmente (le PoW n'est effectué que lors de la création ou de la mise à niveau des fichiers plot)
 
@@ -49,7 +49,7 @@ Dans les formats POC1/POC2, les attaquants pouvaient exploiter la relation math�
 
 ### La solution : renforcement XOR-Transpose
 
-PoCX dérive son format de minage (X1) en appliquant un encodage XOR-transpose à des paires de warps de base (X0) :
+PoCX dérive son format de minage (X1) en appliquant un encodage XOR-transpose à des paires de warps de base (X0). Un warp est un groupe de 4096 nonces (1 GiB) :
 
 **Pour construire le scoop S du nonce N dans un warp X1 :**
 1. Prendre le scoop S du nonce N du premier warp X0 (position directe)
@@ -81,12 +81,12 @@ Toutes les métadonnées de plot sont encodées dans le nom de fichier en utilis
 
 2. **SEED** (64 caractères hexadécimaux)
    - Valeur seed de 32 octets en hexadécimal majuscule
-   - **Nouveau dans PoCX** : Seed aléatoire de 32 octets dans le nom de fichier remplace la numérotation consécutive des nonces — empêchant les chevauchements de plots
+   - Un seed aléatoire de 32 octets dans le nom de fichier remplace la numérotation consécutive des nonces — empêchant les chevauchements de plots
    - Exemple : `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (nombre décimal)
-   - **Nouvelle unité de taille dans PoCX** : Remplace le dimensionnement basé sur les nonces de POC1/POC2
-   - **Conception résistante au XOR-transpose** : Chaque warp = exactement 4096 nonces (taille de partition requise pour la transformation résistante au XOR-transpose)
+   - Taille du plot en warps ; remplace le nombre de nonces utilisé par POC1/POC2
+   - 1 warp = 4096 nonces, le bloc sur lequel opère l'encodage XOR-transpose
    - **Taille** : 1 warp = 1073741824 octets = 1 GiB (unité pratique)
    - Exemple : `1024` (plot de 1 TiB = 1024 warps)
 
@@ -127,10 +127,10 @@ Fichier Plot (PAS D'EN-TÊTE)
 | **HASH\_SIZE**  | 32 B                    | Sortie de hachage Shabal256 simple              |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)   | Paire de hachages lue lors d'un tour de minage  |
 | **NUM\_SCOOPS** | 4096 (2¹²)              | Scoops par nonce ; un sélectionné par tour      |
-| **NONCE\_SIZE** | 262144 B (256 KiB)      | Tous les scoops d'un nonce (plus petite unité PoC1/PoC2) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)      | Tous les scoops d'un nonce (plus petite unité POC1/POC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)    | Plus petite unité dans PoCX                     |
 
-### Disposition de fichier Plot optimisée SIMD
+### Disposition de fichier plot optimisée SIMD
 
 PoCX implémente un motif d'accès aux nonces compatible SIMD qui permet le traitement vectorisé de plusieurs nonces simultanément. Il s'appuie sur les concepts de la [recherche d'optimisation POC2×16](https://www.reddit.com/r/burstcoin/comments/a1qyoq/cip_announcement_poc2x16_a_new_optimized_plot/) pour maximiser le débit mémoire et l'efficacité SIMD.
 
@@ -159,7 +159,7 @@ L'accès scatter-gather réduit le débit.
 
 #### Disposition optimisée SIMD de PoCX
 
-PoCX stocke les **positions de mot à travers 16 nonces** de manière contiguë :
+PoCX stocke de manière contiguë le même mot de 4 octets de 16 nonces consécutifs :
 
 ```
 Ligne de cache (64 octets) :
@@ -215,9 +215,9 @@ Mot2: [N0][N1][N2][N3]...[N15]
 
 ### Niveaux de mise à l'échelle
 - **X0** : Nonces de base sans encodage XOR-transpose (théorique, non utilisé pour le minage)
-- **X1** : Ligne de base XOR-transpose — premier format renforcé (1× travail)
-- **X2** : 2× travail X1 (XOR à travers 2 warps)
-- **X3** : 4× travail X1 (XOR à travers 4 warps)
+- **X1** : Ligne de base XOR-transpose, le premier format renforcé (1× travail ; 2× le travail d'un plot POC2, puisque chaque warp X1 est construit à partir de deux warps X0)
+- **X2** : 2× travail X1 (XOR de 2 warps X1 = 4 warps X0)
+- **X3** : 4× travail X1 (XOR de 4 warps X1 = 8 warps X0)
 - **…**
 - **Xn** : 2^(n-1) × travail X1 intégré
 
@@ -227,24 +227,20 @@ Mot2: [N0][N1][N2][N3]...[N15]
 
 ### Mise à niveau de plot / Rétrocompatibilité
 
-Lorsque le réseau augmente l'échelle PoW (Proof of Work) de 1, les plots existants nécessitent une mise à niveau pour maintenir la même taille effective de plot. Essentiellement, vous avez maintenant besoin de deux fois plus de PoW dans vos fichiers plot pour obtenir la même contribution à votre compte.
+Lorsque le réseau relève d'un cran le niveau de mise à l'échelle minimum, un plot a besoin de deux fois plus de preuve de travail pour compter pour la même capacité. Le travail déjà contenu dans le plot est conservé : une mise à niveau ajoute le travail manquant au fichier existant, de sorte qu'il n'est pas nécessaire de refaire le plotting.
 
-La bonne nouvelle est que le PoW que vous avez déjà effectué lors de la création de vos fichiers plot n'est pas perdu — vous devez simplement ajouter du PoW supplémentaire aux fichiers existants. Pas besoin de refaire le plotting.
-
-Alternativement, vous pouvez continuer à utiliser vos plots actuels sans mise à niveau, mais notez qu'ils ne contribueront plus qu'à 50 % de leur taille effective précédente vers votre compte. Votre logiciel de minage peut mettre à l'échelle un fichier plot à la volée.
+Un plot qui n'est pas mis à niveau peut toujours être miné, car le logiciel de minage peut le mettre à l'échelle à la volée, mais il ne compte alors plus que pour 50 % de sa taille effective précédente.
 
 ## Comparaison avec les formats historiques
 
 | Fonctionnalité | POC1 | POC2 | PoCX |
 |----------------|------|------|------|
 | Distribution PoW | ❌ Défectueuse | ✅ Corrigée | ✅ Corrigée |
-| Résistance XOR-Transpose | ❌ Vulnérable | ❌ Vulnérable | ✅ Corrigée |
+| Attaque par compression XOR | ❌ Vulnérable | ❌ Vulnérable | ✅ Corrigée |
 | Optimisation SIMD | ❌ Aucune | ❌ Aucune | ✅ Avancée |
 | Optimisation GPU | ❌ Aucune | ❌ Aucune | ✅ Optimisée |
 | Preuve de travail évolutive | ❌ Aucune | ❌ Aucune | ✅ Oui |
 | Support Seed | ❌ Aucun | ❌ Aucun | ✅ Oui |
-
-Le format PoCX représente l'état de l'art actuel des formats de plot de preuve de capacité, corrigeant toutes les vulnérabilités connues tout en fournissant des améliorations de performance significatives pour le matériel moderne.
 
 ## Références et lectures complémentaires
 

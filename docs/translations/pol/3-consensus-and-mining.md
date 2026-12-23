@@ -17,6 +17,7 @@ Pełna specyfikacja techniczna mechanizmu konsensusu PoCX (Proof of Capacity neX
 5. [System przydziałów](#system-przydziałów)
 6. [Propagacja sieciowa](#propagacja-sieciowa)
 7. [Szczegóły techniczne](#szczegóły-techniczne)
+8. [Dodatek: Specyfikacje algorytmów](#dodatek-specyfikacje-algorytmów)
 
 ---
 
@@ -25,8 +26,8 @@ Pełna specyfikacja techniczna mechanizmu konsensusu PoCX (Proof of Capacity neX
 Bitcoin-PoCX implementuje czysty mechanizm konsensusu Proof of Capacity jako całkowite zastąpienie Proof of Work Bitcoina. Jest to nowy łańcuch bez wymagań kompatybilności wstecznej.
 
 **Kluczowe właściwości:**
-- **Energooszczędny:** Wydobycie używa wstępnie wygenerowanych plików plot zamiast haszowania obliczeniowego
-- **Zginane terminy:** Transformacja rozkładu (wykładniczy→Weibull, parametr kształtu k=3) redukuje długie bloki, poprawia średnie czasy bloków
+- **Energooszczędny:** Wydobycie używa wstępnie wygenerowanych plików plot zamiast hashowania obliczeniowego
+- **Deadline'y zgięte czasowo:** Transformacja rozkładu (wykładniczy→Weibull, parametr kształtu k=3) zmniejsza wariancję czasu bloku przy zachowaniu średniej 120 sekund
 - **Wsparcie przydziałów:** Właściciele plotów mogą delegować prawa kucia na inne adresy
 - **Natywna integracja C++:** Algorytmy kryptograficzne zaimplementowane w C++ do walidacji konsensusu
 
@@ -49,7 +50,7 @@ Bloki PoCX rozszerzają strukturę bloku Bitcoina o dodatkowe pola konsensusu:
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed plotu (32 bajty)
     std::array<uint8_t, 20> account_id;       // Adres plotu (20-bajtowy hash160)
-    uint32_t compression;                     // Poziom skalowania (1-6)
+    uint32_t compression;                     // Poziom skalowania; musi mieścić się w [min, docelowy] dla wysokości bloku (dziś 1-2, najwyżej 7)
     uint64_t nonce;                           // Nonce wydobywczy (64-bit)
     uint64_t quality;                         // Zadeklarowana jakość (wyjście hasha PoC)
 };
@@ -67,9 +68,9 @@ class CBlockHeader {
     uint64_t nBaseTarget;                     // Parametr trudności (odwrotność trudności)
     PoCXProof pocxProof;                      // Dowód wydobycia
 
-    // Pola sygnatury bloku
+    // Pola podpisu bloku
     std::array<uint8_t, 33> vchPubKey;        // Skompresowany klucz publiczny (33 bajty)
-    std::array<uint8_t, 65> vchSignature;     // Kompaktowa sygnatura (65 bajtów)
+    std::array<uint8_t, 65> vchSignature;     // Kompaktowy podpis (65 bajtów)
 };
 
 class CBlock : public CBlockHeader {
@@ -77,13 +78,13 @@ class CBlock : public CBlockHeader {
 };
 ```
 
-**Uwaga:** Sygnatura (`vchSignature`) jest wyłączona z obliczenia hasha bloku, aby zapobiec plastyczności.
+**Uwaga:** Podpis (`vchSignature`) jest wyłączony z obliczenia hasha bloku, aby zapobiec plastyczności.
 
 **Implementacja:** `src/primitives/block.h`
 
 ### Sygnatura generacji
 
-Sygnatura generacji tworzy entropię wydobycia i zapobiega atakom preoobliczeniowym.
+Sygnatura generacji tworzy entropię wydobycia i zapobiega atakom opartym na wstępnych obliczeniach.
 
 **Obliczenie:**
 ```
@@ -110,6 +111,8 @@ Base target to odwrotność trudności — wyższe wartości oznaczają łatwiej
 
 PoCX obsługuje skalowalny proof-of-work w plikach plot poprzez poziomy skalowania (Xn).
 
+W kodzie, polach RPC i nazwach błędów poziom skalowania nazywa się *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). Oba słowa oznaczają to samo.
+
 **Dynamiczne granice:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **Harmonogram zwiększania skalowania:**
-- Interwały wykładnicze: Lata 4, 12, 28, 60, 124 (halvingi 1, 3, 7, 15, 31)
-- Minimalny poziom skalowania zwiększa się o 1
-- Docelowy poziom skalowania zwiększa się o 1
+- Przy halvingach 1, 3, 7, 15 i 31 (mniej więcej lata 4, 12, 28, 60 i 124) poziom minimalny i docelowy rosną każdy o 1
 - Utrzymuje margines bezpieczeństwa między kosztami tworzenia plotu a kosztami wyszukiwania
 - Maksymalny poziom skalowania: 7 (docelowy = min + 1, przy czym min jest ograniczony do 6)
 
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### Krok 7: Obliczenie Time Bending
 ```cpp
 // Surowy deadline dostosowany do trudności (sekundy)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Zgięty czasowo czas kucia (sekundy)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Deadline zgięty czasowo (sekundy), zwracany górnikowi jako poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,15 +286,15 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 gdzie:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Cel:** Transformuje rozkład wykładniczy do Weibulla (parametr kształtu k=3). Bardzo dobre rozwiązania są kute później (sieć ma czas przeskanować dyski), słabe rozwiązania poprawione. Redukuje długie bloki, utrzymuje średnią 120s.
+**Cel:** Transformuje rozkład wykładniczy do Weibulla (parametr kształtu k=3). Bardzo dobre rozwiązania są kute później (sieć ma czas przeskanować swoje dyski), a słabe wcześniej. Skraca to długie bloki przy zachowaniu średniej 120 sekund.
 
 **Implementacja:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### Krok 8: Zgłoszenie do harmonogramu kucia
+#### Krok 8: Zgłoszenie do schedulera kucia
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -349,14 +350,14 @@ while (!shutdown) {
 **Kucie obronne:** Gdy nadchodzi konkurencyjny blok dla tej samej końcówki, walidacja wywołuje `TryDefensiveForge()` przez zarejestrowany callback. Jeśli lokalne rozwiązanie ma lepszą (niższą) jakość, wątek roboczy kuje natychmiast, zamiast czekać na swój deadline, a przychodzący blok jest odrzucany z `"pocx-defensive-forge"`. Zobacz [Rozdział 5: Synchronizacja czasu i bezpieczeństwo](5-timing-security.md#mechanizm-kucia-obronnego).
 
 **Logika ProcessSubmission:**
-```cpp
+```
 1. Pobierz świeży kontekst: GetNewBlockContext(*chainman)
 
 2. Sprawdzenie nieaktualności (ciche odrzucenie):
    - niezgodność block_hash → odrzuć (obejmuje wysokość, gen_sig i reorgi)
 
 3. Oblicz zgięty czasowo deadline:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Porównanie jakości (niższa = lepsza):
    - Jeśli quality >= current_best dla tej samej końcówki → odrzuć
@@ -364,7 +365,7 @@ while (!shutdown) {
 5. Zaktualizuj stan kucia:
    - Anuluj istniejące kucie (jeśli znaleziono lepsze)
    - Zapisz: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Oblicz: forge_time = block_time + deadline_seconds
+   - Oblicz: forge_time = tip_block_time + deadline
    - Zapisz hash końcówki do wykrywania reorgów
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Po osiągnięciu deadline'u — walidacja świeżego kontekstu:**
-```cpp
+```
 1. Pobierz aktualny kontekst: GetNewBlockContext(*chainman)
 
 2. Walidacja hasha końcówki (obejmuje wysokość, gen_sig i reorgi):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Przypadek brzegowy base target:
    if (forging_base_target != current_base_target) {
        // Przelicz deadline z nowym base target
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Czekaj ponownie
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Proces ForgeBlock:**
 
-```cpp
+```
 1. Określ efektywnego podpisującego (wsparcie przydziałów):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -465,7 +466,7 @@ condition_variable.wait_until(forge_time, [&] {
 **Kluczowe decyzje projektowe:**
 - Coinbase domyślnie płaci efektywnemu podpisującemu (jedno wyjście, respektuje przydziały); opcjonalny podział `coinbase_outputs` opłaca wymienione wyjścia, a resztę przekazuje efektywnemu podpisującemu. Miejsce docelowe coinbase nie jest wymuszane przez konsensus
 - Dowód zawiera oryginalny adres plotu (do walidacji)
-- Sygnatura od klucza efektywnego podpisującego (dowód własności)
+- Podpis kluczem efektywnego podpisującego (dowód własności)
 - Tworzenie szablonu automatycznie zawiera transakcje z mempoola
 
 ---
@@ -492,7 +493,7 @@ bool CheckBlockHeader(
 
 **Walidacja PoCX (gdy zdefiniowane ENABLE_POCX, ustawione fCheckPOW i wysokość > 0):**
 
-1. **Walidacja sygnatury**: Zweryfikuj sygnaturę bloku przez `VerifyPoCXBlockCompactSignature()` (błąd: `"bad-pocx-sig"`)
+1. **Walidacja podpisu**: Zweryfikuj podpis bloku przez `VerifyPoCXBlockCompactSignature()` (błąd: `"bad-pocx-sig"`)
 2. **Sprawdzenie zakresu kompresji**: Zweryfikuj, czy `compression` mieści się w granicach z `GetPoCXCompressionBounds()` (błąd: `"bad-pocx-compression"`)
 3. **Proof of Capacity**: Pełna walidacja dowodu PoC przez `ValidateProofOfCapacity()` (błąd: `"bad-pocx-proof"`)
 4. **Zgodność jakości**: Zgłoszona jakość musi być zgodna z obliczoną jakością (błąd: `"bad-pocx-quality-mismatch"`)
@@ -565,7 +566,7 @@ Kroki 3 i 4 są pomijane, gdy ustawiono `skip_pocx_proof`, tj. gdy dowód nagł�
 4. **Limit przyszłości:** Znacznik czasu najwyżej 15 sekund przed zegarem lokalnym
 5. **Czas monotoniczny:** Znacznik czasu nie wcześniejszy niż w poprzednim bloku
 6. **Czas deadline'u:** Zgięty czasowo deadline musi być ≤ czasowi, który upłynął
-7. **Kucie obronne:** Blok jest odrzucany, jeśli lokalny harmonogram kucia ma lepsze rozwiązanie dla tej samej końcówki (zobacz [Rozdział 5](5-timing-security.md#mechanizm-kucia-obronnego))
+7. **Kucie obronne:** Blok jest odrzucany, jeśli lokalny scheduler kucia ma lepsze rozwiązanie dla tej samej końcówki (zobacz [Rozdział 5](5-timing-security.md#mechanizm-kucia-obronnego))
 
 **Implementacja:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -575,7 +576,7 @@ Kroki 3 i 4 są pomijane, gdy ustawiono `skip_pocx_proof`, tj. gdy dowód nagł�
 
 ```cpp
 #ifdef ENABLE_POCX
-    // Rozszerzona walidacja sygnatury ze wsparciem przydziałów
+    // Rozszerzona walidacja podpisu ze wsparciem przydziałów
     if (pindex->nHeight > 0 && !fJustCheck) {
         auto plot_assignment = view.GetForgingAssignment(block.pocxProof.account_id, pindex->nHeight);
         if (!VerifyPoCXBlockCompactSignature(block, plot_assignment, pindex->nHeight)) {
@@ -585,8 +586,8 @@ Kroki 3 i 4 są pomijane, gdy ustawiono `skip_pocx_proof`, tj. gdy dowód nagł�
 #endif
 ```
 
-**Rozszerzona walidacja sygnatury:**
-1. Wykonaj podstawową walidację sygnatury
+**Rozszerzona walidacja podpisu:**
+1. Wykonaj podstawową walidację podpisu
 2. Wyodrębnij ID konta z odzyskanego pubkey
 3. Pobierz efektywnego podpisującego dla adresu plotu: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Zweryfikuj czy konto pubkey pasuje do efektywnego podpisującego
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### Etap 5: Aktywacja łańcucha
 
 **Przepływ ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Zwaliduj i zapisz na dysk
     2. ActivateBestChain → Zaktualizuj końcówkę łańcucha jeśli to najlepszy łańcuch
     3. Powiadom sieć o nowym bloku
-}
 ```
 
 **Implementacja:** `src/validation.cpp:ProcessNewBlock()`
@@ -636,13 +632,13 @@ bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
 ```
 Otrzymanie bloku
     ↓
-CheckBlockHeader (sygnatura, kompresja, dowód PoC, zgodność jakości)
+CheckBlockHeader (podpis, kompresja, dowód PoC, zgodność jakości)
     ↓
 CheckBlock (transakcje, merkle)
     ↓
 ContextualCheckBlockHeader (wysokość, gen sig, base target, deadline)
     ↓
-ConnectBlock (rozszerzona sygnatura z przydziałami, przejścia stanów)
+ConnectBlock (rozszerzony podpis z przydziałami, przejścia stanów)
     ↓
 ActivateBestChain (obsługa reorgów, rozszerzenie łańcucha)
     ↓
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Format transakcji:**
 ```cpp
 Transaction {
-    inputs: [any]  // Dowodzi własności adresu plotu
+    inputs: [...]  // co najmniej jedno wejście P2WPKH z adresu plotu (dowodzi własności)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // jeden 44-bajtowy push (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **Format transakcji:**
 ```cpp
 Transaction {
-    inputs: [any]  // Dowodzi własności adresu plotu
+    inputs: [...]  // co najmniej jedno wejście P2WPKH z adresu plotu (dowodzi własności)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // jeden 24-bajtowy push (REVOCATION_MARKER)
     ]
@@ -741,7 +737,7 @@ if (wallet->haveAccountKey(effective_signer) != Available) reject;
 // W kuciu bloku
 coinbase_script = P2WPKH(effective_signer);  // Nagroda domyślnie idzie tutaj
 
-// W sygnaturze bloku
+// W podpisie bloku
 signature = effective_signer_key.SignCompact(hash);  // Musi podpisać efektywnym podpisującym
 ```
 
@@ -755,7 +751,7 @@ if (pubkey_account != effective_signer) reject;
 
 **Kluczowe właściwości:**
 - Dowód zawsze zawiera oryginalny adres plotu
-- Sygnatura musi być od efektywnego podpisującego
+- Podpis musi pochodzić od efektywnego podpisującego
 - Coinbase domyślnie płaci efektywnemu podpisującemu (opcjonalny podział `coinbase_outputs`, reszta dla efektywnego podpisującego; niewymuszane przez konsensus)
 - Walidacja używa stanu przydziałów przy wysokości bloku
 
@@ -788,7 +784,7 @@ if (pubkey_account != effective_signer) reject;
 
 **Obsługa reorgów:**
 ```cpp
-// W wątku roboczym harmonogramu kucia
+// W wątku roboczym schedulera kucia
 if (current_tip_hash != stored_tip_hash) {
     // Wykryto reorganizację łańcucha
     reset_forging_state();
@@ -817,9 +813,9 @@ Wątek B: cs_wallet → cs_main
 1. **submit_nonce:** `cs_main` pobierany na krótko dwukrotnie, nigdy nie trzymany podczas walidacji dowodu
    - `GetNewBlockContext()` obsługuje blokowanie wewnętrznie
    - Drugie krótkie pobranie na potrzeby wyszukania przydziału
-   - Cała walidacja przed zgłoszeniem do harmonogramu
+   - Cała walidacja przed zgłoszeniem do schedulera
 
-2. **Harmonogram kucia:** Architektura oparta na kolejce
+2. **Scheduler kucia:** Architektura oparta na kolejce
    - Pojedynczy wątek roboczy (dołączany przy zamykaniu)
    - Świeży kontekst przy każdym dostępie
    - `cs_main` pobierany tylko na czas krótkich odczytów końcówki, nigdy podczas trzymania `cs_wallet`
@@ -831,7 +827,7 @@ Wątek B: cs_wallet → cs_main
 ### Optymalizacje wydajności
 
 **Walidacja z szybkim niepowodzeniem:**
-```cpp
+```
 1. Sprawdzenia formatu (natychmiastowe)
 2. Walidacja kontekstu (lekka)
 3. Weryfikacja portfela (lokalna)
@@ -841,7 +837,7 @@ Wątek B: cs_wallet → cs_main
 **Pojedyncze pobranie kontekstu:**
 - Jedno wywołanie `GetNewBlockContext()` na zgłoszenie
 - Cachuj wyniki dla wielu sprawdzeń
-- Jedno dodatkowe krótkie pobranie cs_main (wyszukanie przydziału w RPC, czas końcówki w harmonogramie kucia)
+- Jedno dodatkowe krótkie pobranie cs_main (wyszukanie przydziału w RPC, czas końcówki w schedulerze kucia)
 
 **Wydajność kolejki:**
 - Lekka struktura zgłoszenia
@@ -850,7 +846,7 @@ Wątek B: cs_wallet → cs_main
 
 ### Obsługa nieaktualności
 
-**"Głupi" projekt harmonogramu:**
+**"Głupi" projekt schedulera:**
 - Brak subskrypcji zdarzeń interfejsu walidacji (jedynym punktem zaczepienia jest callback kucia obronnego wywoływany z walidacji nagłówka)
 - Leniwa walidacja gdy potrzebna
 - Ciche odrzucanie nieaktualnych zgłoszeń
@@ -872,7 +868,7 @@ Wątek B: cs_wallet → cs_main
 dSHA256(prev_generation_signature || prev_account_id_20bytes)
 ```
 
-**Hash sygnatury bloku:**
+**Hash podpisu bloku:**
 ```cpp
 // Używa HashWriter (podwójny SHA256) z serializacją Bitcoina (ciągi z prefiksem długości)
 HashWriter hasher{};
@@ -880,27 +876,20 @@ hasher << POCX_BLOCK_MAGIC << block_hash.ToString();
 hash = hasher.GetHash();  // podwójny SHA256
 ```
 
-**Format kompaktowej sygnatury:**
+**Format kompaktowego podpisu:**
 - 65 bajtów: [recovery_id][r][s]
 - Pozwala na odzyskanie klucza publicznego
 - Używany dla wydajności przestrzennej
 
 **ID konta:**
 - 20-bajtowy HASH160 skompresowanego klucza publicznego
-- Pasuje do formatów adresów Bitcoina (P2PKH, P2WPKH)
+- Ten sam 20-bajtowy hash klucza co program witness P2WPKH; PoCX akceptuje wyłącznie adresy P2WPKH (bech32)
 
-### Przyszłe ulepszenia
+### Znane ograniczenia
 
-**Udokumentowane ograniczenia:**
 1. Brak metryk wydajności (częstotliwości zgłoszeń, rozkłady deadline'ów)
 2. Brak szczegółowej kategoryzacji błędów dla górników
-3. Ograniczone zapytania o stan harmonogramu (aktualny deadline, głębokość kolejki)
-
-**Potencjalne usprawnienia:**
-- RPC dla statusu harmonogramu
-- Metryki wydajności wydobycia
-- Ulepszone logowanie do debugowania
-- Wsparcie protokołu puli
+3. Ograniczone zapytania o stan schedulera kucia (aktualny deadline, głębokość kolejki)
 
 ---
 
@@ -910,7 +899,7 @@ hash = hasher.GetHash();  // podwójny SHA256
 - Interfejs RPC: `src/pocx/rpc/mining.cpp`
 - Kolejka kucia: `src/pocx/mining/scheduler.cpp`
 - Walidacja dowodu: `src/pocx/consensus/proof.cpp`
-- Walidacja sygnatury: `src/pocx/consensus/signature.cpp`
+- Walidacja podpisu: `src/pocx/consensus/signature.cpp`
 - Time Bending: `src/pocx/algorithms/time_bending.cpp`
 - Walidacja bloku: `src/validation.cpp` (CheckBlockHeader, ConnectBlock)
 - Logika przydziałów: `src/pocx/assignments/assignment_state.cpp:GetEffectiveSigner()`
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // podwójny SHA256
 
 **Definicja matematyczna:**
 ```
-deadline_seconds = quality / base_target  (surowy)
+raw_deadline = quality / base_target  (surowy)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 gdzie:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ gdzie:
 ### Obliczanie jakości
 
 **Proces:**
-1. Wygeneruj scoop z sygnatury generacji i wysokości
-2. Przeczytaj dane plotu dla obliczonego scoopa
-3. Hasz: `Shabal256Lite(scoop_data, generation_signature)`
-4. Wygeneruj scoop na zadeklarowanym poziomie skalowania (XOR 2^poziom bazowych nonce'ów)
-5. Zwróć jego jakość
+1. Wyznacz indeks scoopa (0–4095) z sygnatury generacji i wysokości
+2. Uzyskaj ten scoop nonce'a na zadeklarowanym poziomie skalowania: górnik odczytuje go z plotu, walidator generuje go ponownie (XOR 2^poziom bazowych nonce'ów)
+3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
+4. Wynikiem jest jakość (niższa jest lepsza)
 
 **Skalowanie:**
 - Poziom X0: Bazowy POC2 (teoretyczny)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(recent base targets)
 
 // Korekta hybrydowa: czas zegarowy skorygowany o zgięte deadline'y
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target każdego bloku w oknie (jego surowy, niezgięty deadline)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,7 +974,7 @@ Blok następujący po genesis używa base targetu genesis bez zmian.
 
 ---
 
-*Ta dokumentacja odzwierciedla kompletną implementację konsensusu PoCX według stanu z października 2025.*
+*Ta dokumentacja odzwierciedla implementację konsensusu PoCX według stanu z v31.3.1-pocx (grudzień 2026).*
 
 ---
 

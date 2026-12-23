@@ -1,9 +1,9 @@
 # Tài liệu Kỹ thuật Bitcoin-PoCX
 
-**Phiên bản**: 1.0
-**Nền tảng Bitcoin Core**: v31.3
-**Trạng thái**: Mainnet đã hoạt động (từ 3 tháng 5 năm 2026)
-**Cập nhật lần cuối**: 2026-06-08
+- **Phiên bản**: 1.0
+- **Nền tảng Bitcoin Core**: v31.3
+- **Trạng thái**: Mainnet đã hoạt động (từ 3 tháng 5 năm 2026)
+- **Cập nhật lần cuối**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Đây là tài liệu kỹ thuật đầy đủ cho Bitcoin-PoCX, một bản tích hợp Bitcoin Core bổ sung hỗ trợ cơ chế đồng thuận Proof of Capacity thế hệ mới (PoCX). Tài liệu được tổ chức dưới dạng hướng dẫn có thể duyệt với các chương liên kết với nhau, bao quát mọi khía cạnh của hệ thống.
 
 **Đối tượng mục tiêu**:
-- **Người vận hành Node**: Chương 1, 5, 6, 8
+- **Người vận hành Node**: Chương 1, 6, 8
 - **Thợ đào**: Chương 2, 3, 7
+- **Người vận hành Pool**: Chương 4, 7
 - **Nhà phát triển**: Tất cả các chương
 - **Nhà nghiên cứu**: Chương 3, 4, 5
 
@@ -41,7 +42,7 @@ Tổng quan dự án, kiến trúc, triết lý thiết kế, các tính năng c
 Đặc tả đầy đủ định dạng plot PoCX bao gồm tối ưu hóa SIMD, mở rộng proof-of-work và quá trình phát triển từ POC1/POC2.
 
 **[Chương 3: Đồng thuận và Đào](3-consensus-and-mining.md)**
-Đặc tả kỹ thuật đầy đủ về cơ chế đồng thuận PoCX: cấu trúc khối, chữ ký sinh, điều chỉnh mục tiêu cơ sở, quy trình đào, pipeline xác thực và thuật toán Time Bending.
+Đặc tả kỹ thuật đầy đủ về cơ chế đồng thuận PoCX: cấu trúc khối, chữ ký sinh, điều chỉnh base target, quy trình đào, pipeline xác thực và thuật toán Time Bending.
 
 ---
 
@@ -68,6 +69,16 @@ Hướng dẫn sử dụng ví Qt Bitcoin-PoCX: hộp thoại ủy quyền forgi
 
 ---
 
+### Tài liệu Khác
+
+**[Whitepaper](whitepaper.md)**
+Cơ sở thiết kế và phân tích bảo mật.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Ghi chú thiết kế về cách các khối regtest được tạo ra (chỉ có bản tiếng Anh).
+
+---
+
 ## Điều hướng Nhanh
 
 ### Dành cho Người vận hành Node
@@ -89,13 +100,13 @@ Hướng dẫn sử dụng ví Qt Bitcoin-PoCX: hộp thoại ủy quyền forgi
 → Đọc tất cả các chương theo thứ tự
 → Tham chiếu chéo các tệp triển khai được ghi chú xuyên suốt
 → Khám phá cấu trúc thư mục `src/pocx/`
-→ Build các bản phát hành với [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Build các bản phát hành với [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Quy ước Tài liệu
 
-**Tham chiếu Tệp**: Chi tiết triển khai tham chiếu đến các tệp nguồn dạng `đường/dẫn/tệp.cpp:dòng`
+**Tham chiếu Tệp**: Chi tiết triển khai tham chiếu đến các tệp nguồn dạng `path/to/file.cpp:FunctionName()`
 
 **Tích hợp Mã**: Tất cả thay đổi được đánh dấu tính năng với `#ifdef ENABLE_POCX`
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Build Phát hành
 
-Để có các tệp nhị phân phát hành có thể tái tạo, sử dụng hệ thống build GUIX: Xem [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Để có các tệp nhị phân phát hành có thể tái tạo, sử dụng hệ thống build Guix; xem [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -146,7 +157,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 **Các dự án Liên quan**:
 - Plotter: Dựa trên [engraver](https://github.com/PoC-Consortium/engraver)
-- Miner: Dựa trên [scavenger](https://github.com/PoC-Consortium/scavenger)
+- Phần mềm đào: Dựa trên [scavenger](https://github.com/PoC-Consortium/scavenger)
 
 ---
 
@@ -158,18 +169,6 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 **Điều hướng Trình duyệt**: Mở `index.md` trong trình xem markdown hoặc trình duyệt. Tất cả liên kết nội bộ là tương đối và hoạt động ngoại tuyến.
 
-**Xuất PDF**: Tài liệu này có thể được ghép thành một PDF duy nhất để đọc ngoại tuyến.
-
----
-
-## Trạng thái Dự án
-
-**✅ Hoàn thành Tính năng**: Tất cả quy tắc đồng thuận, đào, ủy quyền và tính năng ví đã được triển khai.
-
-**✅ Hoàn thành Tài liệu**: Tất cả 8 chương hoàn chỉnh và đã xác minh với codebase.
-
-**🚀 Mainnet đã hoạt động**: Mainnet đã hoạt động từ 3 tháng 5 năm 2026.
-
 ---
 
 ## Đóng góp
@@ -177,7 +176,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 Các đóng góp cho tài liệu được hoan nghênh. Vui lòng tuân thủ:
 - Độ chính xác kỹ thuật hơn sự dài dòng
 - Giải thích ngắn gọn, đi thẳng vào vấn đề
-- Không có mã hoặc mã giả trong tài liệu (thay vào đó tham chiếu tệp nguồn)
+- Chỉ dùng các đoạn trích mã ngắn; mã giả đã đơn giản hóa phải được ghi rõ là mã giả
 - Chỉ những gì đã triển khai (không có tính năng suy đoán)
 
 ---
@@ -186,7 +185,7 @@ Các đóng góp cho tài liệu được hoan nghênh. Vui lòng tuân thủ:
 
 Bitcoin-PoCX kế thừa giấy phép MIT của Bitcoin Core. Xem `bitcoin/COPYING` trong thư mục gốc repository.
 
-Ghi nhận nguồn gốc PoCX core framework được ghi trong [Chương 2: Định dạng Plot](2-plot-format.md).
+Ghi nhận nguồn gốc PoCX core framework được ghi trong [Chương 1: Giới thiệu](1-introduction.md#ghi-nhận-nguồn-gốc).
 
 ---
 

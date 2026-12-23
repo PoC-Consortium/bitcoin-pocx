@@ -14,8 +14,9 @@
 2. [RPC майнінгу PoCX](#rpc-майнінгу-pocx)
 3. [RPC призначень](#rpc-призначень)
 4. [Модифіковані RPC блокчейну](#модифіковані-rpc-блокчейну)
-5. [Вимкнені RPC](#вимкнені-rpc)
+5. [Вимкнені та обмежені RPC](#вимкнені-та-обмежені-rpc)
 6. [Приклади інтеграції](#приклади-інтеграції)
+7. [Обробка помилок](#обробка-помилок)
 
 ---
 
@@ -23,7 +24,7 @@
 
 ### RPC майнінгу
 
-`get_mining_info` завжди доступний при компіляції з `ENABLE_POCX=ON`; `submit_nonce` додатково потребує збірки з підтримкою гаманця (`ENABLE_WALLET`). Потрібна стандартна автентифікація RPC. RPC майнінгу обмежені за частотою ємністю черги.
+`get_mining_info` завжди доступний при компіляції з `ENABLE_POCX=ON`; `submit_nonce` додатково потребує збірки з підтримкою гаманця (`ENABLE_WALLET`). Потрібна стандартна автентифікація RPC. `submit_nonce` обмежений лише чергою подань (1000 записів); коли черга заповнена, виклик завершується помилкою, і майнер повинен повторити спробу.
 
 **Реалізація**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@
 **Параметри**: Немає
 
 **Повертані значення**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // числове, поточна висота блоку
   "currentblockweight": 4000,                // числове, опціонально (останній зібраний блок)
@@ -54,7 +55,7 @@
   "generation_signature": "abc123...",       // hex, 64 символи
   "base_target": 36650387592,                // числове
   "height": 12345,                           // числове, висота наступного блоку
-  "block_hash": "def456...",                 // hex, попередній блок
+  "block_hash": "def456...",                 // hex, поточна верхівка ланцюга
   "target_quality": 18446744073709551615,    // uint64_max (усі рішення приймаються)
   "minimum_compression_level": 1,            // числове
   "target_compression_level": 2,             // числове
@@ -67,10 +68,10 @@
 - `generation_signature`: Детермінована ентропія майнінгу для цієї висоти блоку
 - `base_target`: Поточна складність (вище = легше)
 - `height`: Висота блоку, на яку повинні орієнтуватися майнери
-- `block_hash`: Хеш попереднього блоку (інформаційний)
+- `block_hash`: Хеш поточної верхівки ланцюга (батьківського блоку для блоку, що майниться). Його потрібно передати без змін у `submit_nonce`; невідповідність відхиляється як застаріле подання
 - `target_quality`: Поріг якості (наразі uint64_max, без фільтрації)
-- `minimum_compression_level`: Мінімальне стиснення, необхідне для валідації
-- `target_compression_level`: Рекомендоване стиснення для оптимального майнінгу
+- `minimum_compression_level`: Мінімальний прийнятний рівень масштабування
+- `target_compression_level`: Рекомендований рівень масштабування
 
 **Коди помилок**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Вузол імпортує або переіндексовує блоки (не виникає під час звичайної синхронізації з мережею)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Категорія**: mining
+
 **Потрібен гаманець**: Так (для приватних ключів)
 
 **Призначення**: Подання рішення майнінгу PoCX. Валідує доказ, ставить у чергу для time-bended кування та автоматично створює блок у запланований час.
 
 **Параметри**:
-1. `block_hash` (рядок hex, обов'язково) - Хеш попереднього блоку
-2. `height` (числове, обов'язково) - Висота блоку
+1. `block_hash` (рядок hex, обов'язково) - Хеш поточної верхівки ланцюга (`block_hash` з `get_mining_info`)
+2. `height` (числове, обов'язково) - Висота блоку, що майниться (`height` з `get_mining_info`)
 3. `generation_signature` (рядок hex, обов'язково) - Сигнатура генерації (64 символи)
 4. `base_target` (числове, обов'язково) - Базова ціль для цього блоку
 5. `account_id` (рядок hex, обов'язково) - ID облікового запису (рівно 40 hex символів = 20 байтів; адреса не приймається)
 6. `seed` (рядок hex, обов'язково) - Seed плоту (64 hex символи = 32 байти)
 7. `nonce` (числове, обов'язково) - Nonce майнінгу
-8. `compression` (числове, обов'язково) - Використаний рівень стиснення (1-6)
-9. `raw_quality` (числове, обов'язково) - Сира якість з валідації доказу
+8. `compression` (числове, обов'язково) - Рівень масштабування плоту; має лежати в межах `minimum_compression_level`..`target_compression_level` з `get_mining_info` (наразі 1-2)
+9. `raw_quality` (числове, обов'язково) - Якість, обчислена майнером (довідкове значення; вузол обчислює її заново)
 10. `coinbase_outputs` (масив, опціонально) - Розподіл виплат пулу `[{"address": "...", "amount_sat": n}, ...]`; залишок (нерозподілена винагорода плюс усі комісії) іде ефективному підписанту. Якщо не вказано = один вихід ефективному підписанту
 
 **Повертані значення** (успіх):
-```json
+```jsonc
 {
   "raw_quality": 120,       // сира якість з валідації доказу
   "poc_time": 45            // time-bended час кування в секундах
@@ -115,7 +117,7 @@ bitcoin-cli get_mining_info
 
 **Кроки валідації**:
 1. **Валідація формату** (швидкий провал):
-   - Account ID: рівно 40 hex символів
+   - ID облікового запису: рівно 40 hex символів
    - Seed: рівно 64 hex символи
 2. **Валідація контексту**:
    - Хеш блоку повинен відповідати поточній верхівці
@@ -141,7 +143,7 @@ bitcoin-cli get_mining_info
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Черга подань заповнена
 - `RPC_INTERNAL_ERROR`: Не вдалося ініціалізувати планувальник PoCX
 
-**Коди помилок валідації доказу**:
+**Коди помилок валідації доказу** (`error_code` у повідомленні `PoCX validation failed: ...` помилки `RPC_VERIFY_REJECTED`; `-2`, `-107` і `-108` трапляються лише під час валідації блоків, але ніколи в `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Приватний ключ для plot_address в гаманці
 - Обидві адреси повинні бути P2WPKH (формат bech32: pocx1q... mainnet, tpocx1q... testnet)
 - Адреса плоту повинна мати підтверджені UTXO (доводить володіння)
-- Плот не повинен мати активного призначення (спочатку скасуйте)
+- Плот повинен бути у стані UNASSIGNED або REVOKED (плот у стані ASSIGNING, ASSIGNED чи REVOKING відхиляється; спочатку скасуйте призначення й дочекайтеся завершення затримки скасування)
 
 **Структура транзакції**:
 - Вхід: UTXO з адреси плоту (доводить володіння)
@@ -400,7 +402,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." 0.0001
 - **Інтерпретація**: Приблизна ємність сховища мережі в TiB
   - Приклад: `1.0` = ~1 TiB
   - Приклад: `1024.0` = ~1 PiB
-- **Відмінність від PoW**: Представляє ємність, а не хеш-потужність
+- **Відмінність від PoW**: Представляє ємність, а не хешрейт
 
 **Приклад**:
 ```bash
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## Вимкнені RPC
+### submitblock
 
-Наступні специфічні для PoW RPC **вимкнені** в режимі PoCX:
+**Модифікації PoCX**:
+- Якщо поданий блок не містить підпису, вузол підписує його на місці ключем ефективного підписанта з гаманця (гаманець, що містить цей ключ, має бути завантажений і розблокований)
+- Уже підписаний блок обробляється як є
+- Якщо блок не вдається підписати, кидається `RPC_INVALID_ADDRESS_OR_KEY`
+
+**Реалізація**: `src/rpc/mining.cpp`
+
+---
+
+## Вимкнені та обмежені RPC
+
+Наступні специфічні для PoW RPC вимкнені або обмежені в режимі PoCX:
 
 ### getnetworkhashps
 - **Причина**: Хешрейт не застосовується до Proof of Capacity
@@ -536,7 +549,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Статус**: Доступні як приховані команди (`generatetoaddress`, `generatetodescriptor`, `generateblock` працюють у regtest для тестування; `generate` — заглушка, яка завжди повертає `RPC_METHOD_NOT_FOUND`, як у Bitcoin Core)
-- **Примітка**: У режимі regtest PoCX ці команди шукають валідні докази PoCX на льоту
+- **Примітка**: На regtest ці команди кують блоки з детермінованим синтетичним доказом, підписаним вбудованим обліковим записом regtest; ні файли плотів, ні гаманець не задіяні. Якщо задано mocktime (`-mocktime` / `setmocktime`), годинник переводиться вперед до часу кування; інакше виклик завершується помилкою "block not yet forgeable" (блок ще не можна скувати), доки не мине дедлайн. Див. [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **Продакшен**: Використовуйте зовнішній плотер + майнер + `submit_nonce`
 
 **Реалізація**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Цикл майнінгу
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Сканування файлів плотів (зовнішня реалізація)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Подання найкращого рішення (кидає JSONRPCError при відхиленні)
+    # 3. Подання найкращого рішення (rpc_call кидає RuntimeError при відхиленні)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Очікування наступного блоку
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Рішення**: Імпортуйте ключ для адреси плоту або кування
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Посилання на код
 
-**RPC майнінгу**: `src/pocx/rpc/mining.cpp`
-**RPC призначень**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**RPC блокчейну**: `src/rpc/blockchain.cpp`
-**Валідація доказу**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Стан призначень**: `src/pocx/assignments/assignment_state.cpp`
-**Створення транзакцій**: `src/pocx/assignments/transactions.cpp`
+- **RPC майнінгу**: `src/pocx/rpc/mining.cpp`
+- **RPC призначень**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **RPC блокчейну**: `src/rpc/blockchain.cpp`
+- **Валідація доказу**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Стан призначень**: `src/pocx/assignments/assignment_state.cpp`
+- **Створення транзакцій**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

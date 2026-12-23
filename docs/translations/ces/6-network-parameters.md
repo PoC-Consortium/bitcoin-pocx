@@ -16,7 +16,8 @@ Kompletní reference pro konfiguraci sítě Bitcoin-PoCX napříč všemi typy s
 4. [Coinbase a odměny za bloky](#coinbase-a-odměny-za-bloky)
 5. [Dynamické škálování](#dynamické-škálování)
 6. [Konfigurace sítě](#konfigurace-sítě)
-7. [Struktura datového adresáře](#struktura-datového-adresáře)
+7. [Konfigurace P2P protokolu](#konfigurace-p2p-protokolu)
+8. [Struktura datového adresáře](#struktura-datového-adresáře)
 
 ---
 
@@ -28,8 +29,8 @@ Kompletní reference pro konfiguraci sítě Bitcoin-PoCX napříč všemi typy s
 
 **Zdůvodnění**:
 - Každá nonce reprezentuje 256 KiB (64 bajtů × 4096 scoopů)
-- 1 TiB = 2^22 nonces (předpoklad počáteční síťové kapacity)
-- Očekávaná minimální kvalita pro n nonces ≈ 2^64 / n
+- 1 TiB = 2^22 nonce (předpoklad počáteční síťové kapacity)
+- Očekávaná minimální kvalita pro n nonce ≈ 2^64 / n
 - Pro 1 TiB: E(kvalita) = 2^64 / 2^22 = 2^42
 - Proto: base_target = 2^42 / block_time
 
@@ -63,9 +64,9 @@ Každá síť má svou vlastní genesis zprávu. Podrobnosti viz `src/kernel/cha
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekund
 
 **Odměny za bloky**:
-- **Počáteční subsidy**: `10 BTC`
+- **Počáteční subsidy**: `10 BTCX`
 - **Interval halvingu**: `1050000` bloků (~4 roky)
-- **Počet halvingů**: Maximálně 64 halvingů
+- **Počet halvingů**: subsidy klesne na nulu při halvingu 30 (během halvingu 29 činí 1 satoshi)
 
 **Úprava obtížnosti**:
 - **Klouzavé okno**: `24` bloků
@@ -94,7 +95,7 @@ Každá síť má svou vlastní genesis zprávu. Podrobnosti viz `src/kernel/cha
 - **Povolit min obtížnost**: `true`
 
 **Odměny za bloky**:
-- **Počáteční subsidy**: `10 BTC`
+- **Počáteční subsidy**: `10 BTCX`
 - **Interval halvingu**: `1050000` bloků
 
 **Úprava obtížnosti**:
@@ -122,7 +123,7 @@ Každá síť má svou vlastní genesis zprávu. Podrobnosti viz `src/kernel/cha
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekund
 
 **Odměny za bloky**:
-- **Počáteční subsidy**: `10 BTC`
+- **Počáteční subsidy**: `10 BTCX`
 - **Interval halvingu**: `500` bloků
 
 **Úprava obtížnosti**:
@@ -147,7 +148,7 @@ Každá síť má svou vlastní genesis zprávu. Podrobnosti viz `src/kernel/cha
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekund
 
 **Odměny za bloky**:
-- **Počáteční subsidy**: `10 BTC`
+- **Počáteční subsidy**: `10 BTCX`
 - **Interval halvingu**: `1050000` bloků
 
 **Úprava obtížnosti**:
@@ -165,12 +166,11 @@ Každá síť má svou vlastní genesis zprávu. Podrobnosti viz `src/kernel/cha
 - Bloky více než 15s v budoucnosti jsou odmítnuty
 
 **Varování časového offsetu**: `10` sekund
-- Operátoři varováni, když hodiny uzlu driftují >10s od síťového času
+- Provozovatelé varováni, když hodiny uzlu driftují >10s od síťového času
 - Žádné vynucování, pouze informativní
 
 **Cílové časy bloků**:
-- Mainnet/Testnet/Signet: `120` sekund
-- Regtest: `120` sekund
+- Všechny sítě: `120` sekund
 
 **TIMESTAMP_WINDOW**: `15` sekund (rovná se MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Každá síť má svou vlastní genesis zprávu. Podrobnosti viz `src/kernel/cha
 ### Parametry úpravy obtížnosti
 
 **Velikost klouzavého okna**: `24` bloků (všechny sítě)
-- Vážený klouzavý průměr nedávných časů bloků (ve stylu Burstcoin)
+- Vážený klouzavý průměr nedávných base targetů (ve stylu Burstcoin), škálovaný naměřeným časovým rozsahem okna
 - Úprava při každém bloku
 - Reaguje na změny kapacity
 
-**Implementace**: `src/consensus/params.h`, logika obtížnosti při vytváření bloků
+**Implementace**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Parametry systému přiřazení
 
@@ -209,23 +209,23 @@ Každá síť má svou vlastní genesis zprávu. Podrobnosti viz `src/kernel/cha
 
 ### Harmonogram subsidy bloků
 
-**Počáteční subsidy**: `10 BTC` (všechny sítě)
+**Počáteční subsidy**: `10 BTCX` (všechny sítě)
 
 **Harmonogram halvingů**:
 - Každých `1050000` bloků (mainnet/testnet)
 - Každých `500` bloků (regtest)
-- Pokračuje maximálně 64 halvingů
+- Subsidy klesne na nulu při halvingu 30 (blok 31500000 na mainnetu/testnetu)
 
 **Progrese halvingů**:
 ```
-Halving 0: 10.00000000 BTC  (bloky 0 - 1049999)
-Halving 1:  5.00000000 BTC  (bloky 1050000 - 2099999)
-Halving 2:  2.50000000 BTC  (bloky 2100000 - 3149999)
-Halving 3:  1.25000000 BTC  (bloky 3150000 - 4199999)
+Halving 0: 10.00000000 BTCX (bloky 0 - 1049999)
+Halving 1:  5.00000000 BTCX (bloky 1050000 - 2099999)
+Halving 2:  2.50000000 BTCX (bloky 2100000 - 3149999)
+Halving 3:  1.25000000 BTCX (bloky 3150000 - 4199999)
 ...
 ```
 
-**Celková nabídka**: ~21 milionů BTC (stejně jako Bitcoin)
+**Celková nabídka**: ~21 milionů BTCX (stejně jako Bitcoin)
 
 ### Pravidla výstupu coinbase
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Harmonogram zvyšování škálování
 
-Úrovně škálování se zvyšují podle **exponenciálního harmonogramu** založeného na intervalech halvingů:
+Úrovně škálování se zvyšují podle **harmonogramu s exponenciálně rostoucími rozestupy** založeného na intervalech halvingů:
 
 | Časové období | Výška bloku | Halvingy | Min | Cíl |
 |---------------|-------------|----------|-----|-----|
@@ -300,9 +300,8 @@ struct PoCXCompressionBounds {
 ### Validace plotů
 
 **Pravidla validace**:
-- Odeslané důkazy musí mít úroveň škálování ≥ minimum
-- Důkazy s škálováním > cíl: odmítnuty (`bad-pocx-compression`); přijímaný rozsah je [minimum, cíl]
-- Důkazy pod minimem: odmítnuty (nedostatečný PoW)
+- Přijímaný rozsah: minimum ≤ úroveň škálování ≤ cíl
+- Cokoliv mimo tento rozsah je odmítnuto (`bad-pocx-compression`)
 
 **Získání hranic**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Soubory bloků**:
 - Standardní formát bloků Bitcoinu
-- **Doplněk PoCX**: Rozšířeno o pole PoCX důkazu (account_id, seed, nonce, signature, pubkey)
+- **Doplněk PoCX**: Rozšířeno o pole PoCX důkazu (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Příklad konfiguračního souboru
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Cílový čas bloku (informativní, vynuceno konsenzem)
-# 120 sekund pro mainnet/testnet
 ```
 
 ---
 
 ## Reference kódu
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Konsensuální parametry**: `src/consensus/params.h`
-**Hranice komprese**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Výpočet genesis base target**: `src/pocx/consensus/params.cpp`
-**Logika platby coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Úložiště stavu přiřazení**: `src/coins.h`, `src/coins.cpp` (rozšíření CCoinsViewCache)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Konsensuální parametry**: `src/consensus/params.h`
+- **Hranice komprese**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Výpočet genesis base target**: `src/pocx/consensus/params.cpp`
+- **Logika platby coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Úložiště stavu přiřazení**: `src/coins.h`, `src/coins.cpp` (rozšíření CCoinsViewCache)
 
 ---
 

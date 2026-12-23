@@ -16,7 +16,8 @@ Fullständig referens för Bitcoin-PoCX-nätverkskonfiguration över alla nätve
 4. [Coinbase och blockbelöningar](#coinbase-och-blockbelöningar)
 5. [Dynamisk skalning](#dynamisk-skalning)
 6. [Nätverkskonfiguration](#nätverkskonfiguration)
-7. [Datakatalogstruktur](#datakatalogstruktur)
+7. [P2P-protokollkonfiguration](#p2p-protokollkonfiguration)
+8. [Datakatalogstruktur](#datakatalogstruktur)
 
 ---
 
@@ -63,9 +64,9 @@ Varje nätverk har sitt eget genesismeddelande. Se `src/kernel/chainparams.cpp` 
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
 
 **Blockbelöningar**:
-- **Initial subvention**: `10 BTC`
+- **Initial subvention**: `10 BTCX`
 - **Halveringsintervall**: `1050000` block (~4 år)
-- **Halveringsantal**: 64 halveringar maximalt
+- **Halveringsantal**: subventionen når noll vid halvering 30 (1 satoshi under halvering 29)
 
 **Svårighetsjustering**:
 - **Rullande fönster**: `24` block
@@ -94,7 +95,7 @@ Varje nätverk har sitt eget genesismeddelande. Se `src/kernel/chainparams.cpp` 
 - **Tillåt minimisvårighet**: `true`
 
 **Blockbelöningar**:
-- **Initial subvention**: `10 BTC`
+- **Initial subvention**: `10 BTCX`
 - **Halveringsintervall**: `1050000` block
 
 **Svårighetsjustering**:
@@ -122,7 +123,7 @@ Varje nätverk har sitt eget genesismeddelande. Se `src/kernel/chainparams.cpp` 
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
 
 **Blockbelöningar**:
-- **Initial subvention**: `10 BTC`
+- **Initial subvention**: `10 BTCX`
 - **Halveringsintervall**: `500` block
 
 **Svårighetsjustering**:
@@ -147,7 +148,7 @@ Varje nätverk har sitt eget genesismeddelande. Se `src/kernel/chainparams.cpp` 
 - **MAX_FUTURE_BLOCK_TIME**: `15` sekunder
 
 **Blockbelöningar**:
-- **Initial subvention**: `10 BTC`
+- **Initial subvention**: `10 BTCX`
 - **Halveringsintervall**: `1050000` block
 
 **Svårighetsjustering**:
@@ -169,8 +170,7 @@ Varje nätverk har sitt eget genesismeddelande. Se `src/kernel/chainparams.cpp` 
 - Ingen tillämpning, endast information
 
 **Blocktidsmål**:
-- Mainnet/Testnet/Signet: `120` sekunder
-- Regtest: `120` sekunder
+- Alla nätverk: `120` sekunder
 
 **TIMESTAMP_WINDOW**: `15` sekunder (lika med MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Varje nätverk har sitt eget genesismeddelande. Se `src/kernel/chainparams.cpp` 
 ### Svårighetsjusteringsparametrar
 
 **Rullande fönsterstorlek**: `24` block (alla nätverk)
-- Viktat glidande medelvärde av senaste blocktider (Burstcoin-stil)
+- Viktat glidande medelvärde av senaste basmål (Burstcoin-stil), skalat med fönstrets uppmätta tidsrymd
 - Justering varje block
 - Responsiv för kapacitetsändringar
 
-**Implementation**: `src/consensus/params.h`, svårighetslogik i blockskapande
+**Implementation**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Tilldelningssystemparametrar
 
@@ -209,23 +209,23 @@ Varje nätverk har sitt eget genesismeddelande. Se `src/kernel/chainparams.cpp` 
 
 ### Blocksubventionsschema
 
-**Initial subvention**: `10 BTC` (alla nätverk)
+**Initial subvention**: `10 BTCX` (alla nätverk)
 
 **Halveringsschema**:
 - Var `1050000`:e block (mainnet/testnet)
 - Var `500`:e block (regtest)
-- Fortsätter i 64 halveringar maximalt
+- Subventionen når noll vid halvering 30 (block 31500000 på mainnet/testnet)
 
 **Halveringsprogression**:
 ```
-Halvering 0: 10.00000000 BTC  (block 0 - 1049999)
-Halvering 1:  5.00000000 BTC  (block 1050000 - 2099999)
-Halvering 2:  2.50000000 BTC  (block 2100000 - 3149999)
-Halvering 3:  1.25000000 BTC  (block 3150000 - 4199999)
+Halvering 0: 10.00000000 BTCX (block 0 - 1049999)
+Halvering 1:  5.00000000 BTCX (block 1050000 - 2099999)
+Halvering 2:  2.50000000 BTCX (block 2100000 - 3149999)
+Halvering 3:  1.25000000 BTCX (block 3150000 - 4199999)
 ...
 ```
 
-**Total tillgång**: ~21 miljoner BTC (samma som Bitcoin)
+**Total tillgång**: ~21 miljoner BTCX (samma som Bitcoin)
 
 ### Coinbase-utdataregler
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Schema för skalningsökning
 
-Skalningsnivåer ökar enligt **exponentiellt schema** baserat på halveringsintervall:
+Skalningsnivåer ökar enligt ett **schema med exponentiellt växande intervall** baserat på halveringsintervall:
 
 | Tidsperiod | Blockhöjd | Halveringar | Min | Mål |
 |------------|-----------|-------------|-----|-----|
@@ -300,9 +300,8 @@ Skalningsnivåer ökar enligt **exponentiellt schema** baserat på halveringsint
 ### Plotvalidering
 
 **Valideringsregler**:
-- Skickade bevis måste ha skalningsnivå ≥ minimum
-- Bevis med skalning > mål: avvisas (`bad-pocx-compression`); accepterat intervall är [minimum, mål]
-- Bevis under minimum: avvisas (otillräckligt PoW)
+- Accepterat intervall: minimum ≤ skalningsnivå ≤ mål
+- Allt utanför det intervallet avvisas (`bad-pocx-compression`)
 
 **Gränshämtning**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Blockfiler**:
 - Standard Bitcoin-blockformat
-- **PoCX-tillägg**: Utökat med PoCX-bevisfält (account_id, seed, nonce, signatur, pubkey)
+- **PoCX-tillägg**: Utökat med PoCX-bevisfält (account_id, seed, nonce, compression, quality, signatur, pubkey)
 
 ### Konfigurationsfilexempel
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Blocktidsmål (information, konsensus upprätthålls)
-# 120 sekunder för mainnet/testnet
 ```
 
 ---
 
 ## Kodreferenser
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Konsensusparametrar**: `src/consensus/params.h`
-**Kompressionsgränser**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genesis-basmålsberäkning**: `src/pocx/consensus/params.cpp`
-**Coinbase-betalningslogik**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Tilldelningsstatslagring**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-utökningar)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Konsensusparametrar**: `src/consensus/params.h`
+- **Kompressionsgränser**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Genesis-basmålsberäkning**: `src/pocx/consensus/params.cpp`
+- **Coinbase-betalningslogik**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Lagring av tilldelningsstatus**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-utökningar)
 
 ---
 
@@ -441,7 +437,7 @@ maxconnections=125
 Relaterade kapitel:
 - [Kapitel 2: Plotformat](2-plot-format.md) - Skalningsnivåer i plotgenerering
 - [Kapitel 3: Konsensus och mining](3-consensus-and-mining.md) - Skalningsvalidering, tilldelningssystem
-- [Kapitel 4: Forging Assignments](4-forging-assignments.md) - Tilldelningsfördröjningsparametrar
+- [Kapitel 4: Forgningstilldelningar](4-forging-assignments.md) - Tilldelningsfördröjningsparametrar
 - [Kapitel 5: Tidssynkronisering och säkerhet](5-timing-security.md) - MAX_FUTURE_BLOCK_TIME-motivering
 
 ---

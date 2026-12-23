@@ -1,9 +1,9 @@
 # Bitcoin-PoCX 技术文档
 
-**版本**：1.0
-**Bitcoin Core 基础版本**：v31.3
-**状态**：主网已上线（自 2026 年 5 月 3 日起）
-**最后更新**：2026-06-08
+- **版本**：1.0
+- **Bitcoin Core 基础版本**：v31.3
+- **状态**：主网已上线（自 2026 年 5 月 3 日起）
+- **最后更新**：2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 本文档是 Bitcoin-PoCX 的完整技术文档。Bitcoin-PoCX 是一个 Bitcoin Core 集成项目，添加了新一代容量证明（PoCX）共识支持。本文档以可浏览的指南形式组织，各章节相互关联，涵盖系统的所有方面。
 
 **目标读者**：
-- **节点运营者**：第1、5、6、8章
+- **节点运营者**：第1、6、8章
 - **矿工**：第2、3、7章
+- **矿池运营者**：第4、7章
 - **开发者**：所有章节
 - **研究人员**：第3、4、5章
 
@@ -68,6 +69,16 @@ Bitcoin-PoCX Qt 钱包用户指南：锻造权委派对话框、交易历史、�
 
 ---
 
+### 其他文档
+
+**[白皮书](whitepaper.md)**
+设计原理与安全分析。
+
+**[重建 Regtest](../../rebuilding-regtest.md)**
+关于 regtest 区块如何生成的设计说明（仅有英文版）。
+
+---
+
 ## 快速导航
 
 ### 节点运营者
@@ -89,13 +100,13 @@ Bitcoin-PoCX Qt 钱包用户指南：锻造权委派对话框、交易历史、�
 → 按顺序阅读所有章节
 → 交叉参考文档中注明的实现文件
 → 查看 `src/pocx/` 目录结构
-→ 使用 [GUIX](../../../bitcoin/contrib/guix/README.md) 构建发布版本
+→ 使用 [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md) 构建发布版本
 
 ---
 
 ## 文档约定
 
-**文件引用**：实现细节引用源文件，格式为 `路径/文件.cpp:行号`
+**文件引用**：实现细节引用源文件，格式为 `路径/文件.cpp:函数名()`
 
 **代码集成**：所有修改均使用 `#ifdef ENABLE_POCX` 进行特性标记
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### 发布构建
 
-要获得可重现的发布二进制文件，请使用 GUIX 构建系统：参见 [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+要获得可重现的发布二进制文件，请使用 Guix 构建系统；参见 [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -158,18 +169,6 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 **浏览器导航**：在 Markdown 查看器或浏览器中打开 `index.md`。所有内部链接均为相对链接，可离线使用。
 
-**PDF 导出**：本文档可合并为单个 PDF 供离线阅读。
-
----
-
-## 项目状态
-
-**✅ 功能完整**：所有共识规则、挖矿、委派和钱包功能均已实现。
-
-**✅ 文档完整**：全部8章已完成并与代码库核对验证。
-
-**🚀 主网已上线**：主网自 2026 年 5 月 3 日起已上线。
-
 ---
 
 ## 贡献
@@ -177,7 +176,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 欢迎对文档的贡献。请保持：
 - 技术准确性优先于冗长描述
 - 简明扼要的说明
-- 文档中不包含代码或伪代码（改为引用源文件）
+- 仅使用简短的代码摘录；简化的伪代码须明确标注
 - 仅记录已实现的功能（不包含推测性特性）
 
 ---
@@ -186,7 +185,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 Bitcoin-PoCX 继承 Bitcoin Core 的 MIT 许可证。参见仓库根目录下的 `bitcoin/COPYING` 文件。
 
-PoCX 核心框架的归属信息记录在[第2章：绘图格式](2-plot-format.md)中。
+PoCX 核心框架的归属信息记录在[第1章：简介](1-introduction.md#归属信息)中。
 
 ---
 

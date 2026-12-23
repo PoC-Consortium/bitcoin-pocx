@@ -14,8 +14,9 @@
 2. [PoCX RPC-ови за рударење](#pocx-rpc-ови-за-рударење)
 3. [RPC-ови додељивања](#rpc-ови-додељивања)
 4. [Модификовани блокчејн RPC-ови](#модификовани-блокчејн-rpc-ови)
-5. [Онемогућени RPC-ови](#онемогућени-rpc-ови)
+5. [Онемогућени и ограничени RPC-ови](#онемогућени-и-ограничени-rpc-ови)
 6. [Примери интеграције](#примери-интеграције)
+7. [Руковање грешкама](#руковање-грешкама)
 
 ---
 
@@ -23,7 +24,7 @@
 
 ### RPC-ови за рударење
 
-`get_mining_info` је увек доступан када се компајлира са `ENABLE_POCX=ON`; `submit_nonce` додатно захтева build са омогућеним новчаником (`ENABLE_WALLET`). Стандардна RPC аутентификација је обавезна. RPC-ови за рударење су ограничени капацитетом реда чекања.
+`get_mining_info` је увек доступан када се компајлира са `ENABLE_POCX=ON`; `submit_nonce` додатно захтева build са омогућеним новчаником (`ENABLE_WALLET`). Стандардна RPC аутентификација је обавезна. `submit_nonce` је ограничен само редом чекања за слање (1000 уноса); када је ред пун, позив не успева и рудар треба да покуша поново.
 
 **Имплементација**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@
 **Параметри**: Нема
 
 **Повратне вредности**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // нумерички, тренутна висина блока
   "currentblockweight": 4000,                // нумерички, опционо (последњи састављени блок)
@@ -54,7 +55,7 @@
   "generation_signature": "abc123...",       // хекс, 64 карактера
   "base_target": 36650387592,                // нумерички
   "height": 12345,                           // нумерички, висина следећег блока
-  "block_hash": "def456...",                 // хекс, претходни блок
+  "block_hash": "def456...",                 // хекс, тренутни врх ланца
   "target_quality": 18446744073709551615,    // uint64_max (сва решења прихваћена)
   "minimum_compression_level": 1,            // нумерички
   "target_compression_level": 2,             // нумерички
@@ -67,10 +68,10 @@
 - `generation_signature`: Детерминистичка ентропија рударења за ову висину блока
 - `base_target`: Тренутна тежина (виша = лакше)
 - `height`: Висина блока коју рудари треба да циљају
-- `block_hash`: Хеш претходног блока (информативно)
+- `block_hash`: Хеш тренутног врха ланца (родитељ блока који се рудари). Мора се непромењен вратити у `submit_nonce`; неподударање се одбија као застарело
 - `target_quality`: Праг квалитета (тренутно uint64_max, без филтрирања)
-- `minimum_compression_level`: Минимална компресија потребна за валидацију
-- `target_compression_level`: Препоручена компресија за оптимално рударење
+- `minimum_compression_level`: Минимални прихваћени ниво скалирања
+- `target_compression_level`: Препоручени ниво скалирања
 
 **Кодови грешака**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Чвор увози или реиндексира блокове (не јавља се током нормалне синхронизације са мрежом)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Категорија**: mining
+
 **Захтева новчаник**: Да (за приватне кључеве)
 
 **Сврха**: Шаље PoCX решење рударења. Валидира доказ, ставља у ред чекања за ковање са савијањем времена, и аутоматски креира блок у заказано време.
 
 **Параметри**:
-1. `block_hash` (стринг хекс, обавезан) - Хеш претходног блока
-2. `height` (нумерички, обавезан) - Висина блока
+1. `block_hash` (стринг хекс, обавезан) - Хеш тренутног врха ланца (`block_hash` из `get_mining_info`)
+2. `height` (нумерички, обавезан) - Висина блока који се рудари (`height` из `get_mining_info`)
 3. `generation_signature` (стринг хекс, обавезан) - Генерацијски потпис (64 карактера)
 4. `base_target` (нумерички, обавезан) - Базни циљ за овај блок
 5. `account_id` (стринг хекс, обавезан) - ID налога (тачно 40 хекс карактера = 20 бајтова; адреса се не прихвата)
 6. `seed` (стринг хекс, обавезан) - Seed плота (64 хекс карактера = 32 бајта)
 7. `nonce` (нумерички, обавезан) - Nonce рударења
-8. `compression` (нумерички, обавезан) - Коришћени ниво компресије (1-6)
-9. `raw_quality` (нумерички, обавезан) - Сирови квалитет из валидације доказа
+8. `compression` (нумерички, обавезан) - Ниво скалирања плота; мора бити у опсегу `minimum_compression_level`..`target_compression_level` из `get_mining_info` (тренутно 1-2)
+9. `raw_quality` (нумерички, обавезан) - Квалитет који је израчунао рудар (саветодавно; чвор га поново израчунава)
 10. `coinbase_outputs` (низ, опционо) - Подела исплате пула `[{"address": "...", "amount_sat": n}, ...]`; остатак (нерасподељена награда плус све накнаде) иде ефективном потписнику. Изостављено = један излаз ефективном потписнику
 
 **Повратне вредности** (успех):
-```json
+```jsonc
 {
   "raw_quality": 120,       // сирови квалитет из валидације доказа
   "poc_time": 45            // време ковања савијено временом у секундама
@@ -115,7 +117,7 @@ bitcoin-cli get_mining_info
 
 **Кораци валидације**:
 1. **Валидација формата** (брзи неуспех):
-   - Account ID: тачно 40 хекс карактера
+   - ID налога: тачно 40 хекс карактера
    - Seed: тачно 64 хекс карактера
 2. **Валидација контекста**:
    - Хеш блока мора одговарати тренутном врху
@@ -141,7 +143,7 @@ bitcoin-cli get_mining_info
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Ред чекања за слање је пун
 - `RPC_INTERNAL_ERROR`: Неуспела иницијализација PoCX планера
 
-**Кодови грешака валидације доказа**:
+**Кодови грешака валидације доказа** (`error_code` у поруци `PoCX validation failed: ...` грешке `RPC_VERIFY_REJECTED`; `-2`, `-107` и `-108` јављају се само у валидацији блока, никада из `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Приватни кључ за plot_address у новчанику
 - Обе адресе морају бити P2WPKH (bech32 формат: pocx1q... mainnet, tpocx1q... testnet)
 - Адреса плота мора имати потврђене UTXO-е (доказује власништво)
-- Плот не сме имати активно додељивање (користите прво опозив)
+- Плот мора бити UNASSIGNED или REVOKED (плот у стању ASSIGNING, ASSIGNED или REVOKING се одбија; прво опозовите додељивање и сачекајте кашњење опозива)
 
 **Структура трансакције**:
 - Улаз: UTXO од адресе плота (доказује власништво)
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## Онемогућени RPC-ови
+### submitblock
 
-Следећи PoW-специфични RPC-ови су **онемогућени** у PoCX режиму:
+**PoCX модификације**:
+- Ако послати блок нема потпис, чвор га потписује на месту кључем ефективног потписника из новчаника (новчаник који држи тај кључ мора бити учитан и откључан)
+- Блок који је већ потписан обрађује се какав јесте
+- Баца се `RPC_INVALID_ADDRESS_OR_KEY` ако блок не може бити потписан
+
+**Имплементација**: `src/rpc/mining.cpp`
+
+---
+
+## Онемогућени и ограничени RPC-ови
+
+Следећи PoW-специфични RPC-ови су онемогућени или ограничени у PoCX режиму:
 
 ### getnetworkhashps
 - **Разлог**: Hash rate није примењив на Proof of Capacity
@@ -536,7 +549,7 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Статус**: Доступне као скривене команде (`generatetoaddress`, `generatetodescriptor`, `generateblock` функционалне у regtest-у за тестирање; `generate` је stub који увек враћа `RPC_METHOD_NOT_FOUND`, као у Bitcoin Core-у)
-- **Напомена**: У regtest PoCX режиму ове команде у лету траже важеће PoCX доказе
+- **Напомена**: На regtest-у ове команде кују блокове са детерминистичким синтетичким доказом који потписује уграђени regtest налог; не користе се ни плот датотеке ни новчаник. Када је постављен mocktime (`-mocktime` / `setmocktime`), сат се помера унапред на време ковања; иначе позив не успева са "block not yet forgeable" док рок не истекне. Видети [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **Продукција**: Користите спољни плотер + рудар + `submit_nonce`
 
 **Имплементација**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Петља рударења
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Скенирај плот датотеке (спољна имплементација)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Пошаљи најбоље решење (баца JSONRPCError при одбијању)
+    # 3. Пошаљи најбоље решење (rpc_call баца RuntimeError при одбијању)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Сачекај следећи блок
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Решење**: Увези кључ за адресу плота или ковања
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Референце кода
 
-**RPC-ови рударења**: `src/pocx/rpc/mining.cpp`
-**RPC-ови додељивања**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**Блокчејн RPC-ови**: `src/rpc/blockchain.cpp`
-**Валидација доказа**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Стање додељивања**: `src/pocx/assignments/assignment_state.cpp`
-**Креирање трансакција**: `src/pocx/assignments/transactions.cpp`
+- **RPC-ови за рударење**: `src/pocx/rpc/mining.cpp`
+- **RPC-ови додељивања**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **Блокчејн RPC-ови**: `src/rpc/blockchain.cpp`
+- **Валидација доказа**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Стање додељивања**: `src/pocx/assignments/assignment_state.cpp`
+- **Креирање трансакција**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

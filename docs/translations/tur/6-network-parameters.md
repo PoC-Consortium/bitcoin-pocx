@@ -16,7 +16,8 @@ Tüm ağ türlerinde Bitcoin-PoCX ağ yapılandırması için eksiksiz referans.
 4. [Coinbase ve Blok Ödülleri](#coinbase-ve-blok-ödülleri)
 5. [Dinamik Ölçeklendirme](#dinamik-ölçeklendirme)
 6. [Ağ Yapılandırması](#ağ-yapılandırması)
-7. [Veri Dizini Yapısı](#veri-dizini-yapısı)
+7. [P2P Protokol Yapılandırması](#p2p-protokol-yapılandırması)
+8. [Veri Dizini Yapısı](#veri-dizini-yapısı)
 
 ---
 
@@ -63,9 +64,9 @@ Her ağın kendi genesis mesajı vardır. Ayrıntılar için `src/kernel/chainpa
 - **MAX_FUTURE_BLOCK_TIME**: `15` saniye
 
 **Blok Ödülleri**:
-- **Başlangıç Sübvansiyonu**: `10 BTC`
+- **Başlangıç Sübvansiyonu**: `10 BTCX`
 - **Yarılanma Aralığı**: `1050000` blok (~4 yıl)
-- **Yarılanma Sayısı**: maksimum 64 yarılanma
+- **Yarılanma Sayısı**: sübvansiyon 30. yarılanmada sıfıra ulaşır (29. yarılanma boyunca 1 satoshi)
 
 **Zorluk Ayarlaması**:
 - **Yuvarlanan Pencere**: `24` blok
@@ -94,7 +95,7 @@ Her ağın kendi genesis mesajı vardır. Ayrıntılar için `src/kernel/chainpa
 - **Minimum Zorluk İzni**: `true`
 
 **Blok Ödülleri**:
-- **Başlangıç Sübvansiyonu**: `10 BTC`
+- **Başlangıç Sübvansiyonu**: `10 BTCX`
 - **Yarılanma Aralığı**: `1050000` blok
 
 **Zorluk Ayarlaması**:
@@ -122,7 +123,7 @@ Her ağın kendi genesis mesajı vardır. Ayrıntılar için `src/kernel/chainpa
 - **MAX_FUTURE_BLOCK_TIME**: `15` saniye
 
 **Blok Ödülleri**:
-- **Başlangıç Sübvansiyonu**: `10 BTC`
+- **Başlangıç Sübvansiyonu**: `10 BTCX`
 - **Yarılanma Aralığı**: `500` blok
 
 **Zorluk Ayarlaması**:
@@ -147,7 +148,7 @@ Her ağın kendi genesis mesajı vardır. Ayrıntılar için `src/kernel/chainpa
 - **MAX_FUTURE_BLOCK_TIME**: `15` saniye
 
 **Blok Ödülleri**:
-- **Başlangıç Sübvansiyonu**: `10 BTC`
+- **Başlangıç Sübvansiyonu**: `10 BTCX`
 - **Yarılanma Aralığı**: `1050000` blok
 
 **Zorluk Ayarlaması**:
@@ -169,8 +170,7 @@ Her ağın kendi genesis mesajı vardır. Ayrıntılar için `src/kernel/chainpa
 - Uygulama yok, yalnızca bilgilendirme
 
 **Blok Süresi Hedefleri**:
-- Mainnet/Testnet/Signet: `120` saniye
-- Regtest: `120` saniye
+- Tüm ağlar: `120` saniye
 
 **TIMESTAMP_WINDOW**: `15` saniye (MAX_FUTURE_BLOCK_TIME'a eşit)
 
@@ -179,11 +179,11 @@ Her ağın kendi genesis mesajı vardır. Ayrıntılar için `src/kernel/chainpa
 ### Zorluk Ayarlama Parametreleri
 
 **Yuvarlanan Pencere Boyutu**: `24` blok (tüm ağlar)
-- Son blok sürelerinin ağırlıklı hareketli ortalaması (Burstcoin tarzı)
+- Son temel hedeflerin ağırlıklı hareketli ortalaması (Burstcoin tarzı); pencerenin ölçülen zaman aralığıyla ölçeklenir
 - Her blokta ayarlama
 - Kapasite değişikliklerine duyarlı
 
-**Uygulama**: `src/consensus/params.h`, blok oluşturmada zorluk mantığı
+**Uygulama**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Atama Sistemi Parametreleri
 
@@ -209,23 +209,23 @@ Her ağın kendi genesis mesajı vardır. Ayrıntılar için `src/kernel/chainpa
 
 ### Blok Sübvansiyon Programı
 
-**Başlangıç Sübvansiyonu**: `10 BTC` (tüm ağlar)
+**Başlangıç Sübvansiyonu**: `10 BTCX` (tüm ağlar)
 
 **Yarılanma Programı**:
 - Her `1050000` blokta (mainnet/testnet)
 - Her `500` blokta (regtest)
-- Maksimum 64 yarılanma devam eder
+- Sübvansiyon 30. yarılanmada sıfıra ulaşır (mainnet/testnet'te blok 31500000)
 
 **Yarılanma İlerlemesi**:
 ```
-Yarılanma 0: 10.00000000 BTC  (bloklar 0 - 1049999)
-Yarılanma 1:  5.00000000 BTC  (bloklar 1050000 - 2099999)
-Yarılanma 2:  2.50000000 BTC  (bloklar 2100000 - 3149999)
-Yarılanma 3:  1.25000000 BTC  (bloklar 3150000 - 4199999)
+Yarılanma 0: 10.00000000 BTCX (bloklar 0 - 1049999)
+Yarılanma 1:  5.00000000 BTCX (bloklar 1050000 - 2099999)
+Yarılanma 2:  2.50000000 BTCX (bloklar 2100000 - 3149999)
+Yarılanma 3:  1.25000000 BTCX (bloklar 3150000 - 4199999)
 ...
 ```
 
-**Toplam Arz**: ~21 milyon BTC (Bitcoin ile aynı)
+**Toplam Arz**: ~21 milyon BTCX (Bitcoin ile aynı)
 
 ### Coinbase Çıktı Kuralları
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Ölçeklendirme Artış Programı
 
-Ölçeklendirme seviyeleri, yarılanma aralıklarına dayalı **üstel programa** göre artar:
+Ölçeklendirme seviyeleri, yarılanma aralıklarına dayalı, **üstel olarak aralıklanmış bir programa** göre artar:
 
 | Zaman Dönemi | Blok Yüksekliği | Yarılanmalar | Min | Hedef |
 |--------------|-----------------|--------------|-----|-------|
@@ -300,9 +300,8 @@ struct PoCXCompressionBounds {
 ### Plot Doğrulaması
 
 **Doğrulama Kuralları**:
-- Gönderilen kanıtlar ölçeklendirme seviyesi ≥ minimum olmalı
-- Ölçeklendirme > hedef olan kanıtlar: reddedilir (`bad-pocx-compression`); kabul edilen aralık [minimum, hedef]
-- Minimum altı kanıtlar: reddedilir (yetersiz PoW)
+- Kabul edilen aralık: minimum ≤ ölçeklendirme seviyesi ≤ hedef
+- Bu aralığın dışındaki her şey reddedilir (`bad-pocx-compression`)
 
 **Sınır Alımı**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Blok Dosyaları**:
 - Standart Bitcoin blok formatı
-- **PoCX Eklemesi**: PoCX kanıt alanlarıyla genişletilmiş (account_id, seed, nonce, imza, pubkey)
+- **PoCX Eklemesi**: PoCX kanıt alanlarıyla genişletilmiş (account_id, seed, nonce, compression, quality, imza, pubkey)
 
 ### Yapılandırma Dosyası Örneği
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Blok süresi hedefi (bilgilendirme, konsensüs tarafından zorunlu)
-# mainnet/testnet için 120 saniye
 ```
 
 ---
 
 ## Kod Referansları
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Konsensüs Parametreleri**: `src/consensus/params.h`
-**Sıkıştırma Sınırları**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genesis Temel Hedef Hesaplaması**: `src/pocx/consensus/params.cpp`
-**Coinbase Ödeme Mantığı**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Atama Durumu Depolama**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache uzantıları)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Konsensüs Parametreleri**: `src/consensus/params.h`
+- **Sıkıştırma Sınırları**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Genesis Temel Hedef Hesaplaması**: `src/pocx/consensus/params.cpp`
+- **Coinbase Ödeme Mantığı**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Atama Durumu Depolama**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache uzantıları)
 
 ---
 

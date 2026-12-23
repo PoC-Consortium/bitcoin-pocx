@@ -16,7 +16,8 @@ Volledige referentie voor Bitcoin-PoCX-netwerkconfiguratie over alle netwerktype
 4. [Coinbase en blokbeloningen](#coinbase-en-blokbeloningen)
 5. [Dynamische schaling](#dynamische-schaling)
 6. [Netwerkconfiguratie](#netwerkconfiguratie)
-7. [Datamap-structuur](#datamap-structuur)
+7. [P2P-protocolconfiguratie](#p2p-protocolconfiguratie)
+8. [Datamap-structuur](#datamap-structuur)
 
 ---
 
@@ -63,9 +64,9 @@ Elk netwerk heeft zijn eigen genesisbericht. Zie `src/kernel/chainparams.cpp` vo
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconden
 
 **Blokbeloningen**:
-- **Initiële subsidie**: `10 BTC`
+- **Initiële subsidie**: `10 BTCX`
 - **Halveringsinterval**: `1050000` blokken (~4 jaar)
-- **Halveringsaantal**: Maximaal 64 halveringen
+- **Halveringsaantal**: de subsidie bereikt nul bij halvering 30 (1 satoshi tijdens halvering 29)
 
 **Moeilijkheidsaanpassing**:
 - **Rollend venster**: `24` blokken
@@ -94,7 +95,7 @@ Elk netwerk heeft zijn eigen genesisbericht. Zie `src/kernel/chainparams.cpp` vo
 - **Sta minimummoeilijkheid toe**: `true`
 
 **Blokbeloningen**:
-- **Initiële subsidie**: `10 BTC`
+- **Initiële subsidie**: `10 BTCX`
 - **Halveringsinterval**: `1050000` blokken
 
 **Moeilijkheidsaanpassing**:
@@ -117,12 +118,12 @@ Elk netwerk heeft zijn eigen genesisbericht. Zie `src/kernel/chainparams.cpp` vo
 - SECRET_KEY: `239`
 
 **Bloktiming**:
-- **Bloktijddoel**: `120` seconden (gedolven op aanvraag via `generatetoaddress` in regtest)
+- **Bloktijddoel**: `120` seconden (gemined op aanvraag via `generatetoaddress` in regtest)
 - **Doeltijdspanne**: `86400` seconden (1 dag)
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconden
 
 **Blokbeloningen**:
-- **Initiële subsidie**: `10 BTC`
+- **Initiële subsidie**: `10 BTCX`
 - **Halveringsinterval**: `500` blokken
 
 **Moeilijkheidsaanpassing**:
@@ -147,7 +148,7 @@ Elk netwerk heeft zijn eigen genesisbericht. Zie `src/kernel/chainparams.cpp` vo
 - **MAX_FUTURE_BLOCK_TIME**: `15` seconden
 
 **Blokbeloningen**:
-- **Initiële subsidie**: `10 BTC`
+- **Initiële subsidie**: `10 BTCX`
 - **Halveringsinterval**: `1050000` blokken
 
 **Moeilijkheidsaanpassing**:
@@ -169,8 +170,7 @@ Elk netwerk heeft zijn eigen genesisbericht. Zie `src/kernel/chainparams.cpp` vo
 - Geen handhaving, alleen informatief
 
 **Bloktijddoelen**:
-- Mainnet/Testnet/Signet: `120` seconden
-- Regtest: `120` seconden
+- Alle netwerken: `120` seconden
 
 **TIMESTAMP_WINDOW**: `15` seconden (gelijk aan MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Elk netwerk heeft zijn eigen genesisbericht. Zie `src/kernel/chainparams.cpp` vo
 ### Moeilijkheidsaanpassingsparameters
 
 **Rollend venstergrootte**: `24` blokken (alle netwerken)
-- Gewogen voortschrijdend gemiddelde van recente bloktijden (Burstcoin-stijl)
+- Gewogen voortschrijdend gemiddelde van recente base targets (Burstcoin-stijl), geschaald met de gemeten tijdspanne van het venster
 - Aanpassing elk blok
 - Responsief op capaciteitswijzigingen
 
-**Implementatie**: `src/consensus/params.h`, moeilijkheidslogica in blokcreatie
+**Implementatie**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Toewijzingssysteemparameters
 
@@ -209,23 +209,23 @@ Elk netwerk heeft zijn eigen genesisbericht. Zie `src/kernel/chainparams.cpp` vo
 
 ### Bloksubsidieschema
 
-**Initiële subsidie**: `10 BTC` (alle netwerken)
+**Initiële subsidie**: `10 BTCX` (alle netwerken)
 
 **Halveringsschema**:
 - Elke `1050000` blokken (mainnet/testnet)
 - Elke `500` blokken (regtest)
-- Gaat door voor maximaal 64 halveringen
+- De subsidie bereikt nul bij halvering 30 (blok 31500000 op mainnet/testnet)
 
 **Halveringsprogressie**:
 ```
-Halvering 0: 10.00000000 BTC  (blokken 0 - 1049999)
-Halvering 1:  5.00000000 BTC  (blokken 1050000 - 2099999)
-Halvering 2:  2.50000000 BTC  (blokken 2100000 - 3149999)
-Halvering 3:  1.25000000 BTC  (blokken 3150000 - 4199999)
+Halvering 0: 10.00000000 BTCX (blokken 0 - 1049999)
+Halvering 1:  5.00000000 BTCX (blokken 1050000 - 2099999)
+Halvering 2:  2.50000000 BTCX (blokken 2100000 - 3149999)
+Halvering 3:  1.25000000 BTCX (blokken 3150000 - 4199999)
 ...
 ```
 
-**Totale voorraad**: ~21 miljoen BTC (zelfde als Bitcoin)
+**Totale voorraad**: ~21 miljoen BTCX (zelfde als Bitcoin)
 
 ### Coinbase-uitvoerregels
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Schema voor schaalverhoging
 
-Schaalniveaus nemen toe volgens **exponentieel schema** gebaseerd op halveringsintervallen:
+Schaalniveaus nemen toe volgens een **schema met exponentieel groeiende intervallen** gebaseerd op halveringsintervallen:
 
 | Tijdsperiode | Blokhoogte | Halveringen | Min | Doel |
 |--------------|------------|-------------|-----|------|
@@ -300,9 +300,8 @@ Schaalniveaus nemen toe volgens **exponentieel schema** gebaseerd op halveringsi
 ### Plotvalidatie
 
 **Validatieregels**:
-- Ingediende bewijzen moeten schaalniveau ≥ minimum hebben
-- Bewijzen met schaling > doel: afgewezen (`bad-pocx-compression`); geaccepteerd bereik is [minimum, doel]
-- Bewijzen onder minimum: afgewezen (onvoldoende PoW)
+- Geaccepteerd bereik: minimum ≤ schaalniveau ≤ doel
+- Alles buiten dat bereik wordt afgewezen (`bad-pocx-compression`)
 
 **Grenzenophaling**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Blokbestanden**:
 - Standaard Bitcoin-blokformaat
-- **PoCX-toevoeging**: Uitgebreid met PoCX-bewijsvelden (account_id, seed, nonce, handtekening, pubkey)
+- **PoCX-toevoeging**: Uitgebreid met PoCX-bewijsvelden (account_id, seed, nonce, compression, quality, handtekening, pubkey)
 
 ### Configuratiebestandvoorbeeld
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Bloktijddoel (informatief, door consensus afgedwongen)
-# 120 seconden voor mainnet/testnet
 ```
 
 ---
 
 ## Codereferenties
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Consensusparameters**: `src/consensus/params.h`
-**Compressiegrenzen**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Genesis base target-berekening**: `src/pocx/consensus/params.cpp`
-**Coinbase-betalingslogica**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Toewijzingsstatusopslag**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-extensies)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Consensusparameters**: `src/consensus/params.h`
+- **Compressiegrenzen**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Genesis base target-berekening**: `src/pocx/consensus/params.cpp`
+- **Coinbase-betalingslogica**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Toewijzingsstatusopslag**: `src/coins.h`, `src/coins.cpp` (CCoinsViewCache-extensies)
 
 ---
 

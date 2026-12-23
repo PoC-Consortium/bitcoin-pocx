@@ -6,7 +6,7 @@
 
 ## ¿Qué es Bitcoin-PoCX?
 
-Bitcoin-PoCX es una integración de Bitcoin Core que añade soporte para el consenso de **Prueba de Capacidad de Nueva Generación (PoCX)**. Mantiene la arquitectura existente de Bitcoin Core mientras habilita una alternativa de minería eficiente energéticamente mediante Prueba de Capacidad como reemplazo completo de la Prueba de Trabajo.
+Bitcoin-PoCX es una integración de Bitcoin Core que añade soporte para el consenso de **Prueba de Capacidad de Nueva Generación (PoCX)**. Conserva la arquitectura de Bitcoin Core y reemplaza por completo la Prueba de Trabajo por una minería de Prueba de Capacidad eficiente energéticamente.
 
 **Distinción clave**: Esta es una **nueva cadena** sin compatibilidad retroactiva con Bitcoin PoW. Los bloques PoCX son incompatibles con los nodos PoW por diseño.
 
@@ -28,11 +28,19 @@ La Prueba de Capacidad (PoC) es un mecanismo de consenso donde el poder de miner
 **Eficiencia energética**: Los archivos de parcela se generan una vez y se reutilizan indefinidamente. La minería consume un poder de CPU mínimo, principalmente operaciones de E/S de disco.
 
 **Mejoras de PoCX**:
-- Ataque de compresión XOR-transposición corregido (compensación tiempo-memoria del 50% en POC2)
+- Ataque de compresión XOR corregido (compensación tiempo-memoria del 50% en POC2)
 - Disposición alineada a 16 nonces para hardware moderno
 - Prueba de trabajo escalable en la generación de parcelas (niveles de escalado Xn)
 - Integración nativa en C++ directamente en Bitcoin Core
 - Algoritmo de flexión temporal para mejor distribución del tiempo de bloque
+
+### Términos usados en esta documentación
+
+- **Parcela** (*plot*): archivo de hashes precalculados vinculado a una dirección. **Nonce**: una unidad de 256 KiB de una parcela, formada por 4096 **scoops** de 64 bytes. **Warp**: 4096 nonces (1 GiB).
+- **Dirección de parcela**: la dirección P2WPKH a la que está vinculada una parcela. **ID de cuenta** (también *account payload*, carga de cuenta): el hash de clave de 20 bytes contenido en esa dirección, escrito como 40 caracteres hexadecimales.
+- **Nivel de escalado** (Xn): la cantidad de prueba de trabajo incorporada en una parcela. El código, los campos RPC y los nombres de error lo llaman *compression*.
+- **Calidad**: el número de 64 bits que un nonce produce para el bloque actual; cuanto menor, mejor. **Objetivo base** (*base target*): el inverso de la dificultad. **Plazo** (*deadline*): el tiempo de espera derivado de la calidad y del objetivo base.
+- **Forjado**: producir y firmar un bloque una vez transcurrido el plazo. **Firmante efectivo**: la dirección que debe firmar el bloque: la dirección de parcela, o la dirección de forjado mientras haya una asignación activa.
 
 ---
 
@@ -100,7 +108,7 @@ bitcoin-pocx/
 
 **Problema**: Los relojes adelantados podrían proporcionar ventajas de temporización dentro de la tolerancia de 15 segundos hacia el futuro.
 
-**Solución**: Al recibir un bloque competidor a la misma altura, verificar automáticamente la calidad local. Si es mejor, forjar inmediatamente.
+**Solución**: Al recibir un bloque competidor para la misma altura (construido sobre el mismo bloque padre), verificar automáticamente la calidad local. Si es mejor, forjar inmediatamente.
 
 **Efecto**: Elimina el incentivo para manipular el reloj; los relojes adelantados solo ayudan si ya tienes la mejor solución.
 
@@ -108,7 +116,7 @@ bitcoin-pocx/
 
 ### 5. Escalado de compresión dinámico
 
-**Alineación económica**: Los requisitos de nivel de escalado aumentan en un programa exponencial (Años 4, 12, 28, 60, 124 = halvings 1, 3, 7, 15, 31).
+**Alineación económica**: Los requisitos de nivel de escalado aumentan según un calendario con espaciado exponencial (Años 4, 12, 28, 60, 124 = halvings 1, 3, 7, 15, 31).
 
 **Efecto**: A medida que las recompensas de bloque disminuyen, la dificultad de generación de parcelas aumenta. Mantiene el margen de seguridad entre los costos de creación y consulta de parcelas.
 
@@ -156,7 +164,7 @@ bitcoin-pocx/
 | **Proceso de minería** | Encontrar nonce con hash < objetivo | Encontrar nonce con plazo < tiempo transcurrido |
 | **Dificultad** | Campo `bits`, ajustado cada 2016 bloques | Campo `base_target`, ajustado cada bloque |
 | **Tiempo de bloque** | ~10 minutos (distribución exponencial) | 120 segundos (flexión temporal, varianza reducida) |
-| **Subsidio** | 50 BTC → 25 → 12.5 → ... | 10 BTC → 5 → 2.5 → ... |
+| **Subsidio** | 50 BTC → 25 → 12.5 → ... | 10 BTCX → 5 → 2.5 → ... |
 | **Hardware** | ASICs (especializado) | HDDs (hardware genérico) |
 | **Identidad de minería** | Anónimo | Propietario de parcela o delegado |
 
@@ -169,7 +177,7 @@ bitcoin-pocx/
 **Igual que Bitcoin Core**:
 - **CPU**: Procesador x86_64 moderno
 - **Memoria**: 4-8 GB de RAM
-- **Almacenamiento**: Nueva cadena, todavía pequeña (puede crecer ~5× más rápido que Bitcoin debido a bloques de 2 minutos y base de datos de asignaciones)
+- **Almacenamiento**: Puede crecer ~5× más rápido que la cadena de Bitcoin (bloques de 2 minutos, base de datos de asignaciones)
 - **Red**: Conexión a internet estable
 - **Reloj**: Sincronización NTP recomendada para operación óptima
 
@@ -202,18 +210,9 @@ cmake --build build
 
 ### 2. Ejecutar el nodo
 
-**Solo nodo**:
 ```bash
-./build/bin/bitcoind
-# o
-./build/bin/bitcoin-qt
-```
-
-**Para minería** (habilita acceso RPC para mineros externos):
-```bash
-./build/bin/bitcoind
-# o
-./build/bin/bitcoin-qt -server
+./build/bin/bitcoind             # el servidor RPC está activo por defecto
+./build/bin/bitcoin-qt -server   # GUI; -server habilita RPC para mineros externos
 ```
 
 **Detalles**: [Capítulo 6: Parámetros de red](6-network-parameters.md)
@@ -237,7 +236,7 @@ Use `pocx_miner` (implementación de referencia) para conectarse a la interfaz R
 ### Formato de parcela
 
 Basado en el formato POC2 (Burstcoin) con mejoras:
-- Fallo de seguridad corregido (ataque de compresión XOR-transposición)
+- Fallo de seguridad corregido (ataque de compresión XOR)
 - Prueba de trabajo escalable
 - Disposición optimizada para SIMD
 - Funcionalidad de semilla
@@ -247,20 +246,18 @@ Basado en el formato POC2 (Burstcoin) con mejoras:
 - **pocx_miner**: Implementación de referencia basada en [scavenger](https://github.com/PoC-Consortium/scavenger)
 - **pocx_plotter**: Implementación de referencia basada en [engraver](https://github.com/PoC-Consortium/engraver)
 
-**Atribución completa**: [Capítulo 2: Formato de parcelas](2-plot-format.md)
-
 ---
 
 ## Resumen de especificaciones técnicas
 
 - **Tiempo de bloque**: 120 segundos (todas las redes: mainnet, testnet, regtest)
-- **Subsidio de bloque**: 10 BTC inicial, halving cada 1050000 bloques (~4 años)
-- **Suministro total**: ~21 millones de BTC (igual que Bitcoin)
+- **Subsidio de bloque**: 10 BTCX inicial, halving cada 1050000 bloques (~4 años)
+- **Suministro total**: ~21 millones de BTCX (igual que Bitcoin)
 - **Tolerancia futura**: 15 segundos (bloques hasta 15s adelante aceptados)
 - **Advertencia de reloj**: 10 segundos (advierte a operadores de deriva temporal)
 - **Retardo de asignación**: 30 bloques (~1 hora)
 - **Retardo de revocación**: 720 bloques (~24 horas)
-- **Formato de dirección**: Solo P2WPKH (bech32, pocx1q...) para operaciones de minería PoCX y asignaciones de forjado
+- **Formato de dirección**: La minería PoCX y las asignaciones de forjado solo aceptan direcciones P2WPKH (bech32, pocx1q...)
 
 ---
 
@@ -305,9 +302,9 @@ Basado en el formato POC2 (Burstcoin) con mejoras:
 
 ## Estado de la red
 
-**Mainnet**: Activa (desde el 3 de mayo de 2026)
-**Testnet**: Disponible para pruebas
-**Regtest**: Completamente funcional para desarrollo
+- **Mainnet**: Activa (desde el 3 de mayo de 2026)
+- **Testnet**: Disponible para pruebas
+- **Regtest**: Completamente funcional para desarrollo
 
 **Parámetros del bloque génesis**: [Capítulo 6: Parámetros de red](6-network-parameters.md)
 

@@ -1,4 +1,4 @@
-[← הקודם: פורמט Plot](2-plot-format.md) | [📘 תוכן העניינים](index.md) | [הבא: הקצאות כרייה →](4-forging-assignments.md)
+[← הקודם: פורמט Plot](2-plot-format.md) | [📘 תוכן העניינים](index.md) | [הבא: הקצאות חישול →](4-forging-assignments.md)
 
 ---
 
@@ -17,6 +17,7 @@
 5. [מערכת הקצאות](#מערכת-הקצאות)
 6. [הפצת רשת](#הפצת-רשת)
 7. [פרטים טכניים](#פרטים-טכניים)
+8. [נספח: מפרטי אלגוריתמים](#נספח-מפרטי-אלגוריתמים)
 
 ---
 
@@ -26,14 +27,14 @@ Bitcoin-PoCX מיישם מנגנון קונצנזוס טהור של Proof of Cap
 
 **תכונות מפתח:**
 - **יעיל אנרגטית:** הכרייה משתמשת בקובצי plot מיוצרים מראש במקום hashing חישובי
-- **Deadlines עם עיקום זמן:** טרנספורמציית התפלגות (מעריכית→Weibull, צורה k=3) מפחיתה בלוקים ארוכים, משפרת זמני בלוק ממוצעים
-- **תמיכת הקצאות:** בעלי plots יכולים להאציל זכויות כרייה לכתובות אחרות
+- **Deadlines עם עיקום זמן:** טרנספורמציית התפלגות (מעריכית→Weibull, צורה k=3) מפחיתה את שונות זמני הבלוקים תוך שמירה על ממוצע של 120 שניות
+- **תמיכת הקצאות:** בעלי plots יכולים להאציל זכויות חישול לכתובות אחרות
 - **אינטגרציית C++ טבעית:** אלגוריתמים קריפטוגרפיים מיושמים ב-C++ לאימות קונצנזוס
 
 **זרימת כרייה:**
 ```
 כורה חיצוני → get_mining_info → חישוב Nonce → submit_nonce →
-תור כרייה → המתנת Deadline → כריית בלוק → הפצת רשת →
+תור המחשל → המתנת Deadline → חישול בלוק → הפצת רשת →
 אימות בלוק → הרחבת שרשרת
 ```
 
@@ -49,7 +50,7 @@ Bitcoin-PoCX מיישם מנגנון קונצנזוס טהור של Proof of Cap
 struct PoCXProof {
     std::array<uint8_t, 32> seed;             // Seed של plot (32 בתים)
     std::array<uint8_t, 20> account_id;       // כתובת plot (hash160 של 20 בתים)
-    uint32_t compression;                     // רמת סילום (1-6)
+    uint32_t compression;                     // רמת סילום; חייבת להיות בטווח [min, target] לגובה הבלוק (1-2 כיום, 7 לכל היותר)
     uint64_t nonce;                           // Nonce כרייה (64-bit)
     uint64_t quality;                         // איכות מוצהרת (פלט hash של PoC)
 };
@@ -110,6 +111,8 @@ Base target הוא ההפוך של קושי - ערכים גבוהים יותר �
 
 PoCX תומך ב-proof-of-work מדורג בקובצי plot דרך רמות סילום (Xn).
 
+בקוד, בשדות RPC ובשמות שגיאות רמת הסילום נקראת *compression* (`compression`, `minimum_compression_level`, `nPoCXMinCompression`). שתי המילים מציינות אותו דבר.
+
 **גבולות דינמיים:**
 ```cpp
 struct PoCXCompressionBounds {
@@ -119,9 +122,7 @@ struct PoCXCompressionBounds {
 ```
 
 **לוח זמנים להגדלת סילום:**
-- מרווחים מעריכיים: שנים 4, 12, 28, 60, 124 (חצאיות 1, 3, 7, 15, 31)
-- רמת סילום מינימלית עולה ב-1
-- רמת סילום יעד עולה ב-1
+- בחציות 1, 3, 7, 15 ו-31 (בערך בשנים 4, 12, 28, 60 ו-124) הרמה המינימלית ורמת היעד עולות כל אחת ב-1
 - שומר על מרווח בטיחות בין עלויות יצירת plot לעלויות חיפוש
 - רמת סילום מקסימלית: 7 (יעד = מינימום + 1, כאשר המינימום מוגבל ל-6)
 
@@ -189,13 +190,13 @@ coinbase_outputs (אופציונלי)
 - `raw_quality` הוא לידיעה בלבד: הצומת מחשב את האיכות מחדש ואינו משתמש בערך שהוגש
 - `coinbase_outputs` הוא פיצול תשלומים אופציונלי של בריכה, מערך של `{address, amount_sat}`
 
-**תוצאה:** `{ "raw_quality": ..., "poc_time": ... }` (האיכות המחושבת וזמן הכרייה עם עיקום זמן, בשניות)
+**תוצאה:** `{ "raw_quality": ..., "poc_time": ... }` (האיכות המחושבת וזמן החישול עם עיקום זמן, בשניות)
 
 **זרימת אימות (סדר מותאם):**
 
 #### שלב 1: אימות פורמט מהיר
 ```cpp
-// Account ID: 40 תווי hex = 20 בתים
+// מזהה חשבון: 40 תווי hex = 20 בתים
 if (account_id.length() != 40 || !IsHex(account_id)) reject;
 
 // Seed: 64 תווי hex = 32 בתים
@@ -238,7 +239,7 @@ if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
 if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**תמיכת הקצאות:** בעל plot עשוי להקצות זכויות כרייה לכתובת אחרת. הארנק חייב להחזיק במפתח לחותם האפקטיבי, לא בהכרח לבעל ה-plot. די בארנק אחד שבו המפתח זמין; ארנק נעול מדווח בנפרד כדי שהמפעיל יוכל לבטל את נעילתו.
+**תמיכת הקצאות:** בעל plot עשוי להקצות זכויות חישול לכתובת אחרת. הארנק חייב להחזיק במפתח לחותם האפקטיבי, לא בהכרח לבעל ה-plot. די בארנק אחד שבו המפתח זמין; ארנק נעול מדווח בנפרד כדי שהמפעיל יוכל לבטל את נעילתו.
 
 #### שלב 5: אימות דחיסה
 ```cpp
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### שלב 7: חישוב עיקום זמן
 ```cpp
 // Deadline גולמי מותאם קושי (שניות)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// זמן כרייה עם עיקום זמן (שניות)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Deadline עם עיקום זמן (שניות), מוחזר לכורה כ-poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,15 +286,15 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 כאשר:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**מטרה:** טרנספורמציה מהתפלגות מעריכית ל-Weibull (צורה k=3). פתרונות טובים מאוד נכרים מאוחר יותר (לרשת יש זמן לסרוק דיסקים), פתרונות גרועים משופרים. מפחית בלוקים ארוכים, שומר על ממוצע 120 שניות.
+**מטרה:** טרנספורמציה מהתפלגות מעריכית ל-Weibull (צורה k=3). פתרונות טובים מאוד מחושלים מאוחר יותר (לרשת יש זמן לסרוק את הדיסקים שלה) ופתרונות גרועים מחושלים מוקדם יותר. כך מתקצרים בלוקים ארוכים תוך שמירה על ממוצע של 120 שניות.
 
 **יישום:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
-#### שלב 8: הגשה לכורה
+#### שלב 8: הגשה למחשל
 ```cpp
 g_pocx_scheduler->SubmitNonce(
     account_id,
@@ -313,18 +314,18 @@ g_pocx_scheduler->SubmitNonce(
 
 **יישום:** `src/pocx/rpc/mining.cpp:submit_nonce()`
 
-### 4. עיבוד תור כרייה
+### 4. עיבוד תור המחשל
 
 **ארכיטקטורה:**
 - Thread עובד יחיד מתמיד
 - תור הגשות FIFO
-- מצב הכרייה מוגן על ידי `m_forging_mutex` (נכתב על ידי ה-thread העובד, נקרא על ידי ה-callback של הכרייה ההגנתית מתוך האימות)
+- מצב החישול מוגן על ידי `m_forging_mutex` (נכתב על ידי ה-thread העובד, נקרא על ידי ה-callback של החישול ההגנתי מתוך האימות)
 - `cs_main` נלקח לזמן קצר בלבד, ולעולם אינו מוחזק בזמן המתנה
 
 **לולאה ראשית של Thread עובד:**
 ```cpp
 while (!shutdown) {
-    // 1. בקשת כרייה הגנתית (עדיפות עליונה)
+    // 1. בקשת חישול הגנתי (עדיפות עליונה)
     if (defensive_forge_requested) {
         ForgeBlock(/*defensive=*/true);
         reset_forging_state();
@@ -346,31 +347,31 @@ while (!shutdown) {
 }
 ```
 
-**כרייה הגנתית:** כאשר מגיע בלוק מתחרה עבור אותו קצה שרשרת, האימות קורא ל-`TryDefensiveForge()` דרך callback רשום. אם לפתרון המקומי יש איכות טובה יותר (נמוכה יותר), ה-thread העובד כורה מיד במקום להמתין ל-deadline שלו, והבלוק הנכנס נדחה עם `"pocx-defensive-forge"`. ראו [פרק 5: סנכרון זמן ואבטחה](5-timing-security.md#מנגנון-כרייה-הגנתית).
+**חישול הגנתי:** כאשר מגיע בלוק מתחרה עבור אותו קצה שרשרת, האימות קורא ל-`TryDefensiveForge()` דרך callback רשום. אם לפתרון המקומי יש איכות טובה יותר (נמוכה יותר), ה-thread העובד מחשל מיד במקום להמתין ל-deadline שלו, והבלוק הנכנס נדחה עם `"pocx-defensive-forge"`. ראו [פרק 5: סנכרון זמן ואבטחה](5-timing-security.md#מנגנון-חישול-הגנתי).
 
 **לוגיקת ProcessSubmission:**
-```cpp
+```
 1. קבל הקשר טרי: GetNewBlockContext(*chainman)
 
 2. בדיקת התיישנות (ביטול שקט):
    - חוסר התאמה ב-block_hash → ביטול (מכסה גובה, gen_sig ו-reorgs)
 
 3. חשב deadline עם עיקום זמן:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. השוואת איכות (נמוך יותר = טוב יותר):
    - אם quality >= current_best עבור אותו קצה שרשרת → ביטול
 
-5. עדכן מצב כרייה:
-   - בטל כרייה קיימת (אם נמצא טוב יותר)
+5. עדכן מצב חישול:
+   - בטל חישול קיים (אם נמצא טוב יותר)
    - אחסן: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - חשב: forge_time = block_time + deadline_seconds
-   - אחסן tip hash לזיהוי reorg
+   - חשב: forge_time = tip_block_time + deadline
+   - אחסן את ה-hash של קצה השרשרת לזיהוי reorg
 ```
 
 **יישום:** `src/pocx/mining/scheduler.cpp:ProcessSubmission()`
 
-### 5. המתנת Deadline וכריית בלוק
+### 5. המתנת Deadline וחישול בלוק
 
 **WaitForDeadlineOrNewSubmission:**
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **כאשר Deadline מגיע - אימות הקשר טרי:**
-```cpp
+```
 1. קבל הקשר נוכחי: GetNewBlockContext(*chainman)
 
 2. אימות hash של קצה השרשרת (מכסה גובה, gen_sig ו-reorgs):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. מקרה קצה base target:
    if (forging_base_target != current_base_target) {
        // חשב מחדש deadline עם base target חדש
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // המתן שוב
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **תהליך ForgeBlock:**
 
-```cpp
+```
 1. קבע חותם אפקטיבי (תמיכת הקצאות):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -435,7 +436,7 @@ condition_variable.wait_until(forge_time, [&] {
 6. חשב מחדש שורש merkle:
    block.hashMerkleRoot = BlockMerkleRoot(block);
 
-7. כרייה הגנתית בלבד: קדם את nTime ל-deadline המקורי (לפני החתימה)
+7. חישול הגנתי בלבד: קדם את nTime ל-deadline המקורי (לפני החתימה)
 
 8. חתום על בלוק (wallet->signPoCXBlock):
    // השתמש במפתח החותם האפקטיבי (עשוי להיות שונה מבעל plot)
@@ -551,7 +552,7 @@ bool CheckBlockHeader(
         return state.Invalid(BLOCK_INVALID_HEADER, "bad-pocx-timing");
     }
 
-    // שלב 7: כרייה הגנתית (אינה כלל תקפות, העמית אינו נענש)
+    // שלב 7: חישול הגנתי (אינו כלל תקפות, העמית אינו נענש)
     if (TryDefensiveForgeViaCallback(block.hashPrevBlock, block.pocxProof.quality)) {
         return state.Invalid(BLOCK_TIME_FUTURE, "pocx-defensive-forge");
     }
@@ -565,7 +566,7 @@ bool CheckBlockHeader(
 4. **מגבלת עתיד:** חותמת הזמן מקדימה את השעון המקומי ב-15 שניות לכל היותר
 5. **זמן מונוטוני:** חותמת הזמן אינה מוקדמת מזו של הבלוק הקודם
 6. **תזמון deadline:** ה-deadline עם עיקום הזמן חייב להיות ≤ הזמן שעבר
-7. **כרייה הגנתית:** הבלוק נדחה אם הכורה המקומי מחזיק בפתרון טוב יותר עבור אותו קצה שרשרת (ראו [פרק 5](5-timing-security.md#מנגנון-כרייה-הגנתית))
+7. **חישול הגנתי:** הבלוק נדחה אם המחשל המקומי מחזיק בפתרון טוב יותר עבור אותו קצה שרשרת (ראו [פרק 5](5-timing-security.md#מנגנון-חישול-הגנתי))
 
 **יישום:** `src/validation.cpp:ContextualCheckBlockHeader()`
 
@@ -587,7 +588,7 @@ bool CheckBlockHeader(
 
 **אימות חתימה מורחב:**
 1. בצע אימות חתימה בסיסי
-2. חלץ account ID מ-pubkey משוחזר
+2. חלץ מזהה חשבון מ-pubkey משוחזר
 3. קבל חותם אפקטיבי לכתובת plot: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. אמת שחשבון pubkey תואם לחותם אפקטיבי
 
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### שלב 5: הפעלת שרשרת
 
 **זרימת ProcessNewBlock:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → אימות ואחסון לדיסק
     2. ActivateBestChain → עדכון קצה שרשרת אם זו השרשרת הטובה ביותר
     3. הודע לרשת על בלוק חדש
-}
 ```
 
 **יישום:** `src/validation.cpp:ProcessNewBlock()`
@@ -655,7 +651,7 @@ ActivateBestChain (טיפול ב-reorg, הרחבת שרשרת)
 
 ### סקירה
 
-הקצאות מאפשרות לבעלי plots להאציל זכויות כרייה לכתובות אחרות תוך שמירה על בעלות plot.
+הקצאות מאפשרות לבעלי plots להאציל זכויות חישול לכתובות אחרות תוך שמירה על בעלות plot.
 
 **מקרי שימוש:**
 - כריית בריכה (plots מוקצים לכתובת בריכה)
@@ -675,7 +671,7 @@ ActivateBestChain (טיפול ב-reorg, הרחבת שרשרת)
 enum class ForgingState : uint8_t {
     UNASSIGNED = 0,  // אין הקצאה קיימת
     ASSIGNING = 1,   // הקצאה ממתינה להפעלה (תקופת עיכוב)
-    ASSIGNED = 2,    // הקצאה פעילה, כרייה מותרת
+    ASSIGNED = 2,    // הקצאה פעילה, חישול מותר
     REVOKING = 3,    // ביטול ממתין (תקופת עיכוב, עדיין פעיל)
     REVOKED = 4      // ביטול הושלם, הקצאה כבר לא פעילה
 };
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **פורמט עסקה:**
 ```cpp
 Transaction {
-    inputs: [any]  // מוכיח בעלות על כתובת plot
+    inputs: [...]  // לפחות קלט P2WPKH אחד מכתובת ה-plot (מוכיח בעלות)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // push יחיד של 44 בתים (ASSIGNMENT_MARKER)
     ]
@@ -712,7 +708,7 @@ Transaction {
 **פורמט עסקה:**
 ```cpp
 Transaction {
-    inputs: [any]  // מוכיח בעלות על כתובת plot
+    inputs: [...]  // לפחות קלט P2WPKH אחד מכתובת ה-plot (מוכיח בעלות)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // push יחיד של 24 בתים (REVOCATION_MARKER)
     ]
@@ -727,7 +723,7 @@ Transaction {
 **אפקט:**
 - המצב עובר ל-REVOKING
 - לאחר `nForgingRevocationDelay` בלוקים (720 ב-mainnet, 8 ב-regtest), המצב עובר ל-REVOKED
-- בעל ה-plot יכול לכרות שוב לאחר שהביטול נכנס לתוקף
+- בעל ה-plot יכול לחשל שוב לאחר שהביטול נכנס לתוקף
 - ניתן ליצור הקצאה חדשה לאחר מכן
 
 ### אימות הקצאות במהלך כרייה
@@ -738,8 +734,8 @@ Transaction {
 effective_signer = GetEffectiveSigner(plot_address, height, assignment);
 if (wallet->haveAccountKey(effective_signer) != Available) reject;
 
-// בכריית בלוק
-coinbase_script = P2WPKH(effective_signer);  // הפרס הולך לכאן כברירת מחדל
+// בחישול בלוק
+coinbase_script = P2WPKH(effective_signer);  // התגמול הולך לכאן כברירת מחדל
 
 // בחתימת בלוק
 signature = effective_signer_key.SignCompact(hash);  // חייב לחתום עם חותם אפקטיבי
@@ -766,7 +762,7 @@ if (pubkey_account != effective_signer) reject;
 ### הכרזת בלוק
 
 **פרוטוקול P2P Bitcoin סטנדרטי:**
-1. בלוק שנכרה מוגש דרך `ProcessNewBlock()`
+1. בלוק שחושל מוגש דרך `ProcessNewBlock()`
 2. בלוק מאומת ומתווסף לשרשרת
 3. הודעת רשת: `m_options.signals->BlockConnected()`
 4. שכבת P2P משדרת בלוק לעמיתים
@@ -784,13 +780,13 @@ if (pubkey_account != effective_signer) reject;
 - גיבוי כאשר compact blocks נכשלים
 - נתוני בלוק מלאים מועברים
 
-### ארגונים מחדש של שרשרת
+### Reorgs של השרשרת
 
 **טיפול ב-Reorg:**
 ```cpp
-// ב-thread עובד כורה
+// ב-thread העובד של המחשל
 if (current_tip_hash != stored_tip_hash) {
-    // זוהה ארגון מחדש של שרשרת
+    // זוהה reorg של השרשרת
     reset_forging_state();
     log("Chain tip changed, resetting forging");
 }
@@ -817,9 +813,9 @@ Thread B: cs_wallet → cs_main
 1. **submit_nonce:** `cs_main` נלקח פעמיים לזמן קצר, ולעולם אינו מוחזק במהלך אימות ההוכחה
    - `GetNewBlockContext()` מטפל בנעילה פנימית
    - רכישה קצרה שנייה לצורך איתור ההקצאה
-   - כל האימות לפני הגשה לכורה
+   - כל האימות לפני הגשה למחשל
 
-2. **כורה:** ארכיטקטורה מבוססת תור
+2. **מחשל:** ארכיטקטורה מבוססת תור
    - Thread עובד יחיד (מבוצע לו join בעת כיבוי)
    - הקשר טרי בכל גישה
    - `cs_main` נלקח רק לבדיקות קצרות של קצה השרשרת, ולעולם לא בזמן החזקת `cs_wallet`
@@ -831,7 +827,7 @@ Thread B: cs_wallet → cs_main
 ### אופטימיזציות ביצועים
 
 **אימות Fail-Fast:**
-```cpp
+```
 1. בדיקות פורמט (מיידיות)
 2. אימות הקשר (קל)
 3. אימות ארנק (מקומי)
@@ -841,7 +837,7 @@ Thread B: cs_wallet → cs_main
 **אחזור הקשר יחיד:**
 - קריאת `GetNewBlockContext()` אחת להגשה
 - שמירת תוצאות לבדיקות מרובות
-- רכישת cs_main קצרה נוספת אחת (איתור ההקצאה ב-RPC, זמן קצה השרשרת בכורה)
+- רכישת cs_main קצרה נוספת אחת (איתור ההקצאה ב-RPC, זמן קצה השרשרת במחשל)
 
 **יעילות תור:**
 - מבנה הגשה קל
@@ -850,8 +846,8 @@ Thread B: cs_wallet → cs_main
 
 ### טיפול בהתיישנות
 
-**עיצוב כורה "טיפש":**
-- אין הרשמות לאירועי ממשק האימות (ה-hook היחיד הוא ה-callback של הכרייה ההגנתית, המופעל מתוך אימות הכותרות)
+**עיצוב מחשל "טיפש":**
+- אין הרשמות לאירועי ממשק האימות (ה-hook היחיד הוא ה-callback של החישול ההגנתי, המופעל מתוך אימות הכותרות)
 - אימות עצל כשנדרש
 - ביטולים שקטים של הגשות מיושנות
 
@@ -863,7 +859,7 @@ Thread B: cs_wallet → cs_main
 **מקרי קצה מטופלים:**
 - שינויי hash של קצה השרשרת (בלוק חדש, גובה חדש, חתימת יצירה חדשה) → ביטול
 - שינויי base target → חשב מחדש deadline
-- Reorgs → איפוס מצב כרייה
+- Reorgs → איפוס מצב החישול
 
 ### פרטים קריפטוגרפיים
 
@@ -885,22 +881,15 @@ hash = hasher.GetHash();  // double-SHA256
 - מאפשר שחזור מפתח ציבורי
 - משמש ליעילות מקום
 
-**Account ID:**
+**מזהה חשבון:**
 - HASH160 של 20 בתים של מפתח ציבורי דחוס
-- תואם לפורמטים של כתובות Bitcoin (P2PKH, P2WPKH)
+- אותו hash מפתח בן 20 בתים כמו ב-witness program של P2WPKH; PoCX מקבל רק כתובות P2WPKH (bech32)
 
-### שיפורים עתידיים
+### מגבלות ידועות
 
-**מגבלות מתועדות:**
 1. אין מטריקות ביצועים (קצבי הגשה, התפלגויות deadline)
 2. אין קטגוריזציה מפורטת של שגיאות לכורים
-3. שאילתות מוגבלות של מצב כורה (deadline נוכחי, עומק תור)
-
-**שיפורים פוטנציאליים:**
-- RPC למצב כורה
-- מטריקות ליעילות כרייה
-- לוגים משופרים לניפוי שגיאות
-- תמיכת פרוטוקול בריכה
+3. שאילתות מוגבלות של מצב המחשל (deadline נוכחי, עומק תור)
 
 ---
 
@@ -908,7 +897,7 @@ hash = hasher.GetHash();  // double-SHA256
 
 **יישומי ליבה:**
 - ממשק RPC: `src/pocx/rpc/mining.cpp`
-- תור כורה: `src/pocx/mining/scheduler.cpp`
+- תור המחשל: `src/pocx/mining/scheduler.cpp`
 - אימות הוכחה: `src/pocx/consensus/proof.cpp`
 - אימות חתימה: `src/pocx/consensus/signature.cpp`
 - עיקום זמן: `src/pocx/algorithms/time_bending.cpp`
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // double-SHA256
 
 **הגדרה מתמטית:**
 ```
-deadline_seconds = quality / base_target  (גולמי)
+raw_deadline = quality / base_target  (גולמי)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 כאשר:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,11 +935,10 @@ time_bended_deadline = scale * (deadline_seconds)^(1/3)
 ### חישוב איכות
 
 **תהליך:**
-1. צור scoop מחתימת יצירה וגובה
-2. קרא נתוני plot ל-scoop מחושב
+1. גזור את אינדקס ה-scoop (0–4095) מחתימת היצירה ומהגובה
+2. השג את ה-scoop הזה של ה-nonce ברמת הסילום המוצהרת: כורה קורא אותו מה-plot, מאמת מייצר אותו מחדש (XOR של 2^level nonces בסיסיים)
 3. Hash: `Shabal256Lite(scoop_data, generation_signature)`
-4. צור את ה-scoop ברמת הסילום המוצהרת (XOR של 2^level nonces בסיסיים)
-5. החזר את איכותו
+4. התוצאה היא האיכות (נמוך יותר עדיף)
 
 **סילום:**
 - רמה X0: קו בסיס POC2 (תיאורטי)
@@ -972,6 +960,7 @@ avg_base_target = moving_average(base targets אחרונים)
 
 // תיקון היברידי: זמן שעון קיר מותאם לפי deadlines מעוקמים
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = quality / base_target של כל בלוק בחלון (ה-deadline הגולמי, הלא-מעוקם, שלו)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,8 +974,8 @@ new_base_target = max(new_base_target, 1)
 
 ---
 
-*תיעוד זה משקף את יישום קונצנזוס PoCX המלא נכון לאוקטובר 2025.*
+*תיעוד זה משקף את יישום קונצנזוס PoCX נכון לגרסה v31.3.1-pocx (דצמבר 2026).*
 
 ---
 
-[← הקודם: פורמט Plot](2-plot-format.md) | [📘 תוכן העניינים](index.md) | [הבא: הקצאות כרייה →](4-forging-assignments.md)
+[← הקודם: פורמט Plot](2-plot-format.md) | [📘 תוכן העניינים](index.md) | [הבא: הקצאות חישול →](4-forging-assignments.md)

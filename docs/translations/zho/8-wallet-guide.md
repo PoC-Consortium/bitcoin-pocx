@@ -4,7 +4,7 @@
 
 # 第8章：钱包与图形界面用户指南
 
-Bitcoin-PoCX Qt 钱包和锻造委派管理的完整指南。
+Bitcoin-PoCX Qt 钱包和锻造权委派管理的完整指南。
 
 ---
 
@@ -12,7 +12,7 @@ Bitcoin-PoCX Qt 钱包和锻造委派管理的完整指南。
 
 1. [概述](#概述)
 2. [货币单位](#货币单位)
-3. [锻造委派对话框](#锻造委派对话框)
+3. [锻造权委派对话框](#锻造权委派对话框)
 4. [交易历史](#交易历史)
 5. [地址要求](#地址要求)
 6. [挖矿集成](#挖矿集成)
@@ -27,8 +27,8 @@ Bitcoin-PoCX Qt 钱包和锻造委派管理的完整指南。
 
 Bitcoin-PoCX Qt 钱包（`bitcoin-qt`）提供：
 - 标准 Bitcoin Core 钱包功能（发送、接收、交易管理）
-- **锻造委派管理器**：用于创建/撤销绘图委派的图形界面
-- **挖矿功能**：以 `ENABLE_POCX=ON` 编译时，挖矿 RPC 和锻造委派始终可用
+- **锻造权委派管理器**：用于创建/撤销绘图委派的图形界面
+- **挖矿功能**：以 `ENABLE_POCX=ON` 编译时，挖矿 RPC 和锻造权委派始终可用
 - **交易历史**：委派和撤销交易显示
 
 ### 启动钱包
@@ -56,8 +56,8 @@ Bitcoin-PoCX Qt 钱包（`bitcoin-qt`）提供：
 - 外部矿工（`pocx_miner`）用于挖矿
 
 **矿池挖矿需要**：
-- 创建到矿池地址的锻造委派
-- 矿池服务器上不需要钱包（矿池管理密钥）
+- 创建到矿池地址的锻造权委派
+- 挖矿机器上不需要钱包；矿池的节点在其钱包中持有锻造密钥
 
 ---
 
@@ -65,25 +65,25 @@ Bitcoin-PoCX Qt 钱包（`bitcoin-qt`）提供：
 
 ### 单位显示
 
-Bitcoin-PoCX 使用 **BTCX** 货币单位（不是 BTC）：
+Bitcoin-PoCX 使用货币单位 **BTCX**（不是 BTC）：
 
-| 单位 | 聪 | 显示 |
+| 单位 | 聪 | 1 BTCX 显示为 |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **图形界面设置**：Settings → Options… → Display → Unit to show amounts in（设置 → 选项… → 显示 → 金额显示单位；macOS：Preferences）
 
 ---
 
-## 锻造委派对话框
+## 锻造权委派对话框
 
 ### 访问对话框
 
-**工具栏选项卡**：主工具栏中的挖矿图标（以 `ENABLE_POCX=ON` 编译时可见）
-**窗口大小**：600×450 像素
+- **工具栏选项卡**：主工具栏中的 "Forging Assignment"（锻造权委派）（以 `ENABLE_POCX=ON` 编译时可见）。必须先加载钱包：首次启动时点击 "Create a new wallet"（创建新钱包），然后在 Receive（接收）下创建一个绘图地址，地址类型选择 "Bech32 (SegWit)"。
+- **窗口大小**：600×450 像素
 
 ### 对话框模式
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX 使用 **BTCX** 货币单位（不是 BTC）：
 **要求**：
 - 绘图地址（P2WPKH bech32，必须拥有私钥）
 - 锻造地址（P2WPKH bech32，与绘图地址不同）
-- 钱包已解锁（如果加密）
+- 钱包已解锁（如果加密）。对话框不会提示输入密码短语：请先在 Window → Console（窗口 → 控制台）中使用 `walletpassphrase "your_passphrase" 300` 解锁
 - 绘图地址有已确认的 UTXO
 
 **步骤**：
 1. 选择 "Create Assignment"（创建委派）模式
 2. 从下拉框选择绘图地址或手动输入
 3. 输入锻造地址（矿池或委派对象）
-4. 点击 "Send Assignment"（发送委派）（输入有效时按钮启用）
+4. 点击 "Send Assignment"（发送委派）（在选择模式之前，按钮标签为 "Send Transaction"，即发送交易；输入有效时启用）
 5. 交易立即广播
 6. 委派在 `nForgingAssignmentDelay` 个区块后激活：
    - 主网/测试网：30 个区块（约 1 小时）
@@ -121,11 +121,12 @@ Bitcoin-PoCX 使用 **BTCX** 货币单位（不是 BTC）：
 
 #### 模式 2：撤销委派
 
-**目的**：取消锻造委派，将权利返回给绘图所有者。
+**目的**：取消锻造权委派，将权利返回给绘图所有者。
 
 **要求**：
 - 绘图地址（必须拥有私钥）
-- 钱包已解锁（如果加密）
+- 绘图处于 ASSIGNED 状态（处于 ASSIGNING 状态的绘图在激活之前无法撤销；否则会提示："Cannot revoke assignment: plot is in ... state"，即无法撤销委派：绘图处于 ... 状态）
+- 钱包已解锁（如果加密）；按模式 1 中所述解锁
 - 绘图地址有已确认的 UTXO
 
 **步骤**：
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### 委派交易显示
 
-**类型**："Assignment"（委派）
-**图标**：挖矿图标（与挖出的区块相同）
-
-**地址列**：绘图地址（正在委派锻造权的地址）
-**金额列**：交易费用（负数，支出交易）
-**状态列**：确认数（0-6+）
+- **类型**："Assignment"（委派）
+- **图标**：挖矿图标（与挖出的区块相同）
+- **地址列**：绘图地址（正在委派锻造权的地址）
+- **金额列**：交易费用（负数，支出交易）
+- **状态列**：确认数（0-6+）
 
 **详情**（点击时）：
 - 交易 ID
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### 撤销交易显示
 
-**类型**："Revocation"（撤销）
-**图标**：挖矿图标
-
-**地址列**：绘图地址
-**金额列**：交易费用（负数）
-**状态列**：确认数
+- **类型**："Revocation"（撤销）
+- **图标**：挖矿图标
+- **地址列**：绘图地址
+- **金额列**：交易费用（负数）
+- **状态列**：确认数
 
 **详情**（点击时）：
 - 交易 ID
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."（绘图地址没有可用的币，无法证明所有权。）
 - "Cannot create transactions with watch-only wallet"（无法使用仅观察钱包创建交易）
 - "Wallet not available"（钱包不可用）
-- "Error: Please enter the wallet passphrase with walletpassphrase first."（来自 RPC）
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction"（锻造权委派交易签名失败 / 锻造权撤销交易签名失败；钱包已锁定；RPC 则改为报告 "Error: Please enter the wallet passphrase with walletpassphrase first."）
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### 设置要求
 
 **节点配置**：
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf（Linux；macOS：~/Library/Application Support/Bitcoin-PocX，Windows：%LOCALAPPDATA%\Bitcoin-PocX）
 server=1
 ```
 
 **钱包要求**：
 - 用于绘图所有权的 P2WPKH 地址
-- 用于挖矿的私钥（或使用委派时的锻造地址）
+- 绘图地址的私钥（或在委派生效期间，锻造地址的私钥）
 - 用于创建交易的已确认 UTXO
 
 **外部工具**：
@@ -327,22 +326,22 @@ server=1
 
 1. **生成绘图文件**：
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB。可选的 `-x <scaling_level>` 用于设置绘图的扩展级别（默认：1）。
 
 2. **启动节点**（启用 RPC）：
    ```bash
    bitcoin-qt -server
    ```
 
-3. **配置矿工**：
-   - 指向节点 RPC 端点
-   - 指定绘图文件目录
-   - 配置账户 ID（来自绘图地址）
+3. **配置矿工**（在 `miner_config.yaml` 中）：
+   - 在 `chains:` 下设置节点 RPC 端点（`rpc_host: '127.0.0.1'`、`rpc_port: 8332`）、cookie 身份验证（`rpc_auth`，其中 `type: cookie`，`cookie_path` 指向节点数据目录中的 `.cookie` 文件）以及 `submission_mode: wallet`
+   - 在 `plot_dirs:` 下列出绘图文件目录
 
 4. **开始挖矿**：
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **监控**：
@@ -355,11 +354,11 @@ server=1
 
 1. **生成绘图文件**（与单独挖矿相同）
 
-2. **创建锻造委派**：
-   - 打开锻造委派对话框
+2. **创建锻造权委派**：
+   - 打开锻造权委派对话框
    - 选择绘图地址
    - 输入矿池的锻造地址
-   - 点击"发送委派"
+   - 点击 "Send Assignment"（发送委派）
    - 等待激活延迟（主网/测试网 30 个区块）
 
 3. **配置矿工**：
@@ -383,6 +382,8 @@ server=1
 - 矿池收到奖励
 - 矿工从矿池获得份额
 
+这是节点的默认行为。矿池可以通过 `submit_nonce` 的 `coinbase_outputs` 参数直接向参与者支付，且 coinbase 的去向不受共识强制。
+
 **奖励计划**：
 - 初始：每区块 10 BTCX
 - 减半：每 1050000 个区块（约 4 年）
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**原因**：钱包导入了地址但没有私钥
-**解决方案**：
-- 通过 `importdescriptors` RPC 导入私钥（例如 `wpkh(<WIF>)` 描述符）
-- 或使用钱包拥有的其他绘图地址
+- **原因**：已加载的钱包在创建时禁用了私钥
+- **解决方案**：打开或创建一个启用了私钥的钱包（File → Create Wallet…，即文件 → 创建钱包…，不要勾选 "Disable Private Keys"），使用 `importdescriptors` RPC 将绘图密钥导入其中（例如 `wpkh(<WIF>)` 描述符），然后选择该钱包
 
 #### "Cannot create assignment: plot is in ... state"
 
-**原因**：绘图不处于 UNASSIGNED 或 REVOKED 状态
-**解决方案**：
+- **原因**：绘图不处于 UNASSIGNED 或 REVOKED 状态
+- **解决方案**：
+
 1. 撤销现有委派
 2. 等待撤销延迟（主网/测试网 720 个区块，regtest 8 个区块）
 3. 创建新委派
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**原因**：地址不是 P2WPKH bech32
-**解决方案**：
-- 使用以 "pocx1q"（主网）或 "tpocx1q"（测试网）开头的地址
-- 如需要生成新地址：`getnewaddress "" "bech32"`
+- **原因**：地址不是 P2WPKH bech32
+- **解决方案**：
+  - 使用以 "pocx1q"（主网）或 "tpocx1q"（测试网）开头的地址
+  - 如需要生成新地址：`getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**原因**：网络内存池拥堵或费用太低无法中继
-**解决方案**：
-- 增加费率参数
-- 等待内存池清空
+- **原因**：网络内存池拥堵或费用太低无法中继
+- **解决方案**：
+  - 使用 `create_assignment` / `revoke_assignment` RPC 并指定更高的 `fee_rate`（对话框的费用是固定的）
+  - 等待内存池清空
 
 #### "ASSIGNING - Assignment pending activation"
 
-**原因**：激活延迟尚未结束
-**解决方案**：
-- 检查状态：距离激活还剩多少区块
-- 等待延迟期完成
+- **原因**：激活延迟尚未结束
+- **解决方案**：
+  - 检查状态：距离激活还剩多少区块
+  - 等待延迟期完成
 
 #### "No coins available at the plot address"
 
-**原因**：绘图地址没有已确认的 UTXO
-**解决方案**：
+- **原因**：绘图地址没有已确认的 UTXO
+- **解决方案**：
+
 1. 向绘图地址发送资金
 2. 等待 1 个确认
 3. 重试创建委派
@@ -510,7 +511,7 @@ server=1
 ### 委派延迟
 
 **激活延迟**（主网/测试网 30 个区块）：
-- 防止链分叉期间的快速重新分配
+- 防止链分叉期间的快速重新委派
 - 允许网络达成共识
 - 无法绕过
 
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **最佳实践**：
 - 使用强密码短语（20+ 字符）
 - 不要以明文存储密码短语
-- 创建委派后锁定钱包
+- 创建委派后锁定钱包，除非此节点进行单独挖矿：区块签名需要钱包处于解锁状态。单独挖矿的节点必须保持解锁（`walletpassphrase "your_passphrase" <seconds>`，超时时间需覆盖整个挖矿时段）；否则 `submit_nonce` 会以 "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"（持有有效签名者密钥的钱包已锁定——请先使用 walletpassphrase 解锁）失败
 
 ---
 
 ## 代码参考
 
-**锻造委派对话框**：`src/qt/forgingassignmentdialog.cpp`、`src/qt/forgingassignmentdialog.h`
-**交易显示**：`src/qt/transactionrecord.cpp`、`src/qt/transactiontablemodel.cpp`
-**交易解析**：`src/qt/transactionrecord.cpp`
-**钱包集成**：`src/pocx/assignments/transactions.cpp`
-**委派 RPC**：`src/pocx/rpc/assignments_wallet.cpp`
-**图形界面主程序**：`src/qt/bitcoingui.cpp`
+- **锻造权委派对话框**：`src/qt/forgingassignmentdialog.cpp`、`src/qt/forgingassignmentdialog.h`
+- **交易显示**：`src/qt/transactionrecord.cpp`、`src/qt/transactiontablemodel.cpp`
+- **交易解析**：`src/qt/transactionrecord.cpp`
+- **钱包集成**：`src/pocx/assignments/transactions.cpp`
+- **委派 RPC**：`src/pocx/rpc/assignments_wallet.cpp`
+- **图形界面主程序**：`src/qt/bitcoingui.cpp`
 
 ---
 

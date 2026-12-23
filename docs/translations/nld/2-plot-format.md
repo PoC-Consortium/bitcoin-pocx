@@ -32,12 +32,12 @@ PoCX-plotbestanden bevatten vooraf berekende Shabal256-hashwaarden die zijn geor
 
 ### POC2-formaat (Burstcoin)
 - ✅ **Gerepareerde PoW-distributiefout**
-- ❌ **XOR-transpose-kwetsbaarheid bleef ongepatcht**
+- ❌ **XOR-compressie-aanval nog steeds mogelijk**
 - **Layout**: Behield sequentiële scoop-optimalisatie
 
 ### PoCX-formaat (huidig)
 - ✅ **Gerepareerde PoW-distributie** (geërfd van POC2)
-- ✅ **Gepatchte XOR-transpose-kwetsbaarheid** (uniek voor PoCX)
+- ✅ **XOR-compressie-aanval afgesloten** (uniek voor PoCX)
 - ✅ **Verbeterde SIMD/GPU-layout** geoptimaliseerd voor parallelle verwerking en geheugencoalescentie
 - ✅ **Schaalbare proof-of-work** voorkomt tijd-geheugen-afwegingen naarmate rekenkracht groeit (PoW wordt alleen uitgevoerd bij het maken of upgraden van plotbestanden)
 
@@ -49,7 +49,7 @@ In POC1/POC2-formaten konden aanvallers de wiskundige relatie tussen scoops misb
 
 ### De oplossing: XOR-transpose-verharding
 
-PoCX leidt zijn miningformaat (X1) af door XOR-transpose-codering toe te passen op paren van basis-warps (X0):
+PoCX leidt zijn miningformaat (X1) af door XOR-transpose-codering toe te passen op paren van basis-warps (X0). Een warp is een groep van 4096 nonces (1 GiB):
 
 **Om scoop S van nonce N te construeren in een X1-warp:**
 1. Neem scoop S van nonce N van de eerste X0-warp (directe positie)
@@ -81,12 +81,12 @@ Alle plotmetadata is gecodeerd in de bestandsnaam met dit exacte formaat:
 
 2. **SEED** (64 hex-tekens)
    - 32-byte seed-waarde als hoofdletter-hex
-   - **Nieuw in PoCX**: Willekeurige 32-byte seed in bestandsnaam vervangt opeenvolgende nonce-nummering - voorkomt plotoverlapping
+   - Willekeurige 32-byte seed in bestandsnaam vervangt opeenvolgende nonce-nummering - voorkomt plotoverlapping
    - Voorbeeld: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (decimaal getal)
-   - **NIEUWE grootte-eenheid in PoCX**: Vervangt nonce-gebaseerde grootte van POC1/POC2
-   - **XOR-transpose-resistent ontwerp**: Elke warp = exact 4096 nonces (partitietegrootte vereist voor XOR-transpose-resistente transformatie)
+   - Plotgrootte in warps; vervangt het aantal nonces dat POC1/POC2 gebruikten
+   - 1 warp = 4096 nonces, het blok waarop de XOR-transpose-codering werkt
    - **Grootte**: 1 warp = 1073741824 bytes = 1 GiB (handige eenheid)
    - Voorbeeld: `1024` (1 TiB plot = 1024 warps)
 
@@ -127,7 +127,7 @@ Plotbestand (GEEN HEADER)
 | **HASH\_SIZE**  | 32 B                   | Enkele Shabal256-hash-uitvoer                   |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Hashpaar gelezen in een miningronde             |
 | **NUM\_SCOOPS** | 4096 (2¹²)             | Scoops per nonce; een geselecteerd per ronde    |
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | Alle scoops van een nonce (kleinste eenheid PoC1/PoC2) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | Alle scoops van een nonce (kleinste eenheid POC1/POC2) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Kleinste eenheid in PoCX                        |
 
 ### SIMD-geoptimaliseerde plotbestandslayout
@@ -159,7 +159,7 @@ Scatter-gather-toegang vermindert doorvoer.
 
 #### PoCX SIMD-geoptimaliseerde layout
 
-PoCX slaat **woordposities over 16 nonces** aaneengesloten op:
+PoCX slaat hetzelfde 4-byte woord van 16 opeenvolgende nonces aaneengesloten op:
 
 ```
 Cacheregel (64 bytes):
@@ -215,9 +215,9 @@ Woord2: [N0][N1][N2][N3]...[N15]
 
 ### Schaalniveaus
 - **X0**: Basisnonces zonder XOR-transpose-codering (theoretisch, niet gebruikt voor mining)
-- **X1**: XOR-transpose-basislijn - eerste verharde formaat (1× werk)
-- **X2**: 2× X1-werk (XOR over 2 warps)
-- **X3**: 4× X1-werk (XOR over 4 warps)
+- **X1**: XOR-transpose-basislijn, het eerste verharde formaat (1× werk; 2× het werk van een POC2-plot, omdat elke X1-warp uit twee X0-warps wordt opgebouwd)
+- **X2**: 2× X1-werk (XOR van 2 X1-warps = 4 X0-warps)
+- **X3**: 4× X1-werk (XOR van 4 X1-warps = 8 X0-warps)
 - **…**
 - **Xn**: 2^(n-1) × X1-werk ingebed
 
@@ -227,24 +227,20 @@ Woord2: [N0][N1][N2][N3]...[N15]
 
 ### Plotupgrade / achterwaartse compatibiliteit
 
-Wanneer het netwerk de PoW (Proof of Work)-schaal met 1 verhoogt, vereisen bestaande plots een upgrade om dezelfde effectieve plotgrootte te behouden. In wezen hebt u nu tweemaal de PoW in uw plotbestanden nodig om dezelfde bijdrage aan uw account te bereiken.
+Wanneer het netwerk het minimale schaalniveau met één verhoogt, heeft een plot tweemaal zoveel proof-of-work nodig om voor dezelfde capaciteit mee te tellen. Het werk dat al in het plot zit, blijft behouden: een upgrade voegt het ontbrekende werk toe aan het bestaande bestand, zodat opnieuw plotten niet nodig is.
 
-Het goede nieuws is dat de PoW die u al hebt voltooid bij het maken van uw plotbestanden niet verloren gaat - u hoeft alleen extra PoW toe te voegen aan de bestaande bestanden. Niet opnieuw plotten nodig.
-
-Als alternatief kunt u uw huidige plots blijven gebruiken zonder te upgraden, maar houd er rekening mee dat ze nu slechts 50% van hun vorige effectieve grootte bijdragen aan uw account. Uw miningsoftware kan een plotbestand on-the-fly schalen.
+Een plot dat niet wordt geüpgraded kan nog steeds worden gemined, omdat miningsoftware het on-the-fly kan schalen, maar het telt dan nog maar voor 50% van zijn vorige effectieve grootte mee.
 
 ## Vergelijking met legacy-formaten
 
 | Functie | POC1 | POC2 | PoCX |
 |---------|------|------|------|
 | PoW-distributie | ❌ Gebrekkig | ✅ Gerepareerd | ✅ Gerepareerd |
-| XOR-transpose-weerstand | ❌ Kwetsbaar | ❌ Kwetsbaar | ✅ Gerepareerd |
+| XOR-compressie-aanval | ❌ Kwetsbaar | ❌ Kwetsbaar | ✅ Gerepareerd |
 | SIMD-optimalisatie | ❌ Geen | ❌ Geen | ✅ Geavanceerd |
 | GPU-optimalisatie | ❌ Geen | ❌ Geen | ✅ Geoptimaliseerd |
 | Schaalbare Proof-of-Work | ❌ Geen | ❌ Geen | ✅ Ja |
 | Seed-ondersteuning | ❌ Geen | ❌ Geen | ✅ Ja |
-
-Het PoCX-formaat vertegenwoordigt de huidige state-of-the-art in Proof of Capacity-plotformaten, waarbij alle bekende kwetsbaarheden worden aangepakt terwijl significante prestatieverbeteringen voor moderne hardware worden geboden.
 
 ## Referenties en verdere lectuur
 

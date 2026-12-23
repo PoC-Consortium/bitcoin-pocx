@@ -57,7 +57,7 @@ A Bitcoin-PoCX Qt tárca (`bitcoin-qt`) biztosítja:
 
 **Pool Bányászathoz**:
 - Kovácsolási megbízás létrehozása a pool címre
-- Tárcára nincs szükség a pool szerveren (a pool kezeli a kulcsokat)
+- A bányászgépen nincs szükség tárcára; a kovácsolási kulcsot a pool csomópontja tartja a tárcájában
 
 ---
 
@@ -65,14 +65,14 @@ A Bitcoin-PoCX Qt tárca (`bitcoin-qt`) biztosítja:
 
 ### Egység Megjelenítés
 
-A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
+A Bitcoin-PoCX a **BTCX** pénznem egységet használja (nem BTC):
 
-| Egység | Satoshi | Megjelenítés |
+| Egység | Satoshi | 1 BTCX megjelenítése |
 |--------|---------|--------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **GUI Beállítások**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 
 ### Párbeszédpanel Elérése
 
-**Eszköztár Fül**: Bányászat ikon a fő eszköztáron (akkor látható, ha a fordítás `ENABLE_POCX=ON` beállítással történt)
-**Ablak Méret**: 600×450 pixel
+- **Eszköztár Fül**: "Forging Assignment" a fő eszköztáron (akkor látható, ha a fordítás `ENABLE_POCX=ON` beállítással történt). Előbb be kell tölteni egy tárcát: első indításkor kattintson a "Create a new wallet" gombra, majd a Receive fülön hozzon létre egy plot címet "Bech32 (SegWit)" címtípussal.
+- **Ablak Méret**: 600×450 pixel
 
 ### Párbeszédpanel Módok
 
@@ -99,18 +99,18 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 **Követelmények**:
 - Plot cím (P2WPKH bech32, privát kulccsal kell rendelkeznie)
 - Kovácsolási cím (P2WPKH bech32, különbözik a plot címtől)
-- Tárca feloldva (ha titkosított)
+- Tárca feloldva (ha titkosított). A párbeszédpanel nem kéri be a jelszót: előbb oldja fel a Window → Console alatt a `walletpassphrase "your_passphrase" 300` paranccsal
 - Plot címnek megerősített UTXO-kkal kell rendelkeznie
 
 **Lépések**:
 1. Válassza a "Create Assignment" (Megbízás létrehozása) módot
 2. Válassza ki a plot címet a legördülőből vagy adja meg manuálisan
 3. Adja meg a kovácsolási címet (pool vagy delegált)
-4. Kattintson a "Send Assignment" (Megbízás küldése) gombra (gomb engedélyezve, ha a bemenetek érvényesek)
+4. Kattintson a "Send Assignment" (Megbízás küldése) gombra (mód kiválasztásáig "Send Transaction" a felirata; akkor engedélyezett, ha a bemenetek érvényesek)
 5. Tranzakció azonnal közvetítve
 6. Megbízás aktív `nForgingAssignmentDelay` blokk után:
    - Mainnet/Testnet: 30 blokk (~1 óra)
-   - Regtest: 4 blokk (~8 perc 120mp-es ütemezésnél)
+   - Regtest: 4 blokk (~8 perc 120mp-es blokkidőnél)
 
 **Tranzakciós Díj**: A GUI-ban rögzítetten 10× `minRelayFee`; a `create_assignment` / `revoke_assignment` RPC-k opcionális `fee_rate`-et fogadnak el
 
@@ -125,7 +125,8 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 
 **Követelmények**:
 - Plot cím (privát kulccsal kell rendelkeznie)
-- Tárca feloldva (ha titkosított)
+- A plot ASSIGNED állapotban van (ASSIGNING állapotú plot nem vonható vissza, amíg nem aktiválódik; egyébként: "Cannot revoke assignment: plot is in ... state")
+- Tárca feloldva (ha titkosított); a feloldást lásd az 1. módnál
 - Plot címnek megerősített UTXO-kkal kell rendelkeznie
 
 **Lépések**:
@@ -135,7 +136,7 @@ A Bitcoin-PoCX **BTCX** pénznem egységet használ (nem BTC):
 4. Tranzakció azonnal közvetítve
 5. Visszavonás hatályos `nForgingRevocationDelay` blokk után:
    - Mainnet/Testnet: 720 blokk (~24 óra)
-   - Regtest: 8 blokk (~16 perc 120mp-es ütemezésnél)
+   - Regtest: 8 blokk (~16 perc 120mp-es blokkidőnél)
 
 **Hatás**:
 - Kovácsolási cím továbbra is kovácsolhat a késleltetési időszakban
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Megbízás Tranzakció Megjelenítés
 
-**Típus**: "Assignment" (Megbízás)
-**Ikon**: Bányászat ikon (megegyezik a bányászott blokkokkal)
-
-**Cím Oszlop**: Plot cím (amelynek kovácsolási jogai megbízásra kerülnek)
-**Összeg Oszlop**: Tranzakciós díj (negatív, kimenő tranzakció)
-**Állapot Oszlop**: Megerősítések száma (0-6+)
+- **Típus**: "Assignment" (Megbízás)
+- **Ikon**: Bányászat ikon (megegyezik a bányászott blokkokkal)
+- **Cím Oszlop**: Plot cím (amelynek kovácsolási jogai megbízásra kerülnek)
+- **Összeg Oszlop**: Tranzakciós díj (negatív, kimenő tranzakció)
+- **Állapot Oszlop**: Megerősítések száma (0-6+)
 
 **Részletek** (kattintáskor):
 - Tranzakció ID
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Visszavonás Tranzakció Megjelenítés
 
-**Típus**: "Revocation" (Visszavonás)
-**Ikon**: Bányászat ikon
-
-**Cím Oszlop**: Plot cím
-**Összeg Oszlop**: Tranzakciós díj (negatív)
-**Állapot Oszlop**: Megerősítések száma
+- **Típus**: "Revocation" (Visszavonás)
+- **Ikon**: Bányászat ikon
+- **Cím Oszlop**: Plot cím
+- **Összeg Oszlop**: Tranzakciós díj (negatív)
+- **Állapot Oszlop**: Megerősítések száma
 
 **Részletek** (kattintáskor):
 - Tranzakció ID
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (RPC-ből)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (a tárca zárolva van; az RPC-k ehelyett az "Error: Please enter the wallet passphrase with walletpassphrase first." üzenetet adják)
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Beállítási Követelmények
 
 **Csomópont Konfiguráció**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Tárca Követelmények**:
 - P2WPKH címek plot tulajdonjoghoz
-- Privát kulcsok bányászathoz (vagy kovácsolási cím, ha megbízásokat használ)
+- A plot cím privát kulcsa (vagy aktív megbízás esetén a kovácsolási címé)
 - Megerősített UTXO-k tranzakció létrehozáshoz
 
 **Külső Eszközök**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Plotfájlok Generálása**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Az opcionális `-x <scaling_level>` a plot skálázási szintjét állítja be (alapértelmezés: 1).
 
 2. **Csomópont Indítása** engedélyezett RPC-vel:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Bányász Konfigurálása**:
-   - Mutasson a csomópont RPC végpontra
-   - Adja meg a plotfájl könyvtárakat
-   - Konfigurálja az account ID-t (plot címből)
+3. **Bányász Konfigurálása** a `miner_config.yaml` fájlban:
+   - A `chains:` alatt állítsa be a csomópont RPC végpontját (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), a cookie hitelesítést (`rpc_auth` `type: cookie` értékkel és a csomópont adatkönyvtárában lévő `.cookie` fájlra mutató `cookie_path`-szal), valamint a `submission_mode: wallet` értéket
+   - Sorolja fel a plotfájl könyvtárakat a `plot_dirs:` alatt
 
 4. **Bányászat Indítása**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Monitorozás**:
@@ -383,6 +382,8 @@ server=1
 - Pool kapja a jutalmakat
 - Bányász részesedést kap a pool-tól
 
+Ez a csomópont alapértelmezése. A pool a `submit_nonce` `coinbase_outputs` paraméterén keresztül közvetlenül is kifizetheti a résztvevőket, a coinbase célcímét pedig a konszenzus nem kényszeríti ki.
+
 **Jutalom Ütemterv**:
 - Kezdeti: 10 BTCX blokkonként
 - Felezés: Minden 1050000 blokkonként (~4 év)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Ok**: A tárca privát kulcs nélkül importálta a címet
-**Megoldás**:
-- Importálja a privát kulcsot `importdescriptors` RPC-vel (pl. egy `wpkh(<WIF>)` descriptorral)
-- Vagy használjon másik, a tárca által birtokolt plot címet
+- **Ok**: A betöltött tárca letiltott privát kulcsokkal lett létrehozva
+- **Megoldás**: Nyisson meg vagy hozzon létre olyan tárcát, amelyben a privát kulcsok engedélyezve vannak (File → Create Wallet…, a "Disable Private Keys" maradjon bejelöletlen), importálja oda a plot kulcsát az `importdescriptors` RPC-vel (pl. egy `wpkh(<WIF>)` descriptorral), és válassza ki ezt a tárcát
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Ok**: A plot nincs UNASSIGNED vagy REVOKED állapotban
-**Megoldás**:
+- **Ok**: A plot nincs UNASSIGNED vagy REVOKED állapotban
+- **Megoldás**:
+
 1. Vonja vissza a meglévő megbízást
 2. Várjon a visszavonási késleltetésre (720 blokk mainnet/testnet, 8 blokk regtest)
 3. Hozzon létre új megbízást
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Ok**: Cím nem P2WPKH bech32
-**Megoldás**:
-- Használjon "pocx1q" (mainnet) vagy "tpocx1q" (testnet) kezdetű címeket
-- Generáljon új címet, ha szükséges: `getnewaddress "" "bech32"`
+- **Ok**: Cím nem P2WPKH bech32
+- **Megoldás**:
+  - Használjon "pocx1q" (mainnet) vagy "tpocx1q" (testnet) kezdetű címeket
+  - Generáljon új címet, ha szükséges: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Ok**: Hálózati mempool torlódás vagy díj túl alacsony a továbbításhoz
-**Megoldás**:
-- Növelje a díj ráta paramétert
-- Várjon a mempool kiürülésére
+- **Ok**: Hálózati mempool torlódás vagy díj túl alacsony a továbbításhoz
+- **Megoldás**:
+  - Használja a `create_assignment` / `revoke_assignment` RPC-t magasabb `fee_rate` értékkel (a párbeszédpanel díja rögzített)
+  - Várjon a mempool kiürülésére
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Ok**: Aktiválási késleltetés még nem telt le
-**Megoldás**:
-- Ellenőrizze az állapotot: hátralévő blokkok az aktiválásig
-- Várja meg a késleltetési periódus befejezését
+- **Ok**: Aktiválási késleltetés még nem telt le
+- **Megoldás**:
+  - Ellenőrizze az állapotot: hátralévő blokkok az aktiválásig
+  - Várja meg a késleltetési periódus befejezését
 
 #### "No coins available at the plot address"
 
-**Ok**: Plot címnek nincs megerősített UTXO-ja
-**Megoldás**:
+- **Ok**: Plot címnek nincs megerősített UTXO-ja
+- **Megoldás**:
+
 1. Küldjön pénzt a plot címre
 2. Várjon 1 megerősítésre
 3. Próbálja újra a megbízás létrehozását
@@ -510,7 +511,7 @@ server=1
 ### Megbízás Késleltetések
 
 **Aktiválási Késleltetés** (30 blokk mainnet/testnet):
-- Megakadályozza a gyors újrahozzárendelést lánc elágazások során
+- Megakadályozza a megbízások gyors váltogatását lánc elágazások során
 - Lehetővé teszi a hálózat konszenzusának elérését
 - Nem kerülhető meg
 
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Legjobb Gyakorlatok**:
 - Használjon erős jelszót (20+ karakter)
 - Ne tárolja a jelszót egyszerű szövegben
-- Zárolja a tárcát megbízások létrehozása után
+- Zárolja a tárcát megbízások létrehozása után, kivéve, ha ez a csomópont szóló bányászatot végez: a blokk aláírásához a tárcának feloldva kell lennie. A szóló bányászatot végző csomópontnak feloldva kell maradnia (`walletpassphrase "your_passphrase" <seconds>` a bányászati munkamenetet lefedő időkorláttal); különben a `submit_nonce` a "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first" hibával meghiúsul
 
 ---
 
 ## Kód Hivatkozások
 
-**Kovácsolási Megbízás Párbeszédpanel**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Tranzakció Megjelenítés**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Tranzakció Elemzés**: `src/qt/transactionrecord.cpp`
-**Tárca Integráció**: `src/pocx/assignments/transactions.cpp`
-**Megbízás RPC-k**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI Fő**: `src/qt/bitcoingui.cpp`
+- **Kovácsolási Megbízás Párbeszédpanel**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Tranzakció Megjelenítés**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Tranzakció Elemzés**: `src/qt/transactionrecord.cpp`
+- **Tárca Integráció**: `src/pocx/assignments/transactions.cpp`
+- **Megbízás RPC-k**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI Fő**: `src/qt/bitcoingui.cpp`
 
 ---
 

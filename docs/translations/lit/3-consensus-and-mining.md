@@ -1,4 +1,4 @@
-[← Ankstesnis: Grafiko formatas](2-plot-format.md) | [📘 Turinys](index.md) | [Toliau: Kalimo priskyrimai →](4-forging-assignments.md)
+[← Ankstesnis: Ploto formatas](2-plot-format.md) | [📘 Turinys](index.md) | [Toliau: Kalimo priskyrimai →](4-forging-assignments.md)
 
 ---
 
@@ -17,6 +17,7 @@ Išsami PoCX (Proof of Capacity neXt generation) konsensuso mechanizmo ir kasimo
 5. [Priskyrimo sistema](#priskyrimo-sistema)
 6. [Tinklo sklaida](#tinklo-sklaida)
 7. [Techninės detalės](#techninės-detalės)
+8. [Priedas: Algoritmų specifikacijos](#priedas-algoritmų-specifikacijos)
 
 ---
 
@@ -25,9 +26,9 @@ Išsami PoCX (Proof of Capacity neXt generation) konsensuso mechanizmo ir kasimo
 Bitcoin-PoCX įgyvendina grynąjį Proof of Capacity konsensuso mechanizmą kaip visišką Bitcoin Proof of Work pakaitą. Tai nauja grandinė be atgalinio suderinamumo reikalavimų.
 
 **Pagrindinės savybės:**
-- **Energijos efektyvumas:** Kasimas naudoja iš anksto sugeneruotus grafiko failus vietoj skaičiavimo maišymo
-- **Laiko lenkimo terminai:** Pasiskirstymo transformacija (eksponentinis→Weibull, formos parametras k=3) sumažina ilgus blokus, pagerina vidutinius bloko laikus
-- **Priskyrimo palaikymas:** Grafiko savininkai gali deleguoti kalimo teises kitiems adresams
+- **Energijos efektyvumas:** Kasimas naudoja iš anksto sugeneruotus ploto failus vietoj skaičiavimo maišymo
+- **Laiko lenkimo terminai:** Pasiskirstymo transformacija (eksponentinis→Weibull, formos parametras k=3) sumažina bloko laiko dispersiją ir išlaiko 120 sekundžių vidurkį
+- **Priskyrimo palaikymas:** Ploto savininkai gali deleguoti kalimo teises kitiems adresams
 - **Natūrali C++ integracija:** Kriptografiniai algoritmai įgyvendinti C++ konsensuso validacijai
 
 **Kasimo srautas:**
@@ -47,9 +48,9 @@ PoCX blokai išplečia Bitcoin bloko struktūrą papildomais konsensuso laukais:
 
 ```cpp
 struct PoCXProof {
-    std::array<uint8_t, 32> seed;             // Grafiko sėkla (32 baitai)
-    std::array<uint8_t, 20> account_id;       // Grafiko adresas (20 baitų hash160)
-    uint32_t compression;                     // Mastelio lygis (1-6)
+    std::array<uint8_t, 32> seed;             // Ploto sėkla (32 baitai)
+    std::array<uint8_t, 20> account_id;       // Ploto adresas (20 baitų hash160)
+    uint32_t compression;                     // Mastelio lygis; turi patekti į bloko aukščio [min, tikslinis] intervalą (šiuo metu 1-2, daugiausia 7)
     uint64_t nonce;                           // Kasimo nonce (64 bitai)
     uint64_t quality;                         // Deklaruota kokybė (PoC maišos išvestis)
 };
@@ -108,7 +109,9 @@ Bazinis tikslas yra sudėtingumo atvirkštinė reikšmė - didesnės reikšmės 
 
 ### Mastelio lygiai
 
-PoCX palaiko keičiamą darbo įrodymą grafiko failuose per mastelio lygius (Xn).
+PoCX palaiko keičiamą darbo įrodymą ploto failuose per mastelio lygius (Xn).
+
+Kode, RPC laukuose ir klaidų pavadinimuose mastelio lygis vadinamas *compression* (suspaudimas): `compression`, `minimum_compression_level`, `nPoCXMinCompression`. Abu žodžiai reiškia tą patį.
 
 **Dinaminės ribos:**
 ```cpp
@@ -119,10 +122,8 @@ struct PoCXCompressionBounds {
 ```
 
 **Mastelio didinimo grafikas:**
-- Eksponentiniai intervalai: 4, 12, 28, 60, 124 metai (pusės 1, 3, 7, 15, 31)
-- Minimalus mastelio lygis didėja 1
-- Tikslinis mastelio lygis didėja 1
-- Išlaiko saugumo ribą tarp grafiko kūrimo ir paieškos kaštų
+- Per pusėjimus 1, 3, 7, 15 ir 31 (maždaug 4, 12, 28, 60 ir 124 metais) minimalus ir tikslinis lygis padidėja po 1
+- Išlaiko saugumo ribą tarp ploto kūrimo ir paieškos kaštų
 - Maksimalus mastelio lygis: 7 (tikslinis = min + 1, o min neviršija 6)
 
 **Įgyvendinimas:** `src/pocx/consensus/params.cpp:GetPoCXCompressionBounds()`
@@ -165,12 +166,12 @@ Parodyti tik PoCX specifiniai laukai. Atsakyme taip pat yra standartiniai `getmi
 ### 2. Išorinis kasimas
 
 **Išorinio kasėjo atsakomybės:**
-1. Skaityti grafiko failus iš disko
+1. Skaityti ploto failus iš disko
 2. Apskaičiuoti scoop pagal generavimo parašą ir aukštį
 3. Rasti nonce su geriausiu terminu
 4. Pateikti mazgui per `submit_nonce`
 
-**Grafiko failo formatas:**
+**Ploto failo formatas:**
 - Paremtas POC2 formatu (Burstcoin)
 - Patobulintas saugumo pataisymais ir keičiamumo patobulinimais
 
@@ -238,7 +239,7 @@ if (availability == Locked) reject;   // RPC_WALLET_UNLOCK_NEEDED
 if (availability == Absent) reject;   // "No private key available for effective signer ..."
 ```
 
-**Priskyrimo palaikymas:** Grafiko savininkas gali priskirti kalimo teises kitam adresui. Piniginė turi turėti raktą efektyviajam pasirašytojui, nebūtinai grafiko savininkui. Pakanka vienos piniginės su prieinamu raktu; apie užrakintą piniginę pranešama atskirai, kad operatorius galėtų ją atrakinti.
+**Priskyrimo palaikymas:** Ploto savininkas gali priskirti kalimo teises kitam adresui. Piniginė turi turėti raktą efektyviajam pasirašytojui, nebūtinai ploto savininkui. Pakanka vienos piniginės su prieinamu raktu; apie užrakintą piniginę pranešama atskirai, kad operatorius galėtų ją atrakinti.
 
 #### 5 žingsnis: Suspaudimo validacija
 ```cpp
@@ -272,11 +273,11 @@ bool success = pocx_validate_block(
 #### 7 žingsnis: Laiko lenkimo skaičiavimas
 ```cpp
 // Neapdorotas sudėtingumo koreguotas terminas (sekundėmis)
-uint64_t deadline_seconds = quality / base_target;
+uint64_t raw_deadline = quality / base_target;
 
-// Laiko lenktas kalimo laikas (sekundėmis)
-uint64_t forge_time = CalculateTimeBendedDeadline(
-    quality, base_target, block_time
+// Laiko lenktas terminas (sekundėmis), grąžinamas kasėjui kaip poc_time
+uint64_t poc_time = CalculateTimeBendedDeadline(
+    quality, base_target, target_spacing
 );
 ```
 
@@ -285,11 +286,11 @@ uint64_t forge_time = CalculateTimeBendedDeadline(
 Y = scale * (X^(1/3))
 kur:
   X = quality / base_target
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
-**Paskirtis:** Transformuoja eksponentinį į Weibull (formos parametras k=3) pasiskirstymą. Labai geri sprendimai kalami vėliau (tinklas turi laiko nuskaityti diskus), blogi sprendimai pagerinti. Sumažina ilgus blokus, išlaiko 120s vidurkį.
+**Paskirtis:** Transformuoja eksponentinį į Weibull (formos parametras k=3) pasiskirstymą. Labai geri sprendimai kalami vėliau (tinklas turi laiko nuskaityti savo diskus), o blogi sprendimai - anksčiau. Tai sutrumpina ilgus blokus ir išlaiko 120 sekundžių vidurkį.
 
 **Įgyvendinimas:** `src/pocx/algorithms/time_bending.cpp:CalculateTimeBendedDeadline()`
 
@@ -349,22 +350,22 @@ while (!shutdown) {
 **Gynybinis kalimas:** Kai gaunamas konkuruojantis blokas tai pačiai viršūnei, validacija per užregistruotą atgalinio iškvietimo funkciją iškviečia `TryDefensiveForge()`. Jei vietinio sprendimo kokybė geresnė (mažesnė), darbuotojo gija nukala bloką iš karto, nelaukdama savo termino, o gaunamas blokas atmetamas su `"pocx-defensive-forge"`. Žr. [5 skyrius: Laiko sinchronizacija ir saugumas](5-timing-security.md#gynybinio-kalimo-mechanizmas).
 
 **ProcessSubmission logika:**
-```cpp
+```
 1. Gauti šviežią kontekstą: GetNewBlockContext(*chainman)
 
 2. Pasenimo tikrinimas (tylus atmetimas):
    - block_hash neatitikimas → atmesti (apima aukštį, gen_sig ir reorganizacijas)
 
 3. Apskaičiuoti laiko lenktą terminą:
-   deadline = CalculateTimeBendedDeadline(quality, base_target, block_time)
+   deadline = CalculateTimeBendedDeadline(quality, base_target, target_spacing)
 
 4. Kokybės palyginimas (mažesnė = geresnė):
    - Jei quality >= current_best tai pačiai viršūnei → atmesti
 
 5. Atnaujinti kalimo būseną:
-   - Atšaukti esamą kalimą (jei rastas geresnis)
+   - Nutraukti esamą kalimą (jei rastas geresnis)
    - Saugoti: account_id, seed, nonce, quality, compression, coinbase_outputs, deadline, base_target
-   - Apskaičiuoti: forge_time = block_time + deadline_seconds
+   - Apskaičiuoti: forge_time = tip_block_time + deadline
    - Saugoti viršūnės maišą reorg aptikimui
 ```
 
@@ -385,7 +386,7 @@ condition_variable.wait_until(forge_time, [&] {
 ```
 
 **Kai terminas pasiektas - šviežio konteksto validacija:**
-```cpp
+```
 1. Gauti dabartinį kontekstą: GetNewBlockContext(*chainman)
 
 2. Viršūnės maišos validacija (apima aukštį, gen_sig ir reorganizacijas):
@@ -397,7 +398,7 @@ condition_variable.wait_until(forge_time, [&] {
 3. Bazinio tikslo ribinis atvejis:
    if (forging_base_target != current_base_target) {
        // Perskaičiuoti terminą su nauju baziniu tikslu
-       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, block_time);
+       new_deadline = CalculateTimeBendedDeadline(quality, new_base_target, target_spacing);
        update_forge_time(new_deadline);
        return; // Laukti vėl
    }
@@ -407,7 +408,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **ForgeBlock procesas:**
 
-```cpp
+```
 1. Nustatyti efektyvųjį pasirašytoją (priskyrimo palaikymas):
    effective_signer = GetEffectiveSigner(plot_address, height,
                                          view.GetForgingAssignment(plot_address, height));
@@ -426,7 +427,7 @@ condition_variable.wait_until(forge_time, [&] {
        ApplyCoinbaseOutputs(block, coinbase_outputs, effective_signer);  // likutis efektyviajam pasirašytojui
 
 5. Pridėti PoCX įrodymą:
-   block.pocxProof.account_id = plot_address;    // Originalus grafiko adresas
+   block.pocxProof.account_id = plot_address;    // Originalus ploto adresas
    block.pocxProof.seed = seed;
    block.pocxProof.nonce = nonce;
    block.pocxProof.quality = quality;
@@ -438,7 +439,7 @@ condition_variable.wait_until(forge_time, [&] {
 7. Tik gynybinio kalimo atveju: nTime pastumiamas į priekį iki pradinio termino (prieš pasirašant)
 
 8. Pasirašyti bloką (wallet->signPoCXBlock):
-   // Naudoti efektyviojo pasirašytojo raktą (gali skirtis nuo grafiko savininko)
+   // Naudoti efektyviojo pasirašytojo raktą (gali skirtis nuo ploto savininko)
    block.vchPubKey = effective_signer_pubkey;    // nustatomas pirmiausia, nes bloko maiša jį apima
    hash = PoCXBlockSignatureHash(block.GetHash());
    key.SignCompact(hash, signature);
@@ -464,7 +465,7 @@ condition_variable.wait_until(forge_time, [&] {
 
 **Pagrindiniai projektavimo sprendimai:**
 - Coinbase pagal numatytuosius nustatymus moka efektyviajam pasirašytojui (viena išvestis, gerbia priskyrimus); neprivalomas `coinbase_outputs` paskirstymas apmoka išvardytas išvestis, o likutį siunčia efektyviajam pasirašytojui. Coinbase gavėjo konsensusas netikrina
-- Įrodymas turi originalų grafiko adresą (validacijai)
+- Įrodymas turi originalų ploto adresą (validacijai)
 - Parašas nuo efektyviojo pasirašytojo rakto (nuosavybės įrodymas)
 - Šablono kūrimas automatiškai įtraukia mempool transakcijas
 
@@ -588,7 +589,7 @@ bool CheckBlockHeader(
 **Išplėstinė parašo validacija:**
 1. Atlikti bazinę parašo validaciją
 2. Išgauti paskyros ID iš atkurto pubkey
-3. Gauti efektyvųjį pasirašytoją grafiko adresui: `GetEffectiveSigner(plot_address, height, plot_assignment)`
+3. Gauti efektyvųjį pasirašytoją ploto adresui: `GetEffectiveSigner(plot_address, height, plot_assignment)`
 4. Patikrinti, kad pubkey paskyra atitinka efektyvųjį pasirašytoją
 
 **Priskyrimo logika:**
@@ -604,7 +605,7 @@ std::array<uint8_t, 20> GetEffectiveSigner(
         return assignment->forgingAddress;  // Grąžinti priskirtą pasirašytoją
     }
 
-    return plotAddress;  // Nėra priskyrimo - grafiko savininkas pasirašo
+    return plotAddress;  // Nėra priskyrimo - ploto savininkas pasirašo
 }
 ```
 
@@ -616,16 +617,11 @@ std::array<uint8_t, 20> GetEffectiveSigner(
 ### 5 etapas: Grandinės aktyvacija
 
 **ProcessNewBlock srautas:**
-```cpp
-bool ProcessNewBlock(const std::shared_ptr<const CBlock>& block,
-                    bool force_processing,
-                    bool min_pow_checked,
-                    bool* new_block)
-{
+```
+ProcessNewBlock(block, force_processing, min_pow_checked, new_block):
     1. AcceptBlock → Validuoti ir saugoti į diską
     2. ActivateBestChain → Atnaujinti grandinės viršūnę jei tai geriausia grandinė
     3. Informuoti tinklą apie naują bloką
-}
 ```
 
 **Įgyvendinimas:** `src/validation.cpp:ProcessNewBlock()`
@@ -655,11 +651,11 @@ Tinklo sklaida
 
 ### Apžvalga
 
-Priskyrimai leidžia grafiko savininkams deleguoti kalimo teises kitiems adresams, išlaikant grafiko nuosavybę.
+Priskyrimai leidžia ploto savininkams deleguoti kalimo teises kitiems adresams, išlaikant ploto nuosavybę.
 
 **Naudojimo atvejai:**
-- Baseinų kasimas (grafikai priskirti baseino adresui)
-- Šaltoji saugykla (kasimo raktas atskirtas nuo grafiko nuosavybės)
+- Baseinų kasimas (plotai priskirti baseino adresui)
+- Šaltoji saugykla (kasimo raktas atskirtas nuo ploto nuosavybės)
 - Daugiašalis kasimas (bendra infrastruktūra)
 
 ### Priskyrimo architektūra
@@ -686,7 +682,7 @@ enum class ForgingState : uint8_t {
 **Transakcijos formatas:**
 ```cpp
 Transaction {
-    inputs: [any]  // Įrodo grafiko adreso nuosavybę
+    inputs: [...]  // bent viena P2WPKH įvestis iš ploto adreso (įrodo nuosavybę)
     outputs: [
         OP_RETURN <"POCX" || plot_address || forging_address>  // vienas 44 baitų push (ASSIGNMENT_MARKER)
     ]
@@ -694,10 +690,10 @@ Transaction {
 ```
 
 **Validacijos taisyklės:**
-1. Įvestis turi būti pasirašyta grafiko savininko (įrodo nuosavybę): P2WPKH įvestis iš grafiko adreso, pasirašyta paprastu SIGHASH_ALL
+1. Įvestis turi būti pasirašyta ploto savininko (įrodo nuosavybę): P2WPKH įvestis iš ploto adreso, pasirašyta paprastu SIGHASH_ALL
 2. OP_RETURN turi galiojančius priskyrimo duomenis
-3. Grafikas turi būti UNASSIGNED arba REVOKED
-4. Jokių dubliuotų laukiančių priskyrimų mempool ir ne daugiau kaip vienas priskyrimas vienam grafikui bloke
+3. Plotas turi būti UNASSIGNED arba REVOKED
+4. Jokių dubliuotų laukiančių priskyrimų mempool ir ne daugiau kaip vienas priskyrimas vienam plotui bloke
 5. Sumokėtas minimalus transakcijos mokestis
 
 **Aktyvacija:**
@@ -712,7 +708,7 @@ Transaction {
 **Transakcijos formatas:**
 ```cpp
 Transaction {
-    inputs: [any]  // Įrodo grafiko adreso nuosavybę
+    inputs: [...]  // bent viena P2WPKH įvestis iš ploto adreso (įrodo nuosavybę)
     outputs: [
         OP_RETURN <"XCOP" || plot_address>  // vienas 24 baitų push (REVOCATION_MARKER)
     ]
@@ -721,13 +717,13 @@ Transaction {
 
 **Validacijos taisyklės:**
 1. Toks pat nuosavybės įrodymas kaip ir priskyrimams
-2. Grafikas turi būti ASSIGNED (klaida: `"cannot-revoke-inactive"`); priskyrimo, kurio aktyvacijos atidėjimas dar nesibaigė, atšaukti negalima
-3. Ne daugiau kaip vienas atšaukimas vienam grafikui bloke ir ne tame pačiame bloke kaip to grafiko priskyrimas
+2. Plotas turi būti ASSIGNED (klaida: `"cannot-revoke-inactive"`); priskyrimo, kurio aktyvacijos atidėjimas dar nesibaigė, atšaukti negalima
+3. Ne daugiau kaip vienas atšaukimas vienam plotui bloke ir ne tame pačiame bloke kaip to ploto priskyrimas
 
 **Poveikis:**
 - Būsena pereina į REVOKING
 - Po `nForgingRevocationDelay` blokų (720 pagrindiniame tinkle, 8 regtest) pereina į REVOKED
-- Grafiko savininkas vėl gali kalti, kai atšaukimas įsigalioja
+- Ploto savininkas vėl gali kalti, kai atšaukimas įsigalioja
 - Po to galima sukurti naują priskyrimą
 
 ### Priskyrimo validacija kasimo metu
@@ -754,7 +750,7 @@ if (pubkey_account != effective_signer) reject;
 ```
 
 **Pagrindinės savybės:**
-- Įrodymas visada turi originalų grafiko adresą
+- Įrodymas visada turi originalų ploto adresą
 - Parašas turi būti nuo efektyviojo pasirašytojo
 - Coinbase pagal numatytuosius nustatymus moka efektyviajam pasirašytojui (neprivalomas `coinbase_outputs` paskirstymas, likutis efektyviajam pasirašytojui; konsensusas to netikrina)
 - Validacija naudoja priskyrimo būseną bloko aukštyje
@@ -831,7 +827,7 @@ Gija B: cs_wallet → cs_main
 ### Našumo optimizacijos
 
 **Greito atmetimo validacija:**
-```cpp
+```
 1. Formato tikrinimai (iš karto)
 2. Konteksto validacija (lengvasvorė)
 3. Piniginės verifikacija (lokalinė)
@@ -887,20 +883,13 @@ hash = hasher.GetHash();  // dvigubas SHA256
 
 **Paskyros ID:**
 - 20 baitų HASH160 suspausto viešojo rakto
-- Atitinka Bitcoin adresų formatus (P2PKH, P2WPKH)
+- Ta pati 20 baitų rakto maiša kaip P2WPKH liudytojo programoje; PoCX priima tik P2WPKH (bech32) adresus
 
-### Ateities patobulinimai
+### Žinomi apribojimai
 
-**Dokumentuoti apribojimai:**
-1. Jokie našumo metrikos (pateikimo dažniai, terminų pasiskirstymai)
+1. Jokių našumo metrikų (pateikimo dažniai, terminų pasiskirstymai)
 2. Jokios detalios klaidų kategorizacijos kasėjams
 3. Ribota kalėjo būsenos užklausa (dabartinis terminas, eilės gylis)
-
-**Galimi patobulinimai:**
-- RPC kalėjo būsenai
-- Metrikos kasimo efektyvumui
-- Patobulintas žurnalizavimas derinimui
-- Baseino protokolo palaikymas
 
 ---
 
@@ -929,12 +918,12 @@ hash = hasher.GetHash();  // dvigubas SHA256
 
 **Matematinis apibrėžimas:**
 ```
-deadline_seconds = quality / base_target  (neapdorotas)
+raw_deadline = quality / base_target  (neapdorotas)
 
-time_bended_deadline = scale * (deadline_seconds)^(1/3)
+time_bended_deadline = scale * (raw_deadline)^(1/3)
 
 kur:
-  scale = block_time / (cbrt(block_time) * Gamma(4/3))
+  scale = target_spacing / (cbrt(target_spacing) * Gamma(4/3))
   Gamma(4/3) ≈ 0.892979511
 ```
 
@@ -946,17 +935,16 @@ kur:
 ### Kokybės skaičiavimas
 
 **Procesas:**
-1. Generuoti scoop iš generavimo parašo ir aukščio
-2. Skaityti grafiko duomenis apskaičiuotam scoop
+1. Išvesti scoop indeksą (0–4095) iš generavimo parašo ir aukščio
+2. Gauti tą nonce scoop deklaruotame mastelio lygyje: kasėjas jį perskaito iš ploto, validatorius sugeneruoja iš naujo (2^lygis bazinių nonce XOR)
 3. Maišyti: `Shabal256Lite(scoop_data, generation_signature)`
-4. Sugeneruoti scoop deklaruotame mastelio lygyje (2^lygis bazinių nonce XOR)
-5. Grąžinti jo kokybę
+4. Rezultatas yra kokybė (mažesnė yra geresnė)
 
 **Mastelio keitimas:**
 - Lygis X0: POC2 bazinė linija (teorinis)
 - Lygis X1: XOR-transpozicijos bazinė linija
 - Lygis Xn: 2^(n-1) × X1 darbas įterptas
-- Aukštesnis mastelis = daugiau grafiko generavimo darbo
+- Aukštesnis mastelis = daugiau ploto generavimo darbo
 
 ### Bazinio tikslo koregavimas
 
@@ -972,6 +960,7 @@ avg_base_target = moving_average(recent base targets)
 
 // Hibridinė korekcija: sieninio laikrodžio laikas, pakoreguotas lenktais terminais
 actual_timespan = total_wait - Σ(bended_deadlines) + Σ(quality_adj)
+// quality_adj = kiekvieno lango bloko quality / base_target (jo neapdorotas, nelenktas terminas)
 actual_timespan = clamp(actual_timespan, target_timespan / 2, target_timespan * 2)
 
 adjustment_factor = actual_timespan / target_timespan
@@ -985,8 +974,8 @@ Blokas, einantis iškart po pradinio bloko, naudoja nepakeistą pradinio bloko b
 
 ---
 
-*Ši dokumentacija atspindi išsamų PoCX konsensuso įgyvendinimą nuo 2025 m. spalio.*
+*Ši dokumentacija atspindi PoCX konsensuso įgyvendinimą pagal versiją v31.3.1-pocx (2026 m. gruodis).*
 
 ---
 
-[← Ankstesnis: Grafiko formatas](2-plot-format.md) | [📘 Turinys](index.md) | [Toliau: Kalimo priskyrimai →](4-forging-assignments.md)
+[← Ankstesnis: Ploto formatas](2-plot-format.md) | [📘 Turinys](index.md) | [Toliau: Kalimo priskyrimai →](4-forging-assignments.md)

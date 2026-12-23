@@ -1,9 +1,9 @@
 # Bitcoin-PoCX 기술 문서
 
-**버전**: 1.0
-**Bitcoin Core 기반**: v31.3
-**상태**: 메인넷 가동 중 (2026년 5월 3일부터)
-**최종 업데이트**: 2026-06-08
+- **버전**: 1.0
+- **Bitcoin Core 기반**: v31.3
+- **상태**: 메인넷 가동 중 (2026년 5월 3일부터)
+- **최종 업데이트**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 이 문서는 Bitcoin-PoCX의 완전한 기술 문서입니다. Bitcoin-PoCX는 차세대 용량 증명(Proof of Capacity neXt generation, PoCX) 합의 메커니즘을 지원하는 Bitcoin Core 통합 프로젝트입니다. 이 문서는 시스템의 모든 측면을 다루는 상호 연결된 장들로 구성된 탐색 가능한 가이드 형태로 작성되었습니다.
 
 **대상 독자**:
-- **노드 운영자**: 1장, 5장, 6장, 8장
+- **노드 운영자**: 1장, 6장, 8장
 - **채굴자**: 2장, 3장, 7장
+- **풀 운영자**: 4장, 7장
 - **개발자**: 전체 장
 - **연구자**: 3장, 4장, 5장
 
@@ -68,6 +69,16 @@ Bitcoin-PoCX Qt 지갑 사용자 가이드: 포징 할당 대화상자, 트랜�
 
 ---
 
+### 추가 문서
+
+**[백서](whitepaper.md)**
+설계 근거 및 보안 분석.
+
+**[Regtest 재구축](../../rebuilding-regtest.md)**
+regtest 블록이 생성되는 방식에 대한 설계 노트 (영어로만 제공).
+
+---
+
 ## 빠른 탐색
 
 ### 노드 운영자를 위한 안내
@@ -89,13 +100,13 @@ Bitcoin-PoCX Qt 지갑 사용자 가이드: 포징 할당 대화상자, 트랜�
 → 모든 장을 순서대로 읽으세요
 → 문서 전체에 표시된 구현 파일을 참조하세요
 → `src/pocx/` 디렉토리 구조를 확인하세요
-→ [GUIX](../../../bitcoin/contrib/guix/README.md)로 릴리스를 빌드하세요
+→ [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)로 릴리스를 빌드하세요
 
 ---
 
 ## 문서 규칙
 
-**파일 참조**: 구현 세부 사항은 `경로/파일.cpp:줄번호` 형식으로 소스 파일을 참조합니다
+**파일 참조**: 구현 세부 사항은 `path/to/file.cpp:FunctionName()` 형식으로 소스 파일을 참조합니다
 
 **코드 통합**: 모든 변경 사항은 `#ifdef ENABLE_POCX`로 기능 플래그 처리되어 있습니다
 
@@ -134,7 +145,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### 릴리스 빌드
 
-재현 가능한 릴리스 바이너리를 위해서는 GUIX 빌드 시스템을 사용하세요: [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md) 참조
+재현 가능한 릴리스 바이너리를 위해서는 Guix 빌드 시스템을 사용하세요. [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)를 참조하세요
 
 ---
 
@@ -146,7 +157,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 **관련 프로젝트**:
 - 플로터: [engraver](https://github.com/PoC-Consortium/engraver) 기반
-- 마이너: [scavenger](https://github.com/PoC-Consortium/scavenger) 기반
+- 채굴 소프트웨어: [scavenger](https://github.com/PoC-Consortium/scavenger) 기반
 
 ---
 
@@ -158,18 +169,6 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 **브라우저 탐색**: 마크다운 뷰어나 브라우저에서 `index.md`를 여세요. 모든 내부 링크는 상대 경로이며 오프라인에서도 작동합니다.
 
-**PDF 내보내기**: 이 문서는 오프라인 읽기를 위해 단일 PDF로 연결할 수 있습니다.
-
----
-
-## 프로젝트 상태
-
-**✅ 기능 완료**: 모든 합의 규칙, 채굴, 할당 및 지갑 기능이 구현되었습니다.
-
-**✅ 문서 완료**: 8개의 모든 장이 완성되었으며 코드베이스와 검증되었습니다.
-
-**🚀 메인넷 가동 중**: 메인넷은 2026년 5월 3일부터 가동 중입니다.
-
 ---
 
 ## 기여
@@ -177,7 +176,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 문서에 대한 기여를 환영합니다. 다음 사항을 준수해 주세요:
 - 장황함보다 기술적 정확성 우선
 - 간결하고 핵심적인 설명
-- 문서에 코드나 의사 코드 없음 (대신 소스 파일 참조)
+- 코드 발췌는 짧게만; 단순화한 의사 코드는 그렇다고 표시
 - 구현된 내용만 (추측성 기능 제외)
 
 ---
@@ -186,7 +185,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 Bitcoin-PoCX는 Bitcoin Core의 MIT 라이선스를 상속합니다. 저장소 루트의 `bitcoin/COPYING`을 참조하세요.
 
-PoCX 코어 프레임워크 저작자 표시는 [2장: 플롯 형식](2-plot-format.md)에 문서화되어 있습니다.
+PoCX 코어 프레임워크 저작자 표시는 [1장: 소개](1-introduction.md#저작자-표시)에 문서화되어 있습니다.
 
 ---
 

@@ -32,12 +32,12 @@ PoCX-plotfiler inneholder forhåndsberegnede Shabal256-hashverdier organisert fo
 
 ### POC2-format (Burstcoin)
 - ✅ **Fikset PoW-fordelingsfeil**
-- ❌ **XOR-transpose-sårbarhet forble ufikset**
+- ❌ **XOR-komprimeringsangrepet fortsatt mulig**
 - **Layout**: Opprettholdt sekvensiell scoop-optimalisering
 
 ### PoCX-format (nåværende)
 - ✅ **Fikset PoW-fordeling** (arvet fra POC2)
-- ✅ **Fikset XOR-transpose-sårbarhet** (unikt for PoCX)
+- ✅ **Stengte XOR-komprimeringsangrepet** (unikt for PoCX)
 - ✅ **Forbedret SIMD/GPU-layout** optimalisert for parallell prosessering og minnesammenslåing
 - ✅ **Skalerbar proof-of-work** forhindrer tid-minne-avveininger etter hvert som beregningskraft øker (PoW utføres kun ved oppretting eller oppgradering av plotfiler)
 
@@ -49,7 +49,7 @@ I POC1/POC2-formater kunne angripere utnytte det matematiske forholdet mellom sc
 
 ### Løsningen: XOR-transpose-herding
 
-PoCX utleder sitt miningformat (X1) ved å anvende XOR-transpose-koding på par av base-warps (X0):
+PoCX utleder sitt miningformat (X1) ved å anvende XOR-transpose-koding på par av base-warps (X0). En warp er en gruppe på 4096 nonces (1 GiB):
 
 **For å konstruere scoop S av nonce N i en X1-warp:**
 1. Ta scoop S av nonce N fra den første X0-warpen (direkte posisjon)
@@ -81,12 +81,12 @@ All plotmetadata er kodet i filnavnet med dette eksakte formatet:
 
 2. **SEED** (64 hex-tegn)
    - 32-byte seed-verdi som store bokstaver hex
-   - **Nytt i PoCX**: Tilfeldig 32-byte seed i filnavn erstatter fortløpende nonce-nummerering - forhindrer plotoverlapping
+   - Tilfeldig 32-byte seed i filnavn erstatter fortløpende nonce-nummerering - forhindrer plotoverlapping
    - Eksempel: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (desimaltall)
-   - **NY størrelsesenhet i PoCX**: Erstatter nonce-basert størrelse fra POC1/POC2
-   - **XOR-transpose-resistent design**: Hver warp = nøyaktig 4096 nonces (partisjonsstørrelse nødvendig for XOR-transpose-resistent transformasjon)
+   - Plotstørrelse i warps; erstatter nonce-antallet som POC1/POC2 brukte
+   - 1 warp = 4096 nonces, blokken som XOR-transpose-kodingen opererer på
    - **Størrelse**: 1 warp = 1073741824 bytes = 1 GiB (praktisk enhet)
    - Eksempel: `1024` (1 TiB plot = 1024 warps)
 
@@ -127,7 +127,7 @@ Plotfil (INGEN HEADER)
 | **HASH\_SIZE**  | 32 B                   | Enkelt Shabal256-hashutdata                     |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)  | Hashpar lest i en miningrunde                   |
 | **NUM\_SCOOPS** | 4096 (2¹²)             | Scoops per nonce; én velges per runde           |
-| **NONCE\_SIZE** | 262144 B (256 KiB)     | Alle scoops av en nonce (PoC1/PoC2 minste enhet)|
+| **NONCE\_SIZE** | 262144 B (256 KiB)     | Alle scoops av en nonce (POC1/POC2 minste enhet)|
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)   | Minste enhet i PoCX                             |
 
 ### SIMD-optimalisert plotfil-layout
@@ -159,7 +159,7 @@ Scatter-gather-tilgang reduserer gjennomstrømning.
 
 #### PoCX SIMD-optimalisert layout
 
-PoCX lagrer **ordposisjoner på tvers av 16 nonces** sammenhengende:
+PoCX lagrer det samme 4-byte-ordet fra 16 påfølgende nonces sammenhengende:
 
 ```
 Cache-linje (64 bytes):
@@ -215,9 +215,9 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Skaleringsnivåer
 - **X0**: Base-nonces uten XOR-transpose-koding (teoretisk, ikke brukt for mining)
-- **X1**: XOR-transpose-grunnlinje - første herdede format (1× arbeid)
-- **X2**: 2× X1-arbeid (XOR på tvers av 2 warps)
-- **X3**: 4× X1-arbeid (XOR på tvers av 4 warps)
+- **X1**: XOR-transpose-grunnlinje, det første herdede formatet (1× arbeid; 2× arbeidet i et POC2-plot, siden hver X1-warp bygges av to X0-warps)
+- **X2**: 2× X1-arbeid (XOR av 2 X1-warps = 4 X0-warps)
+- **X3**: 4× X1-arbeid (XOR av 4 X1-warps = 8 X0-warps)
 - **…**
 - **Xn**: 2^(n-1) × X1-arbeid innebygd
 
@@ -227,24 +227,20 @@ Word2: [N0][N1][N2][N3]...[N15]
 
 ### Plotoppgradering / bakoverkompatibilitet
 
-Når nettverket øker PoW (Proof of Work)-skalaen med 1, krever eksisterende plotter en oppgradering for å opprettholde samme effektive plotstørrelse. I hovedsak trenger du nå dobbelt så mye PoW i plotfilene dine for å oppnå samme bidrag til kontoen din.
+Når nettverket hever minste skaleringsnivå med én, trenger et plot dobbelt så mye proof-of-work for å telle som samme kapasitet. Arbeidet som allerede ligger i plottet, beholdes: en oppgradering legger det manglende arbeidet til i den eksisterende filen, så det er ikke nødvendig å plotte på nytt.
 
-Den gode nyheten er at PoW du allerede har utført når du opprettet plotfilene ikke går tapt - du trenger bare å legge til ekstra PoW til de eksisterende filene. Ingen behov for å plotte på nytt.
-
-Alternativt kan du fortsette å bruke dine nåværende plotter uten oppgradering, men merk at de nå bare vil bidra med 50% av sin tidligere effektive størrelse mot kontoen din. Mining-programvaren din kan skalere en plotfil i sanntid.
+Et plot som ikke oppgraderes, kan fortsatt brukes til mining, fordi miningprogramvaren kan skalere det i sanntid, men det teller da bare som 50% av sin tidligere effektive størrelse.
 
 ## Sammenligning med eldre formater
 
 | Funksjon | POC1 | POC2 | PoCX |
 |----------|------|------|------|
 | PoW-fordeling | ❌ Feilaktig | ✅ Fikset | ✅ Fikset |
-| XOR-transpose-motstand | ❌ Sårbar | ❌ Sårbar | ✅ Fikset |
+| XOR-komprimeringsangrep | ❌ Sårbar | ❌ Sårbar | ✅ Fikset |
 | SIMD-optimalisering | ❌ Ingen | ❌ Ingen | ✅ Avansert |
 | GPU-optimalisering | ❌ Ingen | ❌ Ingen | ✅ Optimalisert |
 | Skalerbar proof-of-work | ❌ Ingen | ❌ Ingen | ✅ Ja |
 | Seed-støtte | ❌ Ingen | ❌ Ingen | ✅ Ja |
-
-PoCX-formatet representerer den nåværende state-of-the-art innen Proof of Capacity-plotformater, og adresserer alle kjente sårbarheter samtidig som det gir betydelige ytelsesforbedringer for moderne maskinvare.
 
 ## Referanser og videre lesning
 

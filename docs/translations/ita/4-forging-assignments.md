@@ -2,13 +2,11 @@
 
 ---
 
-# Capitolo 4: Sistema di assegnazione del forging PoCX
+# Capitolo 4: Sistema di assegnazione di forging PoCX
 
 ## Riepilogo esecutivo
 
-Questo documento descrive il sistema di assegnazione del forging PoCX **implementato** utilizzando un'architettura basata esclusivamente su OP_RETURN. Il sistema consente ai proprietari dei plot di delegare i diritti di forging a indirizzi separati attraverso transazioni on-chain, con piena sicurezza nelle riorganizzazioni e operazioni atomiche sul database.
-
-**Stato:** ✅ Completamente implementato e operativo
+Questo documento descrive il sistema di assegnazione di forging PoCX, che utilizza un'architettura basata esclusivamente su OP_RETURN. Il sistema consente ai proprietari dei plot di delegare i diritti di forging a indirizzi separati attraverso transazioni on-chain, con piena sicurezza nelle riorganizzazioni e operazioni atomiche sul database.
 
 ## Filosofia di progettazione fondamentale
 
@@ -31,10 +29,10 @@ Input:
   Il wallet posiziona questo input per primo; ulteriori input possono coprire le fee.
 
 Output:
-  [0]: OP_RETURN (marcatore POCX + indirizzo plot + indirizzo forging)
+  [0]: OP_RETURN (marcatore POCX + indirizzo del plot + indirizzo di forging)
        Formato: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Dimensione: 46 byte totali (1 byte OP_RETURN + 1 byte lunghezza + 44 byte dati)
-       Valore: 0 BTC (non spendibile, non aggiunto al set UTXO)
+       Valore: 0 BTCX (non spendibile, non aggiunto al set UTXO)
 
   [1]: Resto all'utente (opzionale, P2WPKH standard)
 ```
@@ -50,10 +48,10 @@ Input:
   Il wallet posiziona questo input per primo; ulteriori input possono coprire le fee.
 
 Output:
-  [0]: OP_RETURN (marcatore XCOP + indirizzo plot)
+  [0]: OP_RETURN (marcatore XCOP + indirizzo del plot)
        Formato: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Dimensione: 26 byte totali (1 byte OP_RETURN + 1 byte lunghezza + 24 byte dati)
-       Valore: 0 BTC (non spendibile, non aggiunto al set UTXO)
+       Valore: 0 BTCX (non spendibile, non aggiunto al set UTXO)
 
   [1]: Resto all'utente (opzionale, P2WPKH standard)
 ```
@@ -72,7 +70,7 @@ Output:
 - Transazioni Bitcoin standard (nessuna modifica al protocollo)
 - Gli output OP_RETURN sono dimostrabilmente non spendibili (mai aggiunti al set UTXO)
 - La proprietà del plot è dimostrata da una firma SIGHASH_ALL su un qualsiasi input che spende dall'indirizzo del plot
-- Basso costo (~200 byte, tipicamente <0.0001 BTC di fee)
+- Basso costo (~200 byte, tipicamente <0.0001 BTCX di fee)
 - Il wallet seleziona automaticamente l'UTXO più grande dall'indirizzo del plot per dimostrare la proprietà
 
 ## Architettura del database
@@ -273,10 +271,10 @@ Solo `SIGHASH_ALL` semplice autorizza il marcatore: `NONE` e `SINGLE` non vincol
 
 ### Ritardi di attivazione
 
-Le assegnazioni e le revoche hanno ritardi di attivazione configurabili per prevenire attacchi di riorganizzazione:
+Le assegnazioni e le revoche hanno ritardi di attivazione fissi, specifici per rete, per prevenire rapide riassegnazioni durante le competizioni per i blocchi e i fork:
 
 ```cpp
-// Parametri di consenso (configurabili per rete)
+// Parametri di consenso (fissi per rete)
 // Valori mainnet/testnet (tempo di blocco di 2 minuti); regtest usa 4 e 8
 consensus.nForgingAssignmentDelay = 30;    // Ritardo di attivazione dell'assegnazione (~1 ora)
 consensus.nForgingRevocationDelay = 720;   // Ritardo di attivazione della revoca (~1 giorno)
@@ -597,7 +595,7 @@ public:
 bitcoin-cli get_assignment "pocx1qplot..." ( height )
 ```
 
-Restituisce lo stato confermato dell'assegnazione per un indirizzo di plot, al tip corrente o all'altezza opzionale `height`:
+Restituisce lo stato confermato dell'assegnazione per un indirizzo del plot, al tip corrente o all'altezza opzionale `height`:
 ```json
 {
   "plot_address": "pocx1qplot...",
@@ -658,7 +656,7 @@ Se la mempool locale non accetta la transazione (ad esempio `plot-not-available-
 
 Il processo di creazione delle transazioni dal wallet:
 
-```cpp
+```
 1. Analizzare e validare gli indirizzi (devono essere P2WPKH bech32)
 2. Costruire l'output OP_RETURN
 3. Determinare il fee rate; vengono usati solo coin confermati
@@ -744,23 +742,21 @@ Dove n = numero di assegnazioni per un plot (tipicamente piccolo, < 10)
 
 **Impatto:** ~200 byte per assegnazione per sempre
 
-**Futuro:** Pruning opzionale delle assegnazioni completamente revocate più vecchie di N blocchi
-
 **Nota:** Improbabile che sia necessario - anche 1 milione di assegnazioni = 200 MB
 
 ## Stato dei test
 
 ### Test implementati
 
-✅ Parsing e validazione OP_RETURN
-✅ Verifica della proprietà
-✅ Creazione assegnazioni in ConnectBlock
-✅ Revoca in ConnectBlock
-✅ Gestione riorganizzazioni in DisconnectBlock
-✅ Operazioni lettura/scrittura database
-✅ Transizioni di stato (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ Comandi RPC (get_assignment, create_assignment, revoke_assignment)
-✅ Creazione transazioni wallet
+- ✅ Parsing e validazione OP_RETURN
+- ✅ Verifica della proprietà
+- ✅ Creazione assegnazioni in ConnectBlock
+- ✅ Revoca in ConnectBlock
+- ✅ Gestione riorganizzazioni in DisconnectBlock
+- ✅ Operazioni lettura/scrittura database
+- ✅ Transizioni di stato (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Comandi RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Creazione transazioni wallet
 
 ### Aree di copertura dei test
 
@@ -787,7 +783,7 @@ Dove n = numero di assegnazioni per un plot (tipicamente piccolo, < 10)
 
 - **Attivazione assegnazione:** `assignment_height + nForgingAssignmentDelay`
 - **Attivazione revoca:** `revocation_height + nForgingRevocationDelay`
-- **Ritardi:** Configurabili per rete (mainnet/testnet: 30 blocchi ≈ 1 ora per le assegnazioni, 720 blocchi ≈ 1 giorno per le revoche; regtest: 4 e 8)
+- **Ritardi:** Fissi per rete (mainnet/testnet: 30 blocchi ≈ 1 ora per le assegnazioni, 720 blocchi ≈ 1 giorno per le revoche; regtest: 4 e 8)
 
 ### Validazione dei blocchi
 
@@ -797,32 +793,14 @@ Dove n = numero di assegnazioni per un plot (tipicamente piccolo, < 10)
 
 ## Conclusione
 
-Il sistema di assegnazione del forging PoCX come implementato fornisce:
+Il sistema di assegnazione di forging PoCX come implementato fornisce:
 
-✅ **Semplicità:** Transazioni Bitcoin standard, nessun UTXO speciale
-✅ **Economicità:** Nessun requisito dust, solo fee di transazione
-✅ **Sicurezza nelle riorganizzazioni:** Dati di undo completi ripristinano lo stato corretto
-✅ **Aggiornamenti atomici:** Consistenza del database attraverso batch LevelDB
-✅ **Storico completo:** Audit trail completo di tutte le assegnazioni nel tempo
-✅ **Architettura pulita:** Modifiche minime a Bitcoin Core, codice PoCX isolato
-✅ **Pronto per la produzione:** Completamente implementato, testato e operativo
-
-### Qualità dell'implementazione
-
-- **Organizzazione del codice:** Eccellente - separazione netta tra Bitcoin Core e PoCX
-- **Gestione errori:** Validazione completa del consenso
-- **Documentazione:** Commenti nel codice e struttura ben documentati
-- **Test:** Funzionalità core testata, integrazione verificata
-
-### Decisioni di design chiave validate
-
-1. ✅ Approccio solo OP_RETURN (vs basato su UTXO)
-2. ✅ Storage separato nel database (vs Coin extraData)
-3. ✅ Tracciamento dello storico completo (vs solo corrente)
-4. ✅ Proprietà per firma (vs spesa UTXO)
-5. ✅ Ritardi di attivazione (prevengono attacchi di riorganizzazione)
-
-Il sistema raggiunge con successo tutti gli obiettivi architetturali con un'implementazione pulita e manutenibile.
+- ✅ **Semplicità:** Transazioni Bitcoin standard, nessun UTXO speciale
+- ✅ **Economicità:** Nessun requisito dust, solo fee di transazione
+- ✅ **Sicurezza nelle riorganizzazioni:** Dati di undo completi ripristinano lo stato corretto
+- ✅ **Aggiornamenti atomici:** Consistenza del database attraverso batch LevelDB
+- ✅ **Storico completo:** Audit trail completo di tutte le assegnazioni nel tempo
+- ✅ **Architettura pulita:** Modifiche minime a Bitcoin Core, codice PoCX isolato
 
 ---
 

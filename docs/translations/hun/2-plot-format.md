@@ -32,12 +32,12 @@ A PoCX plotfájlok előre kiszámított Shabal256 hash értékeket tartalmaznak,
 
 ### POC2 Formátum (Burstcoin)
 - ✅ **Javított PoW eloszlási hiba**
-- ❌ **XOR-transzponálás sebezhetőség javítatlan maradt**
+- ❌ **Az XOR tömörítési támadás továbbra is lehetséges**
 - **Elrendezés**: Fenntartotta a szekvenciális scoop optimalizációt
 
 ### PoCX Formátum (Jelenlegi)
 - ✅ **Javított PoW eloszlás** (POC2-ből örökölt)
-- ✅ **Javított XOR-transzponálás sebezhetőség** (PoCX egyedi)
+- ✅ **Megszüntetett XOR tömörítési támadás** (PoCX egyedi)
 - ✅ **Fejlett SIMD/GPU elrendezés** párhuzamos feldolgozáshoz és memória egyesítéshez optimalizálva
 - ✅ **Skálázható proof-of-work** megakadályozza az idő-memória kompromisszumokat a számítási teljesítmény növekedésével (PoW csak plotfájlok létrehozásakor vagy frissítésekor történik)
 
@@ -49,7 +49,7 @@ A POC1/POC2 formátumokban a támadók kihasználhatták a scoop-ok közötti ma
 
 ### A Megoldás: XOR-Transzponálás Megerősítés
 
-A PoCX az alap warp-ok (X0) párjaira XOR-transzponálás kódolást alkalmazva származtatja a bányászati formátumát (X1):
+A PoCX az alap warp-ok (X0) párjaira XOR-transzponálás kódolást alkalmazva származtatja a bányászati formátumát (X1). A warp 4096 nonce-ból álló csoport (1 GiB):
 
 **Egy X1 warp N nonce-ának S scoop-jának felépítéséhez:**
 1. Vegye az S scoop-ot N nonce-ból az első X0 warp-ból (közvetlen pozíció)
@@ -81,12 +81,12 @@ Minden plot metaadat a fájlnévben van kódolva ezzel a pontos formátummal:
 
 2. **SEED** (64 hex karakter)
    - 32 bájtos seed érték nagybetűs hex-ként
-   - **Új a PoCX-ben**: Véletlenszerű 32 bájtos seed a fájlnévben felváltja az egymást követő nonce számozást — megakadályozza a plot átfedéseket
+   - Véletlenszerű 32 bájtos seed a fájlnévben felváltja az egymást követő nonce számozást — megakadályozza a plot átfedéseket
    - Példa: `C0FFEEBEEFCAFEBABEDEADBEEF1337C0DE42424242FEEDFACECAFED00DABAD1D`
 
 3. **WARPS** (decimális szám)
-   - **ÚJ méretegység a PoCX-ben**: Felváltja a nonce-alapú méretezést a POC1/POC2-ből
-   - **XOR-transzponálás ellenálló tervezés**: Minden warp = pontosan 4096 nonce (az XOR-transzponálás ellenálló transzformációhoz szükséges partíció méret)
+   - A plot mérete warp-okban; felváltja a POC1/POC2 által használt nonce számot
+   - 1 warp = 4096 nonce, az az egység, amelyen az XOR-transzponálás kódolás dolgozik
    - **Méret**: 1 warp = 1073741824 bájt = 1 GiB (kényelmes egység)
    - Példa: `1024` (1 TiB plot = 1024 warp)
 
@@ -127,7 +127,7 @@ Plotfájl (NINCS FEJLÉC)
 | **HASH\_SIZE**  | 32 B                    | Egyetlen Shabal256 hash kimenet                 |
 | **SCOOP\_SIZE** | 64 B (2 × HASH\_SIZE)   | Hash pár egy bányászati körben olvasva          |
 | **NUM\_SCOOPS** | 4096 (2¹²)              | Scoop-ok nonce-onként; egy kiválasztva körönként|
-| **NONCE\_SIZE** | 262144 B (256 KiB)      | Egy nonce összes scoop-ja (PoC1/PoC2 legkisebb egység) |
+| **NONCE\_SIZE** | 262144 B (256 KiB)      | Egy nonce összes scoop-ja (POC1/POC2 legkisebb egység) |
 | **WARP\_SIZE**  | 1073741824 B (1 GiB)    | Legkisebb egység a PoCX-ben                     |
 
 ### SIMD-Optimalizált Plotfájl Elrendezés
@@ -159,7 +159,7 @@ Szórt gyűjtés hozzáférés csökkenti az átvitelt.
 
 #### PoCX SIMD-Optimalizált Elrendezés
 
-A PoCX **szó pozíciókat tárol 16 nonce-on keresztül** összefüggően:
+A PoCX 16 egymást követő nonce azonos 4 bájtos szavát összefüggően tárolja:
 
 ```
 Gyorsítótár Sor (64 bájt):
@@ -215,9 +215,9 @@ Szó2: [N0][N1][N2][N3]...[N15]
 
 ### Skálázási Szintek
 - **X0**: Alap nonce-ok XOR-transzponálás kódolás nélkül (elméleti, nem használt bányászathoz)
-- **X1**: XOR-transzponálás alapvonal — első megerősített formátum (1× munka)
-- **X2**: 2× X1 munka (XOR 2 warp-on keresztül)
-- **X3**: 4× X1 munka (XOR 4 warp-on keresztül)
+- **X1**: XOR-transzponálás alapvonal, az első megerősített formátum (1× munka; egy POC2 plot munkájának 2×-ese, mivel minden X1 warp két X0 warp-ból épül fel)
+- **X2**: 2× X1 munka (2 X1 warp XOR-ja = 4 X0 warp)
+- **X3**: 4× X1 munka (4 X1 warp XOR-ja = 8 X0 warp)
 - **…**
 - **Xn**: 2^(n-1) × X1 munka beágyazva
 
@@ -227,24 +227,20 @@ Szó2: [N0][N1][N2][N3]...[N15]
 
 ### Plot Frissítés / Visszafelé Kompatibilitás
 
-Amikor a hálózat 1-gyel növeli a PoW (Proof of Work) skálát, a meglévő plotok frissítést igényelnek ugyanazon effektív plotméret fenntartásához. Lényegében most kétszer annyi PoW szükséges a plotfájlokban ugyanazon hozzájárulás eléréséhez a fiókjához.
+Amikor a hálózat eggyel megemeli a minimum skálázási szintet, egy plotnak kétszer annyi proof-of-work-re van szüksége ahhoz, hogy ugyanakkora kapacitásnak számítson. A plotban már meglévő munka megmarad: a frissítés a hiányzó munkát adja hozzá a meglévő fájlhoz, így nincs szükség újraplotolásra.
 
-A jó hír az, hogy a plotfájlok létrehozásakor már elvégzett PoW nem veszett el — egyszerűen csak további PoW-t kell hozzáadnia a meglévő fájlokhoz. Nincs szükség újraplotolásra.
-
-Alternatívaként folytathatja a jelenlegi plotok használatát frissítés nélkül, de vegye figyelembe, hogy azok mostantól csak 50%-át fogják hozzájárulni korábbi effektív méretüknek a fiókjához. A bányászszoftver menet közben skálázhat egy plotfájlt.
+A nem frissített plottal továbbra is lehet bányászni, mert a bányászszoftver menet közben skálázni tudja, de ekkor a korábbi effektív méretének csak 50%-ával számít.
 
 ## Összehasonlítás az Örökség Formátumokkal
 
 | Jellemző | POC1 | POC2 | PoCX |
 |----------|------|------|------|
 | PoW Eloszlás | ❌ Hibás | ✅ Javított | ✅ Javított |
-| XOR-Transzponálás Ellenállás | ❌ Sebezhető | ❌ Sebezhető | ✅ Javított |
+| XOR Tömörítési Támadás | ❌ Sebezhető | ❌ Sebezhető | ✅ Javított |
 | SIMD Optimalizáció | ❌ Nincs | ❌ Nincs | ✅ Fejlett |
 | GPU Optimalizáció | ❌ Nincs | ❌ Nincs | ✅ Optimalizált |
 | Skálázható Proof-of-Work | ❌ Nincs | ❌ Nincs | ✅ Igen |
 | Seed Támogatás | ❌ Nincs | ❌ Nincs | ✅ Igen |
-
-A PoCX formátum a Proof of Capacity plotfájl formátumok jelenlegi csúcstechnológiáját képviseli, minden ismert sebezhetőséget kezel, miközben jelentős teljesítményjavulást biztosít modern hardverhez.
 
 ## Hivatkozások és További Olvasmányok
 

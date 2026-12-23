@@ -57,7 +57,7 @@ De Bitcoin-PoCX Qt-wallet (`bitcoin-qt`) biedt:
 
 **Voor pool-mining**:
 - Creëer forging-toewijzing naar pooladres
-- Wallet niet vereist op poolserver (pool beheert sleutels)
+- Geen wallet nodig op de miningmachine; de node van de pool bewaart de forgingsleutel in zijn wallet
 
 ---
 
@@ -65,14 +65,14 @@ De Bitcoin-PoCX Qt-wallet (`bitcoin-qt`) biedt:
 
 ### Eenheidsweergave
 
-Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
+Bitcoin-PoCX gebruikt de valuta-eenheid **BTCX** (niet BTC):
 
-| Eenheid | Satoshi's | Weergave |
+| Eenheid | Satoshi's | 1 BTCX weergegeven als |
 |---------|-----------|----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **GUI-instellingen**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 
 ### Toegang tot de dialoog
 
-**Werkbalktab**: Miningpictogram in de hoofdwerkbalk (zichtbaar wanneer gecompileerd met `ENABLE_POCX=ON`)
-**Venstergrootte**: 600×450 pixels
+- **Werkbalktab**: "Forging Assignment" in de hoofdwerkbalk (zichtbaar wanneer gecompileerd met `ENABLE_POCX=ON`). Er moet eerst een wallet geladen zijn: klik bij de eerste start op "Create a new wallet" en maak daarna onder Receive een plotadres aan met adrestype "Bech32 (SegWit)".
+- **Venstergrootte**: 600×450 pixels
 
 ### Dialoogmodi
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 **Vereisten**:
 - Plotadres (P2WPKH bech32, moet privésleutel bezitten)
 - Forgingadres (P2WPKH bech32, anders dan plotadres)
-- Wallet ontgrendeld (indien versleuteld)
+- Wallet ontgrendeld (indien versleuteld). De dialoog vraagt niet om de wachtwoordzin: ontgrendel eerst via Window → Console met `walletpassphrase "your_passphrase" 300`
 - Plotadres heeft bevestigde UTXO's
 
 **Stappen**:
 1. Selecteer de modus "Create Assignment" (toewijzing creëren)
 2. Kies plotadres uit dropdown of voer handmatig in
 3. Voer forgingadres in (pool of gedelegeerde)
-4. Klik op "Send Assignment" (toewijzing verzenden; knop ingeschakeld wanneer invoer geldig)
+4. Klik op "Send Assignment" (toewijzing verzenden; de knop heet "Send Transaction" totdat een modus is geselecteerd en is ingeschakeld wanneer de invoer geldig is)
 5. Transactie wordt onmiddellijk uitgezonden
 6. Toewijzing actief na `nForgingAssignmentDelay` blokken:
    - Mainnet/Testnet: 30 blokken (~1 uur)
@@ -125,7 +125,8 @@ Bitcoin-PoCX gebruikt **BTCX** valuta-eenheid (niet BTC):
 
 **Vereisten**:
 - Plotadres (moet privésleutel bezitten)
-- Wallet ontgrendeld (indien versleuteld)
+- Plot is in ASSIGNED-status (een plot in ASSIGNING kan pas worden ingetrokken nadat de toewijzing is geactiveerd; anders: "Cannot revoke assignment: plot is in ... state")
+- Wallet ontgrendeld (indien versleuteld); ontgrendel zoals beschreven bij Modus 1
 - Plotadres heeft bevestigde UTXO's
 
 **Stappen**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Toewijzingstransactieweergave
 
-**Type**: "Assignment" (toewijzing)
-**Pictogram**: Miningpictogram (zelfde als geminde blokken)
-
-**Adreskolom**: Plotadres (adres waarvan forgingrechten worden toegewezen)
-**Bedragkolom**: Transactiekosten (negatief, uitgaande transactie)
-**Statuskolom**: Bevestigingsaantal (0-6+)
+- **Type**: "Assignment" (toewijzing)
+- **Pictogram**: Miningpictogram (zelfde als geminde blokken)
+- **Adreskolom**: Plotadres (adres waarvan forgingrechten worden toegewezen)
+- **Bedragkolom**: Transactiekosten (negatief, uitgaande transactie)
+- **Statuskolom**: Bevestigingsaantal (0-6+)
 
 **Details** (wanneer aangeklikt):
 - Transactie-ID
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Intrekkingstransactieweergave
 
-**Type**: "Revocation" (intrekking)
-**Pictogram**: Miningpictogram
-
-**Adreskolom**: Plotadres
-**Bedragkolom**: Transactiekosten (negatief)
-**Statuskolom**: Bevestigingsaantal
+- **Type**: "Revocation" (intrekking)
+- **Pictogram**: Miningpictogram
+- **Adreskolom**: Plotadres
+- **Bedragkolom**: Transactiekosten (negatief)
+- **Statuskolom**: Bevestigingsaantal
 
 **Details** (wanneer aangeklikt):
 - Transactie-ID
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (van RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (wallet is vergrendeld; de RPC's melden in plaats daarvan "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Setupvereisten
 
 **Node-configuratie**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Walletvereisten**:
 - P2WPKH-adressen voor ploteigenaarschap
-- Privésleutels voor mining (of forgingadres bij gebruik van toewijzingen)
+- Privésleutel van het plotadres (of van het forgingadres zolang een toewijzing actief is)
 - Bevestigde UTXO's voor transactiecreatie
 
 **Externe tools**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Genereer plotbestanden**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. De optionele `-x <scaling_level>` stelt het schaalniveau van het plot in (standaard: 1).
 
 2. **Start node** met RPC ingeschakeld:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Configureer miner**:
-   - Wijs naar node RPC-eindpunt
-   - Specificeer plotbestandsmappen
-   - Configureer account-ID (van plotadres)
+3. **Configureer miner** in `miner_config.yaml`:
+   - Stel onder `chains:` het RPC-eindpunt van de node in (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), cookie-authenticatie (`rpc_auth` met `type: cookie` en `cookie_path` dat naar het `.cookie`-bestand in de datamap van de node wijst) en `submission_mode: wallet`
+   - Vermeld de plotbestandsmappen onder `plot_dirs:`
 
 4. **Start mining**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Monitor**:
@@ -383,6 +382,8 @@ server=1
 - Pool ontvangt beloningen
 - Miner ontvangt aandeel van pool
 
+Dit is het standaardgedrag van de node. Een pool kan deelnemers rechtstreeks uitbetalen via de parameter `coinbase_outputs` van `submit_nonce`, en de coinbase-bestemming wordt niet door consensus afgedwongen.
+
 **Beloningsschema**:
 - Initieel: 10 BTCX per blok
 - Halvering: Elke 1050000 blokken (~4 jaar)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Oorzaak**: Wallet heeft het adres geïmporteerd zonder privésleutel
-**Oplossing**:
-- Importeer privésleutel via `importdescriptors` RPC (bijv. een `wpkh(<WIF>)`-descriptor)
-- Of gebruik ander plotadres dat wallet bezit
+- **Oorzaak**: De geladen wallet is aangemaakt met uitgeschakelde privésleutels
+- **Oplossing**: Open of maak een wallet waarin privésleutels zijn ingeschakeld (File → Create Wallet…, laat "Disable Private Keys" uitgevinkt), importeer daar de plotsleutel met de RPC `importdescriptors` (bijv. een `wpkh(<WIF>)`-descriptor) en selecteer die wallet
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Oorzaak**: Plot is niet in UNASSIGNED- of REVOKED-status
-**Oplossing**:
+- **Oorzaak**: Plot is niet in UNASSIGNED- of REVOKED-status
+- **Oplossing**:
+
 1. Trek bestaande toewijzing in
 2. Wacht op intrekkingsvertraging (720 blokken mainnet/testnet, 8 blokken regtest)
 3. Creëer nieuwe toewijzing
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Oorzaak**: Adres is niet P2WPKH bech32
-**Oplossing**:
-- Gebruik adressen beginnend met "pocx1q" (mainnet) of "tpocx1q" (testnet)
-- Genereer nieuw adres indien nodig: `getnewaddress "" "bech32"`
+- **Oorzaak**: Adres is niet P2WPKH bech32
+- **Oplossing**:
+  - Gebruik adressen beginnend met "pocx1q" (mainnet) of "tpocx1q" (testnet)
+  - Genereer nieuw adres indien nodig: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Oorzaak**: Netwerkmempool-congestie of kosten te laag voor relay
-**Oplossing**:
-- Verhoog de parameter voor het kostentarief
-- Wacht tot de mempool leger is
+- **Oorzaak**: Netwerkmempool-congestie of kosten te laag voor relay
+- **Oplossing**:
+  - Gebruik de RPC `create_assignment` / `revoke_assignment` met een hogere `fee_rate` (de kosten in de dialoog zijn vast)
+  - Wacht tot de mempool leger is
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Oorzaak**: Activeringsvertraging nog niet verstreken
-**Oplossing**:
-- Controleer status: blokken resterend tot activering
-- Wacht tot vertragingsperiode voltooid is
+- **Oorzaak**: Activeringsvertraging nog niet verstreken
+- **Oplossing**:
+  - Controleer status: blokken resterend tot activering
+  - Wacht tot vertragingsperiode voltooid is
 
 #### "No coins available at the plot address"
 
-**Oorzaak**: Plotadres heeft geen bevestigde UTXO's
-**Oplossing**:
+- **Oorzaak**: Plotadres heeft geen bevestigde UTXO's
+- **Oplossing**:
+
 1. Stuur fondsen naar plotadres
 2. Wacht op 1 bevestiging
 3. Probeer toewijzingscreatie opnieuw
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Best practices**:
 - Gebruik sterke wachtwoordzin (20+ tekens)
 - Sla wachtwoordzin niet op in platte tekst
-- Vergrendel wallet na creëren van toewijzingen
+- Vergrendel de wallet na het creëren van toewijzingen, tenzij deze node solo-minet: voor het ondertekenen van blokken moet de wallet ontgrendeld zijn. Een solo-minende node moet ontgrendeld blijven (`walletpassphrase "your_passphrase" <seconds>` met een time-out die de miningsessie dekt); anders mislukt `submit_nonce` met "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Codereferenties
 
-**Forging-toewijzingsdialoog**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Transactieweergave**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Transactieparsing**: `src/qt/transactionrecord.cpp`
-**Wallet-integratie**: `src/pocx/assignments/transactions.cpp`
-**Toewijzings-RPC's**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI-main**: `src/qt/bitcoingui.cpp`
+- **Forging-toewijzingsdialoog**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Transactieweergave**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Transactieparsing**: `src/qt/transactionrecord.cpp`
+- **Wallet-integratie**: `src/pocx/assignments/transactions.cpp`
+- **Toewijzings-RPC's**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI-main**: `src/qt/bitcoingui.cpp`
 
 ---
 

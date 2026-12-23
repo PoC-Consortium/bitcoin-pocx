@@ -14,8 +14,9 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
 2. [PoCX Mining-RPC's](#pocx-mining-rpcs)
 3. [Toewijzings-RPC's](#toewijzings-rpcs)
 4. [Aangepaste blockchain-RPC's](#aangepaste-blockchain-rpcs)
-5. [Uitgeschakelde RPC's](#uitgeschakelde-rpcs)
+5. [Uitgeschakelde en beperkte RPC's](#uitgeschakelde-en-beperkte-rpcs)
 6. [Integratievoorbeelden](#integratievoorbeelden)
+7. [Foutafhandeling](#foutafhandeling)
 
 ---
 
@@ -23,7 +24,7 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
 
 ### Mining-RPC's
 
-`get_mining_info` is altijd beschikbaar wanneer gecompileerd met `ENABLE_POCX=ON`; `submit_nonce` vereist daarnaast een build met wallet-ondersteuning (`ENABLE_WALLET`). Standaard RPC-authenticatie is vereist. Mining-RPC's zijn beperkt door de wachtrijcapaciteit.
+`get_mining_info` is altijd beschikbaar wanneer gecompileerd met `ENABLE_POCX=ON`; `submit_nonce` vereist daarnaast een build met wallet-ondersteuning (`ENABLE_WALLET`). Standaard RPC-authenticatie is vereist. `submit_nonce` wordt alleen begrensd door de indieningswachtrij (1000 items); als de wachtrij vol is, mislukt de aanroep en moet de miner het opnieuw proberen.
 
 **Implementatie**: `src/pocx/rpc/mining.cpp`
 
@@ -42,7 +43,7 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
 **Parameters**: Geen
 
 **Retourwaarden**:
-```json
+```jsonc
 {
   "blocks": 12344,                           // numeriek, huidige blokhoogte
   "currentblockweight": 4000,                // numeriek, optioneel (laatst samengestelde blok)
@@ -54,7 +55,7 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
   "generation_signature": "abc123...",       // hex, 64 tekens
   "base_target": 36650387592,                // numeriek
   "height": 12345,                           // numeriek, volgende blokhoogte
-  "block_hash": "def456...",                 // hex, vorig blok
+  "block_hash": "def456...",                 // hex, huidige ketentip
   "target_quality": 18446744073709551615,    // uint64_max (alle oplossingen geaccepteerd)
   "minimum_compression_level": 1,            // numeriek
   "target_compression_level": 2,             // numeriek
@@ -67,10 +68,10 @@ Volledige referentie voor Bitcoin-PoCX RPC-opdrachten, inclusief mining-RPC's, t
 - `generation_signature`: Deterministische mining-entropie voor deze blokhoogte
 - `base_target`: Huidige moeilijkheid (hoger = makkelijker)
 - `height`: Blokhoogte waar miners op moeten mikken
-- `block_hash`: Vorige blokhash (informatief)
+- `block_hash`: Hash van de huidige ketentip (het ouderblok van het blok dat wordt gemined). Moet ongewijzigd worden teruggegeven aan `submit_nonce`; een afwijkende waarde wordt als verouderd afgewezen
 - `target_quality`: Kwaliteitsdrempel (momenteel uint64_max, geen filtering)
-- `minimum_compression_level`: Minimale compressie vereist voor validatie
-- `target_compression_level`: Aanbevolen compressie voor optimaal minen
+- `minimum_compression_level`: Minimaal geaccepteerd schaalniveau
+- `target_compression_level`: Aanbevolen schaalniveau
 
 **Foutcodes**:
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Node importeert of herindexeert blokken (wordt niet gegeven tijdens normale netwerksynchronisatie)
@@ -87,24 +88,25 @@ bitcoin-cli get_mining_info
 ### submit_nonce
 
 **Categorie**: mining
+
 **Vereist wallet**: Ja (voor privésleutels)
 
 **Doel**: Dien een PoCX-miningoplossing in. Valideert bewijs, plaatst in wachtrij voor time-bended forging, en creëert automatisch blok op geplande tijd.
 
 **Parameters**:
-1. `block_hash` (string hex, vereist) - Vorige blokhash
-2. `height` (numeriek, vereist) - Blokhoogte
+1. `block_hash` (string hex, vereist) - Hash van de huidige ketentip (`block_hash` uit `get_mining_info`)
+2. `height` (numeriek, vereist) - Hoogte van het blok dat wordt gemined (`height` uit `get_mining_info`)
 3. `generation_signature` (string hex, vereist) - Generatiehandtekening (64 tekens)
 4. `base_target` (numeriek, vereist) - Base target voor dit blok
 5. `account_id` (string hex, vereist) - Account-ID (exact 40 hex-tekens = 20 bytes; een adres wordt niet geaccepteerd)
 6. `seed` (string hex, vereist) - Plotseed (64 hex-tekens = 32 bytes)
 7. `nonce` (numeriek, vereist) - Mining-nonce
-8. `compression` (numeriek, vereist) - Gebruikt compressieniveau (1-6)
-9. `raw_quality` (numeriek, vereist) - Ruwe kwaliteit uit bewijsvalidatie
+8. `compression` (numeriek, vereist) - Schaalniveau van het plot; moet binnen `minimum_compression_level`..`target_compression_level` uit `get_mining_info` liggen (momenteel 1-2)
+9. `raw_quality` (numeriek, vereist) - Door de miner berekende kwaliteit (adviserend; de node herberekent deze)
 10. `coinbase_outputs` (array, optioneel) - Uitbetalingsverdeling voor pools `[{"address": "...", "amount_sat": n}, ...]`; het restant (niet-toegewezen beloning plus alle transactiekosten) gaat naar de effectieve ondertekenaar. Weggelaten = één uitvoer naar de effectieve ondertekenaar
 
 **Retourwaarden** (succes):
-```json
+```jsonc
 {
   "raw_quality": 120,       // ruwe kwaliteit uit bewijsvalidatie
   "poc_time": 45            // time-bended forgetijd in seconden
@@ -133,7 +135,7 @@ Er is geen `accepted`-veld. Bij afwijzing retourneert de RPC **geen** JSON-objec
    - Blok wordt automatisch gecreëerd op forge_time
 
 **Foutcodes** (gegooid als `JSONRPCError`):
-- `RPC_INVALID_PARAMETER`: Ongeldig formaat (account_id, seed), hoogte komt niet overeen (`"Invalid height: expected X, got Y"`), compressieniveau buiten [minimum, doel] of onjuist gevormd `coinbase_outputs`-item
+- `RPC_INVALID_PARAMETER`: Ongeldig formaat (account_id, seed), hoogte komt niet overeen (`"Invalid height: expected X, got Y"`), schaalniveau buiten [minimum, doel] of onjuist gevormd `coinbase_outputs`-item
 - `RPC_VERIFY_REJECTED`: Blokhash komt niet overeen, generatiehandtekening komt niet overeen, base target komt niet overeen of bewijsvalidatie gefaald
 - `RPC_INVALID_ADDRESS_OR_KEY`: Geen privésleutel voor effectieve ondertekenaar, of ongeldig adres in `coinbase_outputs`
 - `RPC_TYPE_ERROR`: `amount_sat` buiten bereik in `coinbase_outputs`
@@ -141,7 +143,7 @@ Er is geen `accepted`-veld. Bij afwijzing retourneert de RPC **geen** JSON-objec
 - `RPC_CLIENT_IN_INITIAL_DOWNLOAD`: Indieningswachtrij vol
 - `RPC_INTERNAL_ERROR`: PoCX-scheduler kon niet worden geïnitialiseerd
 
-**Bewijsvalidatiefoutcodes**:
+**Bewijsvalidatiefoutcodes** (`error_code` in het bericht `PoCX validation failed: ...` van een `RPC_VERIFY_REJECTED`-fout; `-2`, `-107` en `-108` komen alleen voor bij blokvalidatie, nooit vanuit `submit_nonce`):
 - `0`: VALIDATION_SUCCESS
 - `-1`: VALIDATION_ERROR_NULL_POINTER
 - `-2`: VALIDATION_ERROR_INVALID_INPUT
@@ -299,7 +301,7 @@ bitcoin-cli get_assignment "pocx1qplot..." 800000
 - Privésleutel voor plot_address in wallet
 - Beide adressen moeten P2WPKH zijn (bech32-formaat: pocx1q... mainnet, tpocx1q... testnet)
 - Plotadres moet bevestigde UTXO's hebben (bewijst eigenaarschap)
-- Plot mag geen actieve toewijzing hebben (gebruik eerst intrekking)
+- Plot moet UNASSIGNED of REVOKED zijn (een plot in ASSIGNING, ASSIGNED of REVOKING wordt afgewezen; trek eerst in en wacht de intrekkingsvertraging af)
 
 **Transactiestructuur**:
 - Invoer: UTXO van plotadres (bewijst eigenaarschap)
@@ -522,9 +524,20 @@ bitcoin-cli getblocktemplate '{"rules": ["segwit"]}'
 
 ---
 
-## Uitgeschakelde RPC's
+### submitblock
 
-De volgende PoW-specifieke RPC's zijn **uitgeschakeld** in PoCX-modus:
+**PoCX-wijzigingen**:
+- Als het ingediende blok geen handtekening bevat, ondertekent de node het ter plekke met de wallet-sleutel van de effectieve ondertekenaar (de wallet met die sleutel moet geladen en ontgrendeld zijn)
+- Een blok dat al ondertekend is, wordt ongewijzigd verwerkt
+- `RPC_INVALID_ADDRESS_OR_KEY` wordt gegooid als het blok niet kan worden ondertekend
+
+**Implementatie**: `src/rpc/mining.cpp`
+
+---
+
+## Uitgeschakelde en beperkte RPC's
+
+De volgende PoW-specifieke RPC's zijn uitgeschakeld of beperkt in PoCX-modus:
 
 ### getnetworkhashps
 - **Reden**: Hashrate niet van toepassing op Proof of Capacity
@@ -536,7 +549,7 @@ De volgende PoW-specifieke RPC's zijn **uitgeschakeld** in PoCX-modus:
 
 ### generate, generatetoaddress, generatetodescriptor, generateblock
 - **Status**: Beschikbaar als verborgen opdrachten (`generatetoaddress`, `generatetodescriptor`, `generateblock` functioneel in regtest voor testen; `generate` is een stub die altijd `RPC_METHOD_NOT_FOUND` retourneert, zoals in Bitcoin Core)
-- **Opmerking**: In regtest PoCX-modus scannen deze opdrachten on-the-fly naar geldige PoCX-bewijzen
+- **Opmerking**: Op regtest forgen deze opdrachten blokken met een deterministisch synthetisch bewijs dat is ondertekend door het ingebouwde regtest-account; er zijn geen plotbestanden en geen wallet bij betrokken. Als mocktime is ingesteld (`-mocktime` / `setmocktime`) wordt de klok vooruitgezet naar de forgetijd; anders mislukt de aanroep met "block not yet forgeable" totdat de deadline is verstreken. Zie [Rebuilding Regtest](../../rebuilding-regtest.md)
 - **Productie**: Gebruik externe plotter + miner + `submit_nonce`
 
 **Implementatie**: `src/rpc/mining.cpp`
@@ -561,8 +574,10 @@ def rpc_call(method, params=[]):
         "method": method,
         "params": params
     }
-    response = requests.post(RPC_URL, json=payload)
-    return response.json()["result"]
+    response = requests.post(RPC_URL, json=payload).json()
+    if response.get("error"):
+        raise RuntimeError(f"{response['error']['code']}: {response['error']['message']}")
+    return response["result"]
 
 # Mininglus
 while True:
@@ -572,13 +587,11 @@ while True:
     gen_sig = info["generation_signature"]
     base_target = info["base_target"]
     height = info["height"]
-    min_compression = info["minimum_compression_level"]
-    target_compression = info["target_compression_level"]
 
     # 2. Scan plotbestanden (externe implementatie)
     best_nonce = scan_plots(gen_sig, height)
 
-    # 3. Dien beste oplossing in (gooit JSONRPCError bij afwijzing)
+    # 3. Dien beste oplossing in (rpc_call gooit RuntimeError bij afwijzing)
     try:
         result = rpc_call("submit_nonce", [
             info["block_hash"],
@@ -593,7 +606,7 @@ while True:
         ])
         print(f"Solution accepted! Quality: {result['raw_quality']}, "
               f"Forge time: {result['poc_time']}s")
-    except JSONRPCError as e:
+    except RuntimeError as e:
         print(f"Rejected: {e}")
 
     # 4. Wacht op volgend blok
@@ -646,7 +659,8 @@ echo $BLOCK | jq '{
   base_target: .base_target,
   generation_signature: .generation_signature,
   pocx_proof: .pocx_proof,
-  miner_address: .tx[0].vout[0].scriptPubKey.address
+  signer_address: .signer_address,
+  plot_address: .pocx_proof.account_id
 }'
 ```
 
@@ -687,7 +701,7 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 ```json
 {
   "code": -5,
-  "message": "No private key available for effective signer"
+  "message": "No private key available for effective signer pocx1qforger... (plot: pocx1qplot...)"
 }
 ```
 **Oplossing**: Importeer sleutel voor plot- of forgingadres
@@ -706,12 +720,12 @@ echo $TX | jq '.vout[] | select(.scriptPubKey.asm | startswith("OP_RETURN 504f43
 
 ## Codereferenties
 
-**Mining-RPC's**: `src/pocx/rpc/mining.cpp`
-**Toewijzings-RPC's**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
-**Blockchain-RPC's**: `src/rpc/blockchain.cpp`
-**Bewijsvalidatie**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
-**Toewijzingsstatus**: `src/pocx/assignments/assignment_state.cpp`
-**Transactiecreatie**: `src/pocx/assignments/transactions.cpp`
+- **Mining-RPC's**: `src/pocx/rpc/mining.cpp`
+- **Toewijzings-RPC's**: `src/pocx/rpc/assignments.cpp`, `src/pocx/rpc/assignments_wallet.cpp`
+- **Blockchain-RPC's**: `src/rpc/blockchain.cpp`
+- **Bewijsvalidatie**: `src/pocx/consensus/proof.cpp`, `src/pocx/consensus/signature.cpp`
+- **Toewijzingsstatus**: `src/pocx/assignments/assignment_state.cpp`
+- **Transactiecreatie**: `src/pocx/assignments/transactions.cpp`
 
 ---
 

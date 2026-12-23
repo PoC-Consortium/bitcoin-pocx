@@ -2,13 +2,11 @@
 
 ---
 
-# Capitolul 4: Sistemul de atribuire a forjării PoCX
+# Capitolul 4: Sistemul de atribuiri de forjare PoCX
 
 ## Rezumat executiv
 
-Acest document descrie sistemul de atribuire a forjării PoCX **implementat**, folosind o arhitectură bazată exclusiv pe OP_RETURN. Sistemul permite proprietarilor de plot-uri să delege drepturile de forjare către adrese separate prin tranzacții on-chain, cu siguranță completă la reorganizări și operațiuni atomice pe baza de date.
-
-**Stare:** ✅ Complet implementat și operațional
+Acest document descrie sistemul de atribuiri de forjare PoCX, care folosește o arhitectură bazată exclusiv pe OP_RETURN. Sistemul permite proprietarilor de plot-uri să delege drepturile de forjare către adrese separate prin tranzacții on-chain, cu siguranță completă la reorganizări și operațiuni atomice pe baza de date.
 
 ## Filosofia de design de bază
 
@@ -26,15 +24,15 @@ Acest document descrie sistemul de atribuire a forjării PoCX **implementat**, f
 
 ```
 Intrări:
-  Cel puțin o intrare trebuie să cheltuiască o ieșire P2WPKH a adresei plot-ului,
+  Cel puțin o intrare trebuie să cheltuiască o ieșire P2WPKH a adresei de plot,
   semnată cu SIGHASH_ALL simplu (demonstrează proprietatea + plătește taxe).
   Portofelul plasează această intrare prima; alte intrări pot acoperi taxele.
 
 Ieșiri:
-  [0]: OP_RETURN (marker POCX + adresă plot + adresă forjare)
+  [0]: OP_RETURN (marker POCX + adresa de plot + adresa de forjare)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Dimensiune: 46 octeți total (1 octet OP_RETURN + 1 octet lungime + 44 octeți date)
-       Valoare: 0 BTC (necheltuibilă, nu se adaugă în setul UTXO)
+       Valoare: 0 BTCX (necheltuibilă, nu se adaugă în setul UTXO)
 
   [1]: Rest returnat utilizatorului (opțional, P2WPKH standard)
 ```
@@ -45,22 +43,22 @@ Ieșiri:
 
 ```
 Intrări:
-  Cel puțin o intrare trebuie să cheltuiască o ieșire P2WPKH a adresei plot-ului,
+  Cel puțin o intrare trebuie să cheltuiască o ieșire P2WPKH a adresei de plot,
   semnată cu SIGHASH_ALL simplu (demonstrează proprietatea + plătește taxe).
   Portofelul plasează această intrare prima; alte intrări pot acoperi taxele.
 
 Ieșiri:
-  [0]: OP_RETURN (marker XCOP + adresă plot)
+  [0]: OP_RETURN (marker XCOP + adresa de plot)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Dimensiune: 26 octeți total (1 octet OP_RETURN + 1 octet lungime + 24 octeți date)
-       Valoare: 0 BTC (necheltuibilă, nu se adaugă în setul UTXO)
+       Valoare: 0 BTCX (necheltuibilă, nu se adaugă în setul UTXO)
 
   [1]: Rest returnat utilizatorului (opțional, P2WPKH standard)
 ```
 
 **Implementare:** `src/pocx/assignments/opcodes.cpp`
 
-### Markeri
+### Markere
 
 - **Marker atribuire:** `POCX` (0x50, 0x4F, 0x43, 0x58) = "Proof of Capacity neXt"
 - **Marker revocare:** `XCOP` (0x58, 0x43, 0x4F, 0x50) = "eXit Capacity OPeration"
@@ -71,9 +69,9 @@ Ieșiri:
 
 - Tranzacții Bitcoin standard (fără modificări de protocol)
 - Ieșirile OP_RETURN sunt demonstrabil necheltuibile (niciodată adăugate în setul UTXO)
-- Proprietatea plot-ului demonstrată printr-o semnătură SIGHASH_ALL pe orice intrare care cheltuiește de la adresa plot-ului
-- Cost scăzut (~200 octeți, de obicei <0,0001 BTC taxă)
-- Portofelul selectează automat cel mai mare UTXO de la adresa plot-ului pentru a demonstra proprietatea
+- Proprietatea plot-ului demonstrată printr-o semnătură SIGHASH_ALL pe orice intrare care cheltuiește de la adresa de plot
+- Cost scăzut (~200 octeți, de obicei taxă <0.0001 BTCX)
+- Portofelul selectează automat cel mai mare UTXO de la adresa de plot pentru a demonstra proprietatea
 
 ## Arhitectura bazei de date
 
@@ -141,7 +139,7 @@ enum class ForgingState : uint8_t {
 // Format cheie: (prefix, plotAddress, assignment_height, assignment_txid)
 struct AssignmentHistoryKey {
     uint8_t prefix;                       // DB_ASSIGNMENT_HISTORY = 'A'
-    std::array<uint8_t, 20> plotAddress;  // Adresa plot (20 octeți)
+    std::array<uint8_t, 20> plotAddress;  // Adresa de plot (20 octeți)
     int assignment_height;                // Înălțime pentru optimizarea sortării
     uint256 assignment_txid;              // ID tranzacție
 };
@@ -248,7 +246,7 @@ bool VerifyPlotOwnership(const CTransaction& tx,
         auto coin = view.GetCoin(input.prevout);
         if (!coin.has_value()) continue;
 
-        // Verifică dacă programul witness P2WPKH corespunde adresei plot-ului
+        // Verifică dacă programul witness P2WPKH corespunde adresei de plot
         int wit_version;
         std::vector<unsigned char> wit_program;
         if (!coin->out.scriptPubKey.IsWitnessProgram(wit_version, wit_program)) continue;
@@ -273,13 +271,13 @@ Doar `SIGHASH_ALL` simplu autorizează markerul: `NONE` și `SINGLE` nu angajeaz
 
 ### Întârzieri de activare
 
-Atribuirile și revocările au întârzieri de activare configurabile pentru a preveni atacurile de reorganizare:
+Atribuirile și revocările au întârzieri de activare fixe, stabilite per rețea, pentru a preveni reatribuirea rapidă în timpul curselor de blocuri și al fork-urilor:
 
 ```cpp
-// Parametri de consens (configurabili per rețea)
+// Parametri de consens (ficși per rețea)
 // Valori mainnet/testnet (timp de bloc de 2 minute); regtest folosește 4 și 8
-consensus.nForgingAssignmentDelay = 30;    // Întârziere activare atribuire (~1 oră)
-consensus.nForgingRevocationDelay = 720;   // Întârziere activare revocare (~1 zi)
+consensus.nForgingAssignmentDelay = 30;    // Întârziere de activare a atribuirii (~1 oră)
+consensus.nForgingRevocationDelay = 720;   // Întârziere de activare a revocării (~1 zi)
 ```
 
 **Tranziții de stare:**
@@ -296,7 +294,7 @@ Tranzacțiile de atribuire și revocare sunt validate la acceptarea în mempool 
 
 Efectuate în `src/consensus/tx_check.cpp` fără acces la starea lanțului:
 
-1. **Maximum un OP_RETURN POCX:** Tranzacția nu poate conține multiple markere POCX/XCOP
+1. **Maximum un OP_RETURN POCX:** Tranzacția nu poate conține mai multe markere POCX/XCOP
 
 **Implementare:** `src/consensus/tx_check.cpp`
 
@@ -626,7 +624,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 ```
 
 Creează o tranzacție de atribuire:
-- Selectează automat cel mai mare UTXO de la adresa plot-ului pentru a demonstra proprietatea
+- Selectează automat cel mai mare UTXO de la adresa de plot pentru a demonstra proprietatea
 - Construiește tranzacția cu OP_RETURN + ieșire rest (restul este omis dacă ar fi praf)
 - Semnează cu cheia proprietarului plot-ului
 - Difuzează în rețea
@@ -641,7 +639,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
 Creează o tranzacție de revocare:
-- Selectează automat cel mai mare UTXO de la adresa plot-ului pentru a demonstra proprietatea
+- Selectează automat cel mai mare UTXO de la adresa de plot pentru a demonstra proprietatea
 - Construiește tranzacția cu OP_RETURN + ieșire rest (restul este omis dacă ar fi praf)
 - Semnează cu cheia proprietarului plot-ului
 - Difuzează în rețea
@@ -658,18 +656,18 @@ Dacă mempool-ul local nu acceptă tranzacția (de exemplu `plot-not-available-f
 
 Procesul de creare a tranzacției de portofel:
 
-```cpp
+```
 1. Parsează și validează adresele (trebuie să fie P2WPKH bech32)
 2. Construiește ieșirea OP_RETURN
 3. Determină rata taxei; sunt folosite doar coin-uri confirmate
-4. Începe cu cel mai mare UTXO de la adresa plot-ului (demonstrează proprietatea)
-5. Adaugă alte intrări de la adresa plot-ului, apoi alte intrări din portofel, până când taxa este acoperită
+4. Începe cu cel mai mare UTXO de la adresa de plot (demonstrează proprietatea)
+5. Adaugă alte intrări de la adresa de plot, apoi alte intrări din portofel, până când taxa este acoperită
 6. Adaugă o ieșire de rest sau renunță la rest dacă acesta ar fi praf
 7. Semnează o singură dată cu SIGHASH_ALL
 8. RPC-ul comite și difuzează tranzacția
 ```
 
-**Înțelegere cheie:** Portofelul trebuie să cheltuiască de la adresa plot-ului pentru a demonstra proprietatea, deci forțează automat selecția coin-urilor de la acea adresă.
+**Înțelegere cheie:** Portofelul trebuie să cheltuiască de la adresa de plot pentru a demonstra proprietatea, deci forțează automat selecția coin-urilor de la acea adresă.
 
 **Implementare:** `src/pocx/assignments/transactions.cpp:CreateForgingAssignmentTransaction()`, `CreateForgingRevocationTransaction()`
 
@@ -707,7 +705,7 @@ src/
     │   └── assignments_wallet.cpp # RPC-uri create_assignment, revoke_assignment
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, genesis base target, planul de compresie
+        └── params.h               # PoCXCompressionBounds, genesis base target, calendarul de compresie
 ```
 
 > **Notă:** Constantele de întârziere a atribuirilor `nForgingAssignmentDelay` / `nForgingRevocationDelay` se află în `Consensus::Params` din Bitcoin Core (`src/consensus/params.h`) și sunt setate per rețea în `src/kernel/chainparams.cpp` — nu în `pocx/consensus/params.h`.
@@ -716,7 +714,7 @@ src/
 
 ### Operațiuni bază de date
 
-- **Obține atribuire curentă:** O(n) - scanează toate atribuirile pentru adresa plot-ului pentru a găsi cea mai recentă
+- **Obține atribuire curentă:** O(n) - scanează toate atribuirile pentru adresa de plot pentru a găsi cea mai recentă
 - **Obține istoric atribuiri:** O(n) - iterează toate atribuirile pentru plot
 - **Creează atribuire:** O(1) - o singură inserare
 - **Revocă atribuire:** O(1) - o singură actualizare
@@ -734,7 +732,7 @@ Unde n = numărul de atribuiri pentru un plot (de obicei mic, < 10)
 
 - **Per atribuire:** ~200 octeți pe disc (cu overhead LevelDB)
 - **10000 atribuiri:** ~2 MB spațiu pe disc
-- **Neglijabil comparativ cu setul UTXO:** <0,001% din chainstate tipic
+- **Neglijabil comparativ cu setul UTXO:** <0.001% din chainstate tipic
 
 ## Limitări curente și lucrări viitoare
 
@@ -744,23 +742,21 @@ Unde n = numărul de atribuiri pentru un plot (de obicei mic, < 10)
 
 **Impact:** ~200 octeți per atribuire pentru totdeauna
 
-**Viitor:** Curățare opțională a atribuirilor complet revocate mai vechi de N blocuri
-
 **Notă:** Improbabil să fie necesar - chiar și 1 milion de atribuiri = 200 MB
 
 ## Starea testării
 
 ### Teste implementate
 
-✅ Parsare și validare OP_RETURN
-✅ Verificare proprietate
-✅ Creare atribuire ConnectBlock
-✅ Revocare ConnectBlock
-✅ Gestionare reorganizare DisconnectBlock
-✅ Operațiuni citire/scriere bază de date
-✅ Tranziții de stare (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ Comenzi RPC (get_assignment, create_assignment, revoke_assignment)
-✅ Creare tranzacții portofel
+- ✅ Parsare și validare OP_RETURN
+- ✅ Verificare proprietate
+- ✅ Creare atribuire ConnectBlock
+- ✅ Revocare ConnectBlock
+- ✅ Gestionare reorganizare DisconnectBlock
+- ✅ Operațiuni citire/scriere bază de date
+- ✅ Tranziții de stare (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ Comenzi RPC (get_assignment, create_assignment, revoke_assignment)
+- ✅ Creare tranzacții portofel
 
 ### Arii de acoperire teste
 
@@ -771,14 +767,14 @@ Unde n = numărul de atribuiri pentru un plot (de obicei mic, < 10)
 
 ### Reguli creare atribuire
 
-1. **Proprietate:** Tranzacția trebuie semnată de proprietarul plot-ului (intrare P2WPKH de la adresa plot-ului, SIGHASH_ALL simplu)
+1. **Proprietate:** Tranzacția trebuie semnată de proprietarul plot-ului (intrare P2WPKH de la adresa de plot, SIGHASH_ALL simplu)
 2. **Stare:** Plot-ul trebuie să fie în starea UNASSIGNED sau REVOKED
 3. **Format:** OP_RETURN valid cu marker POCX + 2× adrese de 20 octeți
 4. **Unicitate:** O singură atribuire activă per plot la un moment dat și cel mult o atribuire per plot per bloc
 
 ### Reguli revocare
 
-1. **Proprietate:** Tranzacția trebuie semnată de proprietarul plot-ului (intrare P2WPKH de la adresa plot-ului, SIGHASH_ALL simplu)
+1. **Proprietate:** Tranzacția trebuie semnată de proprietarul plot-ului (intrare P2WPKH de la adresa de plot, SIGHASH_ALL simplu)
 2. **Stare:** Plot-ul trebuie să fie în starea ASSIGNED (nu ASSIGNING, REVOKING sau REVOKED)
 3. **Format:** OP_RETURN valid cu marker XCOP + adresă de 20 octeți
 4. **Unicitate:** Cel mult o revocare per plot per bloc și niciuna pentru un plot atribuit în același bloc
@@ -787,7 +783,7 @@ Unde n = numărul de atribuiri pentru un plot (de obicei mic, < 10)
 
 - **Activare atribuire:** `assignment_height + nForgingAssignmentDelay`
 - **Activare revocare:** `revocation_height + nForgingRevocationDelay`
-- **Întârzieri:** Configurabile per rețea (mainnet/testnet: 30 blocuri ≈ 1 oră pentru atribuiri, 720 blocuri ≈ 1 zi pentru revocări; regtest: 4 și 8)
+- **Întârzieri:** Fixe per rețea (mainnet/testnet: 30 blocuri ≈ 1 oră pentru atribuiri, 720 blocuri ≈ 1 zi pentru revocări; regtest: 4 și 8)
 
 ### Validarea blocurilor
 
@@ -797,32 +793,14 @@ Unde n = numărul de atribuiri pentru un plot (de obicei mic, < 10)
 
 ## Concluzie
 
-Sistemul de atribuire a forjării PoCX așa cum este implementat oferă:
+Sistemul de atribuiri de forjare PoCX așa cum este implementat oferă:
 
-✅ **Simplitate:** Tranzacții Bitcoin standard, fără UTXO-uri speciale
-✅ **Cost-eficient:** Fără cerință de praf, doar taxe de tranzacție
-✅ **Siguranță la reorganizări:** Date de anulare cuprinzătoare restaurează starea corectă
-✅ **Actualizări atomice:** Consistență bază de date prin batch-uri LevelDB
-✅ **Istoric complet:** Pistă de audit completă a tuturor atribuirilor în timp
-✅ **Arhitectură curată:** Modificări minime Bitcoin Core, cod PoCX izolat
-✅ **Gata de producție:** Complet implementat, testat și operațional
-
-### Calitatea implementării
-
-- **Organizare cod:** Excelentă - separare clară între Bitcoin Core și PoCX
-- **Gestionare erori:** Validare cuprinzătoare a consensului
-- **Documentație:** Comentarii cod și structură bine documentate
-- **Testare:** Funcționalitate de bază testată, integrare verificată
-
-### Decizii de design cheie validate
-
-1. ✅ Abordare bazată exclusiv pe OP_RETURN (vs bazată pe UTXO)
-2. ✅ Stocare separată în baza de date (vs extraData Coin)
-3. ✅ Urmărire istoric complet (vs doar curent)
-4. ✅ Proprietate prin semnătură (vs cheltuire UTXO)
-5. ✅ Întârzieri de activare (previne atacurile de reorganizare)
-
-Sistemul realizează cu succes toate obiectivele arhitecturale cu o implementare curată și mentenabilă.
+- ✅ **Simplitate:** Tranzacții Bitcoin standard, fără UTXO-uri speciale
+- ✅ **Cost-eficient:** Fără cerință de praf, doar taxe de tranzacție
+- ✅ **Siguranță la reorganizări:** Date de anulare cuprinzătoare restaurează starea corectă
+- ✅ **Actualizări atomice:** Consistență bază de date prin batch-uri LevelDB
+- ✅ **Istoric complet:** Pistă de audit completă a tuturor atribuirilor în timp
+- ✅ **Arhitectură curată:** Modificări minime Bitcoin Core, cod PoCX izolat
 
 ---
 

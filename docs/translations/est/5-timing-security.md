@@ -1,4 +1,4 @@
-[← Eelmine: Sepistamisülesanded](4-forging-assignments.md) | [📘 Sisukord](index.md) | [Järgmine: Võrguparameetrid →](6-network-parameters.md)
+[← Eelmine: Sepistamismäärangud](4-forging-assignments.md) | [📘 Sisukord](index.md) | [Järgmine: Võrguparameetrid →](6-network-parameters.md)
 
 ---
 
@@ -23,6 +23,7 @@ PoCX konsensus nõuab täpset ajasünkroniseerimist üle võrgu. See peatükk do
 3. [Kaitsev sepistamismehhanism](#kaitsev-sepistamismehhanism)
 4. [Turvaohtude analüüs](#turvaohtude-analüüs)
 5. [Parimad praktikad sõlmeoperaatoritele](#parimad-praktikad-sõlmeoperaatoritele)
+6. [Disainiotsused ja põhjendused](#disainiotsused-ja-põhjendused)
 
 ---
 
@@ -43,14 +44,14 @@ static constexpr std::chrono::seconds WARN_THRESHOLD{10};  // 10 sekundit
 
 **Ploki ajatempli valideerimine** (`src/validation.cpp:ContextualCheckBlockHeader()`):
 ```cpp
-// 1. Monotoonne kontroll: ajatempel >= eelmise ploki ajatempel
-if (block.nTime < pindexPrev->nTime) {
-    return state.Invalid("time-too-old");
-}
-
-// 2. Tuleviku kontroll: ajatempel <= praegu + 15 sekundit
+// 1. Tuleviku kontroll: ajatempel <= praegu + 15 sekundit
 if (block.Time() > NodeClock::now() + std::chrono::seconds{MAX_FUTURE_BLOCK_TIME}) {
     return state.Invalid("time-too-new");
+}
+
+// 2. Monotoonne kontroll: ajatempel >= eelmise ploki ajatempel
+if (block.nTime < pindexPrev->nTime) {
+    return state.Invalid("time-too-old");
 }
 
 // 3. Tähtaja kontroll: möödunud aeg >= tähtaeg
@@ -64,7 +65,7 @@ if (poc_time > elapsed_time) {
 
 | Kella nihe | Saab sünkroniseerida? | Saab kaevandada? | Valideerimise staatus | Konkurentsimõju |
 |------------|----------------------|------------------|----------------------|-----------------|
-| -30s aeglane | ❌ EI - Tuleviku kontroll ebaõnnestub | Ei kohaldu | **SURNUD SÕLM** 💀 | Ei saa osaleda |
+| -30s aeglane | ❌ EI - Tuleviku kontroll ebaõnnestub | Ei kohaldu | Sõlm isoleeritud | Ei saa osaleda |
 | -14s aeglane | ✅ Jah | ✅ Jah | Hiline sepistamine, läbib valideerimise | Kaotab võidujooksud |
 | 0s täpne | ✅ Jah | ✅ Jah | Optimaalne | Optimaalne |
 | +14s kiire | ✅ Jah | ✅ Jah | Varane sepistamine, läbib valideerimise | Võidab võidujooksud ⚠️ |
@@ -77,11 +78,11 @@ if (poc_time > elapsed_time) {
 Ajapainde algoritm (detailselt kirjeldatud [Peatükk 3](3-consensus-and-mining.md#samm-7-ajapainde-arvutamine)) teisendab töötlemata tähtajad kuupjuurega:
 
 ```
-time_bended_deadline = scale × (deadline_seconds)^(1/3)
+time_bended_deadline = scale × (raw_deadline)^(1/3)
 ```
 
 **Koostoime kellanihega**:
-- Paremad lahendused sepistavad varem (kuupjuur võimendab kvaliteedi erinevusi)
+- Paremad lahendused sepistavad endiselt esimesena (teisendus on monotoonne), kuid väga lühikesi tähtaegu venitatakse ja pikki surutakse kokku
 - Kellanihe mõjutab sepistamisaega võrreldes võrguga
 - Kaitsev sepistamine tagab kvaliteedipõhise konkurentsi hoolimata ajastuse varieeruvusest
 
@@ -118,7 +119,7 @@ Bitcoin-PoCX jälgib ajanihett kohaliku sõlme ja võrgu partnerite vahel.
 
 ### Mis see on
 
-Kaitsev sepistamine on standardne kaevandaja käitumine Bitcoin-PoCX-is, mis elimineerib ajastuspõhised eelised ploki tootmisel. Kui teie kaevandaja saab konkureeriva ploki samal kõrgusel, kontrollib see automaatselt, kas teil on parem lahendus. Kui jah, sepistab kohe teie ploki, tagades kvaliteedipõhise konkurentsi kellamanipuleerimise põhise asemel.
+Kaitsev sepistamine on standardne sõlme käitumine Bitcoin-PoCX-is, mis elimineerib ajastuspõhised eelised ploki tootmisel. Kui teie sõlm saab konkureeriva ploki, mis on ehitatud samale emaplokile (sama kõrgus, sama tipp), kontrollib see automaatselt, kas teil on parem lahendus. Kui jah, sepistab kohe teie ploki, tagades kvaliteedipõhise konkurentsi kellamanipuleerimise põhise asemel.
 
 ### Probleem
 
@@ -139,7 +140,7 @@ Bitcoin-PoCX jälgib ajanihett teie sõlme ja võrgu partnerite vahel. Kui teie 
 
 #### Kiht 2: Kaitsev sepistamine (reaktiivne)
 
-Kui teine kaevandaja avaldab ploki samal kõrgusel, mida teie kaevandate:
+Kui teine kaevandaja avaldab ploki samale emaplokile, millele teie kaevandate:
 
 1. **Tuvastamine**: Teie sõlm tuvastab sama-kõrguse konkurentsi
 2. **Valideerimine**: Ekstrakteerib ja valideerib konkureeriva ploki kvaliteedi
@@ -190,7 +191,7 @@ Teie kaevandamise kõrgus 100, konkurent avaldab ploki 99
 
 **Võrgu turvalisus**
 - Vastupidav ajastuspõhistele mängustrateegiatele
-- Konsensuse muudatusi pole vaja - puhas kaevandaja käitumine
+- Konsensuse muudatusi pole vaja - puhas sõlme käitumine
 
 **Täielikult automaatne**
 - Konfigureerimist pole vaja
@@ -211,23 +212,12 @@ Teie kaevandamise kõrgus 100, konkurent avaldab ploki 99
 
 ### Tehnilised detailid
 
-**Jõudluse mõju:** Tühine
 - Käivitub ainult sama-kõrguse konkurentsi korral
 - Kasutab mälus olevaid andmeid (pole ketta I/O-d)
 - Valideerimine lõpeb millisekunditega
-
-**Ressursside kasutus:** Minimaalne
 - Kompaktne implementatsioon failides `scheduler.cpp` ja `defensive_forge.cpp`
 - Taaskasutab olemasolevat valideerimise infrastruktuuri
 - Kaks lühikest muteksi haaramist
-
-**Ühilduvus:** Täielik
-- Konsensusreeglite muudatusi pole
-- Töötab kõigi Bitcoin Core funktsioonidega
-- Valikuline jälgimine silumislogide kaudu
-
-**Staatus**: Aktiivne kõigis Bitcoin-PoCX väljalasetes
-**Esmakordselt kasutusele võetud**: 2025-10-10
 
 ---
 
@@ -237,7 +227,7 @@ Teie kaevandamise kõrgus 100, konkurent avaldab ploki 99
 
 **Rünnakuvektor**:
 Kaevandaja kellaga **+14s ees** saab:
-1. Saada plokke normaalselt (näivad neile vanad)
+1. Saada plokke normaalselt (nende ajatemplid näivad ründaja kella järgi vanad)
 2. Sepistada plokke kohe, kui tähtaeg saabub
 3. Edastada plokke, mis näivad võrgule 14s "vara"
 4. **Plokid aktsepteeritakse** (15s tolerantsi piires)
@@ -256,7 +246,7 @@ Eelis on piiratud 14.9 sekundile (mitte piisav olulise PoC töö vahelejätmisek
 ### Aeglase kella ebaõnnestumine (kriitiline)
 
 **Ebaõnnestumise režiim**:
-Sõlm **>15s maas** on katastroofiline:
+Rohkem kui 15 s maas olev kell isoleerib sõlme:
 - Ei saa valideerida sissetulevaid plokke (tuleviku kontroll ebaõnnestub)
 - Isoleerub võrgust
 - Ei saa kaevandada ega sünkroniseerida
@@ -296,7 +286,7 @@ Sõlm **>15s maas** on katastroofiline:
 ### Kaevandajatele
 
 **Tegevust pole vaja**:
-- Funktsioon on alati aktiivne
+- Kaitsev sepistamine on alati aktiivne
 - Töötab automaatselt
 - Hoia lihtsalt oma süsteemikell täpne
 
@@ -306,8 +296,8 @@ Sõlm **>15s maas** on katastroofiline:
 - Tegele hoiatustega kiiresti, kui need ilmuvad
 
 **Oodatav käitumine**:
-- Üksi kaevandamine: Kaitsev sepistamine käivitub harva (konkurentsi pole)
-- Võrgu kaevandamine: Kaitseb kellamanipuleerimise katsete eest
+- Privaatne või ühe kaevandajaga võrk: ei käivitu kunagi (konkureerivaid plokke pole)
+- Avalik võrk: käivitub ainult siis, kui kehvem konkureeriv plokk saabub enne teie tähtaega
 - Läbipaistev töö: Enamik kaevandajaid ei märka seda kunagi
 
 ### Veaotsing
@@ -334,7 +324,6 @@ Sõlm **>15s maas** on katastroofiline:
 ### Miks 15-sekundiline tolerants?
 
 **Põhjendus**:
-- Bitcoin-PoCX muutuv tähtajaaeg on vähem ajakriitiline kui fikseeritud ajastusega konsensus
 - 15s pakub piisavat kaitset, takistades samal ajal võrgu fragmenteerumist
 
 **Kompromissid**:
@@ -364,8 +353,7 @@ Sõlm **>15s maas** on katastroofiline:
 ### Miks pole võrgusisest ajasünkroniseerimist?
 
 **Turvapõhjendus**:
-- Kaasaegne Bitcoin Core eemaldas partneripõhise aja kohandamise
-- Haavatav Sybil rünnakutele tajutava võrguaja vastu
+- Partneripõhine aja kohandamine on haavatav Sybil rünnakutele tajutava võrguaja vastu; Bitcoin Core on selle eemaldanud
 - PoCX väldib teadlikult võrgusiseste ajaallikate usaldamist
 - Süsteemikell on usaldusväärsem kui partnerite konsensus
 - Operaatorid peaksid sünkroniseerima kasutades NTP-d või samaväärset välist ajaallikat
@@ -388,10 +376,4 @@ Sõlm **>15s maas** on katastroofiline:
 
 ---
 
-**Genereeritud**: 2025-10-10
-**Staatus**: Täielik implementatsioon
-**Katvus**: Ajasünkroniseerimise nõuded, kellanihe käsitlemine, kaitsev sepistamine
-
----
-
-[← Eelmine: Sepistamisülesanded](4-forging-assignments.md) | [📘 Sisukord](index.md) | [Järgmine: Võrguparameetrid →](6-network-parameters.md)
+[← Eelmine: Sepistamismäärangud](4-forging-assignments.md) | [📘 Sisukord](index.md) | [Järgmine: Võrguparameetrid →](6-network-parameters.md)

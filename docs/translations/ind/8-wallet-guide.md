@@ -38,7 +38,7 @@ Dompet Qt Bitcoin-PoCX (`bitcoin-qt`) menyediakan:
 ./build/bin/bitcoin-qt
 ```
 
-**Dengan RPC** (untuk miner eksternal):
+**Dengan RPC** (untuk penambang eksternal):
 ```bash
 ./build/bin/bitcoin-qt -server
 ```
@@ -53,11 +53,11 @@ Dompet Qt Bitcoin-PoCX (`bitcoin-qt`) menyediakan:
 **Untuk Operasi Penambangan**:
 - Dompet dengan alamat P2WPKH dan kunci privat
 - Plotter eksternal (`pocx_plotter`) untuk pembuatan plot
-- Miner eksternal (`pocx_miner`) untuk penambangan
+- Penambang eksternal (`pocx_miner`) untuk penambangan
 
 **Untuk Penambangan Pool**:
 - Buat penugasan forging ke alamat pool
-- Dompet tidak diperlukan di server pool (pool mengelola kunci)
+- Tidak perlu dompet di mesin penambangan; node pool menyimpan kunci forging di dompetnya
 
 ---
 
@@ -67,12 +67,12 @@ Dompet Qt Bitcoin-PoCX (`bitcoin-qt`) menyediakan:
 
 Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 
-| Unit | Satoshi | Tampilan |
+| Unit | Satoshi | 1 BTCX ditampilkan sebagai |
 |------|---------|----------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Pengaturan GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 
 ### Mengakses Dialog
 
-**Tab Toolbar**: Ikon penambangan di toolbar utama (terlihat ketika dikompilasi dengan `ENABLE_POCX=ON`)
-**Ukuran Jendela**: 600×450 piksel
+- **Tab Toolbar**: "Forging Assignment" di toolbar utama (terlihat ketika dikompilasi dengan `ENABLE_POCX=ON`). Sebuah dompet harus dimuat terlebih dahulu: saat pertama kali dijalankan klik "Create a new wallet", lalu buat alamat plot di bawah Receive dengan tipe alamat "Bech32 (SegWit)".
+- **Ukuran Jendela**: 600×450 piksel
 
 ### Mode Dialog
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 **Persyaratan**:
 - Alamat plot (P2WPKH bech32, harus memiliki kunci privat)
 - Alamat forging (P2WPKH bech32, berbeda dari alamat plot)
-- Dompet tidak terkunci (jika terenkripsi)
+- Dompet tidak terkunci (jika terenkripsi). Dialog tidak meminta frasa sandi: buka kunci terlebih dahulu di Window → Console dengan `walletpassphrase "your_passphrase" 300`
 - Alamat plot memiliki UTXO yang dikonfirmasi
 
 **Langkah-langkah**:
 1. Pilih mode "Create Assignment" (Buat Penugasan)
 2. Pilih alamat plot dari dropdown atau masukkan secara manual
 3. Masukkan alamat forging (pool atau delegasi)
-4. Klik "Send Assignment" (Kirim Penugasan; tombol aktif ketika input valid)
+4. Klik "Send Assignment" (berlabel "Send Transaction" sampai sebuah mode dipilih; aktif ketika input valid)
 5. Transaksi disiarkan segera
 6. Penugasan aktif setelah `nForgingAssignmentDelay` blok:
    - Mainnet/Testnet: 30 blok (~1 jam)
@@ -125,7 +125,8 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
 
 **Persyaratan**:
 - Alamat plot (harus memiliki kunci privat)
-- Dompet tidak terkunci (jika terenkripsi)
+- Plot berstatus ASSIGNED (plot ASSIGNING tidak dapat dicabut sampai penugasannya aktif; jika tidak: "Cannot revoke assignment: plot is in ... state")
+- Dompet tidak terkunci (jika terenkripsi); buka kunci seperti dijelaskan pada Mode 1
 - Alamat plot memiliki UTXO yang dikonfirmasi
 
 **Langkah-langkah**:
@@ -138,7 +139,7 @@ Bitcoin-PoCX menggunakan unit mata uang **BTCX** (bukan BTC):
    - Regtest: 8 blok (~16 menit pada jarak 120s)
 
 **Efek**:
-- Alamat forging masih dapat melakukan forge selama periode penundaan
+- Alamat forging masih dapat melakukan forging selama periode penundaan
 - Pemilik plot mendapatkan kembali hak setelah pencabutan selesai
 - Dapat membuat penugasan baru setelahnya
 
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Tampilan Transaksi Penugasan
 
-**Tipe**: "Assignment" (Penugasan)
-**Ikon**: Ikon penambangan (sama dengan blok yang ditambang)
-
-**Kolom Alamat**: Alamat plot (alamat yang hak forging-nya ditugaskan)
-**Kolom Jumlah**: Biaya transaksi (negatif, transaksi keluar)
-**Kolom Status**: Jumlah konfirmasi (0-6+)
+- **Tipe**: "Assignment" (Penugasan)
+- **Ikon**: Ikon penambangan (sama dengan blok yang ditambang)
+- **Kolom Alamat**: Alamat plot (alamat yang hak forging-nya ditugaskan)
+- **Kolom Jumlah**: Biaya transaksi (negatif, transaksi keluar)
+- **Kolom Status**: Jumlah konfirmasi (0-6+)
 
 **Detail** (ketika diklik):
 - ID Transaksi
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Tampilan Transaksi Pencabutan
 
-**Tipe**: "Revocation" (Pencabutan)
-**Ikon**: Ikon penambangan
-
-**Kolom Alamat**: Alamat plot
-**Kolom Jumlah**: Biaya transaksi (negatif)
-**Kolom Status**: Jumlah konfirmasi
+- **Tipe**: "Revocation" (Pencabutan)
+- **Ikon**: Ikon penambangan
+- **Kolom Alamat**: Alamat plot
+- **Kolom Jumlah**: Biaya transaksi (negatif)
+- **Kolom Status**: Jumlah konfirmasi
 
 **Detail** (ketika diklik):
 - ID Transaksi
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (dari RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (dompet terkunci; RPC melaporkan "Error: Please enter the wallet passphrase with walletpassphrase first." sebagai gantinya)
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Persyaratan Setup
 
 **Konfigurasi Node**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Persyaratan Dompet**:
 - Alamat P2WPKH untuk kepemilikan plot
-- Kunci privat untuk penambangan (atau alamat forging jika menggunakan penugasan)
+- Kunci privat alamat plot (atau alamat forging selama sebuah penugasan aktif)
 - UTXO yang dikonfirmasi untuk pembuatan transaksi
 
 **Alat Eksternal**:
@@ -327,26 +326,26 @@ server=1
 
 1. **Hasilkan File Plot**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Opsi `-x <scaling_level>` mengatur tingkat penskalaan plot (default: 1).
 
 2. **Mulai Node** dengan RPC diaktifkan:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Konfigurasi Miner**:
-   - Arahkan ke endpoint RPC node
-   - Tentukan direktori file plot
-   - Konfigurasi ID akun (dari alamat plot)
+3. **Konfigurasi Penambang** di `miner_config.yaml`:
+   - Di bawah `chains:` atur endpoint RPC node (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), autentikasi cookie (`rpc_auth` dengan `type: cookie` dan `cookie_path` yang menunjuk ke file `.cookie` di direktori data node), dan `submission_mode: wallet`
+   - Cantumkan direktori file plot di bawah `plot_dirs:`
 
 4. **Mulai Menambang**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Pantau**:
-   - Miner memanggil `get_mining_info` setiap blok
+   - Penambang memanggil `get_mining_info` setiap blok
    - Memindai plot untuk deadline terbaik
    - Memanggil `submit_nonce` ketika solusi ditemukan
    - Node memvalidasi dan mem-forge blok secara otomatis
@@ -362,7 +361,7 @@ server=1
    - Klik "Send Assignment"
    - Tunggu penundaan aktivasi (30 blok mainnet/testnet)
 
-3. **Konfigurasi Miner**:
+3. **Konfigurasi Penambang**:
    - Arahkan ke endpoint **pool** (bukan node lokal)
    - Pool menangani `submit_nonce` ke rantai
 
@@ -383,6 +382,8 @@ server=1
 - Pool menerima hadiah
 - Penambang menerima bagian dari pool
 
+Ini adalah perilaku default node. Pool dapat membayar peserta secara langsung melalui parameter `coinbase_outputs` dari `submit_nonce`, dan tujuan coinbase tidak ditegakkan oleh konsensus.
+
 **Jadwal Hadiah**:
 - Awal: 10 BTCX per blok
 - Halving: Setiap 1050000 blok (~4 tahun)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Penyebab**: Dompet mengimpor alamat tanpa kunci privat
-**Solusi**:
-- Impor kunci privat via RPC `importdescriptors` (misalnya deskriptor `wpkh(<WIF>)`)
-- Atau gunakan alamat plot berbeda yang dimiliki dompet
+- **Penyebab**: Dompet yang dimuat dibuat dengan kunci privat dinonaktifkan
+- **Solusi**: Buka atau buat dompet dengan kunci privat diaktifkan (File → Create Wallet…, biarkan "Disable Private Keys" tidak dicentang), impor kunci plot ke sana dengan RPC `importdescriptors` (misalnya deskriptor `wpkh(<WIF>)`), lalu pilih dompet tersebut
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Penyebab**: Plot tidak dalam status UNASSIGNED atau REVOKED
-**Solusi**:
+- **Penyebab**: Plot tidak dalam status UNASSIGNED atau REVOKED
+- **Solusi**:
+
 1. Cabut penugasan yang ada
 2. Tunggu penundaan pencabutan (720 blok mainnet/testnet, 8 blok regtest)
 3. Buat penugasan baru
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Penyebab**: Alamat bukan P2WPKH bech32
-**Solusi**:
-- Gunakan alamat yang dimulai dengan "pocx1q" (mainnet) atau "tpocx1q" (testnet)
-- Hasilkan alamat baru jika diperlukan: `getnewaddress "" "bech32"`
+- **Penyebab**: Alamat bukan P2WPKH bech32
+- **Solusi**:
+  - Gunakan alamat yang dimulai dengan "pocx1q" (mainnet) atau "tpocx1q" (testnet)
+  - Hasilkan alamat baru jika diperlukan: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Penyebab**: Kemacetan mempool jaringan atau biaya terlalu rendah untuk relay
-**Solusi**:
-- Tingkatkan parameter tingkat biaya
-- Tunggu mempool bersih
+- **Penyebab**: Kemacetan mempool jaringan atau biaya terlalu rendah untuk relay
+- **Solusi**:
+  - Gunakan RPC `create_assignment` / `revoke_assignment` dengan `fee_rate` yang lebih tinggi (biaya dialog bersifat tetap)
+  - Tunggu mempool bersih
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Penyebab**: Penundaan aktivasi belum berlalu
-**Solusi**:
-- Periksa status: blok tersisa hingga aktivasi
-- Tunggu periode penundaan selesai
+- **Penyebab**: Penundaan aktivasi belum berlalu
+- **Solusi**:
+  - Periksa status: blok tersisa hingga aktivasi
+  - Tunggu periode penundaan selesai
 
 #### "No coins available at the plot address"
 
-**Penyebab**: Alamat plot tidak memiliki UTXO yang dikonfirmasi
-**Solusi**:
+- **Penyebab**: Alamat plot tidak memiliki UTXO yang dikonfirmasi
+- **Solusi**:
+
 1. Kirim dana ke alamat plot
 2. Tunggu 1 konfirmasi
 3. Coba lagi pembuatan penugasan
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Praktik Terbaik**:
 - Gunakan frasa sandi kuat (20+ karakter)
 - Jangan simpan frasa sandi dalam teks biasa
-- Kunci dompet setelah membuat penugasan
+- Kunci dompet setelah membuat penugasan, kecuali node ini melakukan penambangan solo: penandatanganan blok memerlukan dompet yang tidak terkunci. Node penambangan solo harus tetap tidak terkunci (`walletpassphrase "your_passphrase" <seconds>` dengan batas waktu yang mencakup sesi penambangan); jika tidak, `submit_nonce` gagal dengan "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Referensi Kode
 
-**Dialog Penugasan Forging**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Tampilan Transaksi**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Parsing Transaksi**: `src/qt/transactionrecord.cpp`
-**Integrasi Dompet**: `src/pocx/assignments/transactions.cpp`
-**RPC Penugasan**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI Utama**: `src/qt/bitcoingui.cpp`
+- **Dialog Penugasan Forging**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Tampilan Transaksi**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Parsing Transaksi**: `src/qt/transactionrecord.cpp`
+- **Integrasi Dompet**: `src/pocx/assignments/transactions.cpp`
+- **RPC Penugasan**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI Utama**: `src/qt/bitcoingui.cpp`
 
 ---
 

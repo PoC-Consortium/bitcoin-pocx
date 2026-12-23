@@ -6,10 +6,7 @@
 
 ## Yönetici Özeti
 
-Bu belge, OP_RETURN tabanlı mimari kullanan **uygulanmış** PoCX dövme atama sistemini tanımlar. Sistem, plot sahiplerinin dövme haklarını zincir üstü işlemler aracılığıyla ayrı adreslere devretmelerine olanak tanır; tam yeniden düzenleme güvenliği ve atomik veritabanı işlemleri ile.
-
-**Durum:** ✅ Tam Olarak Uygulanmış ve İşlevsel
-
+Bu belge, OP_RETURN tabanlı mimari kullanan PoCX dövme atama sistemini tanımlar. Sistem, plot sahiplerinin dövme haklarını zincir üstü işlemler aracılığıyla ayrı adreslere devretmelerine olanak tanır; tam yeniden düzenleme güvenliği ve atomik veritabanı işlemleri ile.
 ## Temel Tasarım Felsefesi
 
 **Anahtar İlke:** Atamalar izinlerdir, varlık değil
@@ -34,7 +31,7 @@ Girişler:
   [0]: OP_RETURN (POCX işareti + plot adresi + dövme adresi)
        Format: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Boyut: toplam 46 bayt (1 bayt OP_RETURN + 1 bayt uzunluk + 44 bayt veri)
-       Değer: 0 BTC (harcanamaz, UTXO kümesine eklenmez)
+       Değer: 0 BTCX (harcanamaz, UTXO kümesine eklenmez)
 
   [1]: Kullanıcıya para üstü (isteğe bağlı, standart P2WPKH)
 ```
@@ -53,7 +50,7 @@ Girişler:
   [0]: OP_RETURN (XCOP işareti + plot adresi)
        Format: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Boyut: toplam 26 bayt (1 bayt OP_RETURN + 1 bayt uzunluk + 24 bayt veri)
-       Değer: 0 BTC (harcanamaz, UTXO kümesine eklenmez)
+       Değer: 0 BTCX (harcanamaz, UTXO kümesine eklenmez)
 
   [1]: Kullanıcıya para üstü (isteğe bağlı, standart P2WPKH)
 ```
@@ -72,7 +69,7 @@ Girişler:
 - Standart Bitcoin işlemleri (protokol değişikliği yok)
 - OP_RETURN çıktıları kanıtlanabilir şekilde harcanamaz (asla UTXO kümesine eklenmez)
 - Plot sahipliği, plot adresinden harcama yapan herhangi bir giriş üzerindeki SIGHASH_ALL imzası ile kanıtlanır
-- Düşük maliyet (~200 bayt, tipik olarak <0.0001 BTC ücret)
+- Düşük maliyet (~200 bayt, tipik olarak <0.0001 BTCX ücret)
 - Cüzdan, sahipliği kanıtlamak için plot adresinden en büyük UTXO'yu otomatik olarak seçer
 
 ## Veritabanı Mimarisi
@@ -273,10 +270,10 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ### Aktivasyon Gecikmeleri
 
-Atamalar ve iptaller, yeniden düzenleme saldırılarını önlemek için yapılandırılabilir aktivasyon gecikmelerine sahiptir:
+Atamalar ve iptaller, blok yarışları ve çatallanmalar sırasında hızlı yeniden atamayı önlemek için ağ başına sabit aktivasyon gecikmelerine sahiptir:
 
 ```cpp
-// Konsensüs parametreleri (ağ başına yapılandırılabilir)
+// Konsensüs parametreleri (ağ başına sabit)
 // Mainnet/testnet değerleri (2 dakikalık blok süresi); regtest 4 ve 8 kullanır
 consensus.nForgingAssignmentDelay = 30;    // Atama aktivasyon gecikmesi (~1 saat)
 consensus.nForgingRevocationDelay = 720;   // İptal aktivasyon gecikmesi (~1 gün)
@@ -658,7 +655,7 @@ Yerel mempool işlemi kabul etmezse (örneğin `plot-not-available-for-assignmen
 
 Cüzdan işlem oluşturma süreci:
 
-```cpp
+```
 1. Adresleri ayrıştır ve doğrula (P2WPKH bech32 olmalı)
 2. OP_RETURN çıktısını oluştur
 3. Ücret oranını belirle; yalnızca onaylanmış coinler kullanılır
@@ -695,8 +692,8 @@ src/
     │   ├── opcodes.cpp            # İşaret tanımları, OP_RETURN işlemleri, sahiplik kontrolü
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState yardımcıları
     │   ├── assignment_state.cpp   # Atama durumu sorgulama işlevleri
-    │   ├── replay.h               # Atama etkilerinin reorg/yeniden oynatımı
-    │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (reorg yolu)
+    │   ├── replay.h               # Atama etkilerinin yeniden düzenlemesi/yeniden oynatımı
+    │   ├── replay.cpp             # ApplyAssignmentEffectsForReplay (yeniden düzenleme yolu)
     │   ├── transactions.h         # Cüzdan işlem oluşturma API'si
     │   └── transactions.cpp       # CreateForgingAssignmentTransaction, CreateForgingRevocationTransaction
     │
@@ -707,7 +704,7 @@ src/
     │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPC'leri
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, genesis temel hedefi, sıkıştırma takvimi
+        └── params.h               # PoCXCompressionBounds, genesis temel hedefi, sıkıştırma programı
 ```
 
 > **Not:** Atama gecikme sabitleri `nForgingAssignmentDelay` / `nForgingRevocationDelay` Bitcoin Core'un `Consensus::Params` yapısında (`src/consensus/params.h`) bulunur ve her ağ için `src/kernel/chainparams.cpp` içinde ayarlanır — `pocx/consensus/params.h` içinde değil.
@@ -744,7 +741,6 @@ Burada n = plot başına atama sayısı (tipik olarak küçük, < 10)
 
 **Etki:** Atama başına sonsuza kadar ~200 bayt
 
-**Gelecek:** N bloktan eski tamamen iptal edilmiş atamaların isteğe bağlı budanması
 
 **Not:** Gerekli olması pek olası değil - 1 milyon atama bile = 200 MB
 
@@ -752,15 +748,15 @@ Burada n = plot başına atama sayısı (tipik olarak küçük, < 10)
 
 ### Uygulanan Testler
 
-✅ OP_RETURN ayrıştırma ve doğrulama
-✅ Sahiplik doğrulaması
-✅ ConnectBlock atama oluşturma
-✅ ConnectBlock iptal
-✅ DisconnectBlock yeniden düzenleme yönetimi
-✅ Veritabanı okuma/yazma işlemleri
-✅ Durum geçişleri (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC komutları (get_assignment, create_assignment, revoke_assignment)
-✅ Cüzdan işlem oluşturma
+- ✅ OP_RETURN ayrıştırma ve doğrulama
+- ✅ Sahiplik doğrulaması
+- ✅ ConnectBlock atama oluşturma
+- ✅ ConnectBlock iptal
+- ✅ DisconnectBlock yeniden düzenleme yönetimi
+- ✅ Veritabanı okuma/yazma işlemleri
+- ✅ Durum geçişleri (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC komutları (get_assignment, create_assignment, revoke_assignment)
+- ✅ Cüzdan işlem oluşturma
 
 ### Test Kapsama Alanları
 
@@ -787,7 +783,7 @@ Burada n = plot başına atama sayısı (tipik olarak küçük, < 10)
 
 - **Atama aktivasyonu:** `assignment_height + nForgingAssignmentDelay`
 - **İptal aktivasyonu:** `revocation_height + nForgingRevocationDelay`
-- **Gecikmeler:** Ağ başına yapılandırılabilir (mainnet/testnet: atamalar için 30 blok ≈ 1 saat, iptaller için 720 blok ≈ 1 gün; regtest: 4 ve 8)
+- **Gecikmeler:** Ağ başına sabit (mainnet/testnet: atamalar için 30 blok ≈ 1 saat, iptaller için 720 blok ≈ 1 gün; regtest: 4 ve 8)
 
 ### Blok Doğrulaması
 
@@ -799,30 +795,12 @@ Burada n = plot başına atama sayısı (tipik olarak küçük, < 10)
 
 Uygulandığı şekliyle PoCX dövme atama sistemi şunları sağlar:
 
-✅ **Basitlik:** Standart Bitcoin işlemleri, özel UTXO yok
-✅ **Maliyet Etkinliği:** Toz gereksinimi yok, yalnızca işlem ücretleri
-✅ **Yeniden Düzenleme Güvenliği:** Kapsamlı geri alma verisi doğru durumu geri yükler
-✅ **Atomik Güncellemeler:** LevelDB toplu işlemleri aracılığıyla veritabanı tutarlılığı
-✅ **Tam Geçmiş:** Zaman içindeki tüm atamaların tam denetim izi
-✅ **Temiz Mimari:** Minimum Bitcoin Core değişiklikleri, izole PoCX kodu
-✅ **Üretime Hazır:** Tam olarak uygulanmış, test edilmiş ve işlevsel
-
-### Uygulama Kalitesi
-
-- **Kod organizasyonu:** Mükemmel - Bitcoin Core ve PoCX arasında net ayrım
-- **Hata yönetimi:** Kapsamlı konsensüs doğrulaması
-- **Dokümantasyon:** Kod yorumları ve yapı iyi belgelenmiş
-- **Test:** Çekirdek işlevsellik test edildi, entegrasyon doğrulandı
-
-### Doğrulanan Temel Tasarım Kararları
-
-1. ✅ OP_RETURN tabanlı yaklaşım (UTXO tabanlı yerine)
-2. ✅ Ayrı veritabanı depolama (Coin extraData yerine)
-3. ✅ Tam geçmiş takibi (yalnızca mevcut yerine)
-4. ✅ İmza ile sahiplik (UTXO harcaması yerine)
-5. ✅ Aktivasyon gecikmeleri (yeniden düzenleme saldırılarını önler)
-
-Sistem, temiz, bakımı kolay bir uygulamayla tüm mimari hedefleri başarıyla gerçekleştirir.
+- ✅ **Basitlik:** Standart Bitcoin işlemleri, özel UTXO yok
+- ✅ **Maliyet Etkinliği:** Toz gereksinimi yok, yalnızca işlem ücretleri
+- ✅ **Yeniden Düzenleme Güvenliği:** Kapsamlı geri alma verisi doğru durumu geri yükler
+- ✅ **Atomik Güncellemeler:** LevelDB toplu işlemleri aracılığıyla veritabanı tutarlılığı
+- ✅ **Tam Geçmiş:** Zaman içindeki tüm atamaların tam denetim izi
+- ✅ **Temiz Mimari:** Minimum Bitcoin Core değişiklikleri, izole PoCX kodu
 
 ---
 

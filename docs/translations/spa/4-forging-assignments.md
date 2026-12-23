@@ -6,9 +6,7 @@
 
 ## Resumen ejecutivo
 
-Este documento describe el sistema de asignación de forjado PoCX **implementado** utilizando una arquitectura exclusiva OP_RETURN. El sistema permite a los propietarios de parcelas delegar derechos de forjado a direcciones separadas a través de transacciones en cadena, con seguridad completa ante reorganizaciones y operaciones atómicas de base de datos.
-
-**Estado:** ✅ Completamente implementado y operativo
+Este documento describe el sistema de asignación de forjado PoCX utilizando una arquitectura exclusiva OP_RETURN. El sistema permite a los propietarios de parcelas delegar derechos de forjado a direcciones separadas a través de transacciones en cadena, con seguridad completa ante reorganizaciones y operaciones atómicas de base de datos.
 
 ## Filosofía de diseño central
 
@@ -34,7 +32,7 @@ Salidas:
   [0]: OP_RETURN (marcador POCX + dirección de parcela + dirección de forjado)
        Formato: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        Tamaño: 46 bytes total (1 byte OP_RETURN + 1 byte longitud + 44 bytes datos)
-       Valor: 0 BTC (no gastable, no añadido al conjunto UTXO)
+       Valor: 0 BTCX (no gastable, no añadido al conjunto UTXO)
 
   [1]: Cambio devuelto al usuario (opcional, P2WPKH estándar)
 ```
@@ -53,7 +51,7 @@ Salidas:
   [0]: OP_RETURN (marcador XCOP + dirección de parcela)
        Formato: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        Tamaño: 26 bytes total (1 byte OP_RETURN + 1 byte longitud + 24 bytes datos)
-       Valor: 0 BTC (no gastable, no añadido al conjunto UTXO)
+       Valor: 0 BTCX (no gastable, no añadido al conjunto UTXO)
 
   [1]: Cambio devuelto al usuario (opcional, P2WPKH estándar)
 ```
@@ -72,7 +70,7 @@ Salidas:
 - Transacciones estándar de Bitcoin (sin cambios de protocolo)
 - Las salidas OP_RETURN son demostrablemente no gastables (nunca añadidas al conjunto UTXO)
 - Propiedad de parcela demostrada por una firma SIGHASH_ALL en cualquier entrada que gaste desde la dirección de parcela
-- Bajo costo (~200 bytes, típicamente <0.0001 BTC de comisión)
+- Bajo costo (~200 bytes, típicamente <0.0001 BTCX de comisión)
 - La cartera selecciona automáticamente el UTXO más grande de la dirección de parcela para demostrar propiedad
 
 ## Arquitectura de base de datos
@@ -273,10 +271,10 @@ Solo `SIGHASH_ALL` simple autoriza el marcador: `NONE` y `SINGLE` no comprometen
 
 ### Retardos de activación
 
-Las asignaciones y revocaciones tienen retardos de activación configurables para prevenir ataques de reorganización:
+Las asignaciones y revocaciones tienen retardos de activación fijos por red para prevenir reasignaciones rápidas durante carreras de bloques y bifurcaciones:
 
 ```cpp
-// Parámetros de consenso (configurables por red)
+// Parámetros de consenso (fijos por red)
 // Valores de mainnet/testnet (tiempo de bloque de 2 minutos); regtest usa 4 y 8
 consensus.nForgingAssignmentDelay = 30;    // Retardo de activación de asignación (~1 hora)
 consensus.nForgingRevocationDelay = 720;   // Retardo de activación de revocación (~1 día)
@@ -658,7 +656,7 @@ Si el mempool local no acepta la transacción (por ejemplo `plot-not-available-f
 
 El proceso de creación de transacción de cartera:
 
-```cpp
+```
 1. Parsear y validar direcciones (deben ser P2WPKH bech32)
 2. Construir la salida OP_RETURN
 3. Resolver la tasa de comisión; solo se usan monedas confirmadas
@@ -744,8 +742,6 @@ Donde n = número de asignaciones para una parcela (típicamente pequeño, < 10)
 
 **Impacto:** ~200 bytes por asignación para siempre
 
-**Futuro:** Poda opcional de asignaciones completamente revocadas más antiguas que N bloques
-
 **Nota:** Poco probable que sea necesario - incluso 1 millón de asignaciones = 200 MB
 
 ## Estado de pruebas
@@ -787,7 +783,7 @@ Donde n = número de asignaciones para una parcela (típicamente pequeño, < 10)
 
 - **Activación de asignación:** `assignment_height + nForgingAssignmentDelay`
 - **Activación de revocación:** `revocation_height + nForgingRevocationDelay`
-- **Retardos:** Configurables por red (mainnet/testnet: 30 bloques ≈ 1 hora para asignaciones, 720 bloques ≈ 1 día para revocaciones; regtest: 4 y 8)
+- **Retardos:** Fijos por red (mainnet/testnet: 30 bloques ≈ 1 hora para asignaciones, 720 bloques ≈ 1 día para revocaciones; regtest: 4 y 8)
 
 ### Validación de bloques
 
@@ -805,24 +801,6 @@ El sistema de asignación de forjado PoCX tal como está implementado proporcion
 - ✅ **Actualizaciones atómicas:** Consistencia de base de datos a través de lotes LevelDB
 - ✅ **Historial completo:** Auditoría completa de todas las asignaciones a lo largo del tiempo
 - ✅ **Arquitectura limpia:** Modificaciones mínimas a Bitcoin Core, código PoCX aislado
-- ✅ **Listo para producción:** Completamente implementado, probado y operativo
-
-### Calidad de implementación
-
-- **Organización del código:** Excelente - separación clara entre Bitcoin Core y PoCX
-- **Manejo de errores:** Validación de consenso exhaustiva
-- **Documentación:** Comentarios de código y estructura bien documentados
-- **Pruebas:** Funcionalidad central probada, integración verificada
-
-### Decisiones de diseño clave validadas
-
-1. ✅ Enfoque exclusivo OP_RETURN (vs basado en UTXO)
-2. ✅ Almacenamiento separado en base de datos (vs extraData de Coin)
-3. ✅ Rastreo de historial completo (vs solo actual)
-4. ✅ Propiedad por firma (vs gasto de UTXO)
-5. ✅ Retardos de activación (previene ataques de reorganización)
-
-El sistema logra exitosamente todos los objetivos arquitectónicos con una implementación limpia y mantenible.
 
 ---
 

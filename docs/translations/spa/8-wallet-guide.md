@@ -52,12 +52,12 @@ La cartera Qt de Bitcoin-PoCX (`bitcoin-qt`) proporciona:
 
 **Para operaciones de minería**:
 - Cartera con direcciones P2WPKH y claves privadas
-- Graficador externo (`pocx_plotter`) para generación de parcelas
+- Plotter externo (`pocx_plotter`) para generación de parcelas
 - Minero externo (`pocx_miner`) para minería
 
 **Para minería en pool**:
 - Crear asignación de forjado a la dirección del pool
-- Cartera no requerida en el servidor del pool (el pool gestiona las claves)
+- No se necesita cartera en la máquina de minería; el nodo del pool guarda la clave de forjado en su cartera
 
 ---
 
@@ -67,12 +67,12 @@ La cartera Qt de Bitcoin-PoCX (`bitcoin-qt`) proporciona:
 
 Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 
-| Unidad | Satoshis | Visualización |
+| Unidad | Satoshis | 1 BTCX se muestra como |
 |--------|----------|---------------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Configuración de GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 
 ### Acceso al diálogo
 
-**Pestaña de la barra de herramientas**: Icono de minería en la barra de herramientas principal (visible cuando se compila con `ENABLE_POCX=ON`)
-**Tamaño de ventana**: 600×450 píxeles
+- **Pestaña de la barra de herramientas**: "Forging Assignment" (asignación de forjado) en la barra de herramientas principal (visible cuando se compila con `ENABLE_POCX=ON`). Primero debe estar cargada una cartera: en el primer inicio haga clic en "Create a new wallet" (crear una cartera nueva) y luego cree una dirección de parcela en Receive con el tipo de dirección "Bech32 (SegWit)".
+- **Tamaño de ventana**: 600×450 píxeles
 
 ### Modos del diálogo
 
@@ -99,14 +99,14 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 **Requisitos**:
 - Dirección de parcela (P2WPKH bech32, debe poseer clave privada)
 - Dirección de forjado (P2WPKH bech32, diferente de la dirección de parcela)
-- Cartera desbloqueada (si está encriptada)
+- Cartera desbloqueada (si está encriptada). El diálogo no solicita la frase secreta: desbloquee antes en Window → Console con `walletpassphrase "your_passphrase" 300`
 - La dirección de parcela tiene UTXOs confirmados
 
 **Pasos**:
 1. Seleccionar el modo "Create Assignment" (crear asignación)
 2. Elegir dirección de parcela del desplegable o ingresar manualmente
 3. Ingresar dirección de forjado (pool o delegado)
-4. Hacer clic en "Send Assignment" (enviar asignación; botón habilitado cuando las entradas son válidas)
+4. Hacer clic en "Send Assignment" (enviar asignación; rotulado "Send Transaction" hasta que se selecciona un modo; habilitado cuando las entradas son válidas)
 5. La transacción se difunde inmediatamente
 6. La asignación se activa después de `nForgingAssignmentDelay` bloques:
    - Mainnet/Testnet: 30 bloques (~1 hora)
@@ -125,7 +125,8 @@ Bitcoin-PoCX usa la unidad de moneda **BTCX** (no BTC):
 
 **Requisitos**:
 - Dirección de parcela (debe poseer clave privada)
-- Cartera desbloqueada (si está encriptada)
+- La parcela está en estado ASSIGNED (una parcela ASSIGNING no puede revocarse hasta que se active; de lo contrario: "Cannot revoke assignment: plot is in ... state")
+- Cartera desbloqueada (si está encriptada); desbloquee como se describe en el Modo 1
 - La dirección de parcela tiene UTXOs confirmados
 
 **Pasos**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Visualización de transacción de asignación
 
-**Tipo**: "Assignment"
-**Icono**: Icono de minería (igual que bloques minados)
-
-**Columna de dirección**: Dirección de parcela (dirección cuyos derechos de forjado se están asignando)
-**Columna de cantidad**: Comisión de transacción (negativa, transacción saliente)
-**Columna de estado**: Conteo de confirmaciones (0-6+)
+- **Tipo**: "Assignment"
+- **Icono**: Icono de minería (igual que bloques minados)
+- **Columna de dirección**: Dirección de parcela (dirección cuyos derechos de forjado se están asignando)
+- **Columna de cantidad**: Comisión de transacción (negativa, transacción saliente)
+- **Columna de estado**: Conteo de confirmaciones (0-6+)
 
 **Detalles** (al hacer clic):
 - ID de transacción
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Visualización de transacción de revocación
 
-**Tipo**: "Revocation"
-**Icono**: Icono de minería
-
-**Columna de dirección**: Dirección de parcela
-**Columna de cantidad**: Comisión de transacción (negativa)
-**Columna de estado**: Conteo de confirmaciones
+- **Tipo**: "Revocation"
+- **Icono**: Icono de minería
+- **Columna de dirección**: Dirección de parcela
+- **Columna de cantidad**: Comisión de transacción (negativa)
+- **Columna de estado**: Conteo de confirmaciones
 
 **Detalles** (al hacer clic):
 - ID de transacción
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (desde RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (la cartera está bloqueada; los RPCs informan en su lugar "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Requisitos de configuración
 
 **Configuración del nodo**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Requisitos de cartera**:
 - Direcciones P2WPKH para propiedad de parcela
-- Claves privadas para minería (o dirección de forjado si usa asignaciones)
+- Clave privada de la dirección de parcela (o de la dirección de forjado mientras haya una asignación activa)
 - UTXOs confirmados para creación de transacciones
 
 **Herramientas externas**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Generar archivos de parcela**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. El parámetro opcional `-x <scaling_level>` establece el nivel de escalado de la parcela (predeterminado: 1).
 
 2. **Iniciar nodo** con RPC habilitado:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **Configurar minero**:
-   - Apuntar al endpoint RPC del nodo
-   - Especificar directorios de archivos de parcela
-   - Configurar ID de cuenta (de dirección de parcela)
+3. **Configurar minero** en `miner_config.yaml`:
+   - En `chains:` establecer el endpoint RPC del nodo (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), la autenticación por cookie (`rpc_auth` con `type: cookie` y `cookie_path` apuntando al archivo `.cookie` del directorio de datos del nodo) y `submission_mode: wallet`
+   - Listar los directorios de archivos de parcela en `plot_dirs:`
 
 4. **Iniciar minería**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Monitorear**:
@@ -383,10 +382,12 @@ server=1
 - El pool recibe las recompensas
 - El minero recibe su parte del pool
 
-**Programa de recompensas**:
+Este es el comportamiento predeterminado del nodo. Un pool puede pagar directamente a los participantes mediante el parámetro `coinbase_outputs` de `submit_nonce`, y el destino de la coinbase no se impone por consenso.
+
+**Calendario de recompensas**:
 - Inicial: 10 BTCX por bloque
 - Halving: Cada 1050000 bloques (~4 años)
-- Programa: 10 → 5 → 2.5 → 1.25 → ...
+- Calendario: 10 → 5 → 2.5 → 1.25 → ...
 
 ---
 
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Causa**: La cartera importó la dirección sin clave privada
-**Solución**:
-- Importar clave privada vía RPC `importdescriptors` (p. ej. un descriptor `wpkh(<WIF>)`)
-- O usar dirección de parcela diferente propiedad de la cartera
+- **Causa**: La cartera cargada se creó con las claves privadas deshabilitadas
+- **Solución**: Abrir o crear una cartera que tenga las claves privadas habilitadas (File → Create Wallet…, dejar sin marcar "Disable Private Keys"), importar allí la clave de la parcela con el RPC `importdescriptors` (p. ej. un descriptor `wpkh(<WIF>)`) y seleccionar esa cartera
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Causa**: La parcela no está en estado UNASSIGNED ni REVOKED
-**Solución**:
+- **Causa**: La parcela no está en estado UNASSIGNED ni REVOKED
+- **Solución**:
+
 1. Revocar asignación existente
 2. Esperar retardo de revocación (720 bloques en mainnet/testnet, 8 bloques en regtest)
 3. Crear nueva asignación
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Causa**: La dirección no es P2WPKH bech32
-**Solución**:
-- Usar direcciones que comiencen con "pocx1q" (mainnet) o "tpocx1q" (testnet)
-- Generar nueva dirección si es necesario: `getnewaddress "" "bech32"`
+- **Causa**: La dirección no es P2WPKH bech32
+- **Solución**:
+  - Usar direcciones que comiencen con "pocx1q" (mainnet) o "tpocx1q" (testnet)
+  - Generar nueva dirección si es necesario: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Causa**: Congestión del mempool de red o comisión muy baja para retransmisión
-**Solución**:
-- Aumentar parámetro de tasa de comisión
-- Esperar a que se despeje el mempool
+- **Causa**: Congestión del mempool de red o comisión muy baja para retransmisión
+- **Solución**:
+  - Usar el RPC `create_assignment` / `revoke_assignment` con un `fee_rate` más alto (la comisión del diálogo es fija)
+  - Esperar a que se despeje el mempool
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Causa**: El retardo de activación aún no ha expirado
-**Solución**:
-- Verificar estado: bloques restantes hasta activación
-- Esperar a que se complete el período de retardo
+- **Causa**: El retardo de activación aún no ha expirado
+- **Solución**:
+  - Verificar estado: bloques restantes hasta activación
+  - Esperar a que se complete el período de retardo
 
 #### "No coins available at the plot address"
 
-**Causa**: La dirección de parcela no tiene UTXOs confirmados
-**Solución**:
+- **Causa**: La dirección de parcela no tiene UTXOs confirmados
+- **Solución**:
+
 1. Enviar fondos a la dirección de parcela
 2. Esperar 1 confirmación
 3. Reintentar creación de asignación
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Mejores prácticas**:
 - Usar frase secreta fuerte (20+ caracteres)
 - No almacenar frase secreta en texto plano
-- Bloquear cartera después de crear asignaciones
+- Bloquear la cartera después de crear asignaciones, salvo que este nodo mine en solitario: la firma de bloques necesita la cartera desbloqueada. Un nodo que mina en solitario debe permanecer desbloqueado (`walletpassphrase "your_passphrase" <seconds>` con un tiempo de espera que cubra la sesión de minería); de lo contrario `submit_nonce` falla con "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Referencias de código
 
-**Diálogo de asignación de forjado**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Visualización de transacciones**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Parseo de transacciones**: `src/qt/transactionrecord.cpp`
-**Integración de cartera**: `src/pocx/assignments/transactions.cpp`
-**RPCs de asignación**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI principal**: `src/qt/bitcoingui.cpp`
+- **Diálogo de asignación de forjado**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Visualización de transacciones**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Parseo de transacciones**: `src/qt/transactionrecord.cpp`
+- **Integración de cartera**: `src/pocx/assignments/transactions.cpp`
+- **RPCs de asignación**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI principal**: `src/qt/bitcoingui.cpp`
 
 ---
 

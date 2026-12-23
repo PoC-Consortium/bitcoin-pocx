@@ -57,7 +57,7 @@ Ang Bitcoin-PoCX Qt wallet (`bitcoin-qt`) ay nagbibigay ng:
 
 **Para sa Pool Mining**:
 - Gumawa ng forging assignment sa pool address
-- Hindi kinakailangan ang wallet sa pool server (ang pool ang namamahala ng mga key)
+- Hindi kailangan ng wallet sa mining machine; ang node ng pool ang may hawak ng forging key sa wallet nito
 
 ---
 
@@ -65,14 +65,14 @@ Ang Bitcoin-PoCX Qt wallet (`bitcoin-qt`) ay nagbibigay ng:
 
 ### Display ng Yunit
 
-Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
+Ginagamit ng Bitcoin-PoCX ang yunit ng pera na **BTCX** (hindi BTC):
 
-| Yunit | Satoshi | Display |
+| Yunit | Satoshi | Pagpapakita ng 1 BTCX |
 |------|----------|---------|
 | **BTCX** | 100000000 | 1.00000000 BTCX |
 | **mBTCX** | 100000 | 1,000.00000 mBTCX |
 | **µBTCX (bits)** | 100 | 1,000,000.00 bits |
-| **satoshi** | 1 | 100000000 sat |
+| **satoshi** | 1 | 100,000,000 sat |
 
 **Mga Setting ng GUI**: Settings → Options… → Display → Unit to show amounts in (macOS: Preferences)
 
@@ -82,8 +82,8 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 
 ### Pag-access sa Dialog
 
-**Toolbar Tab**: Mining icon sa pangunahing toolbar (nakikita kapag na-compile na may `ENABLE_POCX=ON`)
-**Laki ng Window**: 600×450 pixel
+- **Toolbar Tab**: "Forging Assignment" sa pangunahing toolbar (nakikita kapag na-compile na may `ENABLE_POCX=ON`). Dapat munang may naka-load na wallet: sa unang pagsisimula, i-click ang "Create a new wallet", pagkatapos ay gumawa ng plot address sa ilalim ng Receive na may address type na "Bech32 (SegWit)".
+- **Laki ng Window**: 600×450 pixel
 
 ### Mga Mode ng Dialog
 
@@ -99,14 +99,14 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 **Mga Kinakailangan**:
 - Plot address (P2WPKH bech32, dapat nagmamay-ari ng private key)
 - Forging address (P2WPKH bech32, iba sa plot address)
-- Naka-unlock ang wallet (kung naka-encrypt)
+- Naka-unlock ang wallet (kung naka-encrypt). Hindi hinihingi ng dialog ang passphrase: i-unlock muna sa Window → Console gamit ang `walletpassphrase "your_passphrase" 300`
 - Ang plot address ay may mga nakumpirmang UTXO
 
 **Mga Hakbang**:
 1. Piliin ang "Create Assignment" mode
 2. Pumili ng plot address mula sa dropdown o manual na ilagay
 3. Ilagay ang forging address (pool o delegado)
-4. I-click ang "Send Assignment" (na-enable ang button kapag valid ang mga input)
+4. I-click ang "Send Assignment" (may label na "Send Transaction" hanggang may mapiling mode; na-e-enable kapag valid ang mga input)
 5. Agad na ibino-broadcast ang transaksyon
 6. Nagiging aktibo ang assignment pagkatapos ng `nForgingAssignmentDelay` block:
    - Mainnet/Testnet: 30 block (~1 oras)
@@ -125,7 +125,8 @@ Gumagamit ang Bitcoin-PoCX ng **BTCX** na yunit ng pera (hindi BTC):
 
 **Mga Kinakailangan**:
 - Plot address (dapat nagmamay-ari ng private key)
-- Naka-unlock ang wallet (kung naka-encrypt)
+- Ang plot ay nasa ASSIGNED state (ang ASSIGNING na plot ay hindi maaaring i-revoke hangga't hindi ito nag-a-activate; kung hindi: "Cannot revoke assignment: plot is in ... state")
+- Naka-unlock ang wallet (kung naka-encrypt); i-unlock gaya ng inilarawan sa Mode 1
 - Ang plot address ay may mga nakumpirmang UTXO
 
 **Mga Hakbang**:
@@ -206,12 +207,11 @@ Revocation effective: 13020
 
 ### Display ng Assignment Transaction
 
-**Uri**: "Assignment"
-**Icon**: Mining icon (pareho sa mga mined block)
-
-**Address Column**: Plot address (address na ang mga karapatan sa forging ay ina-assign)
-**Amount Column**: Transaction fee (negatibo, papalabas na transaksyon)
-**Status Column**: Bilang ng confirmation (0-6+)
+- **Uri**: "Assignment"
+- **Icon**: Mining icon (pareho sa mga mined block)
+- **Address Column**: Plot address (address na ang mga karapatan sa forging ay ina-assign)
+- **Amount Column**: Transaction fee (negatibo, papalabas na transaksyon)
+- **Status Column**: Bilang ng confirmation (0-6+)
 
 **Mga Detalye** (kapag nag-click):
 - Transaction ID
@@ -223,12 +223,11 @@ Revocation effective: 13020
 
 ### Display ng Revocation Transaction
 
-**Uri**: "Revocation"
-**Icon**: Mining icon
-
-**Address Column**: Plot address
-**Amount Column**: Transaction fee (negatibo)
-**Status Column**: Bilang ng confirmation
+- **Uri**: "Revocation"
+- **Icon**: Mining icon
+- **Address Column**: Plot address
+- **Amount Column**: Transaction fee (negatibo)
+- **Status Column**: Bilang ng confirmation
 
 **Mga Detalye** (kapag nag-click):
 - Transaction ID
@@ -298,7 +297,7 @@ Revocation effective: 13020
 - "No coins available at the plot address. Cannot prove ownership."
 - "Cannot create transactions with watch-only wallet"
 - "Wallet not available"
-- "Error: Please enter the wallet passphrase with walletpassphrase first." (mula sa RPC)
+- "Failed to sign forging assignment transaction" / "Failed to sign forging revocation transaction" (naka-lock ang wallet; sa halip nito, iniuulat ng mga RPC ang "Error: Please enter the wallet passphrase with walletpassphrase first.")
 
 ---
 
@@ -307,14 +306,14 @@ Revocation effective: 13020
 ### Mga Kinakailangan sa Setup
 
 **Configuration ng Node**:
-```bash
-# bitcoin.conf
+```ini
+# ~/.bitcoin-pocx/bitcoin.conf (Linux; macOS: ~/Library/Application Support/Bitcoin-PocX, Windows: %LOCALAPPDATA%\Bitcoin-PocX)
 server=1
 ```
 
 **Mga Kinakailangan ng Wallet**:
 - Mga P2WPKH address para sa pagmamay-ari ng plot
-- Mga private key para sa mining (o forging address kung gumagamit ng mga assignment)
+- Private key ng plot address (o ng forging address habang aktibo ang isang assignment)
 - Mga nakumpirmang UTXO para sa paggawa ng transaksyon
 
 **Mga External Tool**:
@@ -327,22 +326,22 @@ server=1
 
 1. **Mag-generate ng mga Plot File**:
    ```bash
-   pocx_plotter --account <plot_address_hash160> --seed <32_bytes> --nonces <count>
+   pocx_plotter -i <plot_address> -p /path/to/plots -w <warps>
    ```
+   1 warp = 1 GiB. Itinatakda ng opsyonal na `-x <scaling_level>` ang scaling level ng plot (default: 1).
 
 2. **Simulan ang Node** na naka-enable ang RPC:
    ```bash
    bitcoin-qt -server
    ```
 
-3. **I-configure ang Miner**:
-   - Ituro sa node RPC endpoint
-   - Tukuyin ang mga direktoryo ng plot file
-   - I-configure ang account ID (mula sa plot address)
+3. **I-configure ang Miner** sa `miner_config.yaml`:
+   - Sa ilalim ng `chains:`, itakda ang node RPC endpoint (`rpc_host: '127.0.0.1'`, `rpc_port: 8332`), ang cookie authentication (`rpc_auth` na may `type: cookie` at `cookie_path` na nakaturo sa `.cookie` file sa data directory ng node) at `submission_mode: wallet`
+   - Ilista ang mga direktoryo ng plot file sa ilalim ng `plot_dirs:`
 
 4. **Simulan ang Mining**:
    ```bash
-   pocx_miner --rpc-url http://localhost:8332 --plots /path/to/plots
+   pocx_miner -c miner_config.yaml
    ```
 
 5. **Subaybayan**:
@@ -383,6 +382,8 @@ server=1
 - Natatanggap ng pool ang mga reward
 - Natatanggap ng miner ang bahagi mula sa pool
 
+Ito ang default ng node. Maaaring direktang bayaran ng pool ang mga kalahok sa pamamagitan ng parameter na `coinbase_outputs` ng `submit_nonce`, at ang destinasyon ng coinbase ay hindi ipinapatupad ng consensus.
+
 **Iskedyul ng Reward**:
 - Panimula: 10 BTCX bawat block
 - Halving: Bawat 1050000 block (~4 na taon)
@@ -396,44 +397,44 @@ server=1
 
 #### "Cannot create transactions with watch-only wallet"
 
-**Sanhi**: Na-import ng wallet ang address nang walang private key
-**Solusyon**:
-- I-import ang private key sa pamamagitan ng `importdescriptors` RPC (hal. isang `wpkh(<WIF>)` descriptor)
-- O gumamit ng ibang plot address na pag-aari ng wallet
+- **Sanhi**: Ang naka-load na wallet ay ginawa nang naka-disable ang mga private key
+- **Solusyon**: Magbukas o gumawa ng wallet na naka-enable ang mga private key (File → Create Wallet…, iwanang walang check ang "Disable Private Keys"), i-import doon ang plot key gamit ang `importdescriptors` RPC (hal. isang `wpkh(<WIF>)` descriptor), at piliin ang wallet na iyon
 
 #### "Cannot create assignment: plot is in ... state"
 
-**Sanhi**: Ang plot ay wala sa UNASSIGNED o REVOKED state
-**Solusyon**:
+- **Sanhi**: Ang plot ay wala sa UNASSIGNED o REVOKED state
+- **Solusyon**:
+
 1. I-revoke ang kasalukuyang assignment
 2. Hintayin ang revocation delay (720 block mainnet/testnet, 8 block regtest)
 3. Gumawa ng bagong assignment
 
 #### "Plot address must be P2WPKH (bech32)" / "Forging address must be P2WPKH (bech32)"
 
-**Sanhi**: Hindi P2WPKH bech32 ang address
-**Solusyon**:
-- Gumamit ng mga address na nagsisimula sa "pocx1q" (mainnet) o "tpocx1q" (testnet)
-- Mag-generate ng bagong address kung kailangan: `getnewaddress "" "bech32"`
+- **Sanhi**: Hindi P2WPKH bech32 ang address
+- **Solusyon**:
+  - Gumamit ng mga address na nagsisimula sa "pocx1q" (mainnet) o "tpocx1q" (testnet)
+  - Mag-generate ng bagong address kung kailangan: `getnewaddress "" "bech32"`
 
 #### "min relay fee not met"
 
-**Sanhi**: Congestion ng network mempool o masyadong mababa ang fee para sa relay
-**Solusyon**:
-- Pataasin ang fee rate parameter
-- Maghintay na ma-clear ang mempool
+- **Sanhi**: Congestion ng network mempool o masyadong mababa ang fee para sa relay
+- **Solusyon**:
+  - Gamitin ang RPC na `create_assignment` / `revoke_assignment` na may mas mataas na `fee_rate` (nakapirmi ang fee ng dialog)
+  - Maghintay na ma-clear ang mempool
 
 #### "ASSIGNING - Assignment pending activation"
 
-**Sanhi**: Hindi pa lumipas ang activation delay
-**Solusyon**:
-- Suriin ang status: ilang block ang natitira bago ma-activate
-- Maghintay na makumpleto ang delay period
+- **Sanhi**: Hindi pa lumipas ang activation delay
+- **Solusyon**:
+  - Suriin ang status: ilang block ang natitira bago ma-activate
+  - Maghintay na makumpleto ang delay period
 
 #### "No coins available at the plot address"
 
-**Sanhi**: Walang nakumpirmang UTXO ang plot address
-**Solusyon**:
+- **Sanhi**: Walang nakumpirmang UTXO ang plot address
+- **Solusyon**:
+
 1. Magpadala ng pondo sa plot address
 2. Maghintay ng 1 confirmation
 3. Subukang muli ang paggawa ng assignment
@@ -534,18 +535,18 @@ bitcoin-cli walletpassphrase "your_passphrase" 300
 **Mga Pinakamahusay na Kasanayan**:
 - Gumamit ng matibay na passphrase (20+ na karakter)
 - Huwag i-store ang passphrase sa plain text
-- I-lock ang wallet pagkatapos gumawa ng mga assignment
+- I-lock ang wallet pagkatapos gumawa ng mga assignment, maliban kung nagso-solo mining ang node na ito: kailangang naka-unlock ang wallet para sa paglagda ng block. Dapat manatiling naka-unlock ang node na nagso-solo mining (`walletpassphrase "your_passphrase" <seconds>` na may timeout na sumasaklaw sa mining session); kung hindi, nabibigo ang `submit_nonce` na may "Wallet holding key for effective signer ... is locked - unlock with walletpassphrase first"
 
 ---
 
 ## Mga Sanggunian ng Code
 
-**Dialog ng Forging Assignment**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
-**Display ng Transaksyon**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
-**Pag-parse ng Transaksyon**: `src/qt/transactionrecord.cpp`
-**Integrasyon sa Wallet**: `src/pocx/assignments/transactions.cpp`
-**Mga Assignment RPC**: `src/pocx/rpc/assignments_wallet.cpp`
-**GUI Main**: `src/qt/bitcoingui.cpp`
+- **Dialog ng Forging Assignment**: `src/qt/forgingassignmentdialog.cpp`, `src/qt/forgingassignmentdialog.h`
+- **Display ng Transaksyon**: `src/qt/transactionrecord.cpp`, `src/qt/transactiontablemodel.cpp`
+- **Pag-parse ng Transaksyon**: `src/qt/transactionrecord.cpp`
+- **Integrasyon sa Wallet**: `src/pocx/assignments/transactions.cpp`
+- **Mga Assignment RPC**: `src/pocx/rpc/assignments_wallet.cpp`
+- **GUI Main**: `src/qt/bitcoingui.cpp`
 
 ---
 

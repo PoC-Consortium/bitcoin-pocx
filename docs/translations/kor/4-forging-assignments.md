@@ -6,9 +6,7 @@
 
 ## 요약
 
-이 문서는 OP_RETURN 전용 아키텍처를 사용하여 **구현된** PoCX 포징 할당 시스템을 설명합니다. 이 시스템을 통해 플롯 소유자는 온체인 트랜잭션을 통해 별도의 주소에 포징 권한을 위임할 수 있으며, 완전한 재구성 안전성과 원자적 데이터베이스 작업을 제공합니다.
-
-**상태:** ✅ 완전히 구현되어 운영 중
+이 문서는 OP_RETURN 전용 아키텍처를 사용하는 PoCX 포징 할당 시스템을 설명합니다. 이 시스템을 통해 플롯 소유자는 온체인 트랜잭션을 통해 별도의 주소에 포징 권한을 위임할 수 있으며, 완전한 재구성 안전성과 원자적 데이터베이스 작업을 제공합니다.
 
 ## 핵심 설계 철학
 
@@ -34,14 +32,14 @@
   [0]: OP_RETURN (POCX 마커 + 플롯 주소 + 포징 주소)
        형식: OP_RETURN <0x2c> "POCX" <plot_addr_20> <forge_addr_20>
        크기: 총 46 바이트 (1 바이트 OP_RETURN + 1 바이트 길이 + 44 바이트 데이터)
-       값: 0 BTC (지출 불가, UTXO 세트에 추가되지 않음)
+       값: 0 BTCX (지출 불가, UTXO 세트에 추가되지 않음)
 
   [1]: 사용자에게 반환되는 잔돈 (선택적, 표준 P2WPKH)
 ```
 
 **구현:** `src/pocx/assignments/opcodes.cpp`
 
-### 취소 트랜잭션 형식
+### 철회 트랜잭션 형식
 
 ```
 입력:
@@ -53,7 +51,7 @@
   [0]: OP_RETURN (XCOP 마커 + 플롯 주소)
        형식: OP_RETURN <0x18> "XCOP" <plot_addr_20>
        크기: 총 26 바이트 (1 바이트 OP_RETURN + 1 바이트 길이 + 24 바이트 데이터)
-       값: 0 BTC (지출 불가, UTXO 세트에 추가되지 않음)
+       값: 0 BTCX (지출 불가, UTXO 세트에 추가되지 않음)
 
   [1]: 사용자에게 반환되는 잔돈 (선택적, 표준 P2WPKH)
 ```
@@ -63,7 +61,7 @@
 ### 마커
 
 - **할당 마커:** `POCX` (0x50, 0x4F, 0x43, 0x58) = "Proof of Capacity neXt"
-- **취소 마커:** `XCOP` (0x58, 0x43, 0x4F, 0x50) = "eXit Capacity OPeration"
+- **철회 마커:** `XCOP` (0x58, 0x43, 0x4F, 0x50) = "eXit Capacity OPeration"
 
 **구현:** `src/pocx/assignments/opcodes.cpp`
 
@@ -72,7 +70,7 @@
 - 표준 Bitcoin 트랜잭션 (프로토콜 변경 없음)
 - OP_RETURN 출력은 증명 가능하게 지출 불가 (UTXO 세트에 추가되지 않음)
 - 플롯 소유권이 플롯 주소에서 지출하는 임의의 입력에 대한 SIGHASH_ALL 서명으로 증명됨
-- 저렴한 비용 (~200 바이트, 일반적으로 <0.0001 BTC 수수료)
+- 저렴한 비용 (~200 바이트, 일반적으로 <0.0001 BTCX 수수료)
 - 지갑이 소유권 증명을 위해 플롯 주소에서 가장 큰 UTXO를 자동 선택
 
 ## 데이터베이스 아키텍처
@@ -106,11 +104,11 @@ struct ForgingAssignment {
     int assignment_height;                     // 생성된 블록 높이
     int assignment_effective_height;           // 활성화되는 시점 (height + delay)
 
-    // 취소 생명주기
-    bool revoked;                              // 취소되었는가?
-    uint256 revocation_txid;                   // 취소한 트랜잭션
-    int revocation_height;                     // 취소된 블록 높이
-    int revocation_effective_height;           // 취소가 유효해지는 시점 (height + delay)
+    // 철회 생명주기
+    bool revoked;                              // 철회되었는가?
+    uint256 revocation_txid;                   // 철회한 트랜잭션
+    int revocation_height;                     // 철회된 블록 높이
+    int revocation_effective_height;           // 철회가 유효해지는 시점 (height + delay)
 
     // 상태 조회 메서드
     ForgingState GetStateAtHeight(int height) const;
@@ -127,8 +125,8 @@ enum class ForgingState : uint8_t {
     UNASSIGNED = 0,  // 할당 없음
     ASSIGNING = 1,   // 할당 생성됨, 활성화 지연 대기 중
     ASSIGNED = 2,    // 할당 활성, 포징 허용
-    REVOKING = 3,    // 취소됨, 그러나 지연 기간 동안 여전히 활성
-    REVOKED = 4      // 완전히 취소됨, 더 이상 활성화되지 않음
+    REVOKING = 3,    // 철회됨, 그러나 지연 기간 동안 여전히 활성
+    REVOKED = 4      // 완전히 철회됨, 더 이상 활성화되지 않음
 };
 ```
 
@@ -154,13 +152,13 @@ struct AssignmentHistoryKey {
 - 모든 할당이 영구적으로 저장됨 (재구성이 아닌 한 삭제되지 않음)
 - 시간에 따라 플롯당 여러 할당 추적
 - 완전한 감사 추적 및 과거 상태 조회 가능
-- 취소된 할당은 `revoked=true`로 데이터베이스에 남음
+- 철회된 할당은 `revoked=true`로 데이터베이스에 남음
 
 ## 블록 처리
 
 ### ConnectBlock 통합
 
-할당 및 취소 OP_RETURN은 `validation.cpp`에서 블록 연결 중 처리됩니다:
+할당 및 철회 OP_RETURN은 `validation.cpp`에서 블록 연결 중 처리됩니다:
 
 ```cpp
 // 위치: 스크립트 검증 후, UpdateCoins 전
@@ -203,13 +201,13 @@ for (const auto& tx : block.vtx) {
             if (!VerifyPlotOwnership(tx, plot_addr, view))
                 return state.Invalid("bad-revocation-ownership");
 
-            // 현재 할당 가져오기 - 취소하려면 ASSIGNED 상태여야 함
+            // 현재 할당 가져오기 - 철회하려면 ASSIGNED 상태여야 함
             auto existing = view.GetForgingAssignment(plot_addr, height);
             if (!existing || existing->GetStateAtHeight(height) != ForgingState::ASSIGNED)
                 return state.Invalid("cannot-revoke-inactive");
 
-            // 블록당 플롯별 최대 하나의 취소, 그리고 같은 블록에서
-            // 할당된 플롯에 대한 취소는 불가
+            // 블록당 플롯별 최대 하나의 철회, 그리고 같은 블록에서
+            // 할당된 플롯에 대한 철회는 불가
             if (!plots_revoked_in_block.insert(plot_addr).second)
                 return state.Invalid("duplicate-revocation-in-block");
             if (plots_assigned_in_block.contains(plot_addr))
@@ -218,7 +216,7 @@ for (const auto& tx : block.vtx) {
             // 실행 취소를 위해 이전 상태 저장
             blockundo.vforgingundo.emplace_back(UndoType::REVOKED, *existing);
 
-            // 취소됨으로 표시
+            // 철회됨으로 표시
             ForgingAssignment revoked = *existing;
             revoked.revoked = true;
             revoked.revocation_txid = tx.GetHash();
@@ -273,24 +271,24 @@ bool VerifyPlotOwnership(const CTransaction& tx,
 
 ### 활성화 지연
 
-할당과 취소는 재구성 공격을 방지하기 위해 구성 가능한 활성화 지연이 있습니다:
+할당과 철회에는 블록 경쟁 및 포크 중 빠른 재할당을 방지하기 위해 네트워크별로 고정된 활성화 지연이 있습니다:
 
 ```cpp
-// 합의 매개변수 (네트워크별 구성 가능)
+// 합의 매개변수 (네트워크별 고정)
 // 메인넷/테스트넷 값 (2분 블록 시간); regtest는 4와 8 사용
 consensus.nForgingAssignmentDelay = 30;    // 할당 활성화 지연 (~1시간)
-consensus.nForgingRevocationDelay = 720;   // 취소 활성화 지연 (~1일)
+consensus.nForgingRevocationDelay = 720;   // 철회 활성화 지연 (~1일)
 ```
 
 **상태 전환:**
 - 할당: `UNASSIGNED → ASSIGNING (지연) → ASSIGNED`
-- 취소: `ASSIGNED → REVOKING (지연) → REVOKED`
+- 철회: `ASSIGNED → REVOKING (지연) → REVOKED`
 
 **구현:** `src/consensus/params.h`, `src/kernel/chainparams.cpp`
 
 ## 멤풀 검증
 
-할당 및 취소 트랜잭션은 네트워크 전파 전에 멤풀 수락 시 검증되어 유효하지 않은 트랜잭션을 거부합니다.
+할당 및 철회 트랜잭션은 네트워크 전파 전에 멤풀 수락 시 검증되어 유효하지 않은 트랜잭션을 거부합니다.
 
 ### 트랜잭션 레벨 검사 (CheckTransaction)
 
@@ -310,19 +308,19 @@ consensus.nForgingRevocationDelay = 720;   // 취소 활성화 지연 (~1일)
 2. **플롯 상태:** 플롯이 UNASSIGNED (0) 또는 REVOKED (4) 상태여야 함
 3. **멤풀 충돌:** 멤풀에 이 플롯에 대한 다른 할당이 없음 (`assignment-conflict`), 단 이 트랜잭션이 RBF로 그것을 대체하는 경우는 예외
 
-#### 취소 검증
+#### 철회 검증
 
 1. **플롯 소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함 (일반 SIGHASH_ALL)
 2. **활성 할당:** 플롯이 ASSIGNED (2) 상태만이어야 함
-3. **멤풀 충돌:** 멤풀에 이 플롯에 대한 다른 취소가 없음 (`revocation-conflict`), 단 이 트랜잭션이 RBF로 그것을 대체하는 경우는 예외
+3. **멤풀 충돌:** 멤풀에 이 플롯에 대한 다른 철회가 없음 (`revocation-conflict`), 단 이 트랜잭션이 RBF로 그것을 대체하는 경우는 예외
 
-지갑이 생성한 할당 및 취소 트랜잭션은 RBF를 신호하므로, 멈춰 있는 트랜잭션의 수수료를 올릴 수 있습니다. 패키지도 같은 방식으로 검사됩니다: 한 패키지 안의 두 트랜잭션이 동일한 플롯을 대상으로 할 수 없습니다 (`package-assignment-conflict`).
+지갑이 생성한 할당 및 철회 트랜잭션은 RBF를 신호하므로, 멈춰 있는 트랜잭션의 수수료를 올릴 수 있습니다. 패키지도 같은 방식으로 검사됩니다: 한 패키지 안의 두 트랜잭션이 동일한 플롯을 대상으로 할 수 없습니다 (`package-assignment-conflict`).
 
 **구현:** `src/validation.cpp:PreChecks()`
 
 ### 멤풀 퇴출
 
-블록이 연결되거나 재구성이 완료된 후, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()`이 다음 높이에서 플롯 상태가 더 이상 허용하지 않는 할당 및 취소 트랜잭션을 멤풀에서 퇴출합니다 (예: 방금 블록에서 할당된 플롯에 대한 두 번째 할당).
+블록이 연결되거나 재구성이 완료된 후, `Chainstate::RemoveInvalidAssignmentTxsFromMempool()`이 다음 높이에서 플롯 상태가 더 이상 허용하지 않는 할당 및 철회 트랜잭션을 멤풀에서 퇴출합니다 (예: 방금 블록에서 할당된 플롯에 대한 두 번째 할당).
 
 **구현:** `src/validation.cpp:RemoveInvalidAssignmentTxsFromMempool()`
 
@@ -480,7 +478,7 @@ struct ForgingUndo {
     enum class UndoType : uint8_t {
         ADDED = 0,      // 할당이 추가됨 (실행 취소 시 삭제)
         MODIFIED = 1,   // 할당이 수정됨 (실행 취소 시 복원)
-        REVOKED = 2     // 할당이 취소됨 (실행 취소 시 취소 해제)
+        REVOKED = 2     // 할당이 철회됨 (실행 취소 시 철회 해제)
     };
 
     UndoType type;
@@ -526,7 +524,7 @@ DisconnectResult Chainstate::DisconnectBlock(const CBlock& block,
                 break;
 
             case UndoType::REVOKED:
-                // 할당이 취소됨 - 취소되지 않은 상태 복원
+                // 할당이 철회됨 - 철회되지 않은 상태 복원
                 view.RestoreForgingAssignment(it->assignment);
                 break;
 
@@ -612,9 +610,9 @@ bitcoin-cli get_assignment "pocx1qplot..." ( height )
 }
 ```
 
-- 취소된 할당은 추가로 `revocation_txid`, `revocation_height` 및 `revocation_effective_height`를 보고함
+- 철회된 할당은 추가로 `revocation_txid`, `revocation_height` 및 `revocation_effective_height`를 보고함
 - 할당이 없는 플롯은 `has_assignment: false`, `state: "UNASSIGNED"` 및 빈 `forging_address`를 반환함
-- `height`가 생략되고 멤풀에 해당 플롯에 대한 미확인 할당 또는 취소가 있으면 `pending` 객체가 추가됨: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address`는 할당의 경우에만). 다른 모든 필드는 확인된 상태를 그대로 나타냄.
+- `height`가 생략되고 멤풀에 해당 플롯에 대한 미확인 할당 또는 철회가 있으면 `pending` 객체가 추가됨: `{"type": "assignment"|"revocation", "txid": "...", "forging_address": "..."}` (`forging_address`는 할당의 경우에만). 다른 모든 필드는 확인된 상태를 그대로 나타냄.
 
 **구현:** `src/pocx/rpc/assignments.cpp`
 
@@ -640,7 +638,7 @@ bitcoin-cli create_assignment "pocx1qplot..." "pocx1qforger..." ( fee_rate )
 bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 ```
 
-취소 트랜잭션 생성:
+철회 트랜잭션 생성:
 - 소유권 증명을 위해 플롯 주소에서 가장 큰 UTXO 자동 선택
 - OP_RETURN + 잔돈 출력으로 트랜잭션 빌드 (잔돈이 더스트가 되는 경우 생략됨)
 - 플롯 소유자의 키로 서명
@@ -658,7 +656,7 @@ bitcoin-cli revoke_assignment "pocx1qplot..." ( fee_rate )
 
 지갑 트랜잭션 생성 과정:
 
-```cpp
+```
 1. 주소 파싱 및 검증 (P2WPKH bech32이어야 함)
 2. OP_RETURN 출력 빌드
 3. 수수료율 결정; 확인된 코인만 사용
@@ -692,7 +690,7 @@ src/
 └── pocx/
     ├── assignments/
     │   ├── opcodes.h              # OP_RETURN 형식, 파싱, 검증
-    │   ├── opcodes.cpp            #마커 정의, OP_RETURN 작업, 소유권 확인
+    │   ├── opcodes.cpp            # 마커 정의, OP_RETURN 작업, 소유권 확인
     │   ├── assignment_state.h     # GetEffectiveSigner, GetAssignmentState 헬퍼
     │   ├── assignment_state.cpp   # 할당 상태 조회 함수
     │   ├── replay.h               # 할당 효과의 재구성/리플레이
@@ -707,7 +705,7 @@ src/
     │   └── assignments_wallet.cpp # create_assignment, revoke_assignment RPC
     │
     └── consensus/
-        └── params.h               # PoCXCompressionBounds, 제네시스 베이스 타겟, 압축 스케줄
+        └── params.h               # PoCXCompressionBounds, 제네시스 기본 목표, 압축 스케줄
 ```
 
 > **참고:** 할당 지연 상수 `nForgingAssignmentDelay` / `nForgingRevocationDelay`는 Bitcoin Core의 `Consensus::Params`(`src/consensus/params.h`)에 있으며 `src/kernel/chainparams.cpp`에서 네트워크별로 설정됩니다 — `pocx/consensus/params.h`가 아닙니다.
@@ -719,7 +717,7 @@ src/
 - **현재 할당 가져오기:** O(n) - 가장 최근을 찾기 위해 플롯 주소의 모든 할당 스캔
 - **할당 이력 가져오기:** O(n) - 플롯의 모든 할당 반복
 - **할당 생성:** O(1) - 단일 삽입
-- **할당 취소:** O(1) - 단일 업데이트
+- **할당 철회:** O(1) - 단일 업데이트
 - **재구성 (할당당):** O(1) - 직접 실행 취소 데이터 적용
 
 여기서 n = 플롯의 할당 수 (일반적으로 작음, < 10)
@@ -744,23 +742,21 @@ src/
 
 **영향:** 할당당 ~200 바이트 영구
 
-**향후:** N 블록보다 오래된 완전히 취소된 할당의 선택적 정리
-
 **참고:** 필요할 가능성 낮음 - 100만 할당도 200 MB에 불과
 
 ## 테스트 상태
 
 ### 구현된 테스트
 
-✅ OP_RETURN 파싱 및 검증
-✅ 소유권 검증
-✅ ConnectBlock 할당 생성
-✅ ConnectBlock 취소
-✅ DisconnectBlock 재구성 처리
-✅ 데이터베이스 읽기/쓰기 작업
-✅ 상태 전환 (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
-✅ RPC 명령 (get_assignment, create_assignment, revoke_assignment)
-✅ 지갑 트랜잭션 생성
+- ✅ OP_RETURN 파싱 및 검증
+- ✅ 소유권 검증
+- ✅ ConnectBlock 할당 생성
+- ✅ ConnectBlock 철회
+- ✅ DisconnectBlock 재구성 처리
+- ✅ 데이터베이스 읽기/쓰기 작업
+- ✅ 상태 전환 (UNASSIGNED → ASSIGNING → ASSIGNED → REVOKING → REVOKED)
+- ✅ RPC 명령 (get_assignment, create_assignment, revoke_assignment)
+- ✅ 지갑 트랜잭션 생성
 
 ### 테스트 커버리지 영역
 
@@ -776,22 +772,22 @@ src/
 3. **형식:** POCX 마커 + 2x 20바이트 주소가 있는 유효한 OP_RETURN
 4. **고유성:** 플롯당 한 번에 하나의 활성 할당, 그리고 블록당 플롯별 최대 하나의 할당
 
-### 취소 규칙
+### 철회 규칙
 
 1. **소유권:** 트랜잭션이 플롯 소유자에 의해 서명되어야 함 (플롯 주소의 P2WPKH 입력, 일반 SIGHASH_ALL)
 2. **상태:** 플롯이 ASSIGNED 상태여야 함 (ASSIGNING, REVOKING 또는 REVOKED가 아님)
 3. **형식:** XCOP 마커 + 20바이트 주소가 있는 유효한 OP_RETURN
-4. **고유성:** 블록당 플롯별 최대 하나의 취소, 그리고 같은 블록에서 할당된 플롯에 대한 취소는 불가
+4. **고유성:** 블록당 플롯별 최대 하나의 철회, 그리고 같은 블록에서 할당된 플롯에 대한 철회는 불가
 
 ### 활성화 규칙
 
 - **할당 활성화:** `assignment_height + nForgingAssignmentDelay`
-- **취소 활성화:** `revocation_height + nForgingRevocationDelay`
-- **지연:** 네트워크별 구성 가능 (메인넷/테스트넷: 할당은 30 블록 ≈ 1시간, 취소는 720 블록 ≈ 1일; regtest: 4와 8)
+- **철회 활성화:** `revocation_height + nForgingRevocationDelay`
+- **지연:** 네트워크별 고정 (메인넷/테스트넷: 할당은 30 블록 ≈ 1시간, 철회는 720 블록 ≈ 1일; regtest: 4와 8)
 
 ### 블록 검증
 
-- 유효하지 않은 할당/취소 → 블록 거부 (합의 실패)
+- 유효하지 않은 할당/철회 → 블록 거부 (합의 실패)
 - OP_RETURN 출력이 UTXO 세트에서 자동 제외됨 (표준 Bitcoin 동작)
 - 할당 처리가 ConnectBlock의 UTXO 업데이트 전에 발생
 
@@ -799,30 +795,12 @@ src/
 
 구현된 PoCX 포징 할당 시스템은 다음을 제공합니다:
 
-✅ **단순성:** 표준 Bitcoin 트랜잭션, 특수 UTXO 없음
-✅ **비용 효율성:** 더스트 요구사항 없음, 트랜잭션 수수료만
-✅ **재구성 안전성:** 포괄적인 실행 취소 데이터가 올바른 상태 복원
-✅ **원자적 업데이트:** LevelDB 배치를 통한 데이터베이스 일관성
-✅ **전체 이력:** 시간에 따른 모든 할당의 완전한 감사 추적
-✅ **깔끔한 아키텍처:** 최소한의 Bitcoin Core 수정, 격리된 PoCX 코드
-✅ **프로덕션 준비:** 완전히 구현되고, 테스트되고, 운영 중
-
-### 구현 품질
-
-- **코드 구성:** 우수함 - Bitcoin Core와 PoCX 간 명확한 분리
-- **오류 처리:** 포괄적인 합의 검증
-- **문서:** 코드 주석과 구조가 잘 문서화됨
-- **테스트:** 핵심 기능이 테스트되고, 통합이 검증됨
-
-### 검증된 핵심 설계 결정
-
-1. ✅ OP_RETURN 전용 접근 방식 (UTXO 기반 대비)
-2. ✅ 별도 데이터베이스 저장 (Coin extraData 대비)
-3. ✅ 전체 이력 추적 (현재만 대비)
-4. ✅ 서명에 의한 소유권 (UTXO 지출 대비)
-5. ✅ 활성화 지연 (재구성 공격 방지)
-
-이 시스템은 깔끔하고 유지 관리 가능한 구현으로 모든 아키텍처 목표를 성공적으로 달성합니다.
+- ✅ **단순성:** 표준 Bitcoin 트랜잭션, 특수 UTXO 없음
+- ✅ **비용 효율성:** 더스트 요구사항 없음, 트랜잭션 수수료만
+- ✅ **재구성 안전성:** 포괄적인 실행 취소 데이터가 올바른 상태 복원
+- ✅ **원자적 업데이트:** LevelDB 배치를 통한 데이터베이스 일관성
+- ✅ **전체 이력:** 시간에 따른 모든 할당의 완전한 감사 추적
+- ✅ **깔끔한 아키텍처:** 최소한의 Bitcoin Core 수정, 격리된 PoCX 코드
 
 ---
 

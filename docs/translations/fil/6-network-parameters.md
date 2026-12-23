@@ -16,7 +16,8 @@ Kumpletong sanggunian para sa configuration ng network ng Bitcoin-PoCX sa lahat 
 4. [Coinbase at Block Reward](#coinbase-at-block-reward)
 5. [Dynamic na Scaling](#dynamic-na-scaling)
 6. [Configuration ng Network](#configuration-ng-network)
-7. [Istruktura ng Data Directory](#istruktura-ng-data-directory)
+7. [Configuration ng P2P Protocol](#configuration-ng-p2p-protocol)
+8. [Istruktura ng Data Directory](#istruktura-ng-data-directory)
 
 ---
 
@@ -63,9 +64,9 @@ Ang bawat network ay may sariling mensahe ng genesis. Tingnan ang `src/kernel/ch
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundo
 
 **Block Reward**:
-- **Panimulang Subsidy**: `10 BTC`
+- **Panimulang Subsidy**: `10 BTCX`
 - **Halving Interval**: `1050000` block (~4 na taon)
-- **Bilang ng Halving**: Maximum 64 halving
+- **Bilang ng Halving**: nagiging zero ang subsidy sa halving 30 (1 satoshi sa panahon ng halving 29)
 
 **Pagsasaayos ng Difficulty**:
 - **Rolling Window**: `24` block
@@ -94,7 +95,7 @@ Ang bawat network ay may sariling mensahe ng genesis. Tingnan ang `src/kernel/ch
 - **Allow Min Difficulty**: `true`
 
 **Block Reward**:
-- **Panimulang Subsidy**: `10 BTC`
+- **Panimulang Subsidy**: `10 BTCX`
 - **Halving Interval**: `1050000` block
 
 **Pagsasaayos ng Difficulty**:
@@ -122,7 +123,7 @@ Ang bawat network ay may sariling mensahe ng genesis. Tingnan ang `src/kernel/ch
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundo
 
 **Block Reward**:
-- **Panimulang Subsidy**: `10 BTC`
+- **Panimulang Subsidy**: `10 BTCX`
 - **Halving Interval**: `500` block
 
 **Pagsasaayos ng Difficulty**:
@@ -147,7 +148,7 @@ Ang bawat network ay may sariling mensahe ng genesis. Tingnan ang `src/kernel/ch
 - **MAX_FUTURE_BLOCK_TIME**: `15` segundo
 
 **Block Reward**:
-- **Panimulang Subsidy**: `10 BTC`
+- **Panimulang Subsidy**: `10 BTCX`
 - **Halving Interval**: `1050000` block
 
 **Pagsasaayos ng Difficulty**:
@@ -169,8 +170,7 @@ Ang bawat network ay may sariling mensahe ng genesis. Tingnan ang `src/kernel/ch
 - Walang enforcement, pang-impormasyon lamang
 
 **Mga Target ng Block Time**:
-- Mainnet/Testnet/Signet: `120` segundo
-- Regtest: `120` segundo
+- Lahat ng network: `120` segundo
 
 **TIMESTAMP_WINDOW**: `15` segundo (katumbas ng MAX_FUTURE_BLOCK_TIME)
 
@@ -179,11 +179,11 @@ Ang bawat network ay may sariling mensahe ng genesis. Tingnan ang `src/kernel/ch
 ### Mga Parameter ng Difficulty Adjustment
 
 **Laki ng Rolling Window**: `24` block (lahat ng network)
-- Weighted moving average ng mga kamakailang block time (Burstcoin-style)
+- Weighted moving average ng mga kamakailang base target (Burstcoin-style), na ini-scale ayon sa nasukat na timespan ng window
 - Bawat-block na adjustment
 - Tumutugon sa mga pagbabago ng kapasidad
 
-**Implementasyon**: `src/consensus/params.h`, difficulty logic sa block creation
+**Implementasyon**: `src/consensus/params.h`, `src/pocx/consensus/difficulty.cpp:GetNextBaseTarget()`
 
 ### Mga Parameter ng Assignment System
 
@@ -209,23 +209,23 @@ Ang bawat network ay may sariling mensahe ng genesis. Tingnan ang `src/kernel/ch
 
 ### Iskedyul ng Block Subsidy
 
-**Panimulang Subsidy**: `10 BTC` (lahat ng network)
+**Panimulang Subsidy**: `10 BTCX` (lahat ng network)
 
 **Iskedyul ng Halving**:
 - Bawat `1050000` block (mainnet/testnet)
 - Bawat `500` block (regtest)
-- Nagpapatuloy para sa maximum na 64 halving
+- Nagiging zero ang subsidy sa halving 30 (block 31500000 sa mainnet/testnet)
 
 **Progression ng Halving**:
 ```
-Halving 0: 10.00000000 BTC  (block 0 - 1049999)
-Halving 1:  5.00000000 BTC  (block 1050000 - 2099999)
-Halving 2:  2.50000000 BTC  (block 2100000 - 3149999)
-Halving 3:  1.25000000 BTC  (block 3150000 - 4199999)
+Halving 0: 10.00000000 BTCX (block 0 - 1049999)
+Halving 1:  5.00000000 BTCX (block 1050000 - 2099999)
+Halving 2:  2.50000000 BTCX (block 2100000 - 3149999)
+Halving 3:  1.25000000 BTCX (block 3150000 - 4199999)
 ...
 ```
 
-**Kabuuang Supply**: ~21 milyong BTC (pareho sa Bitcoin)
+**Kabuuang Supply**: ~21 milyong BTCX (pareho sa Bitcoin)
 
 ### Mga Patakaran sa Coinbase Output
 
@@ -266,7 +266,7 @@ struct PoCXCompressionBounds {
 
 ### Iskedyul ng Pagtaas ng Scaling
 
-Ang mga scaling level ay tumataas sa **exponential na iskedyul** batay sa mga halving interval:
+Ang mga scaling level ay tumataas ayon sa **iskedyul na may exponential na pagitan** batay sa mga halving interval:
 
 | Panahon | Block Height | Mga Halving | Min | Target |
 |-------------|--------------|----------|-----|--------|
@@ -300,9 +300,8 @@ Ang mga scaling level ay tumataas sa **exponential na iskedyul** batay sa mga ha
 ### Validation ng Plot
 
 **Mga Patakaran sa Validation**:
-- Ang mga isinumiteng proof ay dapat may scaling level ≥ minimum
-- Ang mga proof na may scaling > target: ni-reject (`bad-pocx-compression`); ang tinatanggap na saklaw ay [minimum, target]
-- Ang mga proof na mas mababa sa minimum: ni-reject (hindi sapat na PoW)
+- Tinatanggap na saklaw: minimum ≤ scaling level ≤ target
+- Ang anumang nasa labas ng saklaw na iyon ay ni-reject (`bad-pocx-compression`)
 
 **Pagkuha ng Bound**:
 ```cpp
@@ -397,7 +396,7 @@ auto bounds = GetPoCXCompressionBounds(height, halving_interval);
 
 **Mga Block File**:
 - Standard na format ng Bitcoin block
-- **Karagdagan ng PoCX**: Pinalawak ng mga field ng PoCX proof (account_id, seed, nonce, signature, pubkey)
+- **Karagdagan ng PoCX**: Pinalawak ng mga field ng PoCX proof (account_id, seed, nonce, compression, quality, signature, pubkey)
 
 ### Halimbawa ng Configuration File
 
@@ -418,21 +417,18 @@ rpcport=8332
 listen=1
 port=8338
 maxconnections=125
-
-# Target na block time (pang-impormasyon, ipinatutupad ng consensus)
-# 120 segundo para sa mainnet/testnet
 ```
 
 ---
 
 ## Mga Sanggunian ng Code
 
-**Chainparams**: `src/kernel/chainparams.cpp`
-**Mga Parameter ng Consensus**: `src/consensus/params.h`
-**Mga Compression Bound**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
-**Kalkulasyon ng Genesis Base Target**: `src/pocx/consensus/params.cpp`
-**Lohika ng Pagbabayad ng Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
-**Assignment State Storage**: `src/coins.h`, `src/coins.cpp` (mga extension ng CCoinsViewCache)
+- **Chainparams**: `src/kernel/chainparams.cpp`
+- **Mga Parameter ng Consensus**: `src/consensus/params.h`
+- **Mga Compression Bound**: `src/pocx/consensus/params.h`, `src/pocx/consensus/params.cpp`
+- **Kalkulasyon ng Genesis Base Target**: `src/pocx/consensus/params.cpp`
+- **Lohika ng Pagbabayad ng Coinbase**: `src/pocx/mining/block_builder.cpp:BuildBlock()`
+- **Assignment State Storage**: `src/coins.h`, `src/coins.cpp` (mga extension ng CCoinsViewCache)
 
 ---
 

@@ -1,9 +1,9 @@
 # Nyaraka za Kiufundi za Bitcoin-PoCX
 
-**Toleo**: 1.0
-**Msingi wa Bitcoin Core**: v31.3
-**Hali**: Mainnet Inafanya Kazi (tangu 3 Mei 2026)
-**Imesasishwa Mwisho**: 2026-06-08
+- **Toleo**: 1.0
+- **Msingi wa Bitcoin Core**: v31.3
+- **Hali**: Mainnet Inafanya Kazi (tangu 3 Mei 2026)
+- **Imesasishwa Mwisho**: 2026-12-23
 
 ---
 
@@ -12,8 +12,9 @@
 Hizi ni nyaraka kamili za kiufundi za Bitcoin-PoCX, muungano wa Bitcoin Core unaoongeza msaada wa makubaliano ya Proof of Capacity neXt generation (PoCX). Nyaraka zimepangwa kama mwongozo unaoweza kusomwa na sura zilizounganishwa zinazoshughulikia vipengele vyote vya mfumo.
 
 **Wasomaji Walengwa**:
-- **Waendeshaji wa Nodi**: Sura 1, 5, 6, 8
+- **Waendeshaji wa Nodi**: Sura 1, 6, 8
 - **Wachimbaji**: Sura 2, 3, 7
+- **Waendeshaji wa Madimbwi**: Sura 4, 7
 - **Wasanidi Programu**: Sura zote
 - **Watafiti**: Sura 3, 4, 5
 
@@ -51,14 +52,14 @@ Maelezo kamili ya kiufundi ya utaratibu wa makubaliano ya PoCX: muundo wa bloku,
 
 ### Sehemu II: Vipengele vya Juu
 
-**[Sura ya 4: Mfumo wa Ugawaji wa Haki za Kuunda](4-forging-assignments.md)**
-Muundo wa OP_RETURN pekee wa kukabidhi haki za kuunda: muundo wa miamala, usanifu wa hifadhidata, mashine ya hali, ushughulikiaji wa reorg, na kiolesura cha RPC.
+**[Sura ya 4: Mfumo wa Ugawaji wa Haki za Ufuaji](4-forging-assignments.md)**
+Muundo wa OP_RETURN pekee wa kukabidhi haki za ufuaji: muundo wa miamala, usanifu wa hifadhidata, mashine ya hali, ushughulikiaji wa reorg, na kiolesura cha RPC.
 
 **[Sura ya 5: Usawazishaji wa Muda na Usalama](5-timing-security.md)**
-Uvumilivu wa mkengeuko wa saa, utaratibu wa kuunda kwa kujilinda, kuzuia udanganyifu wa saa, na mazingatio ya usalama yanayohusiana na muda.
+Uvumilivu wa mkengeuko wa saa, utaratibu wa ufuaji wa kujilinda, kuzuia udanganyifu wa saa, na mazingatio ya usalama yanayohusiana na muda.
 
 **[Sura ya 6: Vigezo vya Mtandao](6-network-parameters.md)**
-Usanidi wa Chainparams, bloku ya mwanzo, vigezo vya makubaliano, sheria za coinbase, upanuzi wenye nguvu, na mfano wa kiuchumi.
+Usanidi wa Chainparams, bloku ya mwanzo, vigezo vya makubaliano, sheria za coinbase, upanuzi unaobadilika, na mfano wa kiuchumi.
 
 ---
 
@@ -68,7 +69,17 @@ Usanidi wa Chainparams, bloku ya mwanzo, vigezo vya makubaliano, sheria za coinb
 Marejeleo kamili ya amri za RPC za uchimbaji, ugawaji, na hoja za blockchain. Muhimu kwa muungano wa wachimbaji na madimbwi.
 
 **[Sura ya 8: Mwongozo wa Pochi na GUI](8-wallet-guide.md)**
-Mwongozo wa mtumiaji wa pochi ya Bitcoin-PoCX Qt: kisanduku cha mazungumzo cha ugawaji wa kuunda, historia ya miamala, usanidi wa uchimbaji, na utatuzi wa matatizo.
+Mwongozo wa mtumiaji wa pochi ya Bitcoin-PoCX Qt: kisanduku cha mazungumzo cha ugawaji wa ufuaji, historia ya miamala, usanidi wa uchimbaji, na utatuzi wa matatizo.
+
+---
+
+### Nyaraka Zaidi
+
+**[Whitepaper](whitepaper.md)**
+Sababu za usanifu na uchambuzi wa usalama.
+
+**[Rebuilding Regtest](../../rebuilding-regtest.md)**
+Dokezo la usanifu kuhusu jinsi bloku za regtest zinavyozalishwa (kwa Kiingereza pekee).
 
 ---
 
@@ -85,7 +96,7 @@ Mwongozo wa mtumiaji wa pochi ya Bitcoin-PoCX Qt: kisanduku cha mazungumzo cha u
 → Unganisha kwa kutumia [Sura ya 7: Marejeleo ya RPC](7-rpc-reference.md)
 
 ### Kwa Waendeshaji wa Madimbwi
-→ Kagua [Sura ya 4: Ugawaji wa Kuunda](4-forging-assignments.md)
+→ Kagua [Sura ya 4: Ugawaji wa Ufuaji](4-forging-assignments.md)
 → Soma [Sura ya 7: Marejeleo ya RPC](7-rpc-reference.md)
 → Tekeleza kwa kutumia RPC za ugawaji na submit_nonce
 
@@ -93,13 +104,13 @@ Mwongozo wa mtumiaji wa pochi ya Bitcoin-PoCX Qt: kisanduku cha mazungumzo cha u
 → Soma sura zote kwa mpangilio
 → Linganisha na faili za utekelezaji zilizotajwa katika nyaraka
 → Chunguza muundo wa saraka `src/pocx/`
-→ Jenga matoleo na [GUIX](../../../bitcoin/contrib/guix/README.md)
+→ Jenga matoleo na [Guix](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
 ## Mikataba ya Nyaraka
 
-**Marejeleo ya Faili**: Maelezo ya utekelezaji yanarejelea faili za chanzo kama `path/to/file.cpp:line`
+**Marejeleo ya Faili**: Maelezo ya utekelezaji yanarejelea faili za chanzo kama `path/to/file.cpp:FunctionName()`
 
 **Muungano wa Msimbo**: Mabadiliko yote yana alama ya kipengele na `#ifdef ENABLE_POCX`
 
@@ -138,7 +149,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Debug
 
 ### Ujenzi wa Matoleo
 
-Kwa binari za toleo zinazoweza kurudiwa, tumia mfumo wa ujenzi wa GUIX: Tazama [bitcoin/contrib/guix/README.md](../../../bitcoin/contrib/guix/README.md)
+Kwa binari za toleo zinazoweza kurudiwa, tumia mfumo wa ujenzi wa Guix; tazama [bitcoin/contrib/guix/README.md](https://github.com/PoC-Consortium/bitcoin/blob/pocx-31.x/contrib/guix/README.md)
 
 ---
 
@@ -162,18 +173,6 @@ Kwa binari za toleo zinazoweza kurudiwa, tumia mfumo wa ujenzi wa GUIX: Tazama [
 
 **Urambazaji wa Kivinjari**: Fungua `index.md` katika kitazamaji cha markdown au kivinjari. Viungo vyote vya ndani ni vya jamaa na vinafanya kazi bila mtandao.
 
-**Usafirishaji wa PDF**: Nyaraka hizi zinaweza kuunganishwa kuwa PDF moja kwa usomaji bila mtandao.
-
----
-
-## Hali ya Mradi
-
-**✅ Vipengele Vimekamilika**: Sheria zote za makubaliano, uchimbaji, ugawaji, na vipengele vya pochi vimetekelezwa.
-
-**✅ Nyaraka Zimekamilika**: Sura zote 8 zimekamilika na kuthibitishwa dhidi ya msimbo.
-
-**🚀 Mainnet Inafanya Kazi**: Mainnet imekuwa ikifanya kazi tangu 3 Mei 2026.
-
 ---
 
 ## Kuchangia
@@ -181,7 +180,7 @@ Kwa binari za toleo zinazoweza kurudiwa, tumia mfumo wa ujenzi wa GUIX: Tazama [
 Michango kwa nyaraka inakaribishwa. Tafadhali dumisha:
 - Usahihi wa kiufundi juu ya maneno mengi
 - Maelezo mafupi, yenye lengo
-- Hakuna msimbo au pseudo-code katika nyaraka (rejelea faili za chanzo badala yake)
+- Vipande vifupi vya msimbo pekee; pseudo-code iliyorahisishwa itajwe wazi kuwa hivyo
 - Kama ilivyotekelezwa pekee (hakuna vipengele vya kudhaniwa)
 
 ---
@@ -190,7 +189,7 @@ Michango kwa nyaraka inakaribishwa. Tafadhali dumisha:
 
 Bitcoin-PoCX inarithi leseni ya MIT ya Bitcoin Core. Tazama `bitcoin/COPYING` katika mzizi wa hifadhi.
 
-Utambuzi wa mfumo wa msingi wa PoCX umeandikwa katika [Sura ya 2: Muundo wa Plot](2-plot-format.md).
+Utambuzi wa mfumo wa msingi wa PoCX umeandikwa katika [Sura ya 1: Utangulizi](1-introduction.md#utambuzi).
 
 ---
 
